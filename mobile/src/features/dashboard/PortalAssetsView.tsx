@@ -33,29 +33,17 @@ export function PortalAssetsView({
   setBmnCategoryFilter, setBmnViewMode, setFailedBmnThumbs,
 }: PortalAssetsViewProps) {
   const failedPhotoUrls = Object.keys(failedBmnThumbs).filter(url => failedBmnThumbs[url]);
-  const filteredBmnAssets = myAssetsList.filter((item: any) => {
-    const q = bmnSearchQuery.toLowerCase().trim();
-    const matchQuery =
-      !q ||
-      String(item.nama_barang || "").toLowerCase().includes(q) ||
-      String(item.kode_barang || "").toLowerCase().includes(q) ||
-      String(item.nup || "").toLowerCase().includes(q) ||
-      String(item.no_polisi || "").toLowerCase().includes(q) ||
-      formatAssetMerkTipe(item).toLowerCase().includes(q);
-    return matchQuery && matchesAssetCategory(item, bmnCategoryFilter);
-  });
+  const query = bmnSearchQuery.toLowerCase().trim();
+  const matchesSearch = (item: any) =>
+    !query ||
+    String(item.nama_barang || "").toLowerCase().includes(query) ||
+    String(item.kode_barang || "").toLowerCase().includes(query) ||
+    String(item.nup || "").toLowerCase().includes(query) ||
+    String(item.no_polisi || "").toLowerCase().includes(query) ||
+    formatAssetMerkTipe(item).toLowerCase().includes(query);
 
-  const filteredBmnLoans = activeLoansList.filter((loan: any) => {
-    const q = bmnSearchQuery.toLowerCase().trim();
-    return (
-      !q ||
-      String(loan.nama_barang || "").toLowerCase().includes(q) ||
-      String(loan.kode_barang || "").toLowerCase().includes(q) ||
-      String(loan.nup || "").toLowerCase().includes(q) ||
-      String(loan.no_polisi || "").toLowerCase().includes(q) ||
-      formatAssetMerkTipe(loan).toLowerCase().includes(q)
-    );
-  });
+  const filteredBmnAssets = myAssetsList.filter((item: any) => matchesSearch(item) && matchesAssetCategory(item, bmnCategoryFilter));
+  const filteredBmnLoans = activeLoansList.filter(matchesSearch);
 
   const bmnCategoryCounts = {
     all: myAssetsList.length,

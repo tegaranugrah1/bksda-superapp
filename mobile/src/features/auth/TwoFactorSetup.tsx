@@ -26,7 +26,7 @@ export function TwoFactorSetup({ onDone, onLogout }: { onDone: () => Promise<voi
       } else {
         if (!/^\d{6}$/.test(code.trim())) throw new Error('Masukkan kode 6 digit dari authenticator.');
         const response = await apiClient.post('/me/2fa/confirm', { code: code.trim() });
-        setRecovery(response.data.data.recovery_codes || []); setCode('');
+        setSecret(''); setRecovery(response.data.data.recovery_codes || []); setCode('');
       }
     } catch (failure) {
       const e = failure as ApiError;

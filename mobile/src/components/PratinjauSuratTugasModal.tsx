@@ -107,7 +107,7 @@ function numberToWords(n: number): string {
 }
 
 function formatNIP(nip: string | null | undefined): string {
-  if (!nip) return "19740514 199903 1 001";
+  if (!nip) return "-";
   const cleaned = nip.replace(/\s/g, "");
   if (cleaned.length !== 18) return nip;
   return `${cleaned.substring(0, 8)} ${cleaned.substring(8, 14)} ${cleaned.substring(14, 15)} ${cleaned.substring(15)}`;
@@ -159,19 +159,17 @@ function parseTembusan(value: any): string[] {
 
 function buildSuratTugasHtml(data: PratinjauSuratTugasItem): string {
   data = escapeDocumentData({ ...data, menimbang: parseItems(data.menimbang), dasar: parseItems(data.dasar), tembusan: parseTembusan(data.tembusan) });
-  const nomorSurat = data.nomor_surat || data.nomor || "ST.1/K.18/TU/KSA.05.06/B/07/2026";
-  const kegiatanText = data.maksud_tujuan || data.kegiatan || "Melaksanakan Perjalanan Dinas...";
-  const tempatText = data.tempat_tujuan || data.tujuan || "Balikpapan";
-  const tglMulai = data.tanggal_mulai || "2026-07-28";
-  const tglSelesai = data.tanggal_selesai || "2026-07-29";
+  const nomorSurat = data.nomor_surat || data.nomor || "-";
+  const kegiatanText = data.maksud_tujuan || data.kegiatan || "-";
+  const tempatText = data.tempat_tujuan || data.tujuan || "-";
+  const tglMulai = data.tanggal_mulai || "";
+  const tglSelesai = data.tanggal_selesai || "";
   const tglSurat = data.tanggal_surat || tglMulai;
-  const danaText = data.sumber_dana
-    ? `DIPA Balai KSDA Kalimantan Timur Ditjen KSDAE (693614) Tahun Anggaran 2026`
-    : `DIPA Balai KSDA Kalimantan Timur Ditjen KSDAE (693614) Tahun Anggaran 2026`;
+  const danaText = "DIPA Balai KSDA Kalimantan Timur Ditjen KSDAE (693614) Tahun Anggaran 2026";
   
-  const menimbangItems = parseItems(data.menimbang);
-  const dasarItems = parseItems(data.dasar);
-  const tembusanItems = parseTembusan(data.tembusan);
+  const menimbangItems = (data.menimbang || []) as { id: string; text: string }[];
+  const dasarItems = (data.dasar || []) as { id: string; text: string }[];
+  const tembusanItems = (data.tembusan || []) as string[];
 
   const penandatanganNama = (data as any).penandatangan_nama || (data as any).approver?.name || data.nama_plh || "M. Ari Wibawanto, S.Hut., M.Sc.";
   const penandatanganNip = (data as any).penandatangan_nip || (data as any).approver?.nip || "197405141999031001";
@@ -182,7 +180,7 @@ function buildSuratTugasHtml(data: PratinjauSuratTugasItem): string {
 
   let firstUntukLine = kegiatanText;
   if (!hasDuration && !kegiatanText.endsWith(";")) {
-    if (tempatText && !kegiatanText.includes(tempatText)) {
+    if (tempatText !== "-" && !kegiatanText.includes(tempatText)) {
       firstUntukLine += `, dari Samarinda ke ${tempatText}`;
     }
     if (isSingleDay) {
@@ -253,12 +251,10 @@ function buildSuratTugasHtml(data: PratinjauSuratTugasItem): string {
     ? data.employees
     : data.personel && data.personel.length > 0
     ? data.personel
-    : [
-        { name: "Anisa Rahmawati, S.Tr.Kom.", nip: "199911032025062012", jabatan: "Pranata Komputer Ahli Pertama" },
-        { name: "Tegar Anugrah, A.Md.Kom.", nip: "199907072025061006", jabatan: "Pranata Komputer Terampil" },
-      ];
+    : [];
 
-  const personnelRowsHtml = personnelList.map((p: any, idx) => `
+  const personnelRowsHtml = personnelList.length > 0
+    ? personnelList.map((p: any, idx) => `
     <tr>
       <td style="width: 24px; vertical-align: top; padding: 2px 0;">${idx + 1}.</td>
       <td style="vertical-align: top; padding: 2px 0;">
@@ -276,12 +272,17 @@ function buildSuratTugasHtml(data: PratinjauSuratTugasItem): string {
           <tr>
             <td style="padding: 1px 0;">Jabatan</td>
             <td style="padding: 1px 0;">:</td>
-            <td style="padding: 1px 0;">${p.jabatan || p.pivot?.peran || 'Pranata Komputer'}</td>
+            <td style="padding: 1px 0;">${p.jabatan || p.pivot?.peran || '-'}</td>
           </tr>
         </table>
       </td>
     </tr>
-  `).join('');
+  `).join('')
+    : `
+    <tr>
+      <td style="vertical-align: top; padding: 2px 0;">-</td>
+    </tr>
+  `;
 
   return `
     <!DOCTYPE html>
@@ -482,7 +483,8 @@ export const PratinjauSuratTugasModal: React.FC<PratinjauSuratTugasModalProps> =
 
   if (!data) return null;
 
-  const nomorSurat = data.nomor_surat || data.nomor || "ST.1/K.18/TU/KSA.05.06/B/07/2026";
+  const nomorSurat = data.nomor_surat || data.nomor || "-";
+  const downloadRef = data.nomor_surat || data.nomor || String(data.id);
 
   const handlePrint = async () => {
     if (printLock.current) return;
@@ -491,7 +493,7 @@ export const PratinjauSuratTugasModal: React.FC<PratinjauSuratTugasModalProps> =
       const file = await downloadAssignmentFile({
         assignmentId: data.id,
         mode: "personal",
-        filename: `ST-${nomorSurat.replace(/[\/\\\\:*?"<>|]/g, "_")}.pdf`,
+        filename: `ST-${downloadRef.replace(/[\/\\\\:*?"<>|]/g, "_")}.pdf`,
         storage: "cache",
       });
 

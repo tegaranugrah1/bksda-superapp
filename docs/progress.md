@@ -9843,3 +9843,12 @@ ightarrow$\rightarrow$ `PD`, status `draft`/`submitted` menampilkan warning advi
 - Pengguna meminta langsung update progres dan commit. Perubahan disimpan sebagai checkpoint lokal di codex/portal-security-pentest; belum push/merge/deploy. Rincian reproduksi: docs/mobile-portal-refactor.md.
 
 - Graph kode tahap 15 diperbarui setelah source/tes final: 15.909 node, 30.098 edge dan 1.052 komunitas, AST tanpa LLM.
+
+
+## Pembaruan Sesi 19 November 2026 — Bagian 190 Audit Keamanan & Ponytail Review Portal Mobile
+
+- Menjalankan review dan perbaikan terfokus pada portal mobile (`security-audit` mode guidance + `ponytail-review`) di basis `e6fc85dd`, tanpa mengubah desain/layout, backend, database, storage nyata, atau konfigurasi produksi.
+- Keamanan: menutup jeda sesi/file saat logout (`AuthProvider.tsx`/`authApi.ts` mengosongkan sesi & token sebelum `POST /logout` dengan header token eksplisit), menghapus `secret` 2FA dari state setelah konfirmasi (`TwoFactorSetup.tsx`), menghilangkan fallback PII pegawai & dokumen fiktif (`FormulirCutiPrintModal.tsx`, `PratinjauSuratTugasModal.tsx`, `PortalHomeTab.tsx`, `PortalTasksTab.tsx`, `DashboardScreen.tsx`), membatasi rewrite URL Google Drive pada `resolveMobilePhotoUrl` hanya ke host Drive HTTPS (`portalAssetHelpers.ts`), serta menambah `mounted`/`cancelLock`/`encodeURIComponent` dan proteksi error sesi/blob (`usePortalLeaveActions.ts`, `PortalLeaveModals.tsx`, `PortalNotifications.tsx`).
+- Ponytail & dead code: menghapus 9 berkas yatim (`dashboard/components/*` + tests dan `FloatingNav.tsx`), menghapus 3 style mati di `portalStyles.ts` (`ajukanCutiQuickBtn`, `ajukanCutiQuickText`, `leaveAlasanText`), dan meringkas alias/duplikasi (`PortalAssetsView.tsx`, `PortalDashboardScreen.tsx`, `PortalHomeTab.tsx`, `PortalLeaveCardActions.tsx`, modal cetak). Total diff `mobile/src`: +185 / -1.307 baris (28 berkas) + 110 baris test regresi baru.
+- Verifikasi Docker sandbox (`bksda-security-sandbox:browser`, network/IPC none, read-only): Jest **12 suite / 73 tes lolos**, TypeScript `tsc --noEmit` **0 diagnostik**, ESLint portabel 16 source **0 warning/error**, AST `style`/`className` 11/11 TSX identik terhadap `e6fc85dd`. Belum menjalankan build penuh, browser E2E, piksel, atau perangkat fisik.
+- Graphify diperbarui: **15.890 node, 30.067 edge, 1.043 komunitas**. Disimpan sebagai commit lokal di `codex/portal-security-pentest` (belum push/merge/deploy). Rincian: [docs/mobile-portal-refactor.md](docs/mobile-portal-refactor.md).

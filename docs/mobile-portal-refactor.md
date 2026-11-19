@@ -485,3 +485,41 @@ Batch B awal dijalankan bersama suite detail SPT: kedua suite ini lolos, satu te
 Override lint portabel sama seperti tahap 14; tujuh targetnya adalah lib/files/download.ts, share.ts, documentHtml.ts serta features/dashboard/PortalAssetsView.tsx, PortalNotifications.tsx, portalAssetHelpers.ts, PortalLeaveModals.tsx di bawah mobile/src. Sibling consumer SPT/BMN menerima sessionVersion dan diperiksa compiler TypeScript; tidak mengklaim seluruh source lama bebas warning lint. Pemeriksaan AST style/className memakai source HEAD dan workspace dengan CRLF dinormalisasi sebelum dibandingkan; pemeriksaan tanpa normalisasi sempat menandai perbedaan newline, bukan perubahan style.
 
 - Graph kode tahap 15 diperbarui setelah source/tes final: 15.909 node, 30.098 edge dan 1.052 komunitas, AST tanpa LLM.
+
+
+## Pembaruan Sesi 19 November 2026 — Bagian 190 Audit Keamanan & Ponytail Review Portal Mobile
+
+Basis `e6fc85dd`, branch `codex/portal-security-pentest`. Dilakukan audit terfokus (`security-audit` mode guidance + `ponytail-review`) terhadap autentikasi/sesi, helper media/berkas, modal pratinjau/cetak, aksi cuti, notifikasi, serta dead code/over-engineering pada portal mobile.
+
+### Temuan & Perbaikan Keamanan (`security-audit`)
+
+1. **Jendela sesi aktif selama proses `/logout`** (`AuthProvider.tsx`, `authApi.ts`): `logout()` sebelumnya menunggu `POST /logout` selesai sebelum memanggil `clearToken()` dan `endSession()`, sehingga tab/aksi yang masih berjalan dapat memakai token/sesi yang sedang dilogout. Diperbaiki dengan menangkap `previousToken`, langsung menjalankan `endSession()` dan `clearToken()`, lalu memanggil `logoutApi(previousToken)` dengan header `Authorization` eksplisit (tetap mendukung panggilan tanpa argumen).
+2. **State `secret` TOTP tersisa sesudah aktivasi 2FA** (`TwoFactorSetup.tsx`): membersihkan `secret` (`setSecret('')`) langsung saat `POST /me/2fa/confirm` sukses menampilkan kode pemulihan.
+3. **Hardcoded PII pegawai asli & fallback dokumen fiktif di bundle klien** (`FormulirCutiPrintModal.tsx`, `PratinjauSuratTugasModal.tsx`, `PortalHomeTab.tsx`, `PortalTasksTab.tsx`, `DashboardScreen.tsx`): mengganti fallback nama/NIP/jabatan pribadi, angka kuota `12`, fallback NIP Kepala Balai pada baris personel (`formatNIP(null)` -> `"-"`), serta nomor/lokasi/tanggal surat fiktif dengan placeholder netral (`"-"`, `"Belum bernomor"`, `'Pengguna BKSDA'`, `'—'`). Fallback nama berkas unduhan di `PratinjauSuratTugasModal.tsx` memakai `data.id` bila surat belum bernomor. Penandatangan institusi pada blok tanda tangan surat tugas tetap dipertahankan.
+4. **Pembajakan URL foto non-Drive & downgrade HTTP pada `resolveMobilePhotoUrl`** (`portalAssetHelpers.ts`): menangani path relatif API lebih dahulu sebelum deteksi Google Drive, membatasi penulisan ulang ke `lh3.googleusercontent.com/d/<id>` hanya untuk `https://drive.google.com` dan `docs.google.com`, menolak kredensial userinfo (`user:pass@`), serta menolak `http://` saat `!__DEV__`.
+5. **Race pembatalan cuti, encoding ID path, & error sesi usang** (`usePortalLeaveActions.ts`, `PortalLeaveModals.tsx`, `PortalNotifications.tsx`): menambah `mounted` ref + `cancelLock` anti-double-submit pada `handleConfirmCancelLeave`, `invalidateScans`, `encodeURIComponent` pada ID di endpoint cuti/notifikasi, pembersihan `localUri` + supresi alert bila sesi berubah pada pembukaan PDF scan native, dan validasi prefix `blob:` + `rel="noopener"` pada tombol unduh scan web.
+
+### Temuan & Pembersihan (`ponytail-review`)
+
+- `delete:` `mobile/src/features/dashboard/components/` (`AlertCard.tsx`, `MetricCard.tsx`, `ProfileSummary.tsx`, `QuickActions.tsx`, dan 4 berkas `__tests__`) — 0 pemanggil non-test (-1.069 baris).
+- `delete:` `mobile/src/components/ui/FloatingNav.tsx` — 0 pemanggil di seluruh repo (-106 baris).
+- `delete:` `mobile/src/features/dashboard/portalStyles.ts` — 3 style mati (`ajukanCutiQuickBtn`, `ajukanCutiQuickText`, `leaveAlasanText`, -18 baris).
+- `delete:` `FormulirCutiPrintModal.tsx` (`statusStr`, `isSetuju`, `isTolak`), `PortalHomeTab.tsx` (`iconName` tak terpakai di `getLiveGreeting`, `displayStList`, `?? "—"` redundan), `PortalDashboardScreen.tsx` (`displayStList`, `displayLeaveRequests`), `PortalLeaveCardActions.tsx` (fragment `<>...</>` berlebih).
+- `shrink:` `PratinjauSuratTugasModal.tsx` (hapus pemanggilan ulang `parseItems`/`parseTembusan` & ternary `danaText` identik) dan `PortalAssetsView.tsx` (gabung filter pencarian `assets`/`loans` lewat satu helper `matchesSearch`).
+- Total diff tracked `mobile/src`: **28 berkas berubah, +185 / -1.307 baris** (net **-1.122 baris** sebelum ditambah 110 baris test regresi baru `portalSecurityHardening.test.tsx`).
+
+### Tahap 16 — Reproduksi & Batas Validasi
+
+Seluruh perintah dijalankan secara sekuensial (satu container pada satu waktu) menggunakan image lokal `bksda-security-sandbox:browser` (`sha256:34f1faad757152f989d334628096d8f7e1ffd80beb34e4434b70ae84c3597c54`) dengan `--pull=never --network=none --ipc=none --read-only --user=65534:65534 --cap-drop=ALL --security-opt=no-new-privileges --cpus=1 --memory=1536m --memory-swap=1536m --pids-limit=128 --ulimit nofile=1024:1024 --ulimit fsize=33554432:33554432 --tmpfs /scratch:rw,nosuid,nodev,size=268435456,mode=1777`, mount target read-only, env allowlist (`PATH=/usr/local/bin:/usr/bin:/bin HOME=/scratch TMPDIR=/scratch NODE_ENV=test CI=1 EXPO_NO_TELEMETRY=1 EXPO_PUBLIC_USE_RN_FETCH=1`), timeout 90 detik, dan data/fixture dummy sepenuhnya:
+
+- **Jest (total 12 suite, 73/73 tes lolos, exit 0):**
+  - Auth (`AuthProvider.test.tsx`, `authApi.test.ts`, `tokenStorage.test.ts`, `tokenStorage.web.test.ts`): **4 suite, 23 tes lolos** (43,804 detik).
+  - File & navigasi (`download.test.ts`, `share.test.ts`, `documentHtml.test.ts`, `navigation/index.test.tsx`): **4 suite, 31 tes lolos** (53,637 detik).
+  - Hardening template & URL (`portalSecurityHardening.test.tsx`, solo; memock `@/assets/headerNewBase64` menjadi dummy base64): **1 suite, 3 tes lolos** (56,431 detik).
+  - Aksi cuti & notifikasi (`usePortalLeaveActions.test.tsx`, `PortalNotifications.test.tsx`): **2 suite, 13 tes lolos** (31,897 detik).
+  - Foto BMN portal (`PortalAssetsView.photos.test.tsx`, solo): **1 suite, 3 tes lolos** (39,062 detik).
+- **TypeScript (`tsc -p /source/tsconfig.json --noEmit`)**: dengan `App.tsx` & `index.ts` ikut dimount read-only, exit 0 (**0 diagnostik**).
+- **ESLint portabel (`--no-cache --max-warnings=0`)** dengan konfigurasi `/scratch/eslint.config.cjs` (`import/resolver: "node"`, `import/no-unresolved: "off"`, `NODE_PATH=/frontend/node_modules`, `NAPI_RS_ENFORCE_VERSION_CHECK=1`) pada seluruh 16 berkas source mobile yang diubah: exit 0 (**0 warning/error**). Bukan klaim lint penuh Expo karena binding native Linux tidak tersedia di `node_modules` host Windows.
+- **AST parity & kebersihan referensi:** perbandingan `style`/`className` pada 11 berkas TSX UI terhadap `HEAD` (`e6fc85dd`, CRLF dinormalisasi) seluruhnya identik; diff `portalStyles.ts` hanya menghapus 3 style mati; 0 import broken untuk berkas yang dihapus di `mobile/src` dan `frontend/tests`.
+- **Batas bukti:** Belum menjalankan build produksi mobile/web, browser E2E live, perbandingan piksel UI, perangkat fisik, atau tes backend (source backend tidak berubah).
+- **Graphify:** `graphify update .` selesai: **15.890 node, 30.067 edge, 1.043 komunitas** (AST tanpa LLM). Belum push/merge/deploy.

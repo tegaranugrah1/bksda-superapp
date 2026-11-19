@@ -108,7 +108,7 @@ export function PortalTasksTab({ styles, colors, r, shadowXs, displayStList, stF
                       </Text>
                     </View>
                     <Text style={[styles.activeDutyNumber, { color: colors.textMuted }]} numberOfLines={1}>
-                      {stItem.nomor_surat || stItem.nomor || `ST.0${idx + 1}/K.18/TU/KSA/2026`}
+                      {stItem.nomor_surat || stItem.nomor || "-"}
                     </Text>
                   </View>
 

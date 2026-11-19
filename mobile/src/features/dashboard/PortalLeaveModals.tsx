@@ -2,7 +2,7 @@ import React from "react";
 import { Modal, View, Text, TouchableOpacity, Platform, Image, ActivityIndicator, Alert } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
-import { openFile } from "@/lib/files/share";
+import { FileShareError, openFile } from "@/lib/files/share";
 import { getSessionVersion } from "@/lib/auth/tokenStorage";
 import { formatDateIndo } from "./portalHelpers";
 import type { PortalModalViewProps, PortalLeaveScanState } from "./portalViewTypes";
@@ -141,12 +141,13 @@ export function PortalLeaveScanModal({
                     style={[styles.scanOpenNativeBtn, { backgroundColor: colors.accentSolid }]}
                     onPress={async () => {
                       const sessionVersion = getSessionVersion();
+                      let localUri: string | null = null;
                       try {
                         const base64Body = String(leaveScanModal.dataUrl || "").split(",")[1];
                         const dir = FileSystem.cacheDirectory;
                         if (!base64Body || !dir) return;
                         const safeName = (leaveScanModal.fileName || "scan-cuti.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
-                        const localUri = `${dir}cuti-${Date.now()}-${++scanFileId}-${safeName}`;
+                        localUri = `${dir}cuti-${Date.now()}-${++scanFileId}-${safeName}`;
                         await FileSystem.writeAsStringAsync(localUri, base64Body, {
                           encoding: FileSystem.EncodingType.Base64,
                         });
@@ -156,7 +157,9 @@ export function PortalLeaveScanModal({
                           mimeType: leaveScanModal.mimeType || "application/pdf",
                           dialogTitle: leaveScanModal.title,
                         });
-                      } catch {
+                      } catch (error) {
+                        if (localUri) void FileSystem.deleteAsync(localUri, { idempotent: true }).catch(() => {});
+                        if ((error instanceof FileShareError && error.kind === "session") || sessionVersion !== getSessionVersion()) return;
                         Alert.alert("Gagal", "Tidak dapat membuka berkas pada perangkat.");
                       }
                     }}
@@ -173,9 +176,11 @@ export function PortalLeaveScanModal({
             <TouchableOpacity
               style={[styles.scanOpenNativeBtn, { backgroundColor: colors.accentSolid }]}
               onPress={() => {
+                if (!leaveScanModal.blobUrl?.startsWith("blob:")) return;
                 const a = document.createElement("a");
-                a.href = leaveScanModal.blobUrl!;
+                a.href = leaveScanModal.blobUrl;
                 a.download = leaveScanModal.fileName || "Dokumen_Cuti.pdf";
+                a.rel = "noopener";
                 document.body.appendChild(a);
                 a.click();
                 document.body.removeChild(a);

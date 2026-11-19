@@ -31,4 +31,10 @@ export async function getMe(): Promise<User> {
   return response.data.data;
 }
 
-export async function logout(): Promise<void> { await apiClient.post('/logout'); }
+export async function logout(token?: string | null): Promise<void> {
+  if (token) {
+    await apiClient.post('/logout', undefined, { headers: { Authorization: `Bearer ${token}` } });
+    return;
+  }
+  await apiClient.post('/logout');
+}

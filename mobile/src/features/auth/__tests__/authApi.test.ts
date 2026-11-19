@@ -62,6 +62,18 @@ describe('authApi', () => {
 
       expect(apiClient.post).toHaveBeenCalledWith('/logout');
     });
+
+    it('forwards explicit previous token when provided and omits options otherwise', async () => {
+      (apiClient.post as jest.Mock).mockResolvedValue({ data: {} });
+
+      await logout('42|dummy-token');
+      expect(apiClient.post).toHaveBeenLastCalledWith('/logout', undefined, {
+        headers: { Authorization: 'Bearer 42|dummy-token' },
+      });
+
+      await logout();
+      expect(apiClient.post).toHaveBeenLastCalledWith('/logout');
+    });
   });
   it('returns normalized first-factor challenges and submits OTP separately', async () => {
     (apiClient.post as jest.Mock).mockResolvedValueOnce({ data: { data: { requires_2fa: true, challenge_token: 'dummy-challenge' } } });

@@ -36,8 +36,8 @@ export default function DashboardScreen({ navigation, route }: any) {
 
   const onTabRequestHandled = React.useCallback(() => navigation.setParams({ portalTab: undefined }), [navigation]);
 
-  const displayName = user?.name || employee?.name || user?.username || 'Super Admin System';
-  const displayNip = employee?.nip || user?.username || 'superadmin';
+  const displayName = user?.name || employee?.name || user?.username || 'Pengguna BKSDA';
+  const displayNip = employee?.nip || user?.username || '—';
 
   return (
     <PortalDashboardScreen

@@ -97,21 +97,20 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const cancelTwoFactor = () => setTwoFactorChallenge(null);
 
   const logout = async () => {
-    sessionEpoch.current++;
-    tokenRef.current = null;
+    const previousToken = tokenRef.current ?? await getToken().catch(() => null);
+    endSession();
     setIsLoading(true);
     try {
-      await logoutApi();
+      await clearToken();
+    } catch (tokenError) {
+      console.error('Failed to delete secure token during logout:', tokenError);
+    }
+    try {
+      await logoutApi(previousToken);
     } catch (error) {
       // Non-blocking log, since token might already be expired on server
       console.warn('API logout failed, proceeding with local cleanup:', error);
     } finally {
-      // Local cleanup must ALWAYS happen regardless of API request status
-      try {
-        await clearToken();
-      } catch (tokenError) {
-        console.error('Failed to delete secure token during logout:', tokenError);
-      }
       endSession();
       setIsLoading(false);
     }

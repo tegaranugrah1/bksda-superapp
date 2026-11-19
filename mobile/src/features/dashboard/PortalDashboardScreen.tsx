@@ -172,9 +172,6 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
   const shadowXs = PORTAL_5_TOKENS.shadow.xs(isDark);
   const shadowLg = PORTAL_5_TOKENS.shadow.lg(isDark);
 
-  const displayStList = myStList;
-  const displayLeaveRequests = leaveRequests;
-
   const cutiPendingHari = Number(leaveBalance?.pending_cuti_tahunan ?? 0);
 
   const renderLeaveCardActions = (req: any, beforeModalOpen?: () => void) => (
@@ -226,7 +223,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
         {/* ========================================================================= */}
         {activeTab === "surattugas" && (
           <PortalTasksTab styles={styles} colors={colors} r={r} shadowXs={shadowXs}
-            displayStList={displayStList} stFilter={stFilter} setStFilter={setStFilter}
+            displayStList={myStList} stFilter={stFilter} setStFilter={setStFilter}
             handleOpenStPreview={handleOpenStPreview} />
         )}
 
@@ -239,7 +236,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
             {layananSubScreen === "menu" && (
               <PortalServicesMenu
                 styles={styles} colors={colors} r={r} shadowXs={shadowXs}
-                myAssetsList={myAssetsList} activeLoansList={activeLoansList} resolvedSisaCuti={resolvedSisaCuti} displayLeaveRequests={displayLeaveRequests}
+                myAssetsList={myAssetsList} activeLoansList={activeLoansList} resolvedSisaCuti={resolvedSisaCuti} displayLeaveRequests={leaveRequests}
                 setLayananSubScreen={setLayananSubScreen} setBmnActiveTab={setBmnActiveTab} setSbmModalVisible={setSbmModalVisible} />
             )}
             {/* SUB-VIEW 2: DEDICATED FULL SCREEN INVENTARIS BMN SAYA */}
@@ -256,7 +253,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
               <PortalLeaveView
                 styles={styles} colors={colors} r={r} shadowXs={shadowXs}
                 leaveBalance={leaveBalance} resolvedSisaCuti={resolvedSisaCuti} cutiPendingHari={cutiPendingHari} cutiYearFilter={cutiYearFilter}
-                displayLeaveRequests={displayLeaveRequests} setLayananSubScreen={setLayananSubScreen} setCutiModalVisible={setCutiModalVisible} setCutiYearFilter={setCutiYearFilter}
+                displayLeaveRequests={leaveRequests} setLayananSubScreen={setLayananSubScreen} setCutiModalVisible={setCutiModalVisible} setCutiYearFilter={setCutiYearFilter}
                 renderLeaveCardActions={renderLeaveCardActions} />
             )}
 

@@ -2,16 +2,23 @@ import { apiClient } from "@/lib/api/client";
 import type { ToneKey } from "./portalHelpers";
 
 export function resolveMobilePhotoUrl(rawUrl?: string | null): string | null {
-  if (!rawUrl) return null;
-  const gdriveMatch = rawUrl.match(/\/d\/([a-zA-Z0-9_-]+)/) || rawUrl.match(/[?&]id=([a-zA-Z0-9_-]+)/);
-  if (gdriveMatch) {
-    return `https://lh3.googleusercontent.com/d/${gdriveMatch[1]}`;
-  }
-  if (rawUrl.startsWith("/") && !rawUrl.startsWith("//")) {
+  const trimmed = rawUrl?.trim();
+  if (!trimmed) return null;
+  if (trimmed.startsWith("/") && !trimmed.startsWith("//")) {
     const origin = String(apiClient.defaults.baseURL || "").replace(/\/api\/?$/, "");
-    return origin ? `${origin}${rawUrl}` : rawUrl;
+    return origin ? `${origin}${trimmed}` : trimmed;
   }
-  return /^https?:\/\//i.test(rawUrl) ? rawUrl : null;
+  try {
+    const url = new URL(trimmed);
+    if (url.username || url.password) return null;
+    if (url.protocol === "https:" && (url.hostname === "drive.google.com" || url.hostname === "docs.google.com")) {
+      const id = (url.pathname.match(/\/d\/([a-zA-Z0-9_-]+)/) || [null, url.searchParams.get("id")])[1];
+      if (id && /^[a-zA-Z0-9_-]+$/.test(id)) return `https://lh3.googleusercontent.com/d/${id}`;
+    }
+    const allowHttp = typeof __DEV__ !== "undefined" && __DEV__;
+    if (url.protocol === "https:" || (url.protocol === "http:" && allowHttp)) return url.href;
+  } catch { /* Reject malformed and non-HTTP URLs. */ }
+  return null;
 }
 
 export function getPrimaryAssetPhoto(item: any, failedUrls: readonly string[] = []): { key: string; label: string; url: string } | null {

@@ -170,3 +170,23 @@ it('releases browser blob URLs on replacement, close and unmount without creatin
     replacements.forEach(([target,key],i) => { const descriptor=previous[i]; if(descriptor) Object.defineProperty(target,key,descriptor); else Reflect.deleteProperty(target,key); });
   }
 });
+
+it('prevents duplicate cancellation requests in the same frame, URL-encodes IDs, and suppresses post-unmount alerts', async () => {
+  mount();
+  let rejectCancel!: (error: Error) => void;
+  (apiClient.delete as jest.Mock).mockImplementation(() => new Promise((_resolve, reject) => { rejectCancel = reject; }));
+  act(() => model.setCancelLeaveTarget({ ...request, id: '17/../../admin' }));
+  let first!: Promise<void>, second!: Promise<void>;
+  act(() => {
+    first = model.handleConfirmCancelLeave();
+    second = model.handleConfirmCancelLeave();
+  });
+  expect(apiClient.delete).toHaveBeenCalledTimes(1);
+  expect(apiClient.delete).toHaveBeenCalledWith('/me/leave-requests/17%2F..%2F..%2Fadmin');
+  act(() => { tree!.unmount(); }); tree = undefined;
+  await act(async () => {
+    rejectCancel(new Error('Dummy late failure'));
+    await Promise.all([first, second]);
+  });
+  expect(Alert.alert).not.toHaveBeenCalled();
+});

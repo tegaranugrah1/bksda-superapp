@@ -27,8 +27,7 @@ export function PortalLeaveCardActions({
     const hasFormulir = Boolean(req.scan_formulir_path);
 
     return (
-      <>
-        <View style={[styles.leaveCardActions]}>
+      <View style={[styles.leaveCardActions]}>
           <TouchableOpacity
             disabled={!hasSuratIzin}
             style={[
@@ -84,8 +83,7 @@ export function PortalLeaveCardActions({
               Formulir Scan
             </Text>
           </TouchableOpacity>
-        </View>
-      </>
+      </View>
     );
   }
 

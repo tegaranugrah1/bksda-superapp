@@ -95,12 +95,12 @@ const MODULES: {
   },
 ];
 
-function getLiveGreeting(): { text: string; iconName: string } {
+function getLiveGreeting(): string {
   const hour = new Date().getHours();
-  if (hour >= 5 && hour < 11) return { text: "Selamat Pagi", iconName: "sunny-outline" };
-  if (hour >= 11 && hour < 15) return { text: "Selamat Siang", iconName: "sunny-outline" };
-  if (hour >= 15 && hour < 18) return { text: "Selamat Sore", iconName: "partly-sunny-outline" };
-  return { text: "Selamat Malam", iconName: "moon-outline" };
+  if (hour >= 5 && hour < 11) return "Selamat Pagi";
+  if (hour >= 11 && hour < 15) return "Selamat Siang";
+  if (hour >= 15 && hour < 18) return "Selamat Sore";
+  return "Selamat Malam";
 }
 
 function formatTodayIndo(): string {
@@ -121,7 +121,6 @@ export function PortalHomeTab({
   isLoanOverdue, onNavigateToModule, handleOpenStPreview, setActiveTab,
   setLayananSubScreen, setBmnActiveTab, setPinjamanModalVisible,
 }: PortalHomeTabProps) {
-  const displayStList = myStList;
   const resolvedName =
     userProfile?.name ||
     user?.name ||
@@ -148,13 +147,13 @@ export function PortalHomeTab({
     "—";
 
   const resolvedSisaCutiLabel =
-    resolvedSisaCuti == null ? "—" : `${resolvedSisaCuti ?? "—"} Hari`;
+    resolvedSisaCuti == null ? "—" : `${resolvedSisaCuti} Hari`;
 
-  const greetingMeta = getLiveGreeting();
+  const greetingText = getLiveGreeting();
   const todayIndo = formatTodayIndo();
 
   const accessibleModules = MODULES.filter((mod) => hasModule(user, mod.key));
-  const activeDutyItem = displayStList.find(isRunningSt) || displayStList[0];
+  const activeDutyItem = myStList.find(isRunningSt) || myStList[0];
   const isActiveDutyRunning = isRunningSt(activeDutyItem);
 
   const isReturnedLoan = (loan: any) =>
@@ -218,7 +217,7 @@ export function PortalHomeTab({
         <View style={styles.heroContent}>
           <View style={styles.heroHeadingRow}>
             <View style={styles.heroGreetingBody}>
-              <Text style={[styles.heroSalutation, { color: colors.textMuted }]}>{greetingMeta.text},</Text>
+              <Text style={[styles.heroSalutation, { color: colors.textMuted }]}>{`${greetingText},`}</Text>
               <Text style={[styles.heroGreeting, { color: colors.textDark }]} numberOfLines={2}>{resolvedName}</Text>
               <Text style={[styles.heroDate, { color: colors.textMuted }]}>{todayIndo}</Text>
             </View>
@@ -388,7 +387,7 @@ export function PortalHomeTab({
                 );
               })()}
               <Text style={[styles.activeDutyNumber, { color: colors.textMuted }]} numberOfLines={1}>
-                {activeDutyItem.nomor_surat || "ST.042/K.18/TU/KSA/03/2026"}
+                {activeDutyItem.nomor_surat || "-"}
               </Text>
             </View>
 

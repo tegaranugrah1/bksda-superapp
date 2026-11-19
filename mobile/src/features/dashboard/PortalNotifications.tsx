@@ -41,7 +41,7 @@ export function usePortalNotifications() {
     if (reading.current.has(item.id)) return false;
     reading.current.add(item.id);
     try {
-      await apiClient.post(`/portal/notifications/${item.id}/read`);
+      await apiClient.post(`/portal/notifications/${encodeURIComponent(String(item.id))}/read`);
       if (!mounted.current) return false;
       setItems(prev => prev.map(value => value.id === item.id ? {...value,read_at:new Date().toISOString()} : value));
       void refresh();

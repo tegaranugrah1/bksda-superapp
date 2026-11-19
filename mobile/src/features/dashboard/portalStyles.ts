@@ -941,24 +941,6 @@ export function createPortalStyles(r: ResponsivePortalMetrics) {
       fontVariant: ["tabular-nums"],
       marginTop: S.x1,
     },
-    ajukanCutiQuickBtn: {
-      flexDirection: "row",
-      alignItems: "center",
-      justifyContent: "center",
-      paddingVertical: S.x3,
-      borderRadius: R.inner,
-      marginTop: S.x2,
-    },
-    ajukanCutiQuickText: {
-      fontSize: T.sm,
-      fontWeight: "700",
-    },
-    leaveAlasanText: {
-      fontSize: T.xs,
-      fontStyle: "italic",
-      marginTop: S.x2,
-      lineHeight: r.lineHeight.body,
-    },
 
     // Dedicated Sub-Screens Styles (BMN & Cuti)
     subScreenHeader: {

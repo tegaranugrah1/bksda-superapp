@@ -35,6 +35,8 @@ export function usePortalLeaveActions({
   const [isCancellingLeave, setIsCancellingLeave] = useState(false);
   const [leaveScanModal, setLeaveScanModal] = useState<PortalLeaveScanState>({ visible: false, title: "", loading: false });
 
+  const mounted = React.useRef(true);
+  const cancelLock = React.useRef(false);
   const scanRequestId = React.useRef(0);
   const scanBlobUrl = React.useRef<string | null>(null);
   const releaseScanBlob = React.useCallback(() => {
@@ -42,18 +44,26 @@ export function usePortalLeaveActions({
     scanBlobUrl.current = null;
   }, []);
 
-  React.useEffect(() => () => {
+  const invalidateScans = React.useCallback(() => {
     scanRequestId.current++;
     releaseScanBlob();
   }, [releaseScanBlob]);
+
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+      invalidateScans();
+    };
+  }, [invalidateScans]);
 
   const closeLeaveScanModal = React.useCallback(() => {
-    scanRequestId.current++;
-    releaseScanBlob();
+    invalidateScans();
     setLeaveScanModal({ visible: false, title: "", loading: false });
-  }, [releaseScanBlob]);
+  }, [invalidateScans]);
 
   const handleOpenLeaveScan = React.useCallback(async (req: any, kind: "surat_izin" | "formulir") => {
+    if (!mounted.current) return;
     const requestId = ++scanRequestId.current;
     releaseScanBlob();
     const isSuratIzin = kind === "surat_izin";
@@ -64,11 +74,11 @@ export function usePortalLeaveActions({
       ? "Surat Izin Cuti Resmi (TTE Kepala Balai)"
       : "Scan Formulir Permohonan Cuti (TTD & Cap Balai)";
 
-    const endpoint = `/me/leave-requests/${req.id}/${isSuratIzin ? "scan-surat-izin" : "scan-formulir"}`;
+    const endpoint = `/me/leave-requests/${encodeURIComponent(String(req.id))}/${isSuratIzin ? "scan-surat-izin" : "scan-formulir"}`;
     setLeaveScanModal({ visible: true, title, fileName, loading: true });
     try {
       const response = await apiClient.get<any>(endpoint, { params: { preview: 1 } });
-      if (requestId !== scanRequestId.current) return;
+      if (!mounted.current || requestId !== scanRequestId.current) return;
       const dataUrl = response.data?.data_url || response.data?.data?.data_url;
       if (typeof dataUrl !== "string" || !/^data:(application\/pdf|image\/(png|jpeg|webp));base64,[A-Za-z0-9+/=\r\n]+$/.test(dataUrl)) {
         throw new Error("Format berkas scan tidak didukung.");
@@ -91,7 +101,7 @@ export function usePortalLeaveActions({
         loading: false,
       });
     } catch (err: any) {
-      if (requestId !== scanRequestId.current) return;
+      if (!mounted.current || requestId !== scanRequestId.current) return;
       const msg = err?.message || "Berkas scan belum diunggah atau tidak ditemukan.";
       setLeaveScanModal({
         visible: true,
@@ -104,14 +114,17 @@ export function usePortalLeaveActions({
   }, [releaseScanBlob]);
 
   const handleConfirmCancelLeave = React.useCallback(async () => {
-    if (!cancelLeaveTarget) return;
+    if (!cancelLeaveTarget || cancelLock.current || !mounted.current) return;
+    cancelLock.current = true;
     setIsCancellingLeave(true);
     try {
-      await apiClient.delete(`/me/leave-requests/${cancelLeaveTarget.id}`);
+      await apiClient.delete(`/me/leave-requests/${encodeURIComponent(String(cancelLeaveTarget.id))}`);
+      if (!mounted.current) return;
       setCancelLeaveTarget(null);
       fetchMyLeaveRequests();
       fetchMyLeaveBalance();
     } catch (err: any) {
+      if (!mounted.current) return;
       const msg = err?.message || "Gagal membatalkan permohonan cuti.";
       if (Platform.OS === "web" && typeof window !== "undefined") {
         window.alert(msg);
@@ -119,7 +132,8 @@ export function usePortalLeaveActions({
         Alert.alert("Gagal", msg);
       }
     } finally {
-      setIsCancellingLeave(false);
+      cancelLock.current = false;
+      if (mounted.current) setIsCancellingLeave(false);
     }
   }, [cancelLeaveTarget, fetchMyLeaveRequests, fetchMyLeaveBalance]);
 

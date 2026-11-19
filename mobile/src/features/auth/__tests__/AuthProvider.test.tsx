@@ -3,7 +3,7 @@ import renderer, { act } from 'react-test-renderer';
 import { AuthProvider, useAuth } from '../AuthProvider';
 import * as tokenStorage from '@/lib/auth/tokenStorage';
 import * as authApi from '../authApi';
-import { isReverbSubscribed, subscribeReverbChannel } from '@/lib/reverb';
+import { disconnectReverb, isReverbSubscribed, subscribeReverbChannel } from '@/lib/reverb';
 import { notifySession } from '@/lib/auth/sessionEvents';
 import { AppState } from 'react-native';
 
@@ -333,6 +333,34 @@ describe('AuthProvider', () => {
     await act(async () => { notifySession({ type: 'expired' }); });
     expect(capturedAuth.user).toBeNull(); expect(capturedAuth.token).toBeNull();
     expect(capturedAuth.securityRequirement).toBeNull();
+    act(() => tree.unmount());
+  });
+
+  it('clears local token, disconnects Reverb, and resets user before logout API finishes', async () => {
+    (tokenStorage.getToken as jest.Mock).mockResolvedValue('42|dummy-mobile-token');
+    (authApi.getMe as jest.Mock).mockResolvedValue(mockUser);
+    let finishLogout!: () => void;
+    (authApi.logout as jest.Mock).mockImplementation(() => new Promise<void>(resolve => { finishLogout = resolve; }));
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(<AuthProvider><TestConsumer /></AuthProvider>);
+      await flushPromises();
+    });
+    let pendingLogout!: Promise<void>;
+    await act(async () => {
+      pendingLogout = capturedAuth.logout();
+      await flushPromises();
+    });
+    expect(tokenStorage.clearToken).toHaveBeenCalled();
+    expect(disconnectReverb).toHaveBeenCalled();
+    expect(capturedAuth.user).toBeNull();
+    expect(capturedAuth.token).toBeNull();
+    expect(authApi.logout).toHaveBeenCalledWith('42|dummy-mobile-token');
+    await act(async () => {
+      finishLogout();
+      await pendingLogout;
+    });
+    expect(capturedAuth.isLoading).toBe(false);
     act(() => tree.unmount());
   });
 

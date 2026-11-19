@@ -3723,3 +3723,26 @@ Setelah semua command clean:
 - Pengguna meminta langsung update progres dan commit. Perubahan disimpan sebagai checkpoint lokal di codex/portal-security-pentest; belum push/merge/deploy. Rincian reproduksi: docs/mobile-portal-refactor.md.
 
 - Graph kode tahap 15 diperbarui setelah source/tes final: 15.909 node, 30.098 edge dan 1.052 komunitas, AST tanpa LLM.
+
+
+## Pembaruan Sesi 19 November 2026 — Bagian 190 Audit Keamanan & Ponytail Review Portal Mobile
+
+- Review terfokus portal mobile menggunakan `security-audit` (mode guidance) dan `ponytail-review` pada basis `e6fc85dd`. Desain UI yang disetujui (warna, bentuk kartu, radius, padding/margin, spacing, font, header, bottom nav, dan animasi) dipertahankan; tidak menambah dependency atau mengubah backend, database, storage nyata, maupun konfigurasi produksi.
+- **Perbaikan Security Audit:**
+  - `AuthProvider.tsx` & `authApi.ts`: `logout()` mengakhiri sesi lokal (`endSession()`), menaikkan `sessionVersion`/`sessionEpoch`, memutus Reverb, dan menghapus token sebelum menunggu request `POST /logout`, sambil meneruskan token sebelumnya lewat header `Authorization` eksplisit agar proses logout tidak membuka jeda akses sesi/file lama.
+  - `TwoFactorSetup.tsx`: membersihkan state `secret` TOTP segera setelah `POST /me/2fa/confirm` berhasil.
+  - Penghapusan PII pegawai nyata & fallback dokumen fiktif pada bundle/pratinjau klien: `FormulirCutiPrintModal.tsx` (hapus fallback nama/NIP/jabatan pribadi, angka kuota `12`, serta `CUTI/.../001`), `PratinjauSuratTugasModal.tsx` (`formatNIP(null)` -> `"-"`, hapus fallback array dua pegawai, nomor/lokasi/tanggal fiktif, dan pakai `data.id` sebagai fallback nama berkas unduhan), `PortalHomeTab.tsx` & `PortalTasksTab.tsx` (fallback nomor `"-"`, bukan `ST.042/...`), serta `DashboardScreen.tsx` (fallback `'Pengguna BKSDA'` / `'—'`).
+  - `portalAssetHelpers.ts`: `resolveMobilePhotoUrl` memproses path relatif API terlebih dahulu, membatasi penulisan ulang ke `lh3.googleusercontent.com` hanya untuk host `https://drive.google.com` dan `docs.google.com`, menolak userinfo (`user:pass@`), serta menolak skema `http:` di luar `__DEV__`.
+  - `usePortalLeaveActions.ts`, `PortalLeaveModals.tsx`, & `PortalNotifications.tsx`: menambahkan `mounted` ref, `cancelLock` untuk mencegah pembatalan ganda, `invalidateScans`, `encodeURIComponent` pada ID path (`/me/leave-requests/{id}/...` & `/portal/notifications/{id}/read`), pembersihan `localUri` beserta supresi alert sesi usang saat membuka PDF native, serta guard prefix `blob:` + `rel="noopener"` pada unduhan web.
+- **Perbaikan Ponytail Review & Dead Code:**
+  - Menghapus 9 berkas yatim (0 referensi di luar test internal): `mobile/src/features/dashboard/components/` (`AlertCard.tsx`, `MetricCard.tsx`, `ProfileSummary.tsx`, `QuickActions.tsx` beserta 4 berkas `__tests__`) dan `mobile/src/components/ui/FloatingNav.tsx` (-1.175 baris).
+  - Menghapus 3 style tidak terpakai pada `portalStyles.ts` (`ajukanCutiQuickBtn`, `ajukanCutiQuickText`, `leaveAlasanText`, -18 baris).
+  - Menyederhanakan duplikasi dan alias/fragment berlebih pada `PortalAssetsView.tsx` (`matchesSearch`), `PortalDashboardScreen.tsx`, `PortalHomeTab.tsx`, `PortalLeaveCardActions.tsx`, `FormulirCutiPrintModal.tsx`, dan `PratinjauSuratTugasModal.tsx` (total diff tracked `mobile/src`: 185 insertions, 1.307 deletions pada 28 berkas, ditambah `portalSecurityHardening.test.tsx` 110 baris).
+- **Verifikasi Sandbox & Bukti Statis:**
+  - Semua eksekusi target berjalan sekuensial di Docker sandbox lokal `bksda-security-sandbox:browser` (`--network=none --ipc=none --read-only --user=65534:65534 --cap-drop=ALL --security-opt=no-new-privileges`, env allowlist, tmpfs `/scratch`, limit CPU/RAM/PID/fd/file, timeout 90 detik) dengan data/fixture dummy:
+    - **Jest: 12 suite, 73/73 tes lolos, exit 0** (Batch auth: 4 suite / 23 tes; Batch files/nav: 4 suite / 31 tes; `portalSecurityHardening.test.tsx`: 1 suite / 3 tes; `usePortalLeaveActions.test.tsx` + `PortalNotifications.test.tsx`: 2 suite / 13 tes; `PortalAssetsView.photos.test.tsx`: 1 suite / 3 tes).
+    - **TypeScript (`tsc -p /source/tsconfig.json --noEmit`)**: exit 0 (**0 diagnostik**).
+    - **ESLint portabel (`--max-warnings=0`)** pada seluruh 16 berkas source mobile yang diubah: exit 0 (**0 warning/error**; memakai override resolver Node/no-unresolved karena binding native Linux host tidak tersedia).
+  - Pemeriksaan AST `style`/`className` pada 11 berkas TSX UI yang disentuh (CRLF dinormalisasi): **11/11 identik** terhadap `e6fc85dd`. Diff `portalStyles.ts` hanya menghapus 3 style mati; 0 import rusak di `mobile/src` dan `frontend/tests`.
+  - **Batas cakupan:** Belum menjalankan build aplikasi penuh, Playwright E2E live, pemeriksaan piksel visual, pengujian perangkat fisik, atau tes backend (source backend tidak diubah).
+- **Graphify & Status Git:** Graph kode diperbarui (`graphify update .`): **15.890 node, 30.067 edge, 1.043 komunitas** (AST tanpa LLM). Perubahan disimpan sebagai commit lokal pada `codex/portal-security-pentest`; belum push/merge/deploy. Detail reproduksi: [docs/mobile-portal-refactor.md](docs/mobile-portal-refactor.md).

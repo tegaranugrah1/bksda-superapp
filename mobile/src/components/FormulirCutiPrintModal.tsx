@@ -137,9 +137,9 @@ function getKotaAtasanFromSatuanKerja(satuanKerja?: string, resor?: string | nul
 function buildFormulirCutiHtml(data: LeaveRequestPrintData): string {
   data = escapeDocumentData(data);
   const emp: NonNullable<LeaveRequestPrintData["employee"]> = data.employee || {
-    nama_lengkap: "TEGAR ANUGRAH, A.Md.Kom.",
-    nip: "19990707 202506 1 006",
-    jabatan: "PRANATA KOMPUTER TERAMPIL",
+    nama_lengkap: "-",
+    nip: "-",
+    jabatan: "-",
     satuan_kerja: "Balai KSDA Kalimantan Timur",
   };
 
@@ -155,10 +155,6 @@ function buildFormulirCutiHtml(data: LeaveRequestPrintData): string {
   const isMelahirkan = strMatch(data.jenis_cuti, "melahirkan");
   const isPenting = strMatch(data.jenis_cuti, "penting");
   const isLuarTanggungan = strMatch(data.jenis_cuti, "luar");
-
-  const statusStr = (data.status || "PENGAJUAN").toUpperCase();
-  const isSetuju = statusStr === "DISETUJUI";
-  const isTolak = statusStr === "DITOLAK";
 
   const currentYear = new Date().getFullYear();
 
@@ -357,7 +353,7 @@ function buildFormulirCutiHtml(data: LeaveRequestPrintData): string {
                       </tr>
                       <tr>
                         <td>N</td>
-                        <td style="font-weight: bold;">${data.sisa_n0 ?? 12}</td>
+                        <td style="font-weight: bold;">${data.sisa_n0 ?? "-"}</td>
                         <td style="text-align: left; padding-left: 8px;">Tahun ${currentYear}</td>
                       </tr>
                     </tbody>
@@ -415,8 +411,8 @@ function buildFormulirCutiHtml(data: LeaveRequestPrintData): string {
                 <td style="text-align: center; vertical-align: bottom; padding: 6px; white-space: nowrap;">
                   <div>Hormat Saya,</div>
                   <div style="height: 40px;"></div>
-                  <div class="sig-name">${emp.nama_lengkap}</div>
-                  <div style="font-size: 9pt;">NIP. ${emp.nip}</div>
+                  <div class="sig-name">${emp.nama_lengkap || '-'}</div>
+                  <div style="font-size: 9pt;">NIP. ${emp.nip || '-'}</div>
                 </td>
               </tr>
             </tbody>
@@ -527,7 +523,7 @@ export const FormulirCutiPrintModal: React.FC<FormulirCutiPrintModalProps> = ({
 
   if (!data) return null;
 
-  const nomorPengajuan = data.nomor_pengajuan || `CUTI/${new Date().getFullYear()}/001`;
+  const nomorPengajuan = data.nomor_pengajuan || "Belum bernomor";
   const htmlContent = buildFormulirCutiHtml(data);
 
   const handlePrint = async () => {
