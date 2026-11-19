@@ -25,3 +25,41 @@ it('loads the unread count and marks a notification once while a request is pend
   expect(model.unread).toBe(3); expect(model.items[0].read_at).toBeTruthy();
   act(() => tree.unmount());
 });
+
+it.each(['success', 'failure'])('ignores an older notification refresh %s', async outcome => {
+  let finish!: (value: unknown) => void;
+  let fail!: (error: Error) => void;
+  (apiClient.get as jest.Mock).mockReturnValueOnce(new Promise((resolve, reject) => { finish = resolve; fail = reject; }))
+    .mockResolvedValueOnce({ data: { data: [{ id: 2, title: 'Dummy latest' }], meta: { unread_count: 2 } } });
+  let tree!: renderer.ReactTestRenderer;
+  await act(async () => { tree = renderer.create(<Consumer />); });
+  await act(async () => { await model.refresh(); });
+  await act(async () => {
+    if (outcome === 'success') finish({ data: { data: [{ id: 1 }], meta: { unread_count: 9 } } });
+    else fail(new Error('Dummy stale failure'));
+  });
+  expect(model.items[0].id).toBe(2);
+  expect(model.unread).toBe(2);
+  expect(model.loading).toBe(false);
+  expect(model.error).toBe('');
+  act(() => tree.unmount());
+});
+
+it('does not continue a notification action after its portal has unmounted', async () => {
+  const notification = { id: 8, title: 'Dummy old notice', type: 'cuti' };
+  (apiClient.get as jest.Mock).mockResolvedValue({ data: { data: [notification] } });
+  let finish!: (value: unknown) => void;
+  (apiClient.post as jest.Mock).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  let tree!: renderer.ReactTestRenderer;
+  await act(async () => { tree = renderer.create(<Consumer />); });
+  const previous = model;
+  const pending = previous.markRead(notification);
+  act(() => tree.unmount());
+  finish({ data: { unread_count: 0 } });
+  expect(await pending).toBe(false);
+  (apiClient.get as jest.Mock).mockClear();
+  await previous.refresh();
+  expect(await previous.markRead(notification)).toBe(false);
+  expect(apiClient.get).not.toHaveBeenCalled();
+  expect(apiClient.post).toHaveBeenCalledTimes(1);
+});

@@ -81,3 +81,43 @@ it('preserves the existing failure behavior without inventing assets or leave en
   expect(model.activeLoansList).toEqual([]);
   expect(model.myStList).toBe(previousLetters);
 });
+
+it.each(['success', 'failure'])('ignores an older refresh %s for all five personal loaders', async outcome => {
+  await act(async () => { tree = renderer.create(<Consumer person={employee} />); await flush(); });
+  const pending = new Map<string, { resolve: (value: unknown) => void; reject: (error: Error) => void }[]>();
+  (apiClient.get as jest.Mock).mockImplementation((url: string) => new Promise((resolve, reject) => {
+    pending.set(url, [...(pending.get(url) || []), { resolve, reject }]);
+  }));
+  await act(async () => { model.refreshAllPortalData(); model.refreshAllPortalData(); });
+  const response = (url: string, id: number) => ({ data: { data: url.startsWith('/me/leave-balance')
+    ? { sisa_cuti_tersedia: id } : url === '/me/dashboard' ? { my_assets: [{ id: id + 100 }] } : [{ id }] } });
+  await act(async () => { for (const [url, requests] of pending) requests[1].resolve(response(url, 2)); });
+  await act(async () => {
+    for (const [url, requests] of pending) {
+      if (outcome === 'success') requests[0].resolve(response(url, 1));
+      else requests[0].reject(new Error('Dummy stale failure'));
+    }
+  });
+  expect(pending.size).toBe(5);
+  expect(model.myStList[0].id).toBe(2);
+  expect(model.leaveRequests[0].id).toBe(2);
+  expect(model.leaveBalance.sisa_cuti_tersedia).toBe(2);
+  expect(model.myAssetsList[0].id).toBe(2);
+  expect(model.activeLoansList[0].id).toBe(102);
+});
+
+it('invalidates a pending balance when the employee becomes ineligible and stops requests after unmount', async () => {
+  let finish!: (value: unknown) => void;
+  const reply = (apiClient.get as jest.Mock).getMockImplementation()!;
+  (apiClient.get as jest.Mock).mockImplementation((url: string) => url.startsWith('/me/leave-balance')
+    ? new Promise(resolve => { finish = resolve; }) : reply(url));
+  await act(async () => { tree = renderer.create(<Consumer person={employee} />); });
+  await act(async () => { tree!.update(<Consumer person={{ ...employee, nip: 'MMP-001' }} />); });
+  await act(async () => { finish({ data: { data: { sisa_cuti_tersedia: 99 } } }); });
+  expect(model.leaveBalance).toBeNull();
+  const previous = model;
+  act(() => tree!.unmount()); tree = undefined;
+  (apiClient.get as jest.Mock).mockClear();
+  await act(async () => { previous.refreshAllPortalData(); });
+  expect(apiClient.get).not.toHaveBeenCalled();
+});

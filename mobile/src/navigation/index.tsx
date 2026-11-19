@@ -32,7 +32,7 @@ export default function RootNavigation() {
     );
   }
 
-  if (user && securityRequirement) return <View style={{flex:1,backgroundColor:colors.background}}>
+  if (user && securityRequirement) return <View key={user.id} style={{flex:1,backgroundColor:colors.background}}>
     {securityRequirement === 'must_change_password'
       ? <ChangePasswordModal visible mandatory onClose={() => {}} onSuccessLogout={() => {void logout();}} />
       : <TwoFactorSetup onDone={refreshUser} onLogout={logout} />}
@@ -40,6 +40,7 @@ export default function RootNavigation() {
 
   return (
     <Stack.Navigator
+      key={user ? `${user.id}:${user.employee?.id ?? ''}` : 'guest'}
       screenOptions={{
         headerShown: false,
       }}

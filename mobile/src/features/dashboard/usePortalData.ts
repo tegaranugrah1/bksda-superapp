@@ -9,18 +9,27 @@ import type { LeaveRequestPrintData } from "@/components/FormulirCutiPrintModal"
 
 /** Personal portal data stays mounted across tabs; refreshing does not reset UI state. */
 export function usePortalData(employee?: Employee | null) {
+  const mounted = React.useRef(true);
+  const requests = React.useRef({ leaves: 0, balance: 0, assets: 0, loans: 0, letters: 0 });
+  React.useEffect(() => {
+    mounted.current = true;
+    return () => { mounted.current = false; };
+  }, []);
   const [myStList, setMyStList] = useState<PratinjauSuratTugasItem[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequestPrintData[]>([]);
   const [leaveBalance, setLeaveBalance] = useState<any>(null);
 
   // 1. Employee Leave Requests (GET /me/leave-requests)
   const fetchMyLeaveRequests = React.useCallback(async () => {
+    if (!mounted.current) return;
+    const request = ++requests.current.leaves;
     try {
       const response = await apiClient.get<any>("/me/leave-requests");
+      if (!mounted.current || request !== requests.current.leaves) return;
       const list = Array.isArray(response.data?.data) ? response.data.data : response.data || [];
       setLeaveRequests(list);
     } catch {
-      setLeaveRequests([]);
+      if (mounted.current && request === requests.current.leaves) setLeaveRequests([]);
     }
   }, []);
 
@@ -28,6 +37,8 @@ export function usePortalData(employee?: Employee | null) {
   const canFetchLeaveBalance = !!employee &&
     !employee?.nip?.toUpperCase().startsWith("MMP-");
   const fetchMyLeaveBalance = React.useCallback(async () => {
+    if (!mounted.current) return;
+    const request = ++requests.current.balance;
     if (!canFetchLeaveBalance) {
       setLeaveBalance(null);
       return;
@@ -35,10 +46,11 @@ export function usePortalData(employee?: Employee | null) {
     try {
       const year = new Date().getFullYear();
       const response = await apiClient.get<any>(`/me/leave-balance?year=${year}`);
+      if (!mounted.current || request !== requests.current.balance) return;
       const data = response.data?.data || response.data || {};
       setLeaveBalance(data);
     } catch {
-      setLeaveBalance(null);
+      if (mounted.current && request === requests.current.balance) setLeaveBalance(null);
     }
   }, [canFetchLeaveBalance]);
 
@@ -46,12 +58,15 @@ export function usePortalData(employee?: Employee | null) {
   const [assignedAssetsList, setAssignedAssetsList] = useState<any[]>([]);
 
   const fetchMyAssets = React.useCallback(async () => {
+    if (!mounted.current) return;
+    const request = ++requests.current.assets;
     try {
       const response = await apiClient.get<any>("/me/assets");
+      if (!mounted.current || request !== requests.current.assets) return;
       const list = Array.isArray(response.data?.data) ? response.data.data : response.data || [];
       setAssignedAssetsList(list);
     } catch {
-      setAssignedAssetsList([]);
+      if (mounted.current && request === requests.current.assets) setAssignedAssetsList([]);
     }
   }, []);
 
@@ -65,21 +80,27 @@ export function usePortalData(employee?: Employee | null) {
   const [loanCheckNowTs, setLoanCheckNowTs] = useState(() => Date.now());
 
   const fetchActiveLoans = React.useCallback(async () => {
+    if (!mounted.current) return;
+    const request = ++requests.current.loans;
     setLoanCheckNowTs(Date.now());
     try {
       const response = await apiClient.get<any>("/me/dashboard");
+      if (!mounted.current || request !== requests.current.loans) return;
       const raw = response.data?.data || response.data || {};
       const loans = Array.isArray(raw.my_assets) ? raw.my_assets : [];
       setActiveLoansList(loans);
     } catch {
-      setActiveLoansList([]);
+      if (mounted.current && request === requests.current.loans) setActiveLoansList([]);
     }
   }, []);
 
   // 5. Employee Surat Tugas (GET /surat-tugas/my)
   const fetchMySt = React.useCallback(async () => {
+    if (!mounted.current) return;
+    const request = ++requests.current.letters;
     try {
       const response = await apiClient.get<any>("/surat-tugas/my");
+      if (!mounted.current || request !== requests.current.letters) return;
       if (response.data && Array.isArray(response.data.data)) {
         setMyStList(response.data.data);
       }

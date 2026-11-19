@@ -14,8 +14,7 @@ import {
 } from "../../theme/ThemeContext";
 import { AnimateUiScreen } from "../../components/motion/AnimateUi";
 import { useAuth } from "../auth/AuthProvider";
-import { apiClient } from "../../lib/api/client";
-import { PratinjauSuratTugasModal, PratinjauSuratTugasItem } from "../../components/PratinjauSuratTugasModal";
+import { PratinjauSuratTugasModal } from "../../components/PratinjauSuratTugasModal";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { ChangePasswordModal } from "../profile/ChangePasswordModal";
 import { ProfileSettingsModal, type ProfileSetting } from "../profile/ProfileSettingsModal";
@@ -40,6 +39,7 @@ import { usePortalData } from "./usePortalData";
 import { PortalTasksTab, type PortalTaskFilter } from "./PortalTasksTab";
 import { PortalLeaveCardActions } from "./PortalLeaveCardActions";
 import { usePortalLeaveActions } from "./usePortalLeaveActions";
+import { usePortalAssignmentPreview } from "./usePortalAssignmentPreview";
 export { extractSuratTugasDalamRangka } from "./portalHelpers";
 
 interface PortalDashboardScreenProps {
@@ -135,20 +135,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
   // Surat Tugas filter: 'all' | 'running' | 'completed'
   const [stFilter, setStFilter] = useState<PortalTaskFilter>("all");
 
-  const [selectedPreviewSt, setSelectedPreviewSt] = useState<PratinjauSuratTugasItem | null>(null);
-
-  const handleOpenStPreview = React.useCallback(async (stItem: any) => {
-    setSelectedPreviewSt(stItem);
-    if (stItem?.id) {
-      try {
-        const response = await apiClient.get<any>(`/surat-tugas/my/${stItem.id}`);
-        const detail = response.data?.data || response.data;
-        if (detail) {
-          setSelectedPreviewSt(detail);
-        }
-      } catch {}
-    }
-  }, []);
+  const { selectedPreviewSt, handleOpenStPreview, closeStPreview } = usePortalAssignmentPreview();
 
   // Layanan Sub-screens: 'menu' (cards) | 'bmn' (inventaris bmn screen) | 'cuti' (riwayat cuti screen)
   const [layananSubScreen, setLayananSubScreen] = useState<PortalServiceScreen>("menu");
@@ -338,7 +325,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
       <PratinjauSuratTugasModal
         visible={!!selectedPreviewSt}
         data={selectedPreviewSt}
-        onClose={() => setSelectedPreviewSt(null)}
+        onClose={closeStPreview}
       />
 
       {/* Formulir Pengajuan Cuti Baru Modal */}

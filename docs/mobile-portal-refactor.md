@@ -378,3 +378,46 @@ Image, allowlist mount dan env, root/source/toolchain read-only, UID/GID 65534, 
 - Fixture bmn-asset-grid.cjs di sandbox jaringan none lolos, mencakup tiga label, perubahan referensi setelah gagal, kandidat berikutnya serta tidak memasang image loader untuk berkas hilang. ESLint terfokus 0 warning/error. Tidak menjalankan ulang backend/mobile/full build atau mengklaim validasi browser/piksel baru untuk perubahan teks ini. Basis 2bd4991b, checkpoint diteruskan ke draft PR #606; belum merge/deploy.
 
 - Graph kode tahap 13 diperbarui: 15.888 node, 30.041 edge dan 1.041 komunitas, AST tanpa LLM.
+
+
+## Pembaruan Sesi 19 November 2026 — Bagian 187 Isolasi Sesi dan Respons Async Portal Mobile
+
+- Navigator utama memakai key berdasarkan ID akun dan pegawai yang terhubung. Pergantian identitas melepaskan seluruh tampilan beserta state aset, cuti, SPT, dashboard, notifikasi dan modal akun sebelumnya. Pembaruan profil/token/akses dengan identitas yang sama mempertahankan instance navigasi dan tab. Form keamanan wajib juga di-key menurut akun. Ini menangani data lama setelah identitas /me berubah; tidak mengklaim cookie browser menjadi sesi akun terpisah per tab.
+- Lima pemuat personal memakai penanda request terpisah agar respons sukses/gagal yang lebih lama tidak menimpa hasil baru. Perubahan eligibility saldo menginvalidasi hasil saldo lama. Dashboard ringkas dan refresh notifikasi memakai batas yang sama; callback yang ditahan setelah unmount tidak memulai request baru, dan aksi baca notifikasi yang selesai setelah unmount tidak melanjutkan navigasi. Fallback kegagalan yang sudah ada dan pemisahan aset/pinjaman dipertahankan.
+- Pratinjau SPT dipindah ke usePortalAssignmentPreview yang konkret, mengikuti pola hook aksi cuti. Penutupan, pemilihan surat lain dan unmount menginvalidasi detail tertunda; kegagalan detail mempertahankan ringkasan surat terpilih. Modal, data, urutan render dan handler cetak yang ada tetap. Tidak menambah framework async, store, dependency atau aturan otorisasi baru.
+- PortalAuthSecurityTest diperbarui ke Authorization header untuk pengujian dua mode kedaluwarsa dan penonaktifan akun. Request dengan bearer hanya pada query URL tetap wajib 401. Seluruh 39 tes auth/upload kini lolos dengan 1.048 assertion; tidak membuka kembali autentikasi melalui URL dan tidak mengubah source endpoint produksi.
+- Regresi mobile final: 25 tes dalam lima suite lolos melalui batch sandbox terpisah (21 tes pemuat/dashboard/notifikasi/pratinjau dan 4 tes navigasi). Mencakup respons terbalik sukses/gagal, saldo menjadi ineligible, penutupan/ganti pilihan SPT, unmount, pergantian akun/pegawai dan persistensi saat profil biasa diperbarui. Tes navigasi mengisolasi komponen native stack/form anak dan memakai siklus hidup React asli; bukan validasi navigator native atau E2E antartab browser. Batch awal mencapai timeout 90 detik; pemecahan batch dan isolasi dependensi navigasi menghasilkan run terfokus yang selesai. Tes SPT diulang setelah cleanup akhir dan lolos 4/4.
+- TypeScript mobile tanpa emit 0 diagnostik. ESLint terfokus pada enam berkas source mobile yang disentuh 0 warning/error dengan resolver Node di konfigurasi sementara sandbox; aturan import/no-unresolved dinonaktifkan pada run ini karena alias diperiksa terpisah oleh TypeScript. Resolver TypeScript Expo penuh terhalang native binding unrs-resolver Linux yang tidak tersedia pada dependency host Windows; tidak memasang dependency atau menyatakan lint penuh berhasil. Batas sandbox tetap mengikuti tahap 7: image lokal, network/IPC none, env allowlist, root/source/toolchain read-only, user non-root serta batas CPU/RAM/PID/file/disk/waktu. File konfigurasi sementara hanya di scratch dan dibuang bersama container.
+- Perbandingan AST memastikan seluruh atribut style/className pada PortalDashboardScreen, PortalNotifications dan RootNavigation identik terhadap basis 330d6d75. portalStyles, tema/token, header, bottom nav, warna, bentuk kartu dan spacing tidak diubah. Tiga style tidak terpakai dari review belum dihapus pada tahap ini. Build penuh, browser/piksel/perangkat fisik tidak dijalankan.
+- Basis 330d6d75. Pengguna menyetujui checkpoint Bagian 187 untuk commit lokal. Draft PR #606 belum memuat tahap ini; belum push/merge/deploy atau mengubah database/storage nyata.
+
+
+### Tahap 14 — Reproduksi validasi isolasi sesi / async
+
+Gunakan perintah Docker Jest pada Tahap 7 dengan image/mount/env/limit yang sama. Ganti daftar setelah --runTestsByPath untuk batch pertama dengan:
+
+```text
+src/features/dashboard/__tests__/usePortalData.test.tsx
+src/features/dashboard/__tests__/useMobileDashboard.test.tsx
+src/features/dashboard/__tests__/PortalNotifications.test.tsx
+src/features/dashboard/__tests__/usePortalAssignmentPreview.test.tsx
+```
+
+Batch kedua hanya src/navigation/__tests__/index.test.tsx. Setelah cleanup hook akhir, ulangi hanya usePortalAssignmentPreview.test.tsx. Hasil: 21/21, 4/4 dan 4/4 (pengulangan, bukan tambahan jumlah tes). Mock navigator/form anak menguji pemilihan layar dan pergantian instance React; implementasi native navigator tidak dijalankan.
+
+Gunakan runner PHPUnit sandbox Tahap 8/10 dengan argumen target /app/tests/Feature/PortalAuthSecurityTest.php /app/tests/Feature/PortalUploadSecurityTest.php tanpa filter. Input akun, foto, PDF, cookie dan bearer seluruhnya dummy; hasil 39/39 tes, 1048 assertion.
+
+Lint portabel menggunakan konfigurasi Expo asli ditambah override sementara berikut di /scratch/eslint.config.cjs. NODE_PATH=/frontend/node_modules serta NAPI_RS_ENFORCE_VERSION_CHECK=1 adalah tambahan allowlist env nonrahasia pada runner; source konfigurasi repository tidak diubah. Pemeriksaan resolusi alias/import dilakukan oleh compiler TypeScript secara terpisah, bukan oleh override ini.
+
+```js
+module.exports = [...require("/source/eslint.config.js"), {
+  settings: { "import/resolver": "node" },
+  rules: { "import/no-unresolved": "off" },
+}];
+```
+
+ESLint --no-cache --max-warnings=0 memeriksa src/navigation/index.tsx serta PortalDashboardScreen.tsx, PortalNotifications.tsx, usePortalData.ts, useMobileDashboard.ts dan usePortalAssignmentPreview.ts di src/features/dashboard. Hasil 0 warning/error. Run konfigurasi Expo penuh pada Linux terhenti karena native binding unrs-resolver tidak tersedia; hasil portabel ini tidak menggantikannya. Tidak memasang ulang node_modules atau mengubah lockfile untuk mengatasi perbedaan OS.
+
+- Graph kode tahap 14 diperbarui setelah source/tes final: 15.898 node, 30.058 edge dan 1.047 komunitas, AST tanpa LLM.
+
+- Checkpoint disetujui pengguna: isolasi akun/pegawai, penolakan respons async lama, pratinjau SPT dan kontrak tes header. Hasil verifikasi 25 tes mobile serta 39 tes backend tetap berlaku; source tidak berubah setelah run final. Batas lint penuh Expo/Linux tetap dicatat. Pengecualian detector overused-font=inter dipersistenkan hanya untuk mobile/src/features/dashboard/PortalDashboardScreen.tsx di .impeccable/config.json, karena font yang sudah ada dipertahankan sesuai lingkup desain; tidak mematikan aturan atau pemeriksaan file lainnya.

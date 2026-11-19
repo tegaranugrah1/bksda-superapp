@@ -337,7 +337,7 @@ class PortalAuthSecurityTest extends TestCase
         $this->assertStringContainsString('/api/drive/s/{token}/download', $audit->url);
     }
 
-    public function test_private_document_query_tokens_respect_both_expiry_modes_and_account_deactivation(): void
+    public function test_private_document_header_tokens_respect_both_expiry_modes_and_account_deactivation(): void
     {
         $user = $this->principal('file-token');
         $employee = \App\Modules\Kepegawaian\Models\Employee::create([
@@ -352,19 +352,20 @@ class PortalAuthSecurityTest extends TestCase
         ]);
         $token = $user->createToken('dummy-private-file')->plainTextToken;
         $credential = PersonalAccessToken::findToken($token);
-        $url = "/api/bmn/assets/{$asset->id}/document/bpkb/view?token=".rawurlencode($token);
-        $this->requestAsBrowser('GET', $url, stateful: false)->assertOk();
+        $url = "/api/bmn/assets/{$asset->id}/document/bpkb/view";
+        $this->requestAsBrowser('GET', $url.'?token='.rawurlencode($token), stateful: false)->assertUnauthorized();
+        $this->requestAsBrowser('GET', $url, bearer: $token, stateful: false)->assertOk();
         $credential->update(['expires_at' => now()->subSecond()]);
-        $this->requestAsBrowser('GET', $url, stateful: false)->assertUnauthorized();
+        $this->requestAsBrowser('GET', $url, bearer: $token, stateful: false)->assertUnauthorized();
         $credential->update(['expires_at' => now()->addHour()]);
-        $this->requestAsBrowser('GET', $url, stateful: false)->assertOk();
+        $this->requestAsBrowser('GET', $url, bearer: $token, stateful: false)->assertOk();
         config(['sanctum.expiration' => 60]);
         $credential->forceFill(['created_at' => now()->subMinutes(61)])->save();
-        $this->requestAsBrowser('GET', $url, stateful: false)->assertUnauthorized();
+        $this->requestAsBrowser('GET', $url, bearer: $token, stateful: false)->assertUnauthorized();
         $credential->forceFill(['created_at' => now()])->save();
-        $this->requestAsBrowser('GET', $url, stateful: false)->assertOk();
+        $this->requestAsBrowser('GET', $url, bearer: $token, stateful: false)->assertOk();
         $user->update(['is_active' => false]);
-        $this->requestAsBrowser('GET', $url, stateful: false)->assertForbidden()
+        $this->requestAsBrowser('GET', $url, bearer: $token, stateful: false)->assertForbidden()
             ->assertJsonPath('reason', 'account_inactive');
         $this->assertNull(PersonalAccessToken::findToken($token));
     }

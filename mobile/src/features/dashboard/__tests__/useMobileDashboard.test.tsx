@@ -8,6 +8,7 @@ jest.mock('@/lib/api/client', () => ({
     get: jest.fn(),
   },
 }));
+jest.mock('@/hooks/useReverbRefresh', () => ({ useReverbRefresh: jest.fn() }));
 
 describe('useMobileDashboard', () => {
   let capturedResult: any = null;
@@ -136,5 +137,28 @@ describe('useMobileDashboard', () => {
     act(() => {
       tree.unmount();
     });
+  });
+
+  it.each(['success', 'failure'])('ignores an older dashboard %s after a newer result', async outcome => {
+    let finish!: (value: unknown) => void;
+    let fail!: (error: Error) => void;
+    (apiClient.get as jest.Mock).mockReturnValueOnce(new Promise((resolve, reject) => { finish = resolve; fail = reject; }))
+      .mockResolvedValueOnce({ data: { data: { profile: { id: 2 } } } });
+    let tree!: renderer.ReactTestRenderer;
+    await act(async () => { tree = renderer.create(<TestComponent />); });
+    await act(async () => { await capturedResult.refetch(); });
+    await act(async () => {
+      if (outcome === 'success') finish({ data: { data: { profile: { id: 1 } } } });
+      else fail(new Error('Dummy stale failure'));
+      await flushPromises();
+    });
+    expect(capturedResult.data.profile.id).toBe(2);
+    expect(capturedResult.error).toBeUndefined();
+    expect(capturedResult.isLoading).toBe(false);
+    const previous = capturedResult;
+    act(() => tree.unmount());
+    (apiClient.get as jest.Mock).mockClear();
+    await previous.refetch();
+    expect(apiClient.get).not.toHaveBeenCalled();
   });
 });
