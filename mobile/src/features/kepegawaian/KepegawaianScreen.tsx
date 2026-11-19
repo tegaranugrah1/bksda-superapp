@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -20,17 +20,53 @@ import { EmployeeAccessModal } from "./EmployeeAccessModal";
 import { useAuth } from "../auth/AuthProvider";
 import { apiClient } from "../../lib/api/client";
 
+type EmployeeCategory = "PNS" | "PPPK" | "MMP";
+type EmployeeFilterKey = "all" | "pns" | "pppk" | "mmp" | "inactive" | "trashed";
+
+interface EmployeeCounts {
+  total?: number;
+  active?: number;
+  pns?: number;
+  pppk?: number;
+  mmp?: number;
+  inactive?: number;
+  trashed?: number;
+}
+
 interface EmployeeItem {
   id: string | number;
   name: string;
   nip: string;
+  category: EmployeeCategory;
   position: string;
   workUnit: string;
+  resorUnit?: string;
   locationId?: string | null;
   rankGrade?: string;
   remainingLeaveDays?: number;
   role?: string;
   accessModules?: string[];
+  isActive?: boolean;
+}
+
+function resolveEmployeeCategory(emp: any): EmployeeCategory {
+  const rawJenis = String(emp?.jenis_pegawai || "").toUpperCase();
+  if (rawJenis === "MMP" || rawJenis === "PPPK" || rawJenis === "PNS") return rawJenis;
+  const cleanNip = String(emp?.nip || "").replace(/\s+/g, "").toUpperCase();
+  if (emp?.is_mmp || cleanNip.startsWith("MMP-")) return "MMP";
+  const gol = String(emp?.pangkat_golongan || "").toLowerCase();
+  const jab = String(emp?.jabatan || "").toLowerCase();
+  if (
+    emp?.is_pppk ||
+    (cleanNip.length >= 14 && cleanNip.slice(12, 14) === "21") ||
+    gol.includes("pppk") ||
+    gol.includes("p3k") ||
+    gol.startsWith("golongan ") ||
+    jab.includes("pppk")
+  ) {
+    return "PPPK";
+  }
+  return "PNS";
 }
 
 interface KepegawaianScreenProps {
@@ -47,9 +83,14 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
   const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [activeFilter, setActiveFilter] = useState<EmployeeFilterKey>("all");
   const [employees, setEmployees] = useState<EmployeeItem[]>([]);
+  const [counts, setCounts] = useState<EmployeeCounts | null>(null);
+  const [serverLastPage, setServerLastPage] = useState<number | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const requestSeqRef = useRef(0);
 
   // Pagination state (10 items per page)
   const [currentPage, setCurrentPage] = useState(1);
@@ -62,47 +103,94 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
   const [accessModalVisible, setAccessModalVisible] = useState(false);
 
   const isSuperAdmin = user?.role === "super_admin" || user?.role === "superadmin";
+  const kepegawaianModRole = (user as { module_roles?: Record<string, string> } | null)?.module_roles?.kepegawaian;
+  const canViewTrashed =
+    isSuperAdmin ||
+    user?.role === "admin" ||
+    ["admin", "super_admin", "superadmin"].includes(String(kepegawaianModRole || ""));
+  const effectiveFilter: EmployeeFilterKey = !canViewTrashed && activeFilter === "trashed" ? "all" : activeFilter;
+  const isTrashedView = canViewTrashed && effectiveFilter === "trashed";
+
+  useEffect(() => {
+    const timer = setTimeout(() => setDebouncedSearch(searchQuery.trim()), 300);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
 
   const fetchEmployeeData = useCallback(async () => {
+    const reqSeq = ++requestSeqRef.current;
     try {
       setIsLoading(true);
-      const response = await apiClient.get<any>("/kepegawaian/employees?per_page=500");
+      const statusParam =
+        effectiveFilter === "inactive" ? "inactive" : effectiveFilter === "trashed" ? "trashed" : "active";
+      const jenisParam =
+        effectiveFilter === "pns" || effectiveFilter === "pppk" || effectiveFilter === "mmp"
+          ? effectiveFilter.toUpperCase()
+          : undefined;
+      const response = await apiClient.get<any>("/kepegawaian/employees", {
+        params: {
+          page: currentPage,
+          per_page: ITEMS_PER_PAGE,
+          status: statusParam,
+          ...(jenisParam ? { jenis_pegawai: jenisParam } : {}),
+          ...(debouncedSearch ? { search: debouncedSearch } : {}),
+        },
+      });
+      if (reqSeq !== requestSeqRef.current) return;
       setLoadError(null);
+      const meta = response.data?.meta;
+      const nextLastPage = typeof meta?.last_page === "number" ? Math.max(1, meta.last_page) : null;
+      setCounts(meta?.counts ?? null);
+      setServerLastPage(nextLastPage);
+      if (nextLastPage !== null && currentPage > nextLastPage) setCurrentPage(nextLastPage);
+
       if (response.data && Array.isArray(response.data.data)) {
         const apiList = response.data.data
           .filter((emp: any) =>
             emp.nip !== "198001012005011001" &&
             !String(emp.nama_lengkap || emp.name || "").toLowerCase().includes("administrator")
           )
-          .map((emp: any) => ({
-            id: emp.id,
-            name: emp.nama_lengkap || emp.name,
-            nip: emp.nip || "-",
-            position: emp.jabatan || "Staf BKSDA",
-            workUnit: emp.location?.parent
-              ? `${emp.location.parent.name} • ${emp.location.name}`
-              : emp.location?.name || emp.satuan_kerja || "Balai KSDA Kaltim",
-            locationId: emp.location_id ?? null,
-            rankGrade: emp.pangkat_golongan || undefined,
-            remainingLeaveDays: emp.sisa_cuti ?? undefined,
-            role: emp.user?.role || emp.role || "user",
-            accessModules: Array.isArray(emp.user?.access_modules)
-              ? emp.user.access_modules
-              : Array.isArray(emp.access_modules)
-              ? emp.access_modules
-              : [],
-          }));
+          .map((emp: any) => {
+            const rawResor = typeof emp.resor === "string" ? emp.resor.trim() : "";
+            const resorUnit = emp.location?.parent
+              ? emp.location.name
+              : rawResor && rawResor !== "-"
+              ? rawResor
+              : undefined;
+            return {
+              id: emp.id,
+              name: emp.nama_lengkap || emp.name,
+              nip: emp.nip || "-",
+              category: resolveEmployeeCategory(emp),
+              position: emp.jabatan || "Staf BKSDA",
+              workUnit: emp.location?.parent?.name || emp.location?.name || emp.satuan_kerja || "Balai KSDA Kaltim",
+              resorUnit,
+              locationId: emp.location_id ?? null,
+              rankGrade: emp.pangkat_golongan || undefined,
+              remainingLeaveDays: emp.sisa_cuti ?? undefined,
+              role: emp.user?.role || emp.role || "user",
+              accessModules: Array.isArray(emp.user?.access_modules)
+                ? emp.user.access_modules
+                : Array.isArray(emp.access_modules)
+                ? emp.access_modules
+                : [],
+              isActive: emp.is_active ?? true,
+            };
+          });
         setEmployees(apiList);
       } else {
         setEmployees([]);
       }
     } catch {
+      if (reqSeq !== requestSeqRef.current) return;
       setEmployees([]);
+      setServerLastPage(null);
       setLoadError("Gagal memuat daftar pegawai dari server.");
     } finally {
-      setIsLoading(false);
+      if (reqSeq === requestSeqRef.current) {
+        setIsLoading(false);
+      }
     }
-  }, []);
+  }, [effectiveFilter, currentPage, debouncedSearch]);
 
   useFocusEffect(
     useCallback(() => {
@@ -110,30 +198,64 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
     }, [fetchEmployeeData])
   );
 
-  // Filter employees & reset page to 1 when typing search
-  const filteredEmployees = employees.filter((emp) => {
-    const q = searchQuery.toLowerCase();
-    return (
-      emp.name.toLowerCase().includes(q) ||
-      emp.nip.includes(q) ||
-      emp.position.toLowerCase().includes(q) ||
-      emp.workUnit.toLowerCase().includes(q)
-    );
-  });
+  // Use backend filter/pagination when meta.last_page is provided; fallback to local filtering for bare responses.
+  const localFilteredEmployees =
+    serverLastPage !== null
+      ? employees
+      : employees.filter((emp) => {
+          if (effectiveFilter === "pns" || effectiveFilter === "pppk" || effectiveFilter === "mmp") {
+            if (emp.category !== effectiveFilter.toUpperCase()) return false;
+          } else if (effectiveFilter === "inactive" && emp.isActive !== false) {
+            return false;
+          }
+          const q = searchQuery.trim().toLowerCase();
+          if (!q) return true;
+          return (
+            emp.name.toLowerCase().includes(q) ||
+            emp.nip.toLowerCase().includes(q) ||
+            emp.position.toLowerCase().includes(q) ||
+            emp.workUnit.toLowerCase().includes(q)
+          );
+        });
 
-  const totalPages = Math.ceil(filteredEmployees.length / ITEMS_PER_PAGE);
+  const totalPages = serverLastPage ?? Math.max(1, Math.ceil(localFilteredEmployees.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
 
-  const displayedEmployees = filteredEmployees.slice(
-    (currentPage - 1) * ITEMS_PER_PAGE,
-    currentPage * ITEMS_PER_PAGE
-  );
+  const displayedEmployees =
+    serverLastPage !== null
+      ? employees
+      : localFilteredEmployees.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
+
+  const filterOptions: { key: EmployeeFilterKey; label: string; count?: number; danger?: boolean }[] = [
+    { key: "all", label: "Semua Pegawai", count: counts?.active ?? counts?.total },
+    { key: "pns", label: "PNS", count: counts?.pns },
+    { key: "pppk", label: "PPPK", count: counts?.pppk },
+    { key: "mmp", label: "MMP", count: counts?.mmp },
+    { key: "inactive", label: "Purna Tugas", count: counts?.inactive },
+    ...(canViewTrashed
+      ? [{ key: "trashed" as const, label: "Terhapus", count: counts?.trashed, danger: true }]
+      : []),
+  ];
+
+  const categoryTones: Record<EmployeeCategory, { bg: string; border: string; fg: string }> = {
+    PNS: { bg: colors.accentSoft, border: colors.accentSoftBorder, fg: colors.accentFg },
+    PPPK: { bg: colors.warningBg, border: colors.warningBorder, fg: colors.warningFg },
+    MMP: { bg: colors.successBg, border: colors.successBorder, fg: colors.successFg },
+  };
+
+  const handleFilterChange = (nextFilter: EmployeeFilterKey) => {
+    setActiveFilter(nextFilter);
+    setCurrentPage(1);
+  };
 
   const handleSearchChange = (text: string) => {
     setSearchQuery(text);
+    if (!text.trim()) setDebouncedSearch("");
     setCurrentPage(1);
   };
 
   const handleOpenDetail = (emp: EmployeeItem) => {
+    if (isTrashedView) return;
     setSelectedEmployeeForDetail(emp);
     setDetailModalVisible(true);
   };
@@ -146,7 +268,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
   const handleDeleteEmployee = (emp: EmployeeItem) => {
     Alert.alert(
       "Hapus Data Pegawai",
-      `Apakah Anda yakin ingin menghapus data pegawai ${emp.name}?`,
+      `Apakah Anda yakin ingin memindahkan data pegawai ${emp.name} ke Data Terhapus?`,
       [
         { text: "Batal", style: "cancel" },
         {
@@ -155,10 +277,58 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           onPress: async () => {
             try {
               await apiClient.delete(`/kepegawaian/employees/${emp.id}`);
-              setEmployees((prev) => prev.filter((item) => item.id !== emp.id));
-              Alert.alert("Berhasil", `Data pegawai ${emp.name} telah dihapus.`);
+              await fetchEmployeeData();
+              Alert.alert("Berhasil", `Data pegawai ${emp.name} telah dipindahkan ke Data Terhapus.`);
             } catch (err: any) {
               Alert.alert("Gagal Menghapus", err?.response?.data?.message || "Tidak dapat menghapus data pegawai.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleRestoreEmployee = (emp: EmployeeItem) => {
+    Alert.alert(
+      "Pulihkan Data Pegawai",
+      `Pulihkan data pegawai ${emp.name} kembali ke daftar aktif?`,
+      [
+        { text: "Batal", style: "cancel" },
+        {
+          text: "Pulihkan",
+          onPress: async () => {
+            try {
+              await apiClient.post(`/kepegawaian/employees/${emp.id}/restore`);
+              await fetchEmployeeData();
+              Alert.alert("Berhasil", `Data pegawai ${emp.name} berhasil dipulihkan.`);
+            } catch (err: any) {
+              Alert.alert("Gagal Memulihkan", err?.response?.data?.message || "Tidak dapat memulihkan data pegawai.");
+            }
+          },
+        },
+      ]
+    );
+  };
+
+  const handleForceDeleteEmployee = (emp: EmployeeItem) => {
+    Alert.alert(
+      "Hapus Permanen",
+      `Hapus permanen data pegawai ${emp.name}? Tindakan ini tidak dapat dibatalkan.`,
+      [
+        { text: "Batal", style: "cancel" },
+        {
+          text: "Hapus Permanen",
+          style: "destructive",
+          onPress: async () => {
+            try {
+              await apiClient.delete(`/kepegawaian/employees/${emp.id}/force`);
+              await fetchEmployeeData();
+              Alert.alert("Berhasil", `Data pegawai ${emp.name} berhasil dihapus permanen.`);
+            } catch (err: any) {
+              Alert.alert(
+                "Gagal Menghapus Permanen",
+                err?.response?.data?.message || "Tidak dapat menghapus permanen data pegawai."
+              );
             }
           },
         },
@@ -187,7 +357,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
         <View style={styles.titleSection}>
           <Text style={[styles.mainTitle, { color: colors.textDark, fontSize: r.type.xxl }]}>Daftar Pegawai</Text>
           <Text style={[styles.mainSub, { color: colors.textMuted }]}>
-            Kelola informasi personil dan hak akses sistem.
+            Kelola informasi personil PNS, PPPK, MMP, dan hak akses sistem.
           </Text>
         </View>
 
@@ -197,11 +367,21 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
             <Ionicons name="search-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
             <TextInput
               style={[styles.searchInput, { color: colors.textDark }]}
-              placeholder="Cari NIP / Nama..."
+              placeholder="Cari nama, NIP, atau penempatan..."
               placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={handleSearchChange}
             />
+            {searchQuery.length > 0 ? (
+              <TouchableOpacity
+                onPress={() => handleSearchChange("")}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Bersihkan pencarian"
+              >
+                <Ionicons name="close-circle" size={17} color={colors.textMuted} />
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           <TouchableOpacity
@@ -214,142 +394,289 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           </TouchableOpacity>
         </View>
 
+        {/* Horizontal Filter Pills (Web parity: Semua Pegawai, PNS, PPPK, MMP, Purna Tugas, Terhapus) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterScroll}
+          contentContainerStyle={styles.filterRow}
+        >
+          {filterOptions.map((opt) => {
+            const active = effectiveFilter === opt.key;
+            const bgColor = active
+              ? opt.danger
+                ? colors.dangerSolid
+                : colors.accentSolid
+              : colors.cardBg;
+            const borderColor = active
+              ? opt.danger
+                ? colors.dangerSolid
+                : colors.accentSolid
+              : opt.danger
+              ? colors.dangerBorder
+              : colors.glassBorder;
+            const textColor = active
+              ? colors.accentOnSolid
+              : opt.danger
+              ? colors.dangerFg
+              : colors.textSecondary;
+
+            return (
+              <TouchableOpacity
+                key={opt.key}
+                testID={`employee-filter-${opt.key}`}
+                style={[styles.filterChip, { backgroundColor: bgColor, borderColor }, shadowXs]}
+                onPress={() => handleFilterChange(opt.key)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+              >
+                <Text style={[styles.filterChipText, { color: textColor }]}>
+                  {typeof opt.count === "number" ? `${opt.label} (${opt.count})` : opt.label}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
+
+        {isTrashedView ? (
+          <GlassCard style={[styles.noticeCard, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+            <Text style={[styles.noticeText, { color: colors.dangerFg }]}>
+              Menampilkan Data Pegawai Terhapus (Soft Delete). Anda dapat memulihkan atau menghapus permanen.
+            </Text>
+          </GlassCard>
+        ) : effectiveFilter === "inactive" ? (
+          <GlassCard style={[styles.noticeCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+            <Text style={[styles.noticeText, { color: colors.textSecondary }]}>
+              Menampilkan Daftar Pegawai Purna Tugas / Non-Aktif yang sudah diarsipkan.
+            </Text>
+          </GlassCard>
+        ) : null}
+
         {loadError ? (
           <GlassCard style={[styles.errorCard, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
             <Text style={[styles.errorText, { color: colors.dangerFg }]}>{loadError}</Text>
           </GlassCard>
         ) : null}
 
-        {/* Employee Table Container */}
-        <GlassCard style={[styles.tableCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-          {/* Table Column Headers */}
-          <View style={[styles.tableHeaderRow, { borderBottomColor: colors.glassBorder, backgroundColor: colors.surfaceMuted }]}>
-            <Text style={[styles.tableHeaderCol1, { color: colors.textSecondary }]}>PROFIL PEGAWAI</Text>
-            <Text style={[styles.tableHeaderCol2, { color: colors.textSecondary }]}>NIP</Text>
-            <Text style={[styles.tableHeaderCol3, { color: colors.textSecondary }]}>AKSI</Text>
-          </View>
-
-          {isLoading ? (
-            <View style={{ paddingVertical: 24, alignItems: "center" }}>
-              <ActivityIndicator size="small" color={colors.accentFg} />
-            </View>
-          ) : displayedEmployees.length === 0 ? (
-            <View style={{ paddingVertical: 24, paddingHorizontal: 16, alignItems: "center" }}>
-              <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-                Tidak ada data pegawai ditemukan.
-              </Text>
-            </View>
-          ) : (
-            displayedEmployees.map((emp, index) => (
-              <TouchableOpacity
-                key={emp.id}
-                style={[
-                  styles.tableDataRow,
-                  index < displayedEmployees.length - 1 && {
-                    borderBottomWidth: 1,
-                    borderBottomColor: colors.glassBorder,
-                  },
-                ]}
-                activeOpacity={0.7}
-                onPress={() => handleOpenDetail(emp)}
-              >
-                {/* Column 1: Profil Pegawai */}
-                <View style={styles.tableDataCol1}>
-                  <Text style={[styles.empName, { color: colors.textDark }]}>{emp.name}</Text>
-                  <Text style={[styles.empUnit, { color: colors.textMuted }]}>{emp.workUnit}</Text>
-                </View>
-
-                {/* Column 2: NIP */}
-                <View style={styles.tableDataCol2}>
-                  <Text style={[styles.empNip, { color: colors.textDark }]} numberOfLines={1}>
-                    {emp.nip}
-                  </Text>
-                </View>
-
-                {/* Column 3: Action Buttons */}
-                <View style={styles.tableDataCol3}>
+        {/* Employee Card Stack (Portal NIP/Username card rhythm) */}
+        {isLoading ? (
+          <GlassCard style={[styles.stateCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+            <ActivityIndicator size="small" color={colors.accentFg} />
+          </GlassCard>
+        ) : displayedEmployees.length === 0 ? (
+          <GlassCard style={[styles.stateCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+            <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+              {isTrashedView ? "Tidak ada data pegawai di tempat sampah." : "Tidak ada data pegawai ditemukan."}
+            </Text>
+          </GlassCard>
+        ) : (
+          <View style={styles.listStack}>
+            {displayedEmployees.map((emp) => {
+              const badgeTone = categoryTones[emp.category];
+              return (
+                <GlassCard
+                  key={emp.id}
+                  style={[styles.employeeCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+                >
                   <TouchableOpacity
-                    style={styles.actionIconButton}
+                    testID={`employee-card-body-${emp.id}`}
+                    style={styles.employeeCardBody}
+                    disabled={isTrashedView}
+                    activeOpacity={0.75}
+                    accessibilityRole={isTrashedView ? undefined : "button"}
+                    accessibilityLabel={isTrashedView ? undefined : `Lihat detail pegawai ${emp.name}`}
                     onPress={() => handleOpenDetail(emp)}
-                    activeOpacity={0.7}
                   >
-                    <Ionicons name="search-outline" size={16} color={colors.accentFg} />
+                    <View style={styles.cardHeaderRow}>
+                      <Text style={[styles.empName, { color: colors.textDark }]}>
+                        {emp.name}
+                      </Text>
+                      <View
+                        testID={`employee-category-badge-${emp.id}`}
+                        style={[
+                          styles.categoryBadge,
+                          { backgroundColor: badgeTone.bg, borderColor: badgeTone.border },
+                        ]}
+                      >
+                        <Text style={[styles.categoryBadgeText, { color: badgeTone.fg }]}>
+                          {emp.category}
+                        </Text>
+                      </View>
+                    </View>
+                    <Text style={[styles.empNip, { color: colors.textSecondary }]} numberOfLines={1}>
+                      {emp.nip}
+                    </Text>
                   </TouchableOpacity>
 
-                  {isSuperAdmin && (
-                    <>
+                  <View style={[styles.employeeCardFooter, { borderTopColor: colors.glassBorder }]}>
+                    <TouchableOpacity
+                      testID={`employee-card-footer-${emp.id}`}
+                      style={styles.locationTapArea}
+                      disabled={isTrashedView}
+                      activeOpacity={0.75}
+                      accessibilityRole={isTrashedView ? undefined : "button"}
+                      accessibilityLabel={isTrashedView ? undefined : `Lihat penempatan dan detail ${emp.name}`}
+                      onPress={() => handleOpenDetail(emp)}
+                    >
+                      <Ionicons
+                        name="location-outline"
+                        size={14}
+                        color={colors.accentFg}
+                        style={styles.locationIcon}
+                      />
+                      <View style={styles.locationTextCol}>
+                        <Text style={[styles.empUnit, { color: colors.textSecondary }]} numberOfLines={2}>
+                          {emp.workUnit}
+                        </Text>
+                        {emp.resorUnit ? (
+                          <Text
+                            testID={`employee-resor-${emp.id}`}
+                            style={[styles.empResor, { color: colors.textMuted }]}
+                            numberOfLines={2}
+                          >
+                            {emp.resorUnit}
+                          </Text>
+                        ) : null}
+                      </View>
+                    </TouchableOpacity>
+
+                    {isTrashedView ? (
+                      <View style={styles.footerActions}>
+                        <TouchableOpacity
+                          testID={`employee-restore-btn-${emp.id}`}
+                          style={[
+                            styles.restoreBtn,
+                            { backgroundColor: colors.successBg, borderColor: colors.successBorder },
+                          ]}
+                          onPress={() => handleRestoreEmployee(emp)}
+                          activeOpacity={0.75}
+                          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Pulihkan pegawai ${emp.name}`}
+                        >
+                          <Ionicons name="arrow-undo-outline" size={14} color={colors.successFg} />
+                          <Text style={[styles.restoreBtnText, { color: colors.successFg }]}>Pulihkan</Text>
+                        </TouchableOpacity>
+                        {isSuperAdmin ? (
+                          <TouchableOpacity
+                            testID={`employee-force-delete-btn-${emp.id}`}
+                            style={[
+                              styles.actionSquareBtn,
+                              { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                            ]}
+                            onPress={() => handleForceDeleteEmployee(emp)}
+                            activeOpacity={0.75}
+                            hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                            accessibilityRole="button"
+                            accessibilityLabel={`Hapus permanen pegawai ${emp.name}`}
+                          >
+                            <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
+                          </TouchableOpacity>
+                        ) : null}
+                      </View>
+                    ) : isSuperAdmin ? (
+                      <View style={styles.footerActions}>
+                        <TouchableOpacity
+                          testID={`employee-access-btn-${emp.id}`}
+                          style={[
+                            styles.actionSquareBtn,
+                            { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                          ]}
+                          onPress={() => handleOpenAccess(emp)}
+                          activeOpacity={0.75}
+                          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Kelola akses ${emp.name}`}
+                        >
+                          <Ionicons name="key-outline" size={16} color={colors.accentFg} />
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          testID={`employee-delete-btn-${emp.id}`}
+                          style={[
+                            styles.actionSquareBtn,
+                            { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                          ]}
+                          onPress={() => handleDeleteEmployee(emp)}
+                          activeOpacity={0.75}
+                          hitSlop={{ top: 4, bottom: 4, left: 4, right: 4 }}
+                          accessibilityRole="button"
+                          accessibilityLabel={`Hapus pegawai ${emp.name}`}
+                        >
+                          <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
+                        </TouchableOpacity>
+                      </View>
+                    ) : (
                       <TouchableOpacity
-                        style={styles.actionIconButton}
-                        onPress={() => handleOpenAccess(emp)}
-                        activeOpacity={0.7}
+                        testID={`employee-detail-cue-${emp.id}`}
+                        style={styles.detailCueBtn}
+                        onPress={() => handleOpenDetail(emp)}
+                        activeOpacity={0.75}
+                        hitSlop={{ top: 6, bottom: 6, left: 6, right: 6 }}
+                        accessibilityRole="button"
+                        accessibilityLabel={`Detail ${emp.name}`}
                       >
-                        <Ionicons name="key-outline" size={16} color={colors.successFg} />
+                        <Text style={[styles.detailCueText, { color: colors.accentFg }]}>Detail</Text>
+                        <Ionicons name="chevron-forward" size={14} color={colors.accentFg} />
                       </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.actionIconButton}
-                        onPress={() => handleDeleteEmployee(emp)}
-                        activeOpacity={0.7}
-                      >
-                        <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
-                      </TouchableOpacity>
-                    </>
-                  )}
-                </View>
-              </TouchableOpacity>
-            ))
-          )}
+                    )}
+                  </View>
+                </GlassCard>
+              );
+            })}
 
-          {/* Table Pagination Bar */}
-          <View style={[styles.paginationRow, { borderTopColor: colors.glassBorder }]}>
-            <Text style={[styles.paginationText, { color: colors.textMuted }]}>
-              HALAMAN {currentPage} DARI {totalPages || 1}
-            </Text>
+            {/* Pagination Card */}
+            <GlassCard style={[styles.paginationRow, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+              <Text style={[styles.paginationText, { color: colors.textMuted }]}>
+                HALAMAN {safePage} DARI {totalPages}
+              </Text>
 
-            <View style={styles.paginationBtnGroup}>
-              <TouchableOpacity
-                style={[
-                  styles.pageBtn,
-                  { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
-                  currentPage === 1 && styles.pageBtnDisabled,
-                ]}
-                disabled={currentPage === 1}
-                onPress={() => setCurrentPage((p) => Math.max(1, p - 1))}
-                activeOpacity={0.7}
-              >
-                <Text
+              <View style={styles.paginationBtnGroup}>
+                <TouchableOpacity
                   style={[
-                    styles.pageBtnText,
-                    { color: colors.textDark },
-                    currentPage === 1 && { color: colors.textMuted },
+                    styles.pageBtn,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                    safePage === 1 && styles.pageBtnDisabled,
                   ]}
+                  disabled={safePage === 1}
+                  onPress={() => setCurrentPage(Math.max(1, safePage - 1))}
+                  activeOpacity={0.7}
                 >
-                  Sebelumnya
-                </Text>
-              </TouchableOpacity>
+                  <Text
+                    style={[
+                      styles.pageBtnText,
+                      { color: colors.textDark },
+                      safePage === 1 && { color: colors.textMuted },
+                    ]}
+                  >
+                    Sebelumnya
+                  </Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                style={[
-                  styles.pageBtn,
-                  { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
-                  currentPage >= totalPages && styles.pageBtnDisabled,
-                ]}
-                disabled={currentPage >= totalPages}
-                onPress={() => setCurrentPage((p) => Math.min(totalPages, p + 1))}
-                activeOpacity={0.7}
-              >
-                <Text
+                <TouchableOpacity
                   style={[
-                    styles.pageBtnText,
-                    { color: colors.textDark },
-                    currentPage >= totalPages && { color: colors.textMuted },
+                    styles.pageBtn,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                    safePage >= totalPages && styles.pageBtnDisabled,
                   ]}
+                  disabled={safePage >= totalPages}
+                  onPress={() => setCurrentPage(Math.min(totalPages, safePage + 1))}
+                  activeOpacity={0.7}
                 >
-                  Berikutnya
-                </Text>
-              </TouchableOpacity>
-            </View>
+                  <Text
+                    style={[
+                      styles.pageBtnText,
+                      { color: colors.textDark },
+                      safePage >= totalPages && { color: colors.textMuted },
+                    ]}
+                  >
+                    Berikutnya
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </GlassCard>
           </View>
-        </GlassCard>
+        )}
       </ScrollView>
 
       {/* Modal Detail Pegawai (Opens when clicking any employee) */}
@@ -421,6 +748,37 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: "800",
   },
+  filterScroll: {
+    marginBottom: 12,
+  },
+  filterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingVertical: 2,
+  },
+  filterChip: {
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  noticeCard: {
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  noticeText: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "600",
+  },
   errorCard: {
     padding: 12,
     borderRadius: 12,
@@ -431,75 +789,128 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: "600",
   },
-  tableCard: {
-    borderRadius: 18,
+  stateCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    paddingVertical: 24,
+    paddingHorizontal: 16,
+    alignItems: "center",
+  },
+  listStack: {
+    gap: 10,
+  },
+  employeeCard: {
+    borderRadius: 14,
+    borderWidth: 1,
     padding: 0,
     overflow: "hidden",
   },
-  tableHeaderRow: {
+  employeeCardBody: {
+    paddingHorizontal: 14,
+    paddingTop: 14,
+    paddingBottom: 12,
+  },
+  cardHeaderRow: {
     flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-    borderBottomWidth: 1,
-  },
-  tableHeaderCol1: {
-    flex: 1.2,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  tableHeaderCol2: {
-    flex: 1.5,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  tableHeaderCol3: {
-    width: 64,
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-    textAlign: "center",
-  },
-  tableDataRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingHorizontal: 12,
-    paddingVertical: 12,
-  },
-  tableDataCol1: {
-    flex: 1.2,
-    paddingRight: 4,
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 4,
   },
   empName: {
-    fontSize: 13,
+    flex: 1,
+    minWidth: 0,
+    fontSize: 15,
     fontWeight: "800",
-    marginBottom: 2,
+    lineHeight: 20,
   },
-  empUnit: {
+  categoryBadge: {
+    flexShrink: 0,
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  categoryBadgeText: {
     fontSize: 10.5,
-    lineHeight: 14,
-  },
-  tableDataCol2: {
-    flex: 1.5,
-    justifyContent: "center",
-    paddingRight: 4,
+    fontWeight: "800",
+    letterSpacing: 0.4,
   },
   empNip: {
-    fontSize: 11,
-    fontWeight: "600",
+    fontSize: 13.5,
+    fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
-  tableDataCol3: {
-    width: 64,
+  employeeCardFooter: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "center",
-    gap: 4,
+    gap: 10,
+    borderTopWidth: 1,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
   },
-  actionIconButton: {
-    padding: 4,
+  locationTapArea: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 6,
+  },
+  locationIcon: {
+    flexShrink: 0,
+    marginTop: 2,
+  },
+  locationTextCol: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  empUnit: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "600",
+  },
+  empResor: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontWeight: "500",
+  },
+  footerActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  actionSquareBtn: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  restoreBtn: {
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  restoreBtnText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  detailCueBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    paddingVertical: 6,
+    paddingLeft: 6,
+  },
+  detailCueText: {
+    fontSize: 12,
+    fontWeight: "700",
   },
   paginationRow: {
     flexDirection: "row",
@@ -507,7 +918,9 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 14,
     paddingVertical: 12,
-    borderTopWidth: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    marginTop: 2,
   },
   paginationText: {
     fontSize: 10.5,

@@ -3380,8 +3380,8 @@
     "semantic_hash": ""
   },
   "docs/HANDOFF.md": {
-    "mtime": 1795095288.0198276,
-    "ast_hash": "18afa2abce6d97b99765195890df3ec3",
+    "mtime": 1795102277.0662713,
+    "ast_hash": "8177a40f0d242487cb92b8634d507682",
     "semantic_hash": ""
   },
   "docs/RUSTFS-GUIDE.md": {
@@ -4045,8 +4045,8 @@
     "semantic_hash": ""
   },
   "docs/progress.md": {
-    "mtime": 1795095290.0502136,
-    "ast_hash": "75303c74d760d9a269b2e93b53137df3",
+    "mtime": 1795102278.8138068,
+    "ast_hash": "bd7c64ce298bd514144abcf926a40cae",
     "semantic_hash": ""
   },
   "docs/security-remediation-plan.md": {
@@ -4945,8 +4945,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/KepegawaianScreen.tsx": {
-    "mtime": 1795099786.5588217,
-    "ast_hash": "a739be210e6bad686d8b9884a28e57f9",
+    "mtime": 1795129017.9448917,
+    "ast_hash": "7689ed326dbedf74b516f197917a0c7e",
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/TambahPegawaiScreen.tsx": {
@@ -5795,8 +5795,8 @@
     "semantic_hash": ""
   },
   "progress.md": {
-    "mtime": 1795095292.353148,
-    "ast_hash": "8bbfbdca72c02713adb4b478f02f7740",
+    "mtime": 1795102183.9192376,
+    "ast_hash": "ac9ae8fc47763912f5774a81d1c3c356",
     "semantic_hash": ""
   },
   "frontend/public/assets/header-new.png": {
@@ -9312,6 +9312,11 @@
   "mobile/src/navigation/__tests__/KepegawaianTabs.test.tsx": {
     "mtime": 1795100523.816782,
     "ast_hash": "60cf5603e03da16a38a661d3f941d38b",
+    "semantic_hash": ""
+  },
+  "mobile/src/features/kepegawaian/__tests__/KepegawaianScreen.test.tsx": {
+    "mtime": 1795129019.8987172,
+    "ast_hash": "bf68b367e04728f3af65f22ee8363201",
     "semantic_hash": ""
   }
 }

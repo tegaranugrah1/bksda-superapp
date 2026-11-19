@@ -3760,3 +3760,20 @@ Setelah semua command clean:
   - Grep `FabMenu|Anugrah|Carica|Opname Fisik ATK|masterEmployeeList` pada `mobile/src/features/kepegawaian`: **0 temuan**.
   - **Batas cakupan:** Belum menjalankan build aplikasi penuh, Playwright E2E live, pemeriksaan piksel visual, pengujian perangkat fisik, atau tes backend.
 - **Graphify & Status Git:** Graph kode diperbarui (`graphify update .`): **15.913 node, 30.119 edge, 1.044 komunitas** (AST tanpa LLM). Perubahan disimpan sebagai commit lokal pada `codex/portal-security-pentest`; belum push/merge/deploy.
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 192 Redesign Card Daftar Pegawai, Indikator Kategori & Filter Kepegawaian Mobile
+
+- **Konteks & Pendekatan:** Mengubah tata letak daftar pegawai pada `mobile/src/features/kepegawaian/KepegawaianScreen.tsx` dan menambahkan test terfokus di `mobile/src/features/kepegawaian/__tests__/KepegawaianScreen.test.tsx` pada basis `32e73e7e` via `/grill-me` dan `/ponytail` (tidak mengubah backend, database, atau konfigurasi produksi).
+- **UI & Penempatan:**
+  - Mengganti tabel 3 kolom menjadi *card stack* bergaya kartu Portal: nama lengkap memanjang di baris atas kiri, badge kategori **PNS** / **PPPK** / **MMP** di pojok kanan atas (`resolveEmployeeCategory`), angka NIP `tabular-nums` tanpa label `"NIP"` di atasnya, pemisah tipis, serta penempatan bertingkat di footer kiri (`workUnit` seksi/satker di atas dan `resorUnit` turun tepat di bawahnya).
+  - Menghapus ikon `search-outline` yang membingungkan pada baris; tap area kartu/penempatan membuka `EmployeeDetailModal` (terkunci di tab `Terhapus`), `Detail >` untuk non-SuperAdmin, serta tombol `36x36dp` sibling untuk `Akses` & `Hapus` pada `isSuperAdmin`.
+- **Filter & Server Parity:**
+  - Chip filter horizontal: **`Semua Pegawai`**, **`PNS`**, **`PPPK`**, **`MMP`**, **`Purna Tugas`**, dan **`Terhapus`** (hanya tampil bila `canViewTrashed` memenuhi syarat admin Kepegawaian), dengan jumlah `meta.counts`, query server `/kepegawaian/employees` (`page`, `per_page`, `status`, `jenis_pegawai`, debounced `search`) + fallback lokal jika `meta.last_page` absen, `requestSeqRef` anti race-condition, serta aksi `Pulihkan` (`POST .../restore`) & `Hapus Permanen` (`DELETE .../force` khusus `isSuperAdmin`) di tab `Terhapus`.
+  - Filter wilayah terpisah dan ekstraksi modul helper terpisah dilewati sesuai aturan `/ponytail`.
+- **Verifikasi (`mobile/`):**
+  - `npx tsc --noEmit`: exit `0`.
+  - `npx eslint src/features/kepegawaian/KepegawaianScreen.tsx src/features/kepegawaian/__tests__/KepegawaianScreen.test.tsx --max-warnings=0`: exit `0` (`0` warning/error).
+  - `npx jest src/features/kepegawaian/__tests__/KepegawaianScreen.test.tsx src/navigation/__tests__/KepegawaianTabs.test.tsx --no-cache`: **2 suite / 5 tes lulus**.
+  - **Batas cakupan:** Belum menjalankan build aplikasi penuh, Playwright E2E live, pemeriksaan piksel visual, atau pengujian perangkat fisik.
+- **Graphify & Status Git:** Graph kode diperbarui (`graphify update .`): **15.923 node, 30.137 edge, 1.035 komunitas** (AST tanpa LLM). Perubahan disimpan sebagai commit lokal pada `codex/portal-security-pentest`; belum push/merge/deploy.
