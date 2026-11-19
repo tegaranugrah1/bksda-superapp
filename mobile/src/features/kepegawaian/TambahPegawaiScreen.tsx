@@ -11,9 +11,8 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
-import { useTheme } from "../../theme/ThemeContext";
 import { GlassCard } from "../../components/ui/GlassCard";
-import { FabMenu } from "../../components/ui/FabMenu";
+import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
 import { apiClient } from "../../lib/api/client";
 
 interface TambahPegawaiScreenProps {
@@ -25,9 +24,8 @@ interface TambahPegawaiScreenProps {
 export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
   navigation,
   onBack,
-  onNavigateToModule,
 }) => {
-  const { isDark, toggleTheme, colors } = useTheme();
+  const { colors, r, bottomInset } = useKepegawaianTheme();
 
   // Form states matching Screenshot 1 & 2
   const [nipInduk, setNipInduk] = useState("");
@@ -35,7 +33,7 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
   const [jabatan, setJabatan] = useState("");
   const [pangkatGolongan, setPangkatGolongan] = useState("Pilih Pangkat/Golongan");
   const [penempatanSatker, setPenempatanSatker] = useState("Pilih Penempatan...");
-  const [statusKepegawaian, setStatusKepegawaian] = useState("Pegawai Aktif");
+  const statusKepegawaian = "Pegawai Aktif";
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   // Modal pickers state
@@ -117,29 +115,12 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
     if (onBack) {
       onBack();
     } else if (navigation) {
-      if (navigation.canGoBack()) {
+      if (navigation.canGoBack?.()) {
         navigation.goBack();
       } else {
-        navigation.navigate("KepegawaianMain");
+        const routeNames: string[] = navigation.getState?.()?.routeNames ?? [];
+        navigation.navigate(routeNames.includes("Pegawai") ? "Pegawai" : "Kepegawaian");
       }
-    }
-  };
-
-  const handleSelectNavTab = (tabKey: string) => {
-    if (tabKey === "home" || tabKey === "portal" || tabKey === "dashboard") {
-      if (navigation) navigation.navigate("Dashboard");
-    } else if (tabKey === "bmn") {
-      if (navigation) navigation.navigate("BmnMain");
-    } else if (tabKey === "surat") {
-      if (navigation) navigation.navigate("Surat");
-    } else if (tabKey === "inventory") {
-      if (navigation) navigation.navigate("Inventory");
-    } else if (tabKey === "profile") {
-      if (navigation) navigation.navigate("Profile");
-    } else if (tabKey === "kepegawaian") {
-      if (navigation) navigation.navigate("Kepegawaian");
-    } else if (onNavigateToModule) {
-      onNavigateToModule(tabKey);
     }
   };
 
@@ -159,80 +140,68 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
         pangkat_golongan: pangkatGolongan === "Pilih Pangkat/Golongan" ? "Penata Muda (III/a)" : pangkatGolongan,
         status: statusKepegawaian,
       });
-    } catch {
-      // Local fallback
-    } finally {
-      setIsSubmitting(false);
+
+      const savedNama = namaLengkap.trim();
+      const savedNip = nipInduk.trim();
+      setNipInduk("");
+      setNamaLengkap("");
+      setJabatan("");
+      setPangkatGolongan("Pilih Pangkat/Golongan");
+      setPenempatanSatker("Pilih Penempatan...");
+
       Alert.alert(
         "Pegawai Berhasil Ditambahkan!",
-        `Data pegawai atas nama ${namaLengkap} (NIP: ${nipInduk}) telah berhasil disimpan ke database.`,
+        `Data pegawai atas nama ${savedNama} (NIP: ${savedNip}) telah berhasil disimpan ke database.`,
         [
           {
             text: "Lihat Daftar Pegawai",
-            onPress: () => {
-              if (navigation) navigation.navigate("Kepegawaian");
-              else handleGoBack();
-            },
+            onPress: handleGoBack,
           },
         ]
       );
+    } catch (err: any) {
+      const msg = err?.response?.data?.message || err?.message || "Gagal menyimpan data pegawai ke server.";
+      Alert.alert("Gagal Menyimpan", msg);
+    } finally {
+      setIsSubmitting(false);
     }
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
-      {/* Header Bar */}
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder },
+    <KepegawaianShell title="Tambah Pegawai Baru" onBackPress={handleGoBack}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: bottomInset },
         ]}
+        showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity
-          onPress={handleGoBack}
-          style={styles.backBtn}
-          activeOpacity={0.6}
-          hitSlop={{ top: 25, bottom: 25, left: 25, right: 35 }}
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.textDark} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleCol}>
-          <View style={styles.headerBadgeRow}>
-            <Ionicons name="people" size={13} color="#2563eb" style={{ marginRight: 4 }} />
-            <Text style={styles.headerBadgeText}>KEPEGAWAIAN & SDM</Text>
-          </View>
-          <Text style={[styles.headerTitle, { color: colors.textDark }]}>Tambah Pegawai Baru</Text>
-        </View>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-        {/* Main Form Card Presisi Screenshot 1 & 2 */}
+        {/* Main Form Card */}
         <GlassCard style={[styles.formCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
           {/* PAS FOTO Upload Section */}
-          <View style={styles.pasFotoSection}>
-            <Text style={styles.pasFotoTitle}>PAS FOTO</Text>
-            <Text style={styles.pasFotoSub}>MAX 10MB • RASIO 3:4</Text>
+          <View style={[styles.pasFotoSection, { borderBottomColor: colors.glassBorder }]}>
+            <Text style={[styles.pasFotoTitle, { color: colors.textDark }]}>PAS FOTO</Text>
+            <Text style={[styles.pasFotoSub, { color: colors.textMuted }]}>MAX 10MB • RASIO 3:4</Text>
 
             <TouchableOpacity
-              style={[styles.photoDottedBox, { borderColor: isDark ? "rgba(255,255,255,0.2)" : "#cbd5e1" }]}
+              style={[styles.photoDottedBox, { borderColor: colors.borderControl, backgroundColor: colors.surfaceMuted }]}
               onPress={() => Alert.alert("Upload Pas Foto", "Membuka galeri foto perangkat...")}
               activeOpacity={0.7}
             >
-              <Ionicons name="image-outline" size={32} color="#94a3b8" style={{ marginBottom: 6 }} />
-              <Text style={styles.photoDottedText}>PILIH FOTO</Text>
+              <Ionicons name="image-outline" size={32} color={colors.textMuted} style={{ marginBottom: 6 }} />
+              <Text style={[styles.photoDottedText, { color: colors.textSecondary }]}>PILIH FOTO</Text>
             </TouchableOpacity>
           </View>
 
           {/* Input 1: NIP INDUK * */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>
-              NIP INDUK <Text style={{ color: "#ef4444" }}>*</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              NIP INDUK <Text style={{ color: colors.dangerSolid }}>*</Text>
             </Text>
             <TextInput
-              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
+              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
               placeholder="19800101..."
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               keyboardType="numeric"
               value={nipInduk}
               onChangeText={setNipInduk}
@@ -241,13 +210,13 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
 
           {/* Input 2: NAMA LENGKAP * */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>
-              NAMA LENGKAP <Text style={{ color: "#ef4444" }}>*</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>
+              NAMA LENGKAP <Text style={{ color: colors.dangerSolid }}>*</Text>
             </Text>
             <TextInput
-              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-              placeholder="Budi Santoso..."
-              placeholderTextColor="#94a3b8"
+              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+              placeholder="Nama lengkap beserta gelar..."
+              placeholderTextColor={colors.textMuted}
               value={namaLengkap}
               onChangeText={setNamaLengkap}
             />
@@ -255,82 +224,81 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
 
           {/* Input 3: JABATAN */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>JABATAN</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>JABATAN</Text>
             <TextInput
-              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-              placeholder="Polhut..."
-              placeholderTextColor="#94a3b8"
+              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+              placeholder="Polhut / PEH / Staf..."
+              placeholderTextColor={colors.textMuted}
               value={jabatan}
               onChangeText={setJabatan}
             />
           </View>
 
-          {/* Input 4: PANGKAT / GOLONGAN Presisi Screenshot 1 */}
+          {/* Input 4: PANGKAT / GOLONGAN */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>PANGKAT/GOLONGAN</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>PANGKAT/GOLONGAN</Text>
             <TouchableOpacity
-              style={[styles.pickerBox, { borderColor: colors.glassBorder }]}
+              style={[styles.pickerBox, { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted }]}
               onPress={() => setPangkatModalVisible(true)}
               activeOpacity={0.8}
             >
               <Text
                 style={[
                   styles.pickerText,
-                  { color: pangkatGolongan.startsWith("Pilih") ? "#94a3b8" : colors.textDark },
+                  { color: pangkatGolongan.startsWith("Pilih") ? colors.textMuted : colors.textDark },
                 ]}
                 numberOfLines={1}
               >
                 {pangkatGolongan}
               </Text>
-              <Ionicons name="chevron-down" size={16} color="#64748b" />
+              <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
-          {/* Input 5: PENEMPATAN SATKER Presisi Screenshot 2 */}
+          {/* Input 5: PENEMPATAN SATKER */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>PENEMPATAN SATKER</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>PENEMPATAN SATKER</Text>
             <TouchableOpacity
-              style={[styles.pickerBox, { borderColor: colors.glassBorder }]}
+              style={[styles.pickerBox, { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted }]}
               onPress={() => setSatkerModalVisible(true)}
               activeOpacity={0.8}
             >
               <Text
                 style={[
                   styles.pickerText,
-                  { color: penempatanSatker.startsWith("Pilih") ? "#94a3b8" : colors.textDark },
+                  { color: penempatanSatker.startsWith("Pilih") ? colors.textMuted : colors.textDark },
                 ]}
                 numberOfLines={1}
               >
                 {penempatanSatker}
               </Text>
-              <Ionicons name="chevron-down" size={16} color="#64748b" />
+              <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
           {/* Input 6: STATUS KEPEGAWAIAN */}
           <View style={styles.inputGroup}>
-            <Text style={styles.label}>STATUS KEPEGAWAIAN</Text>
-            <View style={[styles.pickerBox, { borderColor: colors.glassBorder }]}>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>STATUS KEPEGAWAIAN</Text>
+            <View style={[styles.pickerBox, { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted }]}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
                 <View style={styles.greenActiveDot} />
                 <Text style={[styles.pickerText, { color: colors.textDark }]}>{statusKepegawaian}</Text>
               </View>
-              <Ionicons name="chevron-down" size={16} color="#64748b" />
             </View>
           </View>
 
-          {/* Bottom Actions Presisi Screenshot 1 & 2 */}
+          {/* Bottom Actions */}
           <View style={styles.formFooterRow}>
-            <Text style={styles.helperText}>LENGKAPI SEMUA DATA BERTANDA BINTANG</Text>
+            <Text style={[styles.helperText, { color: colors.textMuted }]}>LENGKAPI SEMUA DATA BERTANDA BINTANG</Text>
 
             <TouchableOpacity
-              style={[styles.simpanBtn, isSubmitting && { opacity: 0.6 }]}
+              style={[styles.simpanBtn, { backgroundColor: colors.accentSolid }, isSubmitting && { opacity: 0.6 }]}
               onPress={handleSimpanPegawai}
               disabled={isSubmitting}
               activeOpacity={0.8}
             >
-              <Ionicons name="save-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-              <Text style={styles.simpanBtnText}>
+              <Ionicons name="save-outline" size={16} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+              <Text style={[styles.simpanBtnText, { color: colors.accentOnSolid }]}>
                 {isSubmitting ? "Menyimpan..." : "Simpan Pegawai"}
               </Text>
             </TouchableOpacity>
@@ -338,23 +306,23 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
         </GlassCard>
       </ScrollView>
 
-      {/* Modal Picker for PANGKAT/GOLONGAN Presisi Screenshot 1 */}
+      {/* Modal Picker for PANGKAT/GOLONGAN */}
       <Modal visible={pangkatModalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg }]}>
+          <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.textDark }]}>Pilih Pangkat/Golongan</Text>
               <TouchableOpacity onPress={() => setPangkatModalVisible(false)}>
-                <Ionicons name="close" size={22} color="#64748b" />
+                <Ionicons name="close" size={22} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
 
-            <View style={[styles.searchBox, { borderColor: colors.glassBorder, marginBottom: 12 }]}>
-              <Ionicons name="search-outline" size={16} color="#94a3b8" style={{ marginRight: 6 }} />
+            <View style={[styles.searchBox, { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted, marginBottom: 12 }]}>
+              <Ionicons name="search-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
               <TextInput
                 style={[styles.searchInput, { color: colors.textDark }]}
                 placeholder="Cari pangkat/golongan..."
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.textMuted}
                 value={pangkatSearch}
                 onChangeText={setPangkatSearch}
               />
@@ -366,7 +334,7 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
                   key={idx}
                   style={[
                     styles.optionRow,
-                    pangkatGolongan === opt && styles.optionRowSelected,
+                    pangkatGolongan === opt && { backgroundColor: colors.accentSoft },
                   ]}
                   onPress={() => {
                     setPangkatGolongan(opt);
@@ -377,13 +345,13 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
                     style={[
                       styles.optionText,
                       { color: colors.textDark },
-                      pangkatGolongan === opt && styles.optionTextSelected,
+                      pangkatGolongan === opt && { color: colors.accentFg, fontWeight: "800" },
                     ]}
                   >
                     {opt}
                   </Text>
                   {pangkatGolongan === opt && (
-                    <Ionicons name="checkmark-circle" size={18} color="#2563eb" />
+                    <Ionicons name="checkmark-circle" size={18} color={colors.accentFg} />
                   )}
                 </TouchableOpacity>
               ))}
@@ -392,23 +360,23 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
         </View>
       </Modal>
 
-      {/* Modal Picker for PENEMPATAN SATKER Presisi Screenshot 2 */}
+      {/* Modal Picker for PENEMPATAN SATKER */}
       <Modal visible={satkerModalVisible} animationType="slide" transparent>
         <View style={styles.modalOverlay}>
-          <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg }]}>
+          <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
             <View style={styles.modalHeader}>
               <Text style={[styles.modalTitle, { color: colors.textDark }]}>Pilih Penempatan Satker / Resor</Text>
               <TouchableOpacity onPress={() => setSatkerModalVisible(false)}>
-                <Ionicons name="close" size={22} color="#64748b" />
+                <Ionicons name="close" size={22} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
 
-            <View style={[styles.searchBox, { borderColor: colors.glassBorder, marginBottom: 12 }]}>
-              <Ionicons name="search-outline" size={16} color="#94a3b8" style={{ marginRight: 6 }} />
+            <View style={[styles.searchBox, { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted, marginBottom: 12 }]}>
+              <Ionicons name="search-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
               <TextInput
                 style={[styles.searchInput, { color: colors.textDark }]}
                 placeholder="Cari satker atau resor..."
-                placeholderTextColor="#94a3b8"
+                placeholderTextColor={colors.textMuted}
                 value={satkerSearch}
                 onChangeText={setSatkerSearch}
               />
@@ -420,7 +388,7 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
                   key={idx}
                   style={[
                     styles.optionRow,
-                    penempatanSatker === opt && styles.optionRowSelected,
+                    penempatanSatker === opt && { backgroundColor: colors.accentSoft },
                   ]}
                   onPress={() => {
                     setPenempatanSatker(opt);
@@ -431,13 +399,13 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
                     style={[
                       styles.optionText,
                       { color: colors.textDark },
-                      penempatanSatker === opt && styles.optionTextSelected,
+                      penempatanSatker === opt && { color: colors.accentFg, fontWeight: "800" },
                     ]}
                   >
                     {opt}
                   </Text>
                   {penempatanSatker === opt && (
-                    <Ionicons name="checkmark-circle" size={18} color="#2563eb" />
+                    <Ionicons name="checkmark-circle" size={18} color={colors.accentFg} />
                   )}
                 </TouchableOpacity>
               ))}
@@ -445,59 +413,14 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
           </GlassCard>
         </View>
       </Modal>
-
-      {/* Floating Action Button (FAB ☰ Menu) */}
-      <FabMenu onNavigateToModule={handleSelectNavTab} activeSubmenu="tambah-pegawai" />
-    </View>
+    </KepegawaianShell>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-  },
-  backBtn: {
-    paddingRight: 10,
-  },
-  headerTitleCol: {
-    flex: 1,
-  },
-  headerBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 2,
-  },
-  headerBadgeText: {
-    color: "#2563eb",
-    fontSize: 9.5,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    letterSpacing: -0.3,
-  },
-  headerIconBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: 90,
   },
   formCard: {
     padding: 20,
@@ -509,19 +432,16 @@ const styles = StyleSheet.create({
     marginBottom: 20,
     paddingBottom: 16,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
   },
   pasFotoTitle: {
     fontSize: 12,
     fontWeight: "800",
     letterSpacing: 0.5,
-    color: "#1e293b",
     marginBottom: 2,
   },
   pasFotoSub: {
     fontSize: 10,
     fontWeight: "700",
-    color: "#94a3b8",
     marginBottom: 12,
   },
   photoDottedBox: {
@@ -532,12 +452,10 @@ const styles = StyleSheet.create({
     borderStyle: "dashed",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#f8fafc",
   },
   photoDottedText: {
     fontSize: 11,
     fontWeight: "800",
-    color: "#64748b",
     letterSpacing: 0.5,
   },
 
@@ -545,7 +463,6 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   label: {
-    color: "#64748b",
     fontSize: 10.5,
     fontWeight: "800",
     letterSpacing: 0.5,
@@ -566,7 +483,6 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.input,
     paddingHorizontal: 14,
     height: 46,
-    backgroundColor: "#f8fafc",
   },
   pickerText: {
     fontSize: 13,
@@ -588,14 +504,12 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   helperText: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: "#94a3b8",
-    letterSpacing: 0.5,
+    fontSize: 10,
+    fontWeight: "700",
+    letterSpacing: 0.4,
     alignSelf: "flex-start",
   },
   simpanBtn: {
-    backgroundColor: "#0f172a",
     borderRadius: RADIUS.pill,
     paddingVertical: 12,
     paddingHorizontal: 20,
@@ -605,7 +519,6 @@ const styles = StyleSheet.create({
     alignSelf: "flex-end",
   },
   simpanBtnText: {
-    color: "#ffffff",
     fontSize: 13,
     fontWeight: "800",
   },
@@ -651,16 +564,9 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.input,
     marginBottom: 4,
   },
-  optionRowSelected: {
-    backgroundColor: "#eff6ff",
-  },
   optionText: {
     fontSize: 13,
     fontWeight: "600",
     flex: 1,
-  },
-  optionTextSelected: {
-    color: "#2563eb",
-    fontWeight: "800",
   },
 });

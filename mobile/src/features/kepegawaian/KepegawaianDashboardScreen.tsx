@@ -7,17 +7,16 @@ import {
   StyleSheet,
   ActivityIndicator,
   RefreshControl,
-  Dimensions,
   Animated,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { useTheme } from "../../theme/ThemeContext";
 import { useAnimateUiProgress } from "../../components/motion/AnimateUi";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { apiClient } from "../../lib/api/client";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useReverbRefresh } from "../../hooks/useReverbRefresh";
+import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
 
 function cleanMaksudTujuan(text?: string | null): string {
   if (!text) return "";
@@ -41,48 +40,32 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
   onBack,
   onNavigateToModule,
 }) => {
-  const { isDark } = useTheme();
+  const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const chartProgress = useAnimateUiProgress({ duration: 600, enabled: !loading });
 
-  // Metrics Data State
-  const [stats, setStats] = useState({
-    totalEmployees: 150,
-    activeSuratTugas: 2,
-    pendingCuti: 0,
-    activeRate: "100.0%",
+  // Metrics Data State (truthful empty initial values, never fabricated headcounts)
+  const [stats, setStats] = useState<{
+    totalEmployees: number | null;
+    activeSuratTugas: number | null;
+    pendingCuti: number | null;
+    activeRate: string | null;
+  }>({
+    totalEmployees: null,
+    activeSuratTugas: null,
+    pendingCuti: null,
+    activeRate: null,
   });
 
   const [satkerDistribution, setSatkerDistribution] = useState<
     { name: string; count: number; percentage: number; color: string; dotColor: string }[]
-  >([
-    { name: "Balai KSDA Kaltim (Pusat)", count: 48, percentage: 32, color: "#2563eb", dotColor: "#3b82f6" },
-    { name: "SKW I Berau", count: 34, percentage: 23, color: "#0284c7", dotColor: "#38bdf8" },
-    { name: "SKW II Tenggarong", count: 41, percentage: 27, color: "#10b981", dotColor: "#34d399" },
-    { name: "SKW III Sangatta", count: 27, percentage: 18, color: "#f59e0b", dotColor: "#fbbf24" },
-  ]);
+  >([]);
 
   const [recentActivities, setRecentActivities] = useState<
-    { id: string; title: string; status: string; statusBg: string; statusColor: string; location: string }[]
-  >([
-    {
-      id: "1",
-      title: "Melaksanakan Perjalanan Dinas ke Berau dalam rangka Inventarisasi BMN di Seksi KSDA Wilayah I",
-      status: "DITERBITKAN",
-      statusBg: "#dbeafe",
-      statusColor: "#1e40af",
-      location: "Berau",
-    },
-    {
-      id: "2",
-      title: "Melaksanakan Kegiatan Opname Fisik ATK Persediaan pada Balai KSDA Kalimantan Timur di Samarinda",
-      status: "DRAFT",
-      statusBg: "#e0e7ff",
-      statusColor: "#3730a3",
-      location: "Samarinda",
-    },
-  ]);
+    { id: string; title: string; status: string; location: string; rawItem?: any }[]
+  >([]);
 
   const fetchDashboardData = useCallback(async (silent = false) => {
     try {
@@ -91,15 +74,16 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
       }
       const res = await apiClient.get("/kepegawaian/dashboard-stats");
       const d = res.data?.data;
+      setLoadError(null);
       if (d) {
         setStats({
-          totalEmployees: d.total_employees ?? 149,
-          activeSuratTugas: d.active_surat_tugas ?? 1,
-          pendingCuti: d.pending_cuti ?? 0,
-          activeRate: d.active_rate ?? "100.0%",
+          totalEmployees: d.total_employees ?? null,
+          activeSuratTugas: d.active_surat_tugas ?? null,
+          pendingCuti: d.pending_cuti ?? null,
+          activeRate: d.active_rate ?? null,
         });
 
-        if (Array.isArray(d.satker_breakdown) && d.satker_breakdown.length > 0) {
+        if (Array.isArray(d.satker_breakdown)) {
           const colorPalette = [
             { color: "#2563eb", dotColor: "#3b82f6" },
             { color: "#0284c7", dotColor: "#38bdf8" },
@@ -120,21 +104,22 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
           );
         }
 
-        if (Array.isArray(d.recent_activities) && d.recent_activities.length > 0) {
+        if (Array.isArray(d.recent_activities)) {
           setRecentActivities(
-            d.recent_activities.map((item: any) => ({
-              id: item.id || Math.random().toString(),
+            d.recent_activities.map((item: any, index: number) => ({
+              id: String(item.id || `act-${index}`),
               title: cleanMaksudTujuan(item.title || "Melaksanakan Perjalanan Dinas"),
               status: item.status || "DITERBITKAN",
-              statusBg: item.status === "APPROVED" ? "#dbeafe" : item.status === "DRAFT" ? "#e0e7ff" : "#dcfce7",
-              statusColor: item.status === "APPROVED" ? "#1e40af" : item.status === "DRAFT" ? "#3730a3" : "#166534",
               location: item.tempat_tujuan || "Kalimantan Timur",
+              rawItem: item,
             }))
           );
         }
       }
     } catch {
-      // fallback to preloaded state
+      if (!silent) {
+        setLoadError("Gagal memuat statistik kepegawaian. Tarik ke bawah untuk mencoba lagi.");
+      }
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -177,168 +162,184 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
     }
   };
 
+  const statCards = [
+    {
+      key: "sdm",
+      icon: "people" as const,
+      badge: "SDM TOTAL",
+      value: stats.totalEmployees != null ? String(stats.totalEmployees) : "—",
+      pill: "Terdaftar",
+      sub: "Personil Aktif (PNS, PPPK, MMP)",
+      iconBg: colors.accentSoft,
+      iconColor: colors.accentFg,
+      badgeBg: colors.accentSoft,
+      badgeBorder: colors.accentSoftBorder,
+      badgeFg: colors.accentFg,
+      pillBg: colors.successBg,
+      pillFg: colors.successFg,
+    },
+    {
+      key: "st",
+      icon: "document-text" as const,
+      badge: "ST AKTIF",
+      value: stats.activeSuratTugas != null ? String(stats.activeSuratTugas) : "—",
+      pill: "Berlangsung",
+      sub: "Surat Tugas Resmi Balai",
+      iconBg: colors.infoBg,
+      iconColor: colors.infoFg,
+      badgeBg: colors.infoBg,
+      badgeBorder: colors.infoBorder,
+      badgeFg: colors.infoFg,
+      pillBg: colors.infoBg,
+      pillFg: colors.infoFg,
+    },
+    {
+      key: "cuti",
+      icon: "calendar" as const,
+      badge: "REVIEW CUTI",
+      value: stats.pendingCuti != null ? String(stats.pendingCuti) : "—",
+      pill: "Pending",
+      sub: "Permohonan Cuti Menunggu",
+      iconBg: colors.warningBg,
+      iconColor: colors.warningFg,
+      badgeBg: colors.warningBg,
+      badgeBorder: colors.warningBorder,
+      badgeFg: colors.warningFg,
+      pillBg: colors.warningBg,
+      pillFg: colors.warningFg,
+    },
+    {
+      key: "rate",
+      icon: "checkmark-circle" as const,
+      badge: "KEAKTIFAN",
+      value: stats.activeRate ?? "—",
+      pill: "Normal",
+      sub: "Status Keaktifan Personil SDM",
+      iconBg: colors.successBg,
+      iconColor: colors.successFg,
+      badgeBg: colors.successBg,
+      badgeBorder: colors.successBorder,
+      badgeFg: colors.successFg,
+      pillBg: colors.successBg,
+      pillFg: colors.successFg,
+    },
+  ];
+
+  const getActivityBadge = (status: string) => {
+    const upper = status.toUpperCase();
+    if (upper === "APPROVED" || upper === "DITERBITKAN") return { bg: colors.infoBg, fg: colors.infoFg };
+    if (upper === "DRAFT") return { bg: colors.neutralBg, fg: colors.neutralFg };
+    return { bg: colors.successBg, fg: colors.successFg };
+  };
+
   return (
-    <View style={[styles.container, { backgroundColor: isDark ? "#090d16" : "#f8fafc" }]}>
-      {/* Header Bar */}
-      <View style={[styles.header, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderBottomColor: isDark ? "#1e293b" : "#e2e8f0" }]}>
-        <TouchableOpacity
-          onPress={() => {
-            if (onBack) onBack();
-            else if (navigation) navigation.goBack();
-          }}
-          style={styles.backBtn}
-          activeOpacity={0.6}
-          hitSlop={{ top: 25, bottom: 25, left: 25, right: 35 }}
-        >
-          <Ionicons name="arrow-back" size={24} color={isDark ? "#f8fafc" : "#0f172a"} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleCol}>
-          <View style={styles.headerBadgeRow}>
-            <View style={styles.liveDot} />
-            <Text style={styles.headerBadgeText}>SDM & KEPEGAWAIAN BALAI KSDA KALTIM</Text>
-          </View>
-          <Text style={[styles.headerTitle, { color: isDark ? "#ffffff" : "#0f172a" }]}>Dashboard Kepegawaian</Text>
-        </View>
-
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TouchableOpacity onPress={onRefresh} style={styles.refreshBtn}>
-            <Ionicons name="refresh-outline" size={20} color="#2563eb" />
-          </TouchableOpacity>
-          <TouchableOpacity onPress={() => navigation && navigation.navigate('Dashboard')} style={styles.refreshBtn}>
-            <Ionicons name="grid-outline" size={20} color="#2563eb" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
+    <KepegawaianShell title={onBack ? "Dashboard Kepegawaian" : undefined} onBackPress={onBack}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: bottomInset },
+        ]}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#2563eb"]} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accentFg}
+            colors={[colors.accentSolid]}
+          />
+        }
       >
-        {/* 1. Dark Mesh Header Banner Card (Exact Web Match) */}
-        <View style={styles.meshBanner}>
-          <View style={styles.meshBadgePill}>
-            <View style={styles.pulsingDot} />
-            <Text style={styles.meshBadgeText}>SDM & KEPEGAWAIAN BALAI KSDA KALIMANTAN TIMUR</Text>
+        {/* 1. Soft Sheet Hero Header (Modeled on PortalHomeTab welcome strip) */}
+        <View testID="kepegawaian-hero" style={styles.heroSection}>
+          <View style={styles.heroTitleRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.heroTitle, { color: colors.textDark, fontSize: r.type.xxl }]}>
+                Dashboard Kepegawaian
+              </Text>
+              <Text style={[styles.heroSubtitle, { color: colors.textMuted }]}>
+                Ringkasan SDM, Surat Tugas, dan Permohonan Cuti
+              </Text>
+            </View>
+            <TouchableOpacity
+              onPress={onRefresh}
+              accessibilityRole="button"
+              accessibilityLabel="Muat ulang ringkasan kepegawaian"
+              style={[styles.heroRefreshBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="refresh-outline" size={20} color={colors.accentFg} />
+            </TouchableOpacity>
           </View>
 
-          <Text style={styles.meshTitle}>Dashboard Kepegawaian</Text>
-
-          <View style={styles.meshButtonsRow}>
+          <View style={styles.heroButtonsRow}>
             <TouchableOpacity
-              style={styles.btnDaftarPegawai}
+              style={[styles.btnSecondary, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
               onPress={() => handleNavigate("daftar-pegawai")}
               activeOpacity={0.8}
             >
-              <Ionicons name="people-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-              <Text style={styles.btnDaftarText}>Daftar Pegawai</Text>
+              <Ionicons name="people-outline" size={16} color={colors.accentFg} style={{ marginRight: 6 }} />
+              <Text style={[styles.btnSecondaryText, { color: colors.textDark }]}>Daftar Pegawai</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={styles.btnBuatSt}
+              style={[styles.btnPrimary, { backgroundColor: colors.accentSolid }, shadowXs]}
               onPress={() => handleNavigate("buat-surat-tugas")}
-              activeOpacity={0.8}
+              activeOpacity={0.85}
             >
-              <Ionicons name="document-text" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-              <Text style={styles.btnBuatStText}>Buat Surat Tugas</Text>
+              <Ionicons name="document-text" size={16} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+              <Text style={[styles.btnPrimaryText, { color: colors.accentOnSolid }]}>Buat Surat Tugas</Text>
             </TouchableOpacity>
           </View>
         </View>
 
-        {/* 2. Glassmorphism 2x2 Bento Stat Cards */}
+        {loadError ? (
+          <GlassCard style={[styles.errorCard, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+            <Text style={[styles.errorText, { color: colors.dangerFg }]}>{loadError}</Text>
+          </GlassCard>
+        ) : null}
+
+        {/* 2. 2x2 Bento Stat Cards */}
         <View style={styles.bentoGrid}>
-          {/* Card 1: SDM Total */}
-          <GlassCard style={[styles.bentoCard, { backgroundColor: isDark ? "#1e293b" : "#ffffff", borderColor: isDark ? "#334155" : "#f1f5f9" }]}>
-            <View style={styles.bentoHeaderRow}>
-              <View style={[styles.bentoIconBox, { backgroundColor: "#eff6ff" }]}>
-                <Ionicons name="people" size={18} color="#2563eb" />
+          {statCards.map((card) => (
+            <GlassCard
+              key={card.key}
+              style={[styles.bentoCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+            >
+              <View style={styles.bentoHeaderRow}>
+                <View style={[styles.bentoIconBox, { backgroundColor: card.iconBg }]}>
+                  <Ionicons name={card.icon} size={18} color={card.iconColor} />
+                </View>
+                <View style={[styles.bentoBadgePill, { backgroundColor: card.badgeBg, borderColor: card.badgeBorder }]}>
+                  <Text style={[styles.bentoBadgeText, { color: card.badgeFg }]}>{card.badge}</Text>
+                </View>
               </View>
-              <View style={[styles.bentoBadgePill, { backgroundColor: "#eff6ff", borderColor: "#bfdbfe" }]}>
-                <Text style={[styles.bentoBadgeText, { color: "#1d4ed8" }]}>SDM TOTAL</Text>
+              <View style={styles.bentoValueRow}>
+                {loading ? (
+                  <ActivityIndicator size="small" color={colors.accentFg} />
+                ) : (
+                  <Text style={[styles.bentoValueText, { color: colors.textDark }]}>{card.value}</Text>
+                )}
+                <View style={[styles.pillBadge, { backgroundColor: card.pillBg }]}>
+                  <Text style={[styles.pillBadgeText, { color: card.pillFg }]}>{card.pill}</Text>
+                </View>
               </View>
-            </View>
-            <View style={styles.bentoValueRow}>
-              <Text style={[styles.bentoValueText, { color: isDark ? "#ffffff" : "#0f172a" }]}>
-                {loading ? <ActivityIndicator size="small" color="#2563eb" /> : stats.totalEmployees}
+              <Text style={[styles.bentoSubText, { color: colors.textMuted }]} numberOfLines={1}>
+                {card.sub}
               </Text>
-              <View style={styles.pillGreen}>
-                <Text style={styles.pillGreenText}>Terdaftar</Text>
-              </View>
-            </View>
-            <Text style={styles.bentoSubText} numberOfLines={1}>Personil Active (PNS, PPPK, MMP)</Text>
-          </GlassCard>
-
-          {/* Card 2: ST Aktif */}
-          <GlassCard style={[styles.bentoCard, { backgroundColor: isDark ? "#1e293b" : "#ffffff", borderColor: isDark ? "#334155" : "#f1f5f9" }]}>
-            <View style={styles.bentoHeaderRow}>
-              <View style={[styles.bentoIconBox, { backgroundColor: "#e0f2fe" }]}>
-                <Ionicons name="document-text" size={18} color="#0284c7" />
-              </View>
-              <View style={[styles.bentoBadgePill, { backgroundColor: "#e0f2fe", borderColor: "#bae6fd" }]}>
-                <Text style={[styles.bentoBadgeText, { color: "#0369a1" }]}>ST AKTIF</Text>
-              </View>
-            </View>
-            <View style={styles.bentoValueRow}>
-              <Text style={[styles.bentoValueText, { color: isDark ? "#ffffff" : "#0f172a" }]}>
-                {loading ? <ActivityIndicator size="small" color="#0284c7" /> : stats.activeSuratTugas}
-              </Text>
-              <View style={styles.pillSky}>
-                <Text style={styles.pillSkyText}>Berlangsung</Text>
-              </View>
-            </View>
-            <Text style={styles.bentoSubText} numberOfLines={1}>Surat Tugas Resmi Balai</Text>
-          </GlassCard>
-
-          {/* Card 3: Review Cuti */}
-          <GlassCard style={[styles.bentoCard, { backgroundColor: isDark ? "#1e293b" : "#ffffff", borderColor: isDark ? "#334155" : "#f1f5f9" }]}>
-            <View style={styles.bentoHeaderRow}>
-              <View style={[styles.bentoIconBox, { backgroundColor: "#fff7ed" }]}>
-                <Ionicons name="calendar" size={18} color="#f59e0b" />
-              </View>
-              <View style={[styles.bentoBadgePill, { backgroundColor: "#fff7ed", borderColor: "#fde68a" }]}>
-                <Text style={[styles.bentoBadgeText, { color: "#b45309" }]}>REVIEW CUTI</Text>
-              </View>
-            </View>
-            <View style={styles.bentoValueRow}>
-              <Text style={[styles.bentoValueText, { color: isDark ? "#ffffff" : "#0f172a" }]}>{stats.pendingCuti}</Text>
-              <View style={styles.pillAmber}>
-                <Text style={styles.pillAmberText}>Pending</Text>
-              </View>
-            </View>
-            <Text style={styles.bentoSubText} numberOfLines={1}>Permohonan Cuti Menunggu</Text>
-          </GlassCard>
-
-          {/* Card 4: Sangat Baik */}
-          <GlassCard style={[styles.bentoCard, { backgroundColor: isDark ? "#1e293b" : "#ffffff", borderColor: isDark ? "#334155" : "#f1f5f9" }]}>
-            <View style={styles.bentoHeaderRow}>
-              <View style={[styles.bentoIconBox, { backgroundColor: "#ecfdf5" }]}>
-                <Ionicons name="checkmark-circle" size={18} color="#10b981" />
-              </View>
-              <View style={[styles.bentoBadgePill, { backgroundColor: "#ecfdf5", borderColor: "#a7f3d0" }]}>
-                <Text style={[styles.bentoBadgeText, { color: "#047857" }]}>SANGAT BAIK</Text>
-              </View>
-            </View>
-            <View style={styles.bentoValueRow}>
-              <Text style={[styles.bentoValueText, { color: isDark ? "#ffffff" : "#0f172a" }]}>{stats.activeRate}</Text>
-              <View style={styles.pillGreen}>
-                <Text style={styles.pillGreenText}>Normal</Text>
-              </View>
-            </View>
-            <Text style={styles.bentoSubText} numberOfLines={1}>Status Keaktifan Personil SDM</Text>
-          </GlassCard>
+            </GlassCard>
+          ))}
         </View>
 
-        {/* 3. Aktivitas Terkini Kepegawaian Card (Top) */}
-        <GlassCard style={[styles.sectionCard, { backgroundColor: isDark ? "#1e293b" : "#ffffff", borderColor: isDark ? "#334155" : "#f1f5f9" }]}>
+        {/* 3. Aktivitas Terkini Kepegawaian Card */}
+        <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
           <View style={styles.sectionHeaderRow}>
             <View style={styles.sectionHeaderLeft}>
-              <View style={[styles.sectionIconCircle, { backgroundColor: "#ecfdf5" }]}>
-                <Ionicons name="trending-up" size={18} color="#10b981" />
+              <View style={[styles.sectionIconCircle, { backgroundColor: colors.accentSoft }]}>
+                <Ionicons name="trending-up" size={18} color={colors.accentFg} />
               </View>
               <View>
-                <Text style={[styles.sectionTitleText, { color: isDark ? "#ffffff" : "#0f172a" }]}>Aktivitas Terkini Kepegawaian</Text>
-                <Text style={styles.sectionSubText}>Riwayat penerbitan ST dan permohonan</Text>
+                <Text style={[styles.sectionTitleText, { color: colors.textDark }]}>Aktivitas Terkini Kepegawaian</Text>
+                <Text style={[styles.sectionSubText, { color: colors.textMuted }]}>Riwayat penerbitan ST dan permohonan</Text>
               </View>
             </View>
 
@@ -347,81 +348,94 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
               onPress={() => handleNavigate("inbox-surat-tugas")}
               activeOpacity={0.7}
             >
-              <Text style={styles.lihatSemuaText}>Lihat Semua</Text>
-              <Ionicons name="chevron-forward" size={14} color="#2563eb" />
+              <Text style={[styles.lihatSemuaText, { color: colors.accentFg }]}>Lihat Semua</Text>
+              <Ionicons name="chevron-forward" size={14} color={colors.accentFg} />
             </TouchableOpacity>
           </View>
 
           <View style={styles.activityListContainer}>
-            {recentActivities.map((act) => (
-              <TouchableOpacity
-                key={act.id}
-                style={[styles.activityRowBox, { backgroundColor: isDark ? "#0f172a" : "#f8fafc", borderColor: isDark ? "#334155" : "#e2e8f0" }]}
-                onPress={() => {
-                  if (navigation && typeof navigation.navigate === "function") {
-                    navigation.navigate("BuatSuratTugas", { editData: act });
-                  } else if (onNavigateToModule) {
-                    onNavigateToModule("buat-surat-tugas");
-                  }
-                }}
-                activeOpacity={0.8}
-              >
-                <View style={styles.activityIconBox}>
-                  <Ionicons name="document-text" size={18} color="#ffffff" />
-                </View>
-                <View style={{ flex: 1 }}>
-                  <Text style={[styles.activityTitle, { color: isDark ? "#f1f5f9" : "#0f172a" }]} numberOfLines={2}>
-                    {act.title}
-                  </Text>
-                  <View style={styles.activityMetaRow}>
-                    <View style={[styles.activityStatusBadge, { backgroundColor: act.statusBg }]}>
-                      <Text style={[styles.activityStatusText, { color: act.statusColor }]}>{act.status}</Text>
-                    </View>
-                    <View style={styles.activityLocationRow}>
-                      <Ionicons name="location-outline" size={12} color="#3b82f6" style={{ marginRight: 2 }} />
-                      <Text style={styles.activityLocationText}>{act.location}</Text>
+            {recentActivities.length === 0 ? (
+              <Text style={[styles.emptyHintText, { color: colors.textMuted }]}>
+                {loading ? "Memuat aktivitas..." : "Belum ada aktivitas surat tugas terbaru."}
+              </Text>
+            ) : recentActivities.map((act) => {
+              const stColors = getActivityBadge(act.status);
+              return (
+                <TouchableOpacity
+                  key={act.id}
+                  style={[styles.activityRowBox, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                  onPress={() => {
+                    if (navigation && typeof navigation.navigate === "function") {
+                      navigation.navigate("BuatSuratTugas", { editData: act.rawItem || act });
+                    } else if (onNavigateToModule) {
+                      onNavigateToModule("buat-surat-tugas");
+                    }
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <View style={[styles.activityIconBox, { backgroundColor: colors.accentSolid }]}>
+                    <Ionicons name="document-text" size={18} color={colors.accentOnSolid} />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.activityTitle, { color: colors.textDark }]} numberOfLines={2}>
+                      {act.title}
+                    </Text>
+                    <View style={styles.activityMetaRow}>
+                      <View style={[styles.activityStatusBadge, { backgroundColor: stColors.bg }]}>
+                        <Text style={[styles.activityStatusText, { color: stColors.fg }]}>{act.status}</Text>
+                      </View>
+                      <View style={styles.activityLocationRow}>
+                        <Ionicons name="location-outline" size={12} color={colors.accentFg} style={{ marginRight: 2 }} />
+                        <Text style={[styles.activityLocationText, { color: colors.textMuted }]}>{act.location}</Text>
+                      </View>
                     </View>
                   </View>
-                </View>
-              </TouchableOpacity>
-            ))}
+                </TouchableOpacity>
+              );
+            })}
           </View>
         </GlassCard>
 
-        {/* 4. Sebaran Personil per Satker Card (Bottom) */}
-        <GlassCard style={[styles.sectionCard, { backgroundColor: isDark ? "#1e293b" : "#ffffff", borderColor: isDark ? "#334155" : "#f1f5f9", marginBottom: 50 }]}>
+        {/* 4. Sebaran Personil per Satker Card */}
+        <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
           <View style={styles.sectionHeaderRow}>
             <View style={styles.sectionHeaderLeft}>
-              <View style={[styles.sectionIconCircle, { backgroundColor: "#eff6ff" }]}>
-                <Ionicons name="business" size={18} color="#2563eb" />
+              <View style={[styles.sectionIconCircle, { backgroundColor: colors.accentSoft }]}>
+                <Ionicons name="business" size={18} color={colors.accentFg} />
               </View>
               <View>
-                <Text style={[styles.sectionTitleText, { color: isDark ? "#ffffff" : "#0f172a" }]}>Sebaran Personil per Satker</Text>
-                <Text style={styles.sectionSubText}>Distribusi Kantor Balai & Seksi Wilayah</Text>
+                <Text style={[styles.sectionTitleText, { color: colors.textDark }]}>Sebaran Personil per Satker</Text>
+                <Text style={[styles.sectionSubText, { color: colors.textMuted }]}>Distribusi Kantor Balai & Seksi Wilayah</Text>
               </View>
             </View>
 
-            <View style={styles.wilayahBadgePill}>
-              <Text style={styles.wilayahBadgeText}>4 Wilayah</Text>
+            <View style={[styles.wilayahBadgePill, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+              <Text style={[styles.wilayahBadgeText, { color: colors.accentFg }]}>
+                {satkerDistribution.length} Wilayah
+              </Text>
             </View>
           </View>
 
           <View style={styles.satkerListContainer}>
-            {satkerDistribution.map((item, idx) => (
-              <View key={idx} style={[styles.satkerCardBox, { backgroundColor: isDark ? "#0f172a" : "#f8fafc", borderColor: isDark ? "#334155" : "#f1f5f9" }]}>
+            {satkerDistribution.length === 0 ? (
+              <Text style={[styles.emptyHintText, { color: colors.textMuted }]}>
+                {loading ? "Memuat distribusi personil..." : "Data sebaran personil belum tersedia."}
+              </Text>
+            ) : satkerDistribution.map((item, idx) => (
+              <View key={idx} style={[styles.satkerCardBox, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
                 <View style={styles.satkerRowHeader}>
                   <View style={styles.satkerNameRow}>
                     <View style={[styles.dotCircle, { backgroundColor: item.dotColor }]} />
-                    <Text style={[styles.satkerNameText, { color: isDark ? "#f1f5f9" : "#1e293b" }]} numberOfLines={1}>
+                    <Text style={[styles.satkerNameText, { color: colors.textDark }]} numberOfLines={1}>
                       {item.name}
                     </Text>
                   </View>
-                  <Text style={styles.satkerCountText}>
+                  <Text style={[styles.satkerCountText, { color: colors.textMuted }]}>
                     {item.count} Personil ({item.percentage}%)
                   </Text>
                 </View>
 
-                <View style={styles.satkerTrack}>
+                <View style={[styles.satkerTrack, { backgroundColor: colors.cardBg }]}>
                   <Animated.View style={[styles.satkerBar, { width: `${Math.max(5, item.percentage)}%`, backgroundColor: item.color, transformOrigin: "left center", transform: [{ scaleX: chartProgress }] }]} />
                 </View>
               </View>
@@ -429,150 +443,94 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
           </View>
         </GlassCard>
       </ScrollView>
-    </View>
+    </KepegawaianShell>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-  },
-  backBtn: {
-    paddingRight: 10,
-  },
-  headerTitleCol: {
-    flex: 1,
-  },
-  headerBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 2,
-  },
-  liveDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#2563eb",
-    marginRight: 6,
-  },
-  headerBadgeText: {
-    color: "#2563eb",
-    fontSize: 9.5,
-    fontWeight: "900",
-    letterSpacing: 0.5,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    letterSpacing: -0.3,
-  },
-  refreshBtn: {
-    padding: 6,
-    borderRadius: 8,
-    backgroundColor: "rgba(37, 99, 235, 0.1)",
-  },
   scrollContent: {
     padding: 16,
     gap: 16,
   },
-  /* 1. Dark Mesh Banner */
-  meshBanner: {
-    backgroundColor: "#020617",
-    borderRadius: 20,
-    padding: 16,
-    borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.12)",
-    shadowColor: "#000",
-    shadowOffset: { width: 0, height: 8 },
-    shadowOpacity: 0.4,
-    shadowRadius: 12,
-    elevation: 8,
+  heroSection: {
+    gap: 12,
   },
-  meshBadgePill: {
-    alignSelf: "flex-start",
+  heroTitleRow: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 20,
-    backgroundColor: "rgba(37, 99, 235, 0.2)",
-    borderWidth: 1,
-    borderColor: "rgba(96, 165, 250, 0.3)",
-    marginBottom: 10,
+    justifyContent: "space-between",
+    gap: 10,
   },
-  pulsingDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
-    backgroundColor: "#3b82f6",
-    marginRight: 6,
-  },
-  meshBadgeText: {
-    color: "#93c5fd",
-    fontSize: 9,
-    fontWeight: "900",
-    letterSpacing: 0.6,
-  },
-  meshTitle: {
-    color: "#ffffff",
-    fontSize: 22,
-    fontWeight: "900",
+  heroTitle: {
+    fontWeight: "800",
     letterSpacing: -0.4,
-    marginBottom: 14,
   },
-  meshButtonsRow: {
+  heroSubtitle: {
+    fontSize: 13,
+    marginTop: 2,
+  },
+  heroRefreshBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 9999,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroButtonsRow: {
     flexDirection: "row",
     gap: 10,
   },
-  btnDaftarPegawai: {
+  btnSecondary: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 10,
+    minHeight: 44,
     borderRadius: 12,
-    backgroundColor: "rgba(255, 255, 255, 0.12)",
     borderWidth: 1,
-    borderColor: "rgba(255, 255, 255, 0.2)",
+    paddingHorizontal: 10,
   },
-  btnDaftarText: {
-    color: "#ffffff",
-    fontSize: 12,
+  btnSecondaryText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  btnPrimary: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: 44,
+    borderRadius: 12,
+    paddingHorizontal: 10,
+  },
+  btnPrimaryText: {
+    fontSize: 13,
     fontWeight: "800",
   },
-  btnBuatSt: {
-    flex: 1,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    paddingVertical: 10,
+  errorCard: {
+    padding: 12,
     borderRadius: 12,
-    backgroundColor: "#2563eb",
     borderWidth: 1,
-    borderColor: "rgba(147, 197, 253, 0.4)",
   },
-  btnBuatStText: {
-    color: "#ffffff",
-    fontSize: 12,
-    fontWeight: "900",
+  errorText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+  },
+  emptyHintText: {
+    fontSize: 12.5,
+    textAlign: "center",
+    paddingVertical: 12,
   },
   /* 2. Bento Grid */
   bentoGrid: {
     flexDirection: "row",
     flexWrap: "wrap",
-    gap: 10,
+    justifyContent: "space-between",
+    rowGap: 10,
   },
   bentoCard: {
-    width: (Dimensions.get("window").width - 42) / 2,
+    width: "48.5%",
     padding: 14,
     borderRadius: 18,
     borderWidth: 1,
@@ -612,42 +570,17 @@ const styles = StyleSheet.create({
     fontWeight: "900",
     letterSpacing: -0.5,
   },
-  pillGreen: {
-    backgroundColor: "#dcfce7",
+  pillBadge: {
     paddingHorizontal: 6,
     paddingVertical: 2,
     borderRadius: 6,
   },
-  pillGreenText: {
-    color: "#15803d",
-    fontSize: 9.5,
-    fontWeight: "800",
-  },
-  pillSky: {
-    backgroundColor: "#e0f2fe",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  pillSkyText: {
-    color: "#0369a1",
-    fontSize: 9.5,
-    fontWeight: "800",
-  },
-  pillAmber: {
-    backgroundColor: "#fef3c7",
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  pillAmberText: {
-    color: "#b45309",
+  pillBadgeText: {
     fontSize: 9.5,
     fontWeight: "800",
   },
   bentoSubText: {
-    fontSize: 9.5,
-    color: "#64748b",
+    fontSize: 10.5,
     fontWeight: "600",
   },
   /* Section Card General */
@@ -676,26 +609,22 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   sectionTitleText: {
-    fontSize: 13,
-    fontWeight: "900",
+    fontSize: 13.5,
+    fontWeight: "800",
     letterSpacing: -0.2,
   },
   sectionSubText: {
-    fontSize: 10,
-    color: "#94a3b8",
-    fontWeight: "600",
+    fontSize: 11,
+    fontWeight: "500",
   },
   wilayahBadgePill: {
-    backgroundColor: "#eff6ff",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: "#bfdbfe",
   },
   wilayahBadgeText: {
-    color: "#2563eb",
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: "800",
   },
   satkerListContainer: {
@@ -725,19 +654,17 @@ const styles = StyleSheet.create({
     marginRight: 8,
   },
   satkerNameText: {
-    fontSize: 11.5,
-    fontWeight: "800",
+    fontSize: 12,
+    fontWeight: "700",
     flex: 1,
   },
   satkerCountText: {
-    fontSize: 10.5,
-    fontFamily: "monospace",
-    color: "#64748b",
+    fontSize: 11,
     fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
   satkerTrack: {
     height: 6,
-    backgroundColor: "#e2e8f0",
     borderRadius: 3,
     overflow: "hidden",
   },
@@ -752,8 +679,7 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   lihatSemuaText: {
-    color: "#2563eb",
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "800",
   },
   activityListContainer: {
@@ -771,13 +697,12 @@ const styles = StyleSheet.create({
     width: 34,
     height: 34,
     borderRadius: 10,
-    backgroundColor: "#2563eb",
     alignItems: "center",
     justifyContent: "center",
   },
   activityTitle: {
-    fontSize: 11.5,
-    fontWeight: "800",
+    fontSize: 12,
+    fontWeight: "700",
     marginBottom: 6,
   },
   activityMetaRow: {
@@ -791,8 +716,8 @@ const styles = StyleSheet.create({
     borderRadius: 10,
   },
   activityStatusText: {
-    fontSize: 8.5,
-    fontWeight: "900",
+    fontSize: 9,
+    fontWeight: "800",
     letterSpacing: 0.4,
   },
   activityLocationRow: {
@@ -800,8 +725,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
   },
   activityLocationText: {
-    fontSize: 10,
-    color: "#64748b",
+    fontSize: 11,
     fontWeight: "600",
   },
 });

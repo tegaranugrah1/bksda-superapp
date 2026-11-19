@@ -2685,23 +2685,23 @@
     "semantic_hash": "046cf1bce6c75e70919792ae38e4cac4"
   },
   "mobile/src/features/auth/AuthProvider.tsx": {
-    "mtime": 1795059124.9127924,
-    "ast_hash": "55dd663e773f152a9391db9350dbf238",
+    "mtime": 1795094118.745466,
+    "ast_hash": "61c05eecfd7dfb2716eafe2a2ee9da1c",
     "semantic_hash": ""
   },
   "mobile/src/features/auth/__tests__/AuthProvider.test.tsx": {
-    "mtime": 1795059124.9137926,
-    "ast_hash": "2501321ebf4440b7e0a135455d3edb65",
+    "mtime": 1795094276.4192636,
+    "ast_hash": "e4904991ee5ff12505f78204d842f419",
     "semantic_hash": ""
   },
   "mobile/src/features/auth/__tests__/authApi.test.ts": {
-    "mtime": 1795059501.8016665,
-    "ast_hash": "a2cba0d70f874b19b312cb8765dfa8bc",
+    "mtime": 1795094244.3844504,
+    "ast_hash": "c101b9c3fe95676f2b0401344cf7fb21",
     "semantic_hash": ""
   },
   "mobile/src/features/auth/authApi.ts": {
-    "mtime": 1795059735.8794396,
-    "ast_hash": "813d2619dd8514937d97db6a3895a0cc",
+    "mtime": 1795094117.4179418,
+    "ast_hash": "40e035faf35bedf52ec00f1fc6ad51e6",
     "semantic_hash": ""
   },
   "mobile/src/features/auth/screens/LoginScreen.tsx": {
@@ -2884,49 +2884,9 @@
     "ast_hash": "b8282f4faecbe4d5bcfda0571cba2e0a",
     "semantic_hash": ""
   },
-  "mobile/src/features/dashboard/components/AlertCard.tsx": {
-    "mtime": 1781830722.325805,
-    "ast_hash": "b8320f9c186944067698a5ad497f3091",
-    "semantic_hash": "b8320f9c186944067698a5ad497f3091"
-  },
-  "mobile/src/features/dashboard/components/MetricCard.tsx": {
-    "mtime": 1781830722.3263552,
-    "ast_hash": "064eae7bd08b627db902f15ce2b6cbcf",
-    "semantic_hash": "064eae7bd08b627db902f15ce2b6cbcf"
-  },
-  "mobile/src/features/dashboard/components/ProfileSummary.tsx": {
-    "mtime": 1781830722.3268943,
-    "ast_hash": "92f964486315cd9451f86c3aa3e84974",
-    "semantic_hash": "92f964486315cd9451f86c3aa3e84974"
-  },
-  "mobile/src/features/dashboard/components/QuickActions.tsx": {
-    "mtime": 1781855258.0440016,
-    "ast_hash": "545d381c9b8b0d492e45c0e454130360",
-    "semantic_hash": "545d381c9b8b0d492e45c0e454130360"
-  },
-  "mobile/src/features/dashboard/components/__tests__/AlertCard.test.tsx": {
-    "mtime": 1781830722.327948,
-    "ast_hash": "45b69e2e501c87f68ef7e3fada5b2be0",
-    "semantic_hash": "45b69e2e501c87f68ef7e3fada5b2be0"
-  },
-  "mobile/src/features/dashboard/components/__tests__/MetricCard.test.tsx": {
-    "mtime": 1781830722.32863,
-    "ast_hash": "af5d127701ac2a05277457b87c089ce6",
-    "semantic_hash": "af5d127701ac2a05277457b87c089ce6"
-  },
-  "mobile/src/features/dashboard/components/__tests__/ProfileSummary.test.tsx": {
-    "mtime": 1781830722.3291695,
-    "ast_hash": "c33f6fee5904312b9a22534a4861a206",
-    "semantic_hash": "c33f6fee5904312b9a22534a4861a206"
-  },
-  "mobile/src/features/dashboard/components/__tests__/QuickActions.test.tsx": {
-    "mtime": 1781855258.0450015,
-    "ast_hash": "f48d60887d0c870505b5bfe94d3930c7",
-    "semantic_hash": "f48d60887d0c870505b5bfe94d3930c7"
-  },
   "mobile/src/features/dashboard/screens/DashboardScreen.tsx": {
-    "mtime": 1795058307.7301402,
-    "ast_hash": "cf12856af4a0627bd1b92bda7da532cc",
+    "mtime": 1795094141.1149242,
+    "ast_hash": "cd9ba83906316f01d37380bc71ed6c5f",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/screens/__tests__/DashboardScreen.test.tsx": {
@@ -3320,8 +3280,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalDashboardScreen.tsx": {
-    "mtime": 1795088635.3002331,
-    "ast_hash": "40ba5cffc363dc24ff1af41ecbbe6a72",
+    "mtime": 1795094217.6823952,
+    "ast_hash": "007a9d5a0f47729b4172b134f3172159",
     "semantic_hash": ""
   },
   "mobile/src/features/inventory/InventoryStockScreen.tsx": {
@@ -3420,8 +3380,8 @@
     "semantic_hash": ""
   },
   "docs/HANDOFF.md": {
-    "mtime": 1795092843.667065,
-    "ast_hash": "137f667f6cddc030f77c273ad39c4892",
+    "mtime": 1795092997.4270496,
+    "ast_hash": "adacc7cbf51d2774f464c110030da1a0",
     "semantic_hash": ""
   },
   "docs/RUSTFS-GUIDE.md": {
@@ -4085,8 +4045,8 @@
     "semantic_hash": ""
   },
   "docs/progress.md": {
-    "mtime": 1795092843.6510663,
-    "ast_hash": "fd0298011212fd21781a40dd0ead9c20",
+    "mtime": 1795092997.4270496,
+    "ast_hash": "1b6d446a294f8322c087662a865e6e37",
     "semantic_hash": ""
   },
   "docs/security-remediation-plan.md": {
@@ -4964,11 +4924,6 @@
     "ast_hash": "b868f40e94eeaf59807f0bb2a45da297",
     "semantic_hash": ""
   },
-  "mobile/src/components/ui/FloatingNav.tsx": {
-    "mtime": 1785830673.1475363,
-    "ast_hash": "215cda2f488eac9ea9d2d4e949d4ac66",
-    "semantic_hash": ""
-  },
   "mobile/src/features/kepegawaian/BuatSuratTugasScreen.tsx": {
     "mtime": 1795092294.102624,
     "ast_hash": "427b5003408fa2ba822bd27c5d4c081a",
@@ -5015,8 +4970,8 @@
     "semantic_hash": ""
   },
   "mobile/src/components/PratinjauSuratTugasModal.tsx": {
-    "mtime": 1795091967.5372827,
-    "ast_hash": "48a6ae22aa8aa5ed974565948ddedb1a",
+    "mtime": 1795094215.1877363,
+    "ast_hash": "7595e47efbbd98ff0105ae186a681ce6",
     "semantic_hash": ""
   },
   "mobile/assets/header-new.png": {
@@ -5035,8 +4990,8 @@
     "semantic_hash": ""
   },
   "mobile/src/components/FormulirCutiPrintModal.tsx": {
-    "mtime": 1795058959.7605703,
-    "ast_hash": "10d9e837cfc49043b7c0d54d4315e9d1",
+    "mtime": 1795094214.0191472,
+    "ast_hash": "1fe0af67e26756d37e44adae2a010536",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/FormulirCutiModal.tsx": {
@@ -5840,8 +5795,8 @@
     "semantic_hash": ""
   },
   "progress.md": {
-    "mtime": 1795092843.6440659,
-    "ast_hash": "ba6fda2c4f3e5092d9a5e4430fbffb34",
+    "mtime": 1795092997.4270496,
+    "ast_hash": "620c2f0d49046de7ff333552dc084667",
     "semantic_hash": ""
   },
   "frontend/public/assets/header-new.png": {
@@ -9140,13 +9095,13 @@
     "semantic_hash": ""
   },
   "mobile/src/features/auth/TwoFactorSetup.tsx": {
-    "mtime": 1795058244.255254,
-    "ast_hash": "8398e58f16414aad604f91e48cc4672a",
+    "mtime": 1795094120.258708,
+    "ast_hash": "fde335442066fdc313047c861a2ee2f2",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalNotifications.tsx": {
-    "mtime": 1795092452.8934777,
-    "ast_hash": "3d6c017cee87c021662a42d442865aca",
+    "mtime": 1795094171.577443,
+    "ast_hash": "463c3b0a68f68afa5402d0459e748abd",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/__tests__/PortalNotifications.test.tsx": {
@@ -9155,8 +9110,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/portalStyles.ts": {
-    "mtime": 1795058307.7271392,
-    "ast_hash": "283df977eacf7c4281f6fbdfc9fd98d6",
+    "mtime": 1795094197.5212321,
+    "ast_hash": "d7ab8115516571e696d85578d51766ee",
     "semantic_hash": ""
   },
   "mobile/src/lib/auth/__tests__/tokenStorage.web.test.ts": {
@@ -9180,13 +9135,13 @@
     "semantic_hash": ""
   },
   "docs/mobile-portal-refactor.md": {
-    "mtime": 1795092843.676579,
-    "ast_hash": "5e44a72caf0c29cd62488556a1e0eaa1",
+    "mtime": 1795092997.4276087,
+    "ast_hash": "ad130a95b8f915243c1e111ee2a5409a",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalTasksTab.tsx": {
-    "mtime": 1795065974.7605236,
-    "ast_hash": "e5cab17389a266e3330518639261a577",
+    "mtime": 1795094139.4031715,
+    "ast_hash": "e7d70c048541ac110c9912d6071350b1",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/__tests__/usePortalData.test.tsx": {
@@ -9205,8 +9160,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalAssetsView.tsx": {
-    "mtime": 1795091925.475342,
-    "ast_hash": "e9ceada13218ee1dbb4c3fdf9c8860d7",
+    "mtime": 1795094202.030422,
+    "ast_hash": "06483a6150434a094888687fb65160a0",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalLeaveView.tsx": {
@@ -9225,8 +9180,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/portalAssetHelpers.ts": {
-    "mtime": 1795091925.475342,
-    "ast_hash": "1a01168da4865bf2c165f859f55116db",
+    "mtime": 1795094121.7772844,
+    "ast_hash": "63b6d7fe85af3bdcc81bec46f023947a",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/portalViewTypes.ts": {
@@ -9235,13 +9190,13 @@
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalHomeTab.tsx": {
-    "mtime": 1795068826.0796006,
-    "ast_hash": "c377d800aa43908667bd36f626af63e2",
+    "mtime": 1795094216.5189793,
+    "ast_hash": "f91dd2a92995794d14ec7ebf24e43990",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalLeaveModals.tsx": {
-    "mtime": 1795092294.1016238,
-    "ast_hash": "9aa6855e749ce47f998c710aeb5596ac",
+    "mtime": 1795094196.071689,
+    "ast_hash": "a3eadca774103def52e35184411a4d19",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalLoansModal.tsx": {
@@ -9270,18 +9225,18 @@
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalLeaveCardActions.tsx": {
-    "mtime": 1795070916.9643943,
-    "ast_hash": "0ecf84d2626d97cc41910448a2e84f09",
+    "mtime": 1795094200.9739382,
+    "ast_hash": "26eba4a3c287256970056732e014b6c9",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/__tests__/usePortalLeaveActions.test.tsx": {
-    "mtime": 1795073038.2150528,
-    "ast_hash": "ea37a76270678e7499f46fe17acdeed3",
+    "mtime": 1795094246.087208,
+    "ast_hash": "3d19ff7155ccb6ebd02d5d3a06edb3ea",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/usePortalLeaveActions.ts": {
-    "mtime": 1795072677.3527112,
-    "ast_hash": "4da20e28a1215a82084ccd3a1c9e2397",
+    "mtime": 1795094476.5850189,
+    "ast_hash": "9ad23e5e24f37d34a24d00607ddd3a77",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/__tests__/FormulirCutiModal.catalog.test.tsx": {
@@ -9342,6 +9297,11 @@
   "mobile/src/features/dashboard/__tests__/PortalAssetsView.photos.test.tsx": {
     "mtime": 1795092102.4379365,
     "ast_hash": "91053c7f5e541fa177dadf7e75cb0cdf",
+    "semantic_hash": ""
+  },
+  "mobile/src/features/dashboard/__tests__/portalSecurityHardening.test.tsx": {
+    "mtime": 1795094837.9897275,
+    "ast_hash": "c2f27c5187ce83581f3b28da0ac3b5be",
     "semantic_hash": ""
   }
 }

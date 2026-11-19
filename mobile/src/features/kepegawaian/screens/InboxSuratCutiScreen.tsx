@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useState, useCallback } from "react";
 import {
   View,
   Text,
@@ -9,12 +9,10 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
-  StatusBar,
   Modal,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
-import { useNavigation, useFocusEffect } from "@react-navigation/native";
+import { NavigationContext, NavigationRouteContext, useFocusEffect } from "@react-navigation/native";
 import { apiClient } from "@/lib/api/client";
 import { useForegroundRefresh } from "@/hooks/useForegroundRefresh";
 import { useReverbRefresh } from "@/hooks/useReverbRefresh";
@@ -23,6 +21,7 @@ import {
   LeaveRequestPrintData,
 } from "@/components/FormulirCutiPrintModal";
 import { EditCutiModal } from "../components/EditCutiModal";
+import { KepegawaianShell, useKepegawaianTheme } from "../KepegawaianShell";
 
 interface ConfirmTarget {
   id: number | string;
@@ -30,11 +29,15 @@ interface ConfirmTarget {
   employeeName: string;
 }
 
-export const InboxSuratCutiScreen: React.FC = () => {
-  const navigation = useNavigation<any>();
+export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
+  const nav = React.useContext(NavigationContext);
+  const route = React.useContext(NavigationRouteContext);
+  const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
+  const showBack = Boolean(onBack || route?.name === "InboxSuratCuti");
   const [requests, setRequests] = useState<LeaveRequestPrintData[]>([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedFilter, setSelectedFilter] = useState("Semua");
   const [processingId, setProcessingId] = useState<number | string | null>(null);
@@ -66,6 +69,7 @@ export const InboxSuratCutiScreen: React.FC = () => {
           search: searchQuery.trim() || undefined,
         },
       });
+      setLoadError(null);
 
       if (response.data?.data && Array.isArray(response.data.data)) {
         setRequests(response.data.data);
@@ -77,8 +81,8 @@ export const InboxSuratCutiScreen: React.FC = () => {
         setRequests(listData);
         setTotal(listData.length);
       }
-    } catch (_err) {
-      // Fallback
+    } catch {
+      setLoadError("Gagal memuat daftar permohonan cuti.");
     } finally {
       setLoading(false);
       setRefreshing(false);
@@ -178,89 +182,72 @@ export const InboxSuratCutiScreen: React.FC = () => {
     const isTolak = status === "DITOLAK";
     const isPengajuan = status === "PENGAJUAN";
     const emp = item.employee || {};
-    const empName = emp.nama_lengkap || "Nama Pegawai";
+    const empName = emp.nama_lengkap || "-";
     const empNip = emp.nip ? `NIP. ${emp.nip}` : "-";
     const isProcessing = processingId === item.id;
 
+    const statusBadgeBg = isSetuju ? colors.successBg : isTolak ? colors.dangerBg : colors.warningBg;
+    const statusBadgeFg = isSetuju ? colors.successFg : isTolak ? colors.dangerFg : colors.warningFg;
+
     return (
-      <View style={styles.card}>
+      <View style={[styles.card, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
         <View style={styles.cardHeaderRow}>
-          <View style={styles.badgeContainer}>
-            <Text style={styles.badgeJenisText}>{item.jenis_cuti}</Text>
+          <View style={[styles.badgeContainer, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+            <Text style={[styles.badgeJenisText, { color: colors.accentFg }]}>{item.jenis_cuti}</Text>
           </View>
 
-          <View
-            style={[
-              styles.statusBadge,
-              isSetuju
-                ? styles.statusSetuju
-                : isTolak
-                ? styles.statusTolak
-                : styles.statusPengajuan,
-            ]}
-          >
-            <Text
-              style={[
-                styles.statusText,
-                isSetuju
-                  ? styles.statusTextSetuju
-                  : isTolak
-                  ? styles.statusTextTolak
-                  : styles.statusTextPengajuan,
-              ]}
-            >
-              {status}
-            </Text>
+          <View style={[styles.statusBadge, { backgroundColor: statusBadgeBg }]}>
+            <Text style={[styles.statusText, { color: statusBadgeFg }]}>{status}</Text>
           </View>
         </View>
 
-        <Text style={styles.empNameText}>{empName}</Text>
-        <Text style={styles.empNipText}>{empNip} • {emp.jabatan || "Pegawai BKSDA"}</Text>
+        <Text style={[styles.empNameText, { color: colors.textDark }]}>{empName}</Text>
+        <Text style={[styles.empNipText, { color: colors.textMuted }]}>{empNip} • {emp.jabatan || "Pegawai"}</Text>
 
-        <View style={styles.divider} />
+        <View style={[styles.divider, { backgroundColor: colors.glassBorder }]} />
 
         <View style={styles.infoRow}>
-          <Ionicons name="calendar-outline" size={16} color="#64748b" style={{ marginRight: 6 }} />
-          <Text style={styles.infoText}>
+          <Ionicons name="calendar-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
+          <Text style={[styles.infoText, { color: colors.textSecondary }]}>
             {item.tanggal_mulai} s/d {item.tanggal_selesai} ({item.jumlah_hari} Hari Kerja)
           </Text>
         </View>
 
         <View style={styles.infoRow}>
-          <Ionicons name="chatbox-ellipses-outline" size={16} color="#64748b" style={{ marginRight: 6 }} />
-          <Text style={styles.infoText} numberOfLines={2}>
+          <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
+          <Text style={[styles.infoText, { color: colors.textSecondary }]} numberOfLines={2}>
             Alasan: {item.alasan_cuti || "-"}
           </Text>
         </View>
 
         {/* Action Buttons Row (Form Cuti, Edit, Hapus) */}
-        <View style={styles.actionRow}>
+        <View style={[styles.actionRow, { borderTopColor: colors.glassBorder }]}>
           <TouchableOpacity
-            style={styles.previewBtn}
+            style={[styles.previewBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
             onPress={() => openPreview(item)}
             activeOpacity={0.8}
           >
-            <Ionicons name="eye-outline" size={14} color="#2563eb" style={{ marginRight: 4 }} />
-            <Text style={styles.previewBtnText}>Form Cuti</Text>
+            <Ionicons name="eye-outline" size={14} color={colors.accentFg} style={{ marginRight: 4 }} />
+            <Text style={[styles.previewBtnText, { color: colors.accentFg }]}>Form Cuti</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.editBtn}
+            style={[styles.editBtn, { backgroundColor: colors.warningBg, borderColor: colors.warningBorder }]}
             onPress={() => openEdit(item)}
             activeOpacity={0.8}
           >
-            <Ionicons name="create-outline" size={14} color="#d97706" style={{ marginRight: 4 }} />
-            <Text style={styles.editBtnText}>Edit</Text>
+            <Ionicons name="create-outline" size={14} color={colors.warningFg} style={{ marginRight: 4 }} />
+            <Text style={[styles.editBtnText, { color: colors.warningFg }]}>Edit</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={styles.deleteBtn}
+            style={[styles.deleteBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
             onPress={() => item.id && handleDeleteRequest(item.id)}
             disabled={isProcessing}
             activeOpacity={0.8}
           >
-            <Ionicons name="trash-outline" size={14} color="#ef4444" style={{ marginRight: 4 }} />
-            <Text style={styles.deleteBtnText}>Hapus</Text>
+            <Ionicons name="trash-outline" size={14} color={colors.dangerFg} style={{ marginRight: 4 }} />
+            <Text style={[styles.deleteBtnText, { color: colors.dangerFg }]}>Hapus</Text>
           </TouchableOpacity>
         </View>
 
@@ -268,37 +255,37 @@ export const InboxSuratCutiScreen: React.FC = () => {
         <View style={styles.statusActionGroup}>
           {!isSetuju && (
             <TouchableOpacity
-              style={[styles.approveBtn, isProcessing && styles.btnDisabled]}
+              style={[styles.approveBtn, { backgroundColor: colors.successFg }, isProcessing && styles.btnDisabled]}
               onPress={() => item.id && openConfirmDialog(item.id, "DISETUJUI", empName)}
               disabled={isProcessing}
               activeOpacity={0.8}
             >
-              <Ionicons name="checkmark-circle-outline" size={15} color="#ffffff" style={{ marginRight: 4 }} />
-              <Text style={styles.approveBtnText}>Setujui</Text>
+              <Ionicons name="checkmark-circle-outline" size={15} color={colors.accentOnSolid} style={{ marginRight: 4 }} />
+              <Text style={[styles.approveBtnText, { color: colors.accentOnSolid }]}>Setujui</Text>
             </TouchableOpacity>
           )}
 
           {!isTolak && (
             <TouchableOpacity
-              style={[styles.rejectBtn, isProcessing && styles.btnDisabled]}
+              style={[styles.rejectBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }, isProcessing && styles.btnDisabled]}
               onPress={() => item.id && openConfirmDialog(item.id, "DITOLAK", empName)}
               disabled={isProcessing}
               activeOpacity={0.8}
             >
-              <Ionicons name="close-circle-outline" size={15} color="#ef4444" style={{ marginRight: 4 }} />
-              <Text style={styles.rejectBtnText}>Tolak</Text>
+              <Ionicons name="close-circle-outline" size={15} color={colors.dangerFg} style={{ marginRight: 4 }} />
+              <Text style={[styles.rejectBtnText, { color: colors.dangerFg }]}>Tolak</Text>
             </TouchableOpacity>
           )}
 
           {!isPengajuan && (
             <TouchableOpacity
-              style={[styles.resetBtn, isProcessing && styles.btnDisabled]}
+              style={[styles.resetBtn, { backgroundColor: colors.warningBg, borderColor: colors.warningBorder }, isProcessing && styles.btnDisabled]}
               onPress={() => item.id && openConfirmDialog(item.id, "PENGAJUAN", empName)}
               disabled={isProcessing}
               activeOpacity={0.8}
             >
-              <Ionicons name="refresh-circle-outline" size={15} color="#d97706" style={{ marginRight: 4 }} />
-              <Text style={styles.resetBtnText}>Kembalikan Pengajuan</Text>
+              <Ionicons name="refresh-circle-outline" size={15} color={colors.warningFg} style={{ marginRight: 4 }} />
+              <Text style={[styles.resetBtnText, { color: colors.warningFg }]}>Kembalikan Pengajuan</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -307,138 +294,167 @@ export const InboxSuratCutiScreen: React.FC = () => {
   };
 
   return (
-    <SafeAreaView style={styles.safeArea}>
-      <StatusBar barStyle="dark-content" backgroundColor="#ffffff" />
-
-      {/* Header Bar */}
-      <View style={styles.header}>
-        <TouchableOpacity style={styles.backBtn} onPress={() => navigation.goBack()}>
-          <Ionicons name="arrow-back" size={22} color="#0f172a" />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleCol}>
-          <Text style={styles.headerTitle}>Inbox Surat Cuti</Text>
-          <Text style={styles.headerSubtitle}>Total {total} Pengajuan Cuti</Text>
+    <KepegawaianShell
+      title={showBack ? "Inbox Surat Cuti" : undefined}
+      onBackPress={
+        showBack
+          ? () => {
+              if (onBack) onBack();
+              else nav?.goBack();
+            }
+          : undefined
+      }
+    >
+      <View style={[styles.widthContainer, { maxWidth: r.size.maxContentWidth }]}>
+        {/* Section Heading & Refresh */}
+        <View style={styles.sectionTopRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.pageTitle, { color: colors.textDark, fontSize: r.type.xxl }]}>
+              Inbox Surat Cuti
+            </Text>
+            <Text style={[styles.pageSubtitle, { color: colors.textMuted }]}>
+              Total {total} Pengajuan Cuti
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={[styles.refreshBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+            onPress={onRefresh}
+            accessibilityRole="button"
+            accessibilityLabel="Muat ulang daftar cuti"
+          >
+            <Ionicons name="refresh" size={20} color={colors.accentFg} />
+          </TouchableOpacity>
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TouchableOpacity style={styles.refreshBtn} onPress={onRefresh}>
-            <Ionicons name="refresh" size={20} color="#059669" />
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.refreshBtn} onPress={() => navigation && navigation.navigate('Dashboard')}>
-            <Ionicons name="grid-outline" size={20} color="#059669" />
-          </TouchableOpacity>
+        {/* Search Input */}
+        <View style={[styles.searchContainer, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+          <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginRight: 8 }} />
+          <TextInput
+            style={[styles.searchInput, { color: colors.textDark }]}
+            placeholder="Cari nama pegawai, NIP, atau jenis cuti..."
+            placeholderTextColor={colors.textMuted}
+            value={searchQuery}
+            onChangeText={(text) => {
+              setSearchQuery(text);
+              setPage(1);
+            }}
+          />
+          {searchQuery.length > 0 && (
+            <TouchableOpacity onPress={() => setSearchQuery("")}>
+              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          )}
         </View>
-      </View>
 
-      {/* Search Input */}
-      <View style={styles.searchContainer}>
-        <Ionicons name="search-outline" size={18} color="#94a3b8" style={{ marginRight: 8 }} />
-        <TextInput
-          style={styles.searchInput}
-          placeholder="Cari nama pegawai, NIP, atau jenis cuti..."
-          placeholderTextColor="#94a3b8"
-          value={searchQuery}
-          onChangeText={(text) => {
-            setSearchQuery(text);
-            setPage(1);
-          }}
-        />
-        {searchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setSearchQuery("")}>
-            <Ionicons name="close-circle" size={18} color="#94a3b8" />
-          </TouchableOpacity>
+        {/* Filter Chips */}
+        <View style={styles.filterBar}>
+          {["Semua", "Pengajuan", "Disetujui", "Ditolak"].map((filter) => {
+            const active = selectedFilter === filter;
+            return (
+              <TouchableOpacity
+                key={filter}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: active ? colors.accentSolid : colors.cardBg,
+                    borderColor: active ? colors.accentSolid : colors.glassBorder,
+                  },
+                ]}
+                onPress={() => setSelectedFilter(filter)}
+                activeOpacity={0.8}
+              >
+                <Text style={[styles.filterChipText, { color: active ? colors.accentOnSolid : colors.textSecondary }, active && styles.filterChipTextActive]}>
+                  {filter}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </View>
+
+        {loadError ? (
+          <View style={[styles.errorBanner, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+            <Text style={[styles.errorText, { color: colors.dangerFg }]}>{loadError}</Text>
+          </View>
+        ) : null}
+
+        {/* Content List */}
+        {loading ? (
+          <View style={styles.loadingContainer}>
+            <ActivityIndicator size="large" color={colors.accentFg} />
+            <Text style={[styles.loadingText, { color: colors.textMuted }]}>Memuat inbox permohonan cuti...</Text>
+          </View>
+        ) : (
+          <FlatList
+            data={filteredRequests}
+            keyExtractor={(item, index) => item.id?.toString() || index.toString()}
+            renderItem={renderItem}
+            contentContainerStyle={[styles.listContent, { paddingBottom: showBack ? 32 : bottomInset }]}
+            refreshControl={
+              <RefreshControl
+                refreshing={refreshing}
+                onRefresh={onRefresh}
+                tintColor={colors.accentFg}
+                colors={[colors.accentSolid]}
+              />
+            }
+            ListFooterComponent={
+              lastPage > 1 ? (
+                <View style={[styles.paginationRow, { borderTopColor: colors.glassBorder }]}>
+                  <TouchableOpacity
+                    style={[styles.pageBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, page <= 1 && styles.pageBtnDisabled]}
+                    disabled={page <= 1}
+                    onPress={() => setPage((p) => Math.max(1, p - 1))}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="chevron-back" size={16} color={page <= 1 ? colors.textMuted : colors.textDark} />
+                    <Text style={[styles.pageBtnText, { color: page <= 1 ? colors.textMuted : colors.textDark }]}>Sebelumnya</Text>
+                  </TouchableOpacity>
+
+                  <Text style={[styles.pageInfoText, { color: colors.textMuted }]}>
+                    Hal {page} dari {lastPage}
+                  </Text>
+
+                  <TouchableOpacity
+                    style={[styles.pageBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, page >= lastPage && styles.pageBtnDisabled]}
+                    disabled={page >= lastPage}
+                    onPress={() => setPage((p) => Math.min(lastPage, p + 1))}
+                    activeOpacity={0.8}
+                  >
+                    <Text style={[styles.pageBtnText, { color: page >= lastPage ? colors.textMuted : colors.textDark }]}>Berikutnya</Text>
+                    <Ionicons name="chevron-forward" size={16} color={page >= lastPage ? colors.textMuted : colors.textDark} />
+                  </TouchableOpacity>
+                </View>
+              ) : null
+            }
+            ListEmptyComponent={
+              <View style={styles.emptyContainer}>
+                <Ionicons name="calendar-outline" size={48} color={colors.textMuted} />
+                <Text style={[styles.emptyTitle, { color: colors.textDark }]}>Tidak Ada Permohonan Cuti</Text>
+                <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
+                  Belum ada pengajuan cuti pegawai dengan kriteria ini.
+                </Text>
+              </View>
+            }
+          />
         )}
       </View>
-
-      {/* Filter Chips */}
-      <View style={styles.filterBar}>
-        {["Semua", "Pengajuan", "Disetujui", "Ditolak"].map((filter) => {
-          const active = selectedFilter === filter;
-          return (
-            <TouchableOpacity
-              key={filter}
-              style={[styles.filterChip, active && styles.filterChipActive]}
-              onPress={() => setSelectedFilter(filter)}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.filterChipText, active && styles.filterChipTextActive]}>
-                {filter}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </View>
-
-      {/* Content List */}
-      {loading ? (
-        <View style={styles.loadingContainer}>
-          <ActivityIndicator size="large" color="#059669" />
-          <Text style={styles.loadingText}>Memuat inbox permohonan cuti...</Text>
-        </View>
-      ) : (
-        <FlatList
-          data={filteredRequests}
-          keyExtractor={(item, index) => item.id?.toString() || index.toString()}
-          renderItem={renderItem}
-          contentContainerStyle={styles.listContent}
-          refreshControl={
-            <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#059669"]} />
-          }
-          ListFooterComponent={
-            lastPage > 1 ? (
-              <View style={styles.paginationRow}>
-                <TouchableOpacity
-                  style={[styles.pageBtn, page <= 1 && styles.pageBtnDisabled]}
-                  disabled={page <= 1}
-                  onPress={() => setPage((p) => Math.max(1, p - 1))}
-                  activeOpacity={0.8}
-                >
-                  <Ionicons name="chevron-back" size={16} color={page <= 1 ? "#94a3b8" : "#0f172a"} />
-                  <Text style={[styles.pageBtnText, page <= 1 && styles.pageBtnTextDisabled]}>Sebelumnya</Text>
-                </TouchableOpacity>
-
-                <Text style={styles.pageInfoText}>
-                  Hal {page} dari {lastPage}
-                </Text>
-
-                <TouchableOpacity
-                  style={[styles.pageBtn, page >= lastPage && styles.pageBtnDisabled]}
-                  disabled={page >= lastPage}
-                  onPress={() => setPage((p) => Math.min(lastPage, p + 1))}
-                  activeOpacity={0.8}
-                >
-                  <Text style={[styles.pageBtnText, page >= lastPage && styles.pageBtnTextDisabled]}>Berikutnya</Text>
-                  <Ionicons name="chevron-forward" size={16} color={page >= lastPage ? "#94a3b8" : "#0f172a"} />
-                </TouchableOpacity>
-              </View>
-            ) : null
-          }
-          ListEmptyComponent={
-            <View style={styles.emptyContainer}>
-              <Ionicons name="calendar-outline" size={48} color="#cbd5e1" />
-              <Text style={styles.emptyTitle}>Tidak Ada Permohonan Cuti</Text>
-              <Text style={styles.emptySubtitle}>
-                Belum ada pengajuan cuti pegawai dengan kriteria ini.
-              </Text>
-            </View>
-          }
-        />
-      )}
 
       {/* Custom Confirmation Modal */}
       {confirmVisible && confirmTarget && (
         <Modal visible transparent animationType="fade" onRequestClose={() => setConfirmVisible(false)}>
           <View style={styles.modalOverlay}>
-            <View style={styles.confirmBox}>
+            <View style={[styles.confirmBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, borderWidth: 1 }]}>
               <View
                 style={[
                   styles.confirmIconContainer,
-                  confirmTarget.newStatus === "DISETUJUI"
-                    ? styles.iconBgSetuju
-                    : confirmTarget.newStatus === "DITOLAK"
-                    ? styles.iconBgTolak
-                    : styles.iconBgReset,
+                  {
+                    backgroundColor:
+                      confirmTarget.newStatus === "DISETUJUI"
+                        ? colors.successBg
+                        : confirmTarget.newStatus === "DITOLAK"
+                        ? colors.dangerBg
+                        : colors.warningBg,
+                  },
                 ]}
               >
                 <Ionicons
@@ -452,15 +468,15 @@ export const InboxSuratCutiScreen: React.FC = () => {
                   size={42}
                   color={
                     confirmTarget.newStatus === "DISETUJUI"
-                      ? "#059669"
+                      ? colors.successFg
                       : confirmTarget.newStatus === "DITOLAK"
-                      ? "#dc2626"
-                      : "#d97706"
+                      ? colors.dangerFg
+                      : colors.warningFg
                   }
                 />
               </View>
 
-              <Text style={styles.confirmTitle}>
+              <Text style={[styles.confirmTitle, { color: colors.textDark }]}>
                 {confirmTarget.newStatus === "DISETUJUI"
                   ? "Konfirmasi Persetujuan Cuti"
                   : confirmTarget.newStatus === "DITOLAK"
@@ -468,38 +484,41 @@ export const InboxSuratCutiScreen: React.FC = () => {
                   : "Kembalikan Status ke Pengajuan"}
               </Text>
 
-              <Text style={styles.confirmMessage}>
+              <Text style={[styles.confirmMessage, { color: colors.textSecondary }]}>
                 Apakah Anda yakin ingin memperbarui status pengajuan cuti pegawai{" "}
-                <Text style={{ fontWeight: "800", color: "#0f172a" }}>{confirmTarget.employeeName}</Text>{" "}
-                menjadi <Text style={{ fontWeight: "800" }}>{confirmTarget.newStatus}</Text>?
+                <Text style={{ fontWeight: "800", color: colors.textDark }}>{confirmTarget.employeeName}</Text>{" "}
+                menjadi <Text style={{ fontWeight: "800", color: colors.textDark }}>{confirmTarget.newStatus}</Text>?
               </Text>
 
               <View style={styles.confirmBtnRow}>
                 <TouchableOpacity
-                  style={styles.confirmCancelBtn}
+                  style={[styles.confirmCancelBtn, { backgroundColor: colors.surfaceMuted }]}
                   onPress={() => setConfirmVisible(false)}
                   disabled={isUpdatingStatus}
                 >
-                  <Text style={styles.confirmCancelBtnText}>Batal</Text>
+                  <Text style={[styles.confirmCancelBtnText, { color: colors.textSecondary }]}>Batal</Text>
                 </TouchableOpacity>
 
                 <TouchableOpacity
                   style={[
                     styles.confirmProceedBtn,
-                    confirmTarget.newStatus === "DISETUJUI"
-                      ? { backgroundColor: "#059669" }
-                      : confirmTarget.newStatus === "DITOLAK"
-                      ? { backgroundColor: "#dc2626" }
-                      : { backgroundColor: "#d97706" },
+                    {
+                      backgroundColor:
+                        confirmTarget.newStatus === "DISETUJUI"
+                          ? colors.successFg
+                          : confirmTarget.newStatus === "DITOLAK"
+                          ? colors.dangerSolid
+                          : colors.warningFg,
+                    },
                   ]}
                   onPress={handleExecuteStatusUpdate}
                   disabled={isUpdatingStatus}
                   activeOpacity={0.8}
                 >
                   {isUpdatingStatus ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
+                    <ActivityIndicator size="small" color={colors.accentOnSolid} />
                   ) : (
-                    <Text style={styles.confirmProceedBtnText}>Ya, Lanjutkan</Text>
+                    <Text style={[styles.confirmProceedBtnText, { color: colors.accentOnSolid }]}>Ya, Lanjutkan</Text>
                   )}
                 </TouchableOpacity>
               </View>
@@ -522,58 +541,55 @@ export const InboxSuratCutiScreen: React.FC = () => {
         onClose={() => setEditVisible(false)}
         onSuccess={() => fetchLeaveRequests()}
       />
-    </SafeAreaView>
+    </KepegawaianShell>
   );
 };
 
 const styles = StyleSheet.create({
-  safeArea: {
+  widthContainer: {
     flex: 1,
-    backgroundColor: "#f8fafc",
+    width: "100%",
+    alignSelf: "center",
   },
-  header: {
+  sectionTopRow: {
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 16,
-    paddingVertical: 14,
-    backgroundColor: "#ffffff",
-    borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
+    paddingTop: 16,
+    gap: 10,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#f1f5f9",
-    alignItems: "center",
-    justifyContent: "center",
-    marginRight: 12,
-  },
-  headerTitleCol: {
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 16,
+  pageTitle: {
     fontWeight: "800",
-    color: "#0f172a",
+    letterSpacing: -0.3,
   },
-  headerSubtitle: {
-    fontSize: 12,
-    color: "#64748b",
+  pageSubtitle: {
+    fontSize: 12.5,
+    marginTop: 2,
   },
   refreshBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: "#ecfdf5",
+    width: 44,
+    height: 44,
+    borderRadius: 9999,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
+  },
+  errorBanner: {
+    marginHorizontal: 16,
+    marginBottom: 8,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  errorText: {
+    fontSize: 12.5,
+    fontWeight: "600",
   },
 
   searchContainer: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
     marginHorizontal: 16,
     marginTop: 12,
     marginBottom: 8,
@@ -581,17 +597,16 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
   },
   searchInput: {
     flex: 1,
     fontSize: 13,
-    color: "#0f172a",
     padding: 0,
   },
 
   filterBar: {
     flexDirection: "row",
+    flexWrap: "wrap",
     paddingHorizontal: 16,
     marginBottom: 10,
     gap: 8,
@@ -600,21 +615,13 @@ const styles = StyleSheet.create({
     paddingVertical: 6,
     paddingHorizontal: 14,
     borderRadius: 20,
-    backgroundColor: "#ffffff",
     borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  filterChipActive: {
-    backgroundColor: "#059669",
-    borderColor: "#059669",
   },
   filterChipText: {
     fontSize: 12,
-    color: "#64748b",
     fontWeight: "600",
   },
   filterChipTextActive: {
-    color: "#ffffff",
     fontWeight: "700",
   },
 
@@ -623,17 +630,10 @@ const styles = StyleSheet.create({
     paddingBottom: 24,
   },
   card: {
-    backgroundColor: "#ffffff",
     borderRadius: 16,
     padding: 16,
     marginBottom: 12,
     borderWidth: 1,
-    borderColor: "#e2e8f0",
-    elevation: 2,
-    shadowColor: "#0f172a",
-    shadowOffset: { width: 0, height: 2 },
-    shadowOpacity: 0.05,
-    shadowRadius: 6,
   },
   cardHeaderRow: {
     flexDirection: "row",
@@ -642,9 +642,7 @@ const styles = StyleSheet.create({
     marginBottom: 10,
   },
   badgeContainer: {
-    backgroundColor: "#f0fdf4",
     borderWidth: 1,
-    borderColor: "#bbf7d0",
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
@@ -652,34 +650,24 @@ const styles = StyleSheet.create({
   badgeJenisText: {
     fontSize: 11,
     fontWeight: "800",
-    color: "#166534",
   },
   statusBadge: {
     paddingHorizontal: 10,
     paddingVertical: 4,
     borderRadius: 8,
   },
-  statusSetuju: { backgroundColor: "#d1fae5" },
-  statusTolak: { backgroundColor: "#fee2e2" },
-  statusPengajuan: { backgroundColor: "#fef3c7" },
   statusText: { fontSize: 11, fontWeight: "800" },
-  statusTextSetuju: { color: "#047857" },
-  statusTextTolak: { color: "#b91c1c" },
-  statusTextPengajuan: { color: "#b45309" },
 
   empNameText: {
     fontSize: 15,
     fontWeight: "800",
-    color: "#0f172a",
   },
   empNipText: {
     fontSize: 12,
-    color: "#64748b",
     marginTop: 2,
   },
   divider: {
     height: 1,
-    backgroundColor: "#f1f5f9",
     marginVertical: 10,
   },
   infoRow: {
@@ -689,7 +677,6 @@ const styles = StyleSheet.create({
   },
   infoText: {
     fontSize: 13,
-    color: "#334155",
     flex: 1,
   },
 
@@ -700,14 +687,11 @@ const styles = StyleSheet.create({
     marginTop: 10,
     paddingTop: 10,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
   },
   previewBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#eff6ff",
     borderWidth: 1,
-    borderColor: "#bfdbfe",
     paddingVertical: 7,
     paddingHorizontal: 10,
     borderRadius: 8,
@@ -715,14 +699,11 @@ const styles = StyleSheet.create({
   previewBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#2563eb",
   },
   editBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fffbeb",
     borderWidth: 1,
-    borderColor: "#fde68a",
     paddingVertical: 7,
     paddingHorizontal: 10,
     borderRadius: 8,
@@ -730,14 +711,11 @@ const styles = StyleSheet.create({
   editBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#d97706",
   },
   deleteBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#fef2f2",
     borderWidth: 1,
-    borderColor: "#fecaca",
     paddingVertical: 7,
     paddingHorizontal: 10,
     borderRadius: 8,
@@ -745,7 +723,6 @@ const styles = StyleSheet.create({
   deleteBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#ef4444",
   },
 
   statusActionGroup: {
@@ -759,46 +736,38 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fef2f2",
     borderWidth: 1,
-    borderColor: "#fecaca",
     paddingVertical: 8,
     borderRadius: 8,
   },
   rejectBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#ef4444",
   },
   approveBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#059669",
     paddingVertical: 8,
     borderRadius: 8,
   },
   approveBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#ffffff",
   },
   resetBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#fffbeb",
     borderWidth: 1,
-    borderColor: "#fde68a",
     paddingVertical: 8,
     borderRadius: 8,
   },
   resetBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#d97706",
   },
   btnDisabled: {
     opacity: 0.6,
@@ -813,15 +782,9 @@ const styles = StyleSheet.create({
   },
   confirmBox: {
     width: "100%",
-    backgroundColor: "#ffffff",
     borderRadius: 20,
     padding: 24,
     alignItems: "center",
-    elevation: 5,
-    shadowColor: "#0f172a",
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.15,
-    shadowRadius: 12,
   },
   confirmIconContainer: {
     width: 64,
@@ -831,20 +794,14 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     marginBottom: 16,
   },
-  iconBgSetuju: { backgroundColor: "#ecfdf5" },
-  iconBgTolak: { backgroundColor: "#fef2f2" },
-  iconBgReset: { backgroundColor: "#fffbeb" },
-
   confirmTitle: {
     fontSize: 17,
     fontWeight: "800",
-    color: "#0f172a",
     textAlign: "center",
     marginBottom: 8,
   },
   confirmMessage: {
     fontSize: 13,
-    color: "#475569",
     textAlign: "center",
     lineHeight: 19,
     marginBottom: 20,
@@ -859,13 +816,11 @@ const styles = StyleSheet.create({
     flex: 1,
     paddingVertical: 12,
     borderRadius: 12,
-    backgroundColor: "#f1f5f9",
     alignItems: "center",
   },
   confirmCancelBtnText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#64748b",
   },
   confirmProceedBtn: {
     flex: 1,
@@ -876,7 +831,6 @@ const styles = StyleSheet.create({
   confirmProceedBtnText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
   },
 
   paginationRow: {
@@ -887,34 +841,25 @@ const styles = StyleSheet.create({
     paddingHorizontal: 4,
     marginTop: 8,
     borderTopWidth: 1,
-    borderTopColor: "#e2e8f0",
   },
   pageBtn: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#ffffff",
     borderWidth: 1,
-    borderColor: "#cbd5e1",
     paddingVertical: 6,
     paddingHorizontal: 12,
     borderRadius: 8,
   },
   pageBtnDisabled: {
-    backgroundColor: "#f1f5f9",
-    borderColor: "#e2e8f0",
+    opacity: 0.45,
   },
   pageBtnText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#0f172a",
-  },
-  pageBtnTextDisabled: {
-    color: "#94a3b8",
   },
   pageInfoText: {
     fontSize: 12,
     fontWeight: "700",
-    color: "#64748b",
   },
 
   loadingContainer: {
@@ -925,7 +870,6 @@ const styles = StyleSheet.create({
   },
   loadingText: {
     fontSize: 13,
-    color: "#64748b",
     marginTop: 10,
   },
   emptyContainer: {
@@ -937,12 +881,10 @@ const styles = StyleSheet.create({
   emptyTitle: {
     fontSize: 16,
     fontWeight: "800",
-    color: "#0f172a",
     marginTop: 12,
   },
   emptySubtitle: {
     fontSize: 13,
-    color: "#64748b",
     textAlign: "center",
     marginTop: 4,
   },

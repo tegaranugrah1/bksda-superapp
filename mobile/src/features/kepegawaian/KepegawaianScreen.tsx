@@ -6,16 +6,14 @@ import {
   TouchableOpacity,
   ScrollView,
   StyleSheet,
-  Modal,
   Alert,
   ActivityIndicator,
 } from "react-native";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
-import { useTheme } from "../../theme/ThemeContext";
 import { GlassCard } from "../../components/ui/GlassCard";
-import { EmeraldButton } from "../../components/ui/EmeraldButton";
+import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
 
 import { EmployeeDetailModal } from "./EmployeeDetailModal";
 import { EmployeeAccessModal } from "./EmployeeAccessModal";
@@ -46,12 +44,12 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
   onBack,
   onNavigateToModule,
 }) => {
-  const { isDark, colors } = useTheme();
+  const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [employees, setEmployees] = useState<EmployeeItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
-  const [addModalVisible, setAddModalVisible] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
 
   // Pagination state (10 items per page)
   const [currentPage, setCurrentPage] = useState(1);
@@ -63,22 +61,17 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
   const [selectedEmployeeForAccess, setSelectedEmployeeForAccess] = useState<EmployeeItem | null>(null);
   const [accessModalVisible, setAccessModalVisible] = useState(false);
 
-  // Form states for Tambah Pegawai
-  const [newNama, setNewNama] = useState("");
-  const [newNip, setNewNip] = useState("");
-  const [newJabatan, setNewJabatan] = useState("");
-  const [newWilayah, setNewWilayah] = useState("");
-
-  const isSuperAdmin = user?.role === "super_admin";
+  const isSuperAdmin = user?.role === "super_admin" || user?.role === "superadmin";
 
   const fetchEmployeeData = useCallback(async () => {
     try {
       setIsLoading(true);
       const response = await apiClient.get<any>("/kepegawaian/employees?per_page=500");
+      setLoadError(null);
       if (response.data && Array.isArray(response.data.data)) {
         const apiList = response.data.data
-          .filter((emp: any) => 
-            emp.nip !== "198001012005011001" && 
+          .filter((emp: any) =>
+            emp.nip !== "198001012005011001" &&
             !String(emp.nama_lengkap || emp.name || "").toLowerCase().includes("administrator")
           )
           .map((emp: any) => ({
@@ -87,11 +80,11 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
             nip: emp.nip || "-",
             position: emp.jabatan || "Staf BKSDA",
             workUnit: emp.location?.parent
-              ? `${emp.location.parent.name} ? ${emp.location.name}`
+              ? `${emp.location.parent.name} • ${emp.location.name}`
               : emp.location?.name || emp.satuan_kerja || "Balai KSDA Kaltim",
             locationId: emp.location_id ?? null,
-            rankGrade: emp.pangkat_golongan || "Golongan III/a",
-            remainingLeaveDays: emp.sisa_cuti ?? 12,
+            rankGrade: emp.pangkat_golongan || undefined,
+            remainingLeaveDays: emp.sisa_cuti ?? undefined,
             role: emp.user?.role || emp.role || "user",
             accessModules: Array.isArray(emp.user?.access_modules)
               ? emp.user.access_modules
@@ -105,6 +98,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
       }
     } catch {
       setEmployees([]);
+      setLoadError("Gagal memuat daftar pegawai dari server.");
     } finally {
       setIsLoading(false);
     }
@@ -161,168 +155,89 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           onPress: async () => {
             try {
               await apiClient.delete(`/kepegawaian/employees/${emp.id}`);
-            } catch {
-              // Local fallback delete
+              setEmployees((prev) => prev.filter((item) => item.id !== emp.id));
+              Alert.alert("Berhasil", `Data pegawai ${emp.name} telah dihapus.`);
+            } catch (err: any) {
+              Alert.alert("Gagal Menghapus", err?.response?.data?.message || "Tidak dapat menghapus data pegawai.");
             }
-            setEmployees(employees.filter((item) => item.id !== emp.id));
-            Alert.alert("Berhasil", `Data pegawai ${emp.name} telah dihapus.`);
           },
         },
       ]
     );
   };
 
-  const handleAddEmployee = () => {
-    if (!newNama.trim()) {
-      Alert.alert("Perhatian", "Silakan masukkan Nama Lengkap Pegawai.");
-      return;
-    }
-
-    const newEmp: EmployeeItem = {
-      id: String(Date.now()),
-      name: newNama.trim(),
-      nip: newNip.trim() || "-",
-      position: newJabatan.trim() || "Staf BKSDA",
-      workUnit: newWilayah.trim() || "Balai KSDA Kaltim",
-      rankGrade: "Golongan III/a",
-      remainingLeaveDays: 12,
-      role: "user",
-      accessModules: ["kepegawaian"],
-    };
-
-    setEmployees([newEmp, ...employees]);
-    setAddModalVisible(false);
-    setNewNama("");
-    setNewNip("");
-    setNewJabatan("");
-    setNewWilayah("");
-
-    Alert.alert("Berhasil", `Data pegawai ${newEmp.name} berhasil ditambahkan.`);
-  };
-
-  const handleGoBack = () => {
-    if (onBack) {
-      onBack();
-    } else if (navigation) {
-      if (navigation.canGoBack()) {
-        navigation.goBack();
-      } else {
-        navigation.navigate("KepegawaianDashboard");
-      }
-    }
-  };
-
-  const handleSelectNavTab = (tabKey: string) => {
-    if (tabKey === "home" || tabKey === "portal" || tabKey === "dashboard") {
-      if (navigation) {
-        navigation.navigate("Dashboard");
-      } else if (onBack) {
-        onBack();
-      }
-    } else if (tabKey === "tambah-pegawai") {
-      if (navigation) navigation.navigate("TambahPegawai");
-    } else if (tabKey === "inbox-surat-tugas") {
-      if (navigation) navigation.navigate("InboxSuratTugas");
-    } else if (tabKey === "inbox-surat-cuti") {
-      if (navigation) navigation.navigate("InboxSuratCuti");
-    } else if (tabKey === "bmn") {
-      if (navigation) navigation.navigate("BmnMain");
-    } else if (tabKey === "surat") {
-      if (navigation) navigation.navigate("Surat");
-    } else if (tabKey === "inventory") {
-      if (navigation) navigation.navigate("Inventory");
-    } else if (tabKey === "profile") {
-      if (navigation) navigation.navigate("Profile");
-    } else if (tabKey === "kepegawaian") {
-      if (navigation) navigation.navigate("Kepegawaian");
+  const handleOpenTambahPegawai = () => {
+    if (navigation && typeof navigation.navigate === "function") {
+      navigation.navigate("TambahPegawai");
     } else if (onNavigateToModule) {
-      onNavigateToModule(tabKey);
+      onNavigateToModule("tambah-pegawai");
     }
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
-      {/* Top Header Bar */}
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder },
+    <KepegawaianShell title={onBack ? "Daftar Pegawai" : undefined} onBackPress={onBack}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: bottomInset },
         ]}
+        showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity
-          onPress={handleGoBack}
-          style={styles.backBtn}
-          activeOpacity={0.6}
-          hitSlop={{ top: 25, bottom: 25, left: 25, right: 35 }}
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.textDark} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleRow}>
-          <Ionicons name="people" size={20} color="#3b82f6" style={{ marginRight: 6 }} />
-          <Text style={[styles.headerTitle, { color: colors.textDark }]}>KEPEGAWAIAN & SDM</Text>
-        </View>
-
-        <TouchableOpacity onPress={() => navigation && navigation.navigate('Dashboard')} style={{ padding: 8 }}>
-          <Ionicons name="grid-outline" size={20} color="#2563eb" />
-        </TouchableOpacity>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         {/* Module Title Section */}
         <View style={styles.titleSection}>
-          <Text style={[styles.mainTitle, { color: colors.textDark }]}>Daftar Pegawai</Text>
+          <Text style={[styles.mainTitle, { color: colors.textDark, fontSize: r.type.xxl }]}>Daftar Pegawai</Text>
           <Text style={[styles.mainSub, { color: colors.textMuted }]}>
             Kelola informasi personil dan hak akses sistem.
           </Text>
         </View>
 
-        {/* Action Controls Row Presisi Screenshot 1 */}
+        {/* Action Controls Row */}
         <View style={styles.controlsRow}>
-          {/* Search Box */}
-          <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-            <Ionicons name="search-outline" size={16} color="#94a3b8" style={{ marginRight: 6 }} />
+          <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+            <Ionicons name="search-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
             <TextInput
               style={[styles.searchInput, { color: colors.textDark }]}
               placeholder="Cari NIP / Nama..."
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={handleSearchChange}
             />
           </View>
 
-          {/* Inbox Surat Cuti Pill Button */}
           <TouchableOpacity
-            style={styles.inboxCutiBtn}
-            onPress={() => handleSelectNavTab("inbox-surat-cuti")}
-            activeOpacity={0.8}
+            style={[styles.tambahPegawaiBtn, { backgroundColor: colors.accentSolid }, shadowXs]}
+            onPress={handleOpenTambahPegawai}
+            activeOpacity={0.85}
           >
-            <Ionicons name="mail-unread-outline" size={14} color="#2563eb" style={{ marginRight: 4 }} />
-            <Text style={styles.inboxCutiText}>Inbox{"\n"}Surat Cuti</Text>
-          </TouchableOpacity>
-
-          {/* Tambah Pegawai Solid Button */}
-          <TouchableOpacity
-            style={styles.tambahPegawaiBtn}
-            onPress={() => setAddModalVisible(true)}
-            activeOpacity={0.8}
-          >
-            <Text style={styles.tambahPegawaiText}>+ Tambah{"\n"}Pegawai</Text>
+            <Ionicons name="person-add-outline" size={15} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+            <Text style={[styles.tambahPegawaiText, { color: colors.accentOnSolid }]}>Tambah Pegawai</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Employee Table Container Presisi Screenshot 1 */}
-        <GlassCard style={[styles.tableCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+        {loadError ? (
+          <GlassCard style={[styles.errorCard, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+            <Text style={[styles.errorText, { color: colors.dangerFg }]}>{loadError}</Text>
+          </GlassCard>
+        ) : null}
+
+        {/* Employee Table Container */}
+        <GlassCard style={[styles.tableCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
           {/* Table Column Headers */}
-          <View style={[styles.tableHeaderRow, { borderBottomColor: isDark ? "rgba(255, 255, 255, 0.1)" : "#e2e8f0" }]}>
-            <Text style={styles.tableHeaderCol1}>PROFIL PEGAWAI</Text>
-            <Text style={styles.tableHeaderCol2}>NIP</Text>
-            <Text style={styles.tableHeaderCol3}>AKSI</Text>
+          <View style={[styles.tableHeaderRow, { borderBottomColor: colors.glassBorder, backgroundColor: colors.surfaceMuted }]}>
+            <Text style={[styles.tableHeaderCol1, { color: colors.textSecondary }]}>PROFIL PEGAWAI</Text>
+            <Text style={[styles.tableHeaderCol2, { color: colors.textSecondary }]}>NIP</Text>
+            <Text style={[styles.tableHeaderCol3, { color: colors.textSecondary }]}>AKSI</Text>
           </View>
 
           {isLoading ? (
             <View style={{ paddingVertical: 24, alignItems: "center" }}>
-              <ActivityIndicator size="small" color="#059669" />
+              <ActivityIndicator size="small" color={colors.accentFg} />
+            </View>
+          ) : displayedEmployees.length === 0 ? (
+            <View style={{ paddingVertical: 24, paddingHorizontal: 16, alignItems: "center" }}>
+              <Text style={{ color: colors.textMuted, fontSize: 13 }}>
+                Tidak ada data pegawai ditemukan.
+              </Text>
             </View>
           ) : (
             displayedEmployees.map((emp, index) => (
@@ -332,7 +247,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
                   styles.tableDataRow,
                   index < displayedEmployees.length - 1 && {
                     borderBottomWidth: 1,
-                    borderBottomColor: isDark ? "rgba(255, 255, 255, 0.06)" : "#f1f5f9",
+                    borderBottomColor: colors.glassBorder,
                   },
                 ]}
                 activeOpacity={0.7}
@@ -344,7 +259,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
                   <Text style={[styles.empUnit, { color: colors.textMuted }]}>{emp.workUnit}</Text>
                 </View>
 
-                {/* Column 2: NIP (Muat 1 baris tanpa terpotong) */}
+                {/* Column 2: NIP */}
                 <View style={styles.tableDataCol2}>
                   <Text style={[styles.empNip, { color: colors.textDark }]} numberOfLines={1}>
                     {emp.nip}
@@ -358,7 +273,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
                     onPress={() => handleOpenDetail(emp)}
                     activeOpacity={0.7}
                   >
-                    <Ionicons name="search-outline" size={16} color="#2563eb" />
+                    <Ionicons name="search-outline" size={16} color={colors.accentFg} />
                   </TouchableOpacity>
 
                   {isSuperAdmin && (
@@ -368,14 +283,14 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
                         onPress={() => handleOpenAccess(emp)}
                         activeOpacity={0.7}
                       >
-                        <Ionicons name="key-outline" size={16} color="#10b981" />
+                        <Ionicons name="key-outline" size={16} color={colors.successFg} />
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.actionIconButton}
                         onPress={() => handleDeleteEmployee(emp)}
                         activeOpacity={0.7}
                       >
-                        <Ionicons name="trash-outline" size={16} color="#ef4444" />
+                        <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
                       </TouchableOpacity>
                     </>
                   )}
@@ -384,8 +299,8 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
             ))
           )}
 
-          {/* Table Pagination Bar Presisi Web Portal */}
-          <View style={[styles.paginationRow, { borderTopColor: isDark ? "rgba(255,255,255,0.08)" : "#e2e8f0" }]}>
+          {/* Table Pagination Bar */}
+          <View style={[styles.paginationRow, { borderTopColor: colors.glassBorder }]}>
             <Text style={[styles.paginationText, { color: colors.textMuted }]}>
               HALAMAN {currentPage} DARI {totalPages || 1}
             </Text>
@@ -394,6 +309,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
               <TouchableOpacity
                 style={[
                   styles.pageBtn,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
                   currentPage === 1 && styles.pageBtnDisabled,
                 ]}
                 disabled={currentPage === 1}
@@ -403,7 +319,8 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
                 <Text
                   style={[
                     styles.pageBtnText,
-                    currentPage === 1 && styles.pageBtnTextDisabled,
+                    { color: colors.textDark },
+                    currentPage === 1 && { color: colors.textMuted },
                   ]}
                 >
                   Sebelumnya
@@ -413,6 +330,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
               <TouchableOpacity
                 style={[
                   styles.pageBtn,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
                   currentPage >= totalPages && styles.pageBtnDisabled,
                 ]}
                 disabled={currentPage >= totalPages}
@@ -422,7 +340,8 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
                 <Text
                   style={[
                     styles.pageBtnText,
-                    currentPage >= totalPages && styles.pageBtnTextDisabled,
+                    { color: colors.textDark },
+                    currentPage >= totalPages && { color: colors.textMuted },
                   ]}
                 >
                   Berikutnya
@@ -432,8 +351,6 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           </View>
         </GlassCard>
       </ScrollView>
-
-
 
       {/* Modal Detail Pegawai (Opens when clicking any employee) */}
       <EmployeeDetailModal
@@ -452,131 +369,31 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           onSuccess={fetchEmployeeData}
         />
       )}
-
-      {/* Modal Tambah Pegawai Baru */}
-      <Modal visible={addModalVisible} animationType="slide" transparent>
-        <View style={styles.modalOverlay}>
-          <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg }]} highlighted>
-            <View style={styles.modalHeader}>
-              <Text style={[styles.modalTitle, { color: colors.textDark }]}>Tambah Pegawai Baru</Text>
-              <TouchableOpacity onPress={() => setAddModalVisible(false)}>
-                <Ionicons name="close" size={20} color="#64748b" />
-              </TouchableOpacity>
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Nama Lengkap & Gelar</Text>
-              <TextInput
-                style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                placeholder="Contoh: Tegar Anugrah, A.Md.Kom."
-                placeholderTextColor="#94a3b8"
-                value={newNama}
-                onChangeText={setNewNama}
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>NIP</Text>
-              <TextInput
-                style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                placeholder="Contoh: 199907072025061006"
-                placeholderTextColor="#94a3b8"
-                keyboardType="numeric"
-                value={newNip}
-                onChangeText={setNewNip}
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Jabatan</Text>
-              <TextInput
-                style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                placeholder="Contoh: Pranata Komputer Terampil"
-                placeholderTextColor="#94a3b8"
-                value={newJabatan}
-                onChangeText={setNewJabatan}
-              />
-            </View>
-
-            <View style={styles.inputGroup}>
-              <Text style={styles.label}>Seksi / Wilayah Kerja</Text>
-              <TextInput
-                style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                placeholder="Contoh: Kantor Balai KSDA Kalimantan Timur"
-                placeholderTextColor="#94a3b8"
-                value={newWilayah}
-                onChangeText={setNewWilayah}
-              />
-            </View>
-
-            <EmeraldButton
-              title="SIMPAN PEGAWAI BARU ➔"
-              onPress={handleAddEmployee}
-              style={{ marginTop: 10 }}
-            />
-          </GlassCard>
-        </View>
-      </Modal>
-    </View>
+    </KepegawaianShell>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-  },
-  backBtn: {
-    paddingRight: 12,
-  },
-  headerTitleRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    flex: 1,
-  },
-  headerTitle: {
-    fontSize: 14.5,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  headerIconBtn: {
-    width: 32,
-    height: 32,
-    borderRadius: 16,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
-    paddingBottom: 90,
   },
   titleSection: {
-    marginBottom: 16,
+    marginBottom: 14,
   },
   mainTitle: {
-    fontSize: 24,
-    fontWeight: "900",
+    fontWeight: "800",
     letterSpacing: -0.4,
     marginBottom: 4,
   },
   mainSub: {
-    fontSize: 12.5,
+    fontSize: 13,
   },
-
   controlsRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginBottom: 16,
+    marginBottom: 14,
   },
   searchBox: {
     flex: 1,
@@ -591,42 +408,29 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 13,
   },
-  inboxCutiBtn: {
-    backgroundColor: "#eff6ff",
-    borderWidth: 1,
-    borderColor: "#bfdbfe",
-    borderRadius: 14,
-    paddingVertical: 8,
-    paddingHorizontal: 10,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "center",
-    height: 48,
-  },
-  inboxCutiText: {
-    color: "#2563eb",
-    fontSize: 10.5,
-    fontWeight: "800",
-    lineHeight: 13,
-    textAlign: "center",
-  },
   tambahPegawaiBtn: {
-    backgroundColor: "#0f172a",
-    borderRadius: 14,
+    borderRadius: RADIUS.input,
     paddingVertical: 8,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
+    flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     height: 48,
   },
   tambahPegawaiText: {
-    color: "#ffffff",
-    fontSize: 10.5,
+    fontSize: 12.5,
     fontWeight: "800",
-    lineHeight: 13,
-    textAlign: "center",
   },
-
+  errorCard: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  errorText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+  },
   tableCard: {
     borderRadius: 18,
     padding: 0,
@@ -641,21 +445,18 @@ const styles = StyleSheet.create({
   },
   tableHeaderCol1: {
     flex: 1.2,
-    color: "#64748b",
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.5,
   },
   tableHeaderCol2: {
     flex: 1.5,
-    color: "#64748b",
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.5,
   },
   tableHeaderCol3: {
-    width: 48,
-    color: "#64748b",
+    width: 64,
     fontSize: 10,
     fontWeight: "800",
     letterSpacing: 0.5,
@@ -677,8 +478,8 @@ const styles = StyleSheet.create({
     marginBottom: 2,
   },
   empUnit: {
-    fontSize: 10,
-    lineHeight: 13,
+    fontSize: 10.5,
+    lineHeight: 14,
   },
   tableDataCol2: {
     flex: 1.5,
@@ -688,20 +489,18 @@ const styles = StyleSheet.create({
   empNip: {
     fontSize: 11,
     fontWeight: "600",
-    letterSpacing: -0.2,
+    fontVariant: ["tabular-nums"],
   },
   tableDataCol3: {
-    width: 48,
+    width: 64,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 4,
   },
   actionIconButton: {
-    padding: 3,
+    padding: 4,
   },
-
-  /* Pagination Row Presisi Web Portal */
   paginationRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -720,59 +519,16 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   pageBtn: {
-    backgroundColor: "#ffffff",
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    paddingVertical: 4,
-    paddingHorizontal: 10,
+    paddingVertical: 6,
+    paddingHorizontal: 12,
     borderRadius: RADIUS.pill,
   },
   pageBtnDisabled: {
-    opacity: 0.4,
-    borderColor: "#e2e8f0",
+    opacity: 0.45,
   },
   pageBtnText: {
-    color: "#0f172a",
-    fontSize: 11,
+    fontSize: 11.5,
     fontWeight: "700",
-  },
-  pageBtnTextDisabled: {
-    color: "#94a3b8",
-  },
-
-  modalOverlay: {
-    flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
-    justifyContent: "center",
-    paddingHorizontal: 20,
-  },
-  modalContent: {
-    padding: 22,
-  },
-  modalHeader: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 16,
-  },
-  modalTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-  },
-  inputGroup: {
-    marginBottom: 14,
-  },
-  label: {
-    color: "#1e293b",
-    fontSize: 12,
-    fontWeight: "600",
-    marginBottom: 6,
-  },
-  input: {
-    borderWidth: 1,
-    borderRadius: RADIUS.input,
-    paddingHorizontal: 12,
-    height: 44,
-    fontSize: 13.5,
   },
 });

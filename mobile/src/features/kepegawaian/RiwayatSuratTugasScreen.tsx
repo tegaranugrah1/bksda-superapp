@@ -13,8 +13,8 @@ import {
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
-import { useTheme } from "../../theme/ThemeContext";
 import { GlassCard } from "../../components/ui/GlassCard";
+import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
 
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { NotificationModal } from "../../components/ui/NotificationModal";
@@ -82,6 +82,7 @@ interface RiwayatSuratTugasScreenProps {
   navigation?: any;
   onBack?: () => void;
   onNavigateToModule?: (moduleKey: string) => void;
+  embedded?: boolean;
 }
 
 interface SuratTugasItem {
@@ -97,21 +98,13 @@ interface SuratTugasItem {
   rawItem?: any;
 }
 
-const STATUS_CONFIG: Record<string, { label: string; bg: string; text: string }> = {
-  draft: { label: "DRAFT", bg: "#f3f4f6", text: "#4b5563" },
-  pending: { label: "PENDING", bg: "#fef3c7", text: "#d97706" },
-  approved: { label: "DITERBITKAN", bg: "#d1fae5", text: "#059669" },
-  rejected: { label: "DITOLAK", bg: "#fee2e2", text: "#dc2626" },
-  completed: { label: "SELESAI", bg: "#dbeafe", text: "#2563eb" },
-};
-
 export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = ({
   navigation,
   onBack,
   onNavigateToModule,
+  embedded = false,
 }) => {
-
-  const { isDark, colors } = useTheme();
+  const { colors, bottomInset } = useKepegawaianTheme();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<string>("");
@@ -119,6 +112,7 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
   const [stList, setStList] = useState<SuratTugasItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
   const [isRefreshing, setIsRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
   const [actionLoadingId, setActionLoadingId] = useState<string | null>(null);
 
   // Custom Modal States
@@ -185,9 +179,12 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
         rawItem: item,
       }));
 
+      setLoadError(null);
       setStList(formatted);
     } catch {
-      // Keep existing list on background error
+      if (!silent) {
+        setLoadError("Gagal memuat riwayat surat tugas. Tarik ke bawah untuk mencoba lagi.");
+      }
     } finally {
       setIsLoading(false);
       setIsRefreshing(false);
@@ -209,12 +206,13 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
 
   useFocusEffect(
     useCallback(() => {
+      if (embedded) return;
       const subscription = BackHandler.addEventListener("hardwareBackPress", () => {
         navigation?.navigate("SuratTugas");
         return true;
       });
       return () => subscription.remove();
-    }, [navigation])
+    }, [embedded, navigation])
   );
 
   const handleRefresh = () => {
@@ -387,67 +385,83 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
     { key: "completed", label: "Selesai" },
   ];
 
-  return (
-    <View style={[styles.container, { backgroundColor: isDark ? "#090d16" : "#f8fafc" }]}>
-      {/* Header */}
-      <View style={[styles.header, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderBottomColor: isDark ? "#1e293b" : "#e2e8f0" }]}>
-        <TouchableOpacity
-          onPress={() => {
-            if (onBack) onBack();
-            else if (navigation) navigation.navigate("SuratTugas");
-          }}
-          style={styles.backBtn}
-          activeOpacity={0.6}
-        >
-          <Ionicons name="arrow-back" size={24} color={isDark ? "#f8fafc" : "#0f172a"} />
-        </TouchableOpacity>
+  const getStatusStyle = (status: string) => {
+    const key = status.toLowerCase();
+    if (key === "approved") return { label: "DITERBITKAN", bg: colors.successBg, text: colors.successFg };
+    if (key === "pending") return { label: "PENDING", bg: colors.warningBg, text: colors.warningFg };
+    if (key === "rejected") return { label: "DITOLAK", bg: colors.dangerBg, text: colors.dangerFg };
+    if (key === "completed") return { label: "SELESAI", bg: colors.infoBg, text: colors.infoFg };
+    return { label: status ? status.toUpperCase() : "DRAFT", bg: colors.neutralBg, text: colors.neutralFg };
+  };
 
-        <View style={styles.headerTitleCol}>
-          <Text style={styles.headerSub}>SDM & KEPEGAWAIAN BALAI KSDA KALTIM</Text>
-          <Text style={[styles.headerTitle, { color: isDark ? "#ffffff" : "#0f172a" }]}>
-            {isTrashMode ? "Sampah Surat Tugas" : "Riwayat Surat Tugas"}
-          </Text>
-        </View>
-
-        <View style={{ flexDirection: 'row', gap: 8 }}>
-          <TouchableOpacity
-            onPress={() => setIsTrashMode(!isTrashMode)}
-            style={[styles.trashToggleBtn, { backgroundColor: isTrashMode ? "#fee2e2" : isDark ? "#1e293b" : "#f1f5f9" }]}
-            activeOpacity={0.7}
-          >
-            <Ionicons name={isTrashMode ? "trash" : "trash-outline"} size={20} color={isTrashMode ? "#dc2626" : "#64748b"} />
-          </TouchableOpacity>
-          <TouchableOpacity
-            onPress={() => navigation && navigation.navigate('Dashboard')}
-            style={[styles.trashToggleBtn, { backgroundColor: isDark ? "#1e293b" : "#f1f5f9" }]}
-            activeOpacity={0.7}
-          >
-            <Ionicons name="grid-outline" size={20} color="#2563eb" />
-          </TouchableOpacity>
-        </View>
-      </View>
-
+  const scrollBody = (
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: embedded ? bottomInset : 40 },
+        ]}
         showsVerticalScrollIndicator={false}
-        refreshControl={<RefreshControl refreshing={isRefreshing} onRefresh={handleRefresh} colors={["#2563eb"]} />}
+        refreshControl={
+          <RefreshControl
+            refreshing={isRefreshing}
+            onRefresh={handleRefresh}
+            tintColor={colors.accentFg}
+            colors={[colors.accentSolid]}
+          />
+        }
       >
         {/* Search & Filter Controls */}
-        <GlassCard style={[styles.controlCard, { borderColor: isDark ? "#1e293b" : "#e2e8f0" }]}>
-          <View style={styles.searchRow}>
-            <Ionicons name="search-outline" size={18} color="#94a3b8" style={{ marginRight: 8 }} />
+        <GlassCard style={[styles.controlCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+          <View style={[styles.searchRow, { backgroundColor: colors.surfaceMuted }]}>
+            <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginRight: 8 }} />
             <TextInput
               style={[styles.searchInput, { color: colors.textDark }]}
               placeholder="Cari nomor, maksud kegiatan, lokasi, pegawai..."
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
             {searchQuery ? (
               <TouchableOpacity onPress={() => setSearchQuery("")}>
-                <Ionicons name="close-circle" size={18} color="#94a3b8" />
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
               </TouchableOpacity>
             ) : null}
+          </View>
+
+          <View style={styles.archiveToggleRow}>
+            <TouchableOpacity
+              onPress={() => setIsTrashMode(false)}
+              style={[
+                styles.archiveChip,
+                {
+                  backgroundColor: !isTrashMode ? colors.accentSoft : colors.surfaceMuted,
+                  borderColor: !isTrashMode ? colors.accentSoftBorder : colors.glassBorder,
+                },
+              ]}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="folder-open-outline" size={14} color={!isTrashMode ? colors.accentFg : colors.textMuted} />
+              <Text style={[styles.archiveChipText, { color: !isTrashMode ? colors.accentFg : colors.textMuted }]}>
+                Daftar Riwayat
+              </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              onPress={() => setIsTrashMode(true)}
+              style={[
+                styles.archiveChip,
+                {
+                  backgroundColor: isTrashMode ? colors.dangerBg : colors.surfaceMuted,
+                  borderColor: isTrashMode ? colors.dangerBorder : colors.glassBorder,
+                },
+              ]}
+              activeOpacity={0.8}
+            >
+              <Ionicons name={isTrashMode ? "trash" : "trash-outline"} size={14} color={isTrashMode ? colors.dangerFg : colors.textMuted} />
+              <Text style={[styles.archiveChipText, { color: isTrashMode ? colors.dangerFg : colors.textMuted }]}>
+                Sampah ST
+              </Text>
+            </TouchableOpacity>
           </View>
 
           {/* Status Chips */}
@@ -461,13 +475,13 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
                   style={[
                     styles.chip,
                     {
-                      backgroundColor: isSelected ? "#2563eb" : isDark ? "#1e293b" : "#f1f5f9",
-                      borderColor: isSelected ? "#2563eb" : isDark ? "#334155" : "#cbd5e1",
+                      backgroundColor: isSelected ? colors.accentSolid : colors.surfaceMuted,
+                      borderColor: isSelected ? colors.accentSolid : colors.glassBorder,
                     },
                   ]}
                   activeOpacity={0.8}
                 >
-                  <Text style={[styles.chipText, { color: isSelected ? "#ffffff" : isDark ? "#cbd5e1" : "#475569" }]}>
+                  <Text style={[styles.chipText, { color: isSelected ? colors.accentOnSolid : colors.textSecondary }]}>
                     {opt.label}
                   </Text>
                 </TouchableOpacity>
@@ -476,15 +490,21 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
           </ScrollView>
         </GlassCard>
 
+        {loadError ? (
+          <GlassCard style={[styles.errorBanner, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+            <Text style={[styles.errorText, { color: colors.dangerFg }]}>{loadError}</Text>
+          </GlassCard>
+        ) : null}
+
         {/* List Content */}
         {isLoading ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color="#2563eb" />
+            <ActivityIndicator size="large" color={colors.accentFg} />
             <Text style={[styles.loadingText, { color: colors.textMuted }]}>Memuat riwayat surat tugas...</Text>
           </View>
         ) : filteredList.length === 0 ? (
-          <GlassCard style={[styles.emptyBox, { borderColor: isDark ? "#1e293b" : "#e2e8f0" }]}>
-            <Ionicons name={isTrashMode ? "trash-bin-outline" : "document-text-outline"} size={44} color="#94a3b8" />
+          <GlassCard style={[styles.emptyBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+            <Ionicons name={isTrashMode ? "trash-bin-outline" : "document-text-outline"} size={44} color={colors.textMuted} />
             <Text style={[styles.emptyTitle, { color: colors.textDark }]}>
               {isTrashMode ? "Sampah Kosong" : "Belum Ada Surat Tugas"}
             </Text>
@@ -494,26 +514,26 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
           </GlassCard>
         ) : (
           filteredList.map((item) => {
-            const stConf = STATUS_CONFIG[item.status] || { label: item.status.toUpperCase(), bg: "#f3f4f6", text: "#4b5563" };
+            const stConf = getStatusStyle(item.status);
             const periodeStr = formatPeriodeIndo(item.tanggal_mulai, item.tanggal_selesai);
             const isProcessingThis = actionLoadingId === item.id;
 
             return (
-              <GlassCard key={item.id} style={[styles.card, { borderColor: isDark ? "#1e293b" : "#e2e8f0" }]}>
+              <GlassCard key={item.id} style={[styles.card, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
                 {/* Header Row: Status Badge & Periode */}
                 <View style={styles.cardHeader}>
                   <View style={[styles.statusBadge, { backgroundColor: stConf.bg }]}>
                     <Text style={[styles.statusText, { color: stConf.text }]}>{stConf.label}</Text>
                   </View>
                   <View style={styles.periodeRow}>
-                    <Ionicons name="calendar-outline" size={13} color="#64748b" style={{ marginRight: 4 }} />
+                    <Ionicons name="calendar-outline" size={13} color={colors.textMuted} style={{ marginRight: 4 }} />
                     <Text style={[styles.periodeText, { color: colors.textMuted }]}>{periodeStr}</Text>
                   </View>
                 </View>
 
                 {/* Nomor Surat */}
                 {item.nomor_surat ? (
-                  <Text style={[styles.nomorSuratText, { color: colors.textDark }]}>
+                  <Text style={[styles.nomorSuratText, { color: colors.accentFg }]}>
                     {item.nomor_surat}
                   </Text>
                 ) : null}
@@ -525,7 +545,7 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
 
                 {/* Lokasi */}
                 <View style={styles.locationRow}>
-                  <Ionicons name="location-outline" size={14} color="#2563eb" style={{ marginRight: 4 }} />
+                  <Ionicons name="location-outline" size={14} color={colors.accentFg} style={{ marginRight: 4 }} />
                   <Text style={[styles.locationText, { color: colors.textMuted }]} numberOfLines={1}>
                     {item.tempat_tujuan}
                   </Text>
@@ -533,8 +553,8 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
 
                 {/* Personil */}
                 {item.employees && item.employees.length > 0 ? (
-                  <View style={styles.personilContainer}>
-                    <Text style={styles.personilLabel}>PERSONIL ({item.employees.length}):</Text>
+                  <View style={[styles.personilContainer, { backgroundColor: colors.surfaceMuted }]}>
+                    <Text style={[styles.personilLabel, { color: colors.textMuted }]}>PERSONIL ({item.employees.length}):</Text>
                     <Text style={[styles.personilNames, { color: colors.textDark }]} numberOfLines={2}>
                       {item.employees.map((e) => e.nama_lengkap || e.name || "Pegawai").join(", ")}
                     </Text>
@@ -542,56 +562,56 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
                 ) : null}
 
                 {/* Actions */}
-                <View style={styles.actionRow}>
+                <View style={[styles.actionRow, { borderTopColor: colors.glassBorder }]}>
                   {isTrashMode ? (
                     <TouchableOpacity
-                      style={[styles.btnAction, styles.btnRestore]}
+                      style={[styles.btnAction, { backgroundColor: colors.successBg, borderColor: colors.successBorder }]}
                       onPress={() => handleRestore(item)}
                       disabled={isProcessingThis}
                     >
-                      <Ionicons name="refresh-outline" size={15} color="#059669" style={{ marginRight: 4 }} />
-                      <Text style={[styles.btnActionText, { color: "#059669" }]}>Pulihkan</Text>
+                      <Ionicons name="refresh-outline" size={15} color={colors.successFg} style={{ marginRight: 4 }} />
+                      <Text style={[styles.btnActionText, { color: colors.successFg }]}>Pulihkan</Text>
                     </TouchableOpacity>
                   ) : (
                     <>
                       <TouchableOpacity
-                        style={[styles.btnAction, styles.btnEdit]}
+                        style={[styles.btnAction, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
                         onPress={() => handleEdit(item)}
                         disabled={isProcessingThis}
                       >
-                        <Ionicons name="create-outline" size={15} color="#2563eb" style={{ marginRight: 4 }} />
-                        <Text style={[styles.btnActionText, { color: "#2563eb" }]}>Edit</Text>
+                        <Ionicons name="create-outline" size={15} color={colors.accentFg} style={{ marginRight: 4 }} />
+                        <Text style={[styles.btnActionText, { color: colors.accentFg }]}>Edit</Text>
                       </TouchableOpacity>
 
                       {item.file_surat_path ? (
                         <TouchableOpacity
-                          style={[styles.btnAction, styles.btnDownload]}
+                          style={[styles.btnAction, { backgroundColor: colors.infoBg, borderColor: colors.infoBorder }]}
                           onPress={() => handleDownloadDoc(item)}
                           disabled={isProcessingThis}
                         >
-                          <Ionicons name="cloud-download-outline" size={15} color="#0284c7" style={{ marginRight: 4 }} />
-                          <Text style={[styles.btnActionText, { color: "#0284c7" }]}>PDF</Text>
+                          <Ionicons name="cloud-download-outline" size={15} color={colors.infoFg} style={{ marginRight: 4 }} />
+                          <Text style={[styles.btnActionText, { color: colors.infoFg }]}>PDF</Text>
                         </TouchableOpacity>
                       ) : null}
 
                       {item.status === "pending" ? (
                         <TouchableOpacity
-                          style={[styles.btnAction, styles.btnApprove]}
+                          style={[styles.btnAction, { backgroundColor: colors.successBg, borderColor: colors.successBorder }]}
                           onPress={() => handleApproveDirect(item)}
                           disabled={isProcessingThis}
                         >
-                          <Ionicons name="checkmark-circle-outline" size={15} color="#059669" style={{ marginRight: 4 }} />
-                          <Text style={[styles.btnActionText, { color: "#059669" }]}>Terbitkan</Text>
+                          <Ionicons name="checkmark-circle-outline" size={15} color={colors.successFg} style={{ marginRight: 4 }} />
+                          <Text style={[styles.btnActionText, { color: colors.successFg }]}>Terbitkan</Text>
                         </TouchableOpacity>
                       ) : null}
 
                       <TouchableOpacity
-                        style={[styles.btnAction, styles.btnDelete]}
+                        style={[styles.btnAction, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
                         onPress={() => handleSoftDelete(item)}
                         disabled={isProcessingThis}
                       >
-                        <Ionicons name="trash-outline" size={15} color="#dc2626" style={{ marginRight: 4 }} />
-                        <Text style={[styles.btnActionText, { color: "#dc2626" }]}>Hapus</Text>
+                        <Ionicons name="trash-outline" size={15} color={colors.dangerFg} style={{ marginRight: 4 }} />
+                        <Text style={[styles.btnActionText, { color: colors.dangerFg }]}>Hapus</Text>
                       </TouchableOpacity>
                     </>
                   )}
@@ -601,7 +621,10 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
           })
         )}
       </ScrollView>
+  );
 
+  const modals = (
+    <>
       {/* Custom Confirmation Modal */}
       <ConfirmModal
         visible={confirmModal.visible}
@@ -624,7 +647,29 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
         buttonText={notifModal.buttonText || "Saya Mengerti"}
         onClose={() => setNotifModal((prev) => ({ ...prev, visible: false }))}
       />
-    </View>
+    </>
+  );
+
+  if (embedded) {
+    return (
+      <View style={styles.container}>
+        {scrollBody}
+        {modals}
+      </View>
+    );
+  }
+
+  return (
+    <KepegawaianShell
+      title={isTrashMode ? "Sampah Surat Tugas" : "Riwayat Surat Tugas"}
+      onBackPress={() => {
+        if (onBack) onBack();
+        else if (navigation) navigation.navigate("SuratTugas");
+      }}
+    >
+      {scrollBody}
+      {modals}
+    </KepegawaianShell>
   );
 };
 
@@ -632,37 +677,33 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
+  archiveToggleRow: {
+    flexDirection: "row",
+    gap: 8,
+    marginTop: 10,
+  },
+  archiveChip: {
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    borderRadius: RADIUS.pill,
+    borderWidth: 1,
   },
-  backBtn: {
-    padding: 6,
-    marginRight: 8,
+  archiveChipText: {
+    fontSize: 11.5,
+    fontWeight: "700",
   },
-  headerTitleCol: {
-    flex: 1,
+  errorBanner: {
+    padding: 12,
+    borderRadius: RADIUS.input,
+    borderWidth: 1,
+    marginBottom: 12,
   },
-  headerSub: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: "#2563eb",
-    letterSpacing: 0.8,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "800",
-  },
-  trashToggleBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: RADIUS.button,
-    justifyContent: "center",
-    alignItems: "center",
+  errorText: {
+    fontSize: 12,
+    fontWeight: "700",
   },
   scrollContent: {
     padding: 16,
@@ -813,25 +854,5 @@ const styles = StyleSheet.create({
   btnActionText: {
     fontSize: 11,
     fontWeight: "700",
-  },
-  btnEdit: {
-    backgroundColor: "#eff6ff",
-    borderColor: "#bfdbfe",
-  },
-  btnDownload: {
-    backgroundColor: "#f0f9ff",
-    borderColor: "#bae6fd",
-  },
-  btnApprove: {
-    backgroundColor: "#ecfdf5",
-    borderColor: "#a7f3d0",
-  },
-  btnDelete: {
-    backgroundColor: "#fef2f2",
-    borderColor: "#fecaca",
-  },
-  btnRestore: {
-    backgroundColor: "#ecfdf5",
-    borderColor: "#a7f3d0",
   },
 });

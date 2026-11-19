@@ -16,9 +16,8 @@ import * as Print from "expo-print";
 import { WebView } from "react-native-webview";
 import { HEADER_NEW_BASE64 } from "../../assets/headerNewBase64";
 import { RADIUS } from "../../theme";
-import { useTheme } from "../../theme/ThemeContext";
 import { GlassCard } from "../../components/ui/GlassCard";
-import { FabMenu } from "../../components/ui/FabMenu";
+import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
 import { apiClient } from "../../lib/api/client";
 import { shareFile } from "../../lib/files/share";
 import { getSessionVersion } from "../../lib/auth/tokenStorage";
@@ -53,8 +52,9 @@ function formatDateIndo(dateStr: string | null | undefined): string {
 }
 
 function formatNipIndo(nip: string | null | undefined): string {
-  if (!nip) return "19740514 199903 1 001";
+  if (!nip) return "-";
   const cleaned = nip.replace(/\s/g, "");
+  if (!cleaned) return "-";
   if (cleaned.length !== 18) return nip;
   return `${cleaned.substring(0, 8)} ${cleaned.substring(8, 14)} ${cleaned.substring(14, 15)} ${cleaned.substring(15)}`;
 }
@@ -128,7 +128,7 @@ function parsePersonnelData(raw: any, availableEmployees: Employee[]): Employee[
     return Array.from(uniqueMap.values());
   }
 
-  // Case 2: String (e.g. "Carica Deffa Yullinda, S.Kom., Tegar Anugrah, A.Md.Kom.")
+  // Case 2: Delimited list of employee names
   if (typeof raw === "string") {
     const matched = availableEmployees.filter(emp => 
       emp.name && raw.toLowerCase().includes(emp.name.toLowerCase())
@@ -288,87 +288,6 @@ function parseNomorSuratParts(numStr?: string) {
   return null;
 }
 
-// Master Employee List Fallback
-const masterEmployeeList: Employee[] = [
-  {
-    id: "m-1",
-    name: "Tegar Anugrah, A.Md.Kom.",
-    nip: "199907072025061006",
-    position: "Pranata Komputer Terampil",
-    department: "Kantor Balai KSDA Kalimantan Timur",
-  },
-  {
-    id: "m-2",
-    name: "Rido, S.Hut.",
-    nip: "198106052000121004",
-    position: "Kepala Seksi Konservasi Wilayah II",
-    department: "Seksi KSDA Wilayah II Tenggarong",
-  },
-  {
-    id: "m-3",
-    name: "Witono, S.Hut.",
-    nip: "197912232000121001",
-    position: "Polisi Kehutanan Ahli Madya",
-    department: "Seksi KSDA Wilayah II Tenggarong",
-  },
-  {
-    id: "m-4",
-    name: "Ahmad Ripai, S.Hut.",
-    nip: "198004122000121003",
-    position: "Pengendali Ekosistem Hutan Ahli Muda",
-    department: "Seksi KSDA Wilayah I Berau",
-  },
-  {
-    id: "m-5",
-    name: "Budi Santoso, S.Hut.",
-    nip: "198001012005011001",
-    position: "Kepala Seksi Konservasi Wilayah I",
-    department: "Seksi KSDA Wilayah I Berau",
-  },
-  {
-    id: "m-6",
-    name: "Ari Susanto, S.Hut.",
-    nip: "198502102008011002",
-    position: "Polisi Kehutanan Ahli Pertama",
-    department: "Seksi KSDA Wilayah III Balikpapan",
-  },
-  {
-    id: "m-7",
-    name: "Afrizal Maula Alfarisi, S.Hut.",
-    nip: "199308162025061005",
-    position: "Polisi Kehutanan Ahli Pertama",
-    department: "Seksi KSDA Wilayah II Tenggarong",
-  },
-  {
-    id: "m-8",
-    name: "Agung Suseno, S.PKP.",
-    nip: "198108242000121002",
-    position: "Pengendali Ekosistem Hutan Ahli Muda",
-    department: "Seksi KSDA Wilayah III Balikpapan",
-  },
-  {
-    id: "m-9",
-    name: "Agus Salim",
-    nip: "MMP-008",
-    position: "MMP Resor KSDA Wilayah 02 Kepulauan Derawan",
-    department: "Seksi KSDA Wilayah I Berau",
-  },
-  {
-    id: "m-10",
-    name: "Agustaf Samber",
-    nip: "197208292007101001",
-    position: "Polisi Kehutanan Penyelia",
-    department: "Seksi KSDA Wilayah I Berau",
-  },
-  {
-    id: "m-11",
-    name: "Affi Agung Rahmadi",
-    nip: "199306242025061001",
-    position: "Pengendali Ekosistem Hutan Pemula",
-    department: "Seksi KSDA Wilayah III Balikpapan",
-  },
-];
-
 const SUMBER_DANA_OPTIONS = [
   {
     id: "dipa",
@@ -480,13 +399,13 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   onBack,
   onNavigateToModule,
 }) => {
-  const { isDark, colors } = useTheme();
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const { colors, r } = useKepegawaianTheme();
 
   // STEP 1: PILIH PEGAWAI
   const [searchQuery, setSearchQuery] = useState("");
-  const [allEmployees, setAllEmployees] = useState<Employee[]>(masterEmployeeList);
+  const [allEmployees, setAllEmployees] = useState<Employee[]>([]);
   const [selectedEmployees, setSelectedEmployees] = useState<Employee[]>([]);
+  const [employeeLoadError, setEmployeeLoadError] = useState<string | null>(null);
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_isSearching, setIsSearching] = useState(false);
 
@@ -495,11 +414,10 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   const [_maksudKegiatan, _setMaksudKegiatan] = useState("");
   const [tanggalMulai, setTanggalMulai] = useState(new Date().toISOString().substring(0, 10));
   const [tanggalSelesai, setTanggalSelesai] = useState(new Date().toISOString().substring(0, 10));
-  const [keterangan, _setKeterangan] = useState("");
+  const [keterangan] = useState("");
   const [sumberDana, setSumberDana] = useState("dipa");
-  const [sumberDanaOther, _setSumberDanaOther] = useState("");
-  const [namaPlh, _setNamaPlh] = useState("");
-  const [setujuData, _setSetujuData] = useState(false);
+  const [sumberDanaOther] = useState("");
+  const [namaPlh] = useState("");
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_selectedFileName, _setSelectedFileName] = useState("");
   const [activeDatePicker, setActiveDatePicker] = useState<"mulai" | "selesai" | "single" | null>(null);
@@ -546,7 +464,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   const currentMonth = (new Date().getMonth() + 1).toString().padStart(2, "0");
   const currentYear = new Date().getFullYear().toString();
   const [kotaDokumen, setKotaDokumen] = useState("Samarinda");
-  const [tanggalDokumen, _setTanggalDokumen] = useState(new Date().toISOString().substring(0, 10));
+  const [tanggalDokumen] = useState(new Date().toISOString().substring(0, 10));
 
   const [menimbangItems, setMenimbangItems] = useState<{ id: string; text: string }[]>([
     { id: "m-1", text: "bahwa dalam rangka , perlu ;" },
@@ -648,7 +566,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
 
     const rawPersonel = editData.personil || editData.personel || editData.employees;
     if (rawPersonel) {
-      const parsedEmps = parsePersonnelData(rawPersonel, allEmployees.length > 0 ? allEmployees : masterEmployeeList);
+      const parsedEmps = parsePersonnelData(rawPersonel, allEmployees);
       setSelectedEmployees(parsedEmps);
     } else {
       setSelectedEmployees([]);
@@ -721,7 +639,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
 
           const fullPersonel = full.personil || full.personel || full.employees;
           if (fullPersonel) {
-            const parsedEmps = parsePersonnelData(fullPersonel, allEmployees.length > 0 ? allEmployees : masterEmployeeList);
+            const parsedEmps = parsePersonnelData(fullPersonel, allEmployees);
             setSelectedEmployees(parsedEmps);
           }
         }
@@ -869,7 +787,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     setKotaAsal((prev) => (prev !== target ? target : prev));
   }, [selectedEmployees]);
 
-  // Fetch employees from API and merge with master list
+  // Fetch employees from API without fabricating fallback personnel
   useEffect(() => {
     const fetchEmployees = async () => {
       setIsSearching(true);
@@ -887,7 +805,6 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             }));
           }
         } catch {
-          // fallback to index
           const respIndex = await apiClient.get<any>("/kepegawaian/employees?per_page=200");
           if (respIndex.data && Array.isArray(respIndex.data.data)) {
             apiList = respIndex.data.data.map((emp: any) => ({
@@ -900,17 +817,11 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
           }
         }
 
-        // Merge API employees with masterEmployeeList (deduplicate by NIP or ID)
-        const combined = [...apiList];
-        masterEmployeeList.forEach((mEmp) => {
-          if (!combined.some((c) => c.nip === mEmp.nip || c.name.toLowerCase() === mEmp.name.toLowerCase())) {
-            combined.push(mEmp);
-          }
-        });
-
-        setAllEmployees(combined);
+        setEmployeeLoadError(null);
+        setAllEmployees(apiList);
       } catch {
-        setAllEmployees(masterEmployeeList);
+        setAllEmployees([]);
+        setEmployeeLoadError("Daftar pegawai tidak dapat dimuat dari server.");
       } finally {
         setIsSearching(false);
       }
@@ -950,32 +861,15 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   };
 
   const handleGoBack = () => {
-    if (step > 1) {
-      setStep((prev) => (prev - 1) as any);
-    } else if (onBack) {
+    if (onBack) {
       onBack();
     } else if (navigation) {
-      if (navigation.canGoBack()) {
+      if (navigation.canGoBack?.()) {
         navigation.goBack();
       } else {
-        navigation.navigate("KepegawaianMain");
+        const routeNames: string[] = navigation.getState?.()?.routeNames ?? [];
+        navigation.navigate(routeNames.includes("Beranda") ? "Beranda" : "KepegawaianMain");
       }
-    }
-  };
-
-  const handleSelectNavTab = (tabKey: string) => {
-    if (tabKey === "home" || tabKey === "portal" || tabKey === "dashboard") {
-      if (navigation) navigation.navigate("Dashboard");
-    } else if (tabKey === "bmn") {
-      if (navigation) navigation.navigate("BmnMain");
-    } else if (tabKey === "surat") {
-      if (navigation) navigation.navigate("Surat");
-    } else if (tabKey === "inventory") {
-      if (navigation) navigation.navigate("Inventory");
-    } else if (tabKey === "kepegawaian") {
-      if (navigation) navigation.navigate("Kepegawaian");
-    } else if (onNavigateToModule) {
-      onNavigateToModule(tabKey);
     }
   };
 
@@ -999,12 +893,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     const ttdNama = params.penandatanganName || "M. Ari Wibawanto, S.Hut., M.Sc.";
     const ttdNip = formatNipIndo(params.penandatanganNip || "19740514 199903 1 001");
 
-    const listEmp = (params.selectedEmployees && params.selectedEmployees.length > 0)
-      ? params.selectedEmployees
-      : [
-          { name: "Carica Deffa Yullinda, S.Kom.", nip: "200207312025062007", position: "Pranata Komputer Ahli Pertama" },
-          { name: "Tegar Anugrah, A.Md.Kom.", nip: "199907072025061006", position: "Pranata Komputer Terampil" },
-        ];
+    const listEmp = params.selectedEmployees ?? [];
 
     const personnelRowsHtml = listEmp.map((p, idx) => `
       <tr>
@@ -1589,49 +1478,26 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   };
 
   return (
-    <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
-      {/* Header Bar */}
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder },
+    <KepegawaianShell title={editId ? "Edit Surat Tugas" : "Buat Surat Tugas"} onBackPress={handleGoBack}>
+      <ScrollView
+        contentContainerStyle={[
+          styles.scrollContent,
+          { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: 40 },
         ]}
+        showsVerticalScrollIndicator={false}
       >
-        <TouchableOpacity
-          onPress={handleGoBack}
-          style={styles.backBtn}
-          activeOpacity={0.6}
-          hitSlop={{ top: 25, bottom: 25, left: 25, right: 35 }}
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.textDark} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleCol}>
-          <View style={styles.headerBadgeRow}>
-            <Ionicons name="document-text" size={13} color="#2563eb" style={{ marginRight: 4 }} />
-            <Text style={styles.headerBadgeText}>
-              {editId ? "ST BUILDER PREMIUM (EDIT MODE)" : "ST BUILDER PREMIUM"}
-            </Text>
-          </View>
-          <Text style={[styles.headerTitle, { color: colors.textDark }]}>
-            {editId ? "Edit Surat Tugas" : "Buat Surat Tugas"}
-          </Text>
-        </View>
-      </View>
-
-      <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
         <GlassCard style={[styles.stepCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-          {/* Header Banner ST Builder Premium */}
-          <View style={styles.stBuilderHeaderCard}>
-            <View style={styles.builderIconBox}>
-              <Ionicons name="document-text" size={24} color="#2563eb" />
+          {/* Header Banner ST Builder */}
+          <View style={[styles.stBuilderHeaderCard, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+            <View style={[styles.builderIconBox, { backgroundColor: colors.cardBg }]}>
+              <Ionicons name="document-text" size={24} color={colors.accentFg} />
             </View>
             <View style={{ flex: 1 }}>
-              <Text style={styles.builderTitleText}>
-                ST Builder <Text style={{ color: "#2563eb" }}>Premium</Text>
+              <Text style={[styles.builderTitleText, { color: colors.textDark }]}>
+                ST Builder <Text style={{ color: colors.accentFg }}>Kepegawaian</Text>
               </Text>
-              <Text style={styles.builderSubtitleText}>
-                {editId ? `EDITING SURAT TUGAS #${editId}` : "DIRECT ISSUANCE MODE"}
+              <Text style={[styles.builderSubtitleText, { color: colors.accentFg }]}>
+                {editId ? `EDITING SURAT TUGAS #${editId}` : "MODE PENERBITAN LANGSUNG"}
               </Text>
             </View>
           </View>
@@ -1774,30 +1640,38 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             </View>
 
             {!isPublished && (
-              <View style={[styles.searchBox, { borderColor: colors.glassBorder }]}>
-                <Ionicons name="search-outline" size={18} color="#94a3b8" style={{ marginRight: 8 }} />
+              <View style={[styles.searchBox, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}>
+                <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginRight: 8 }} />
                 <TextInput
                   style={[styles.searchInput, { color: colors.textDark }]}
-                  placeholder="Cari..."
-                  placeholderTextColor="#94a3b8"
+                  placeholder="Cari nama atau NIP pegawai..."
+                  placeholderTextColor={colors.textMuted}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                 />
               </View>
             )}
 
+            {employeeLoadError ? (
+              <Text style={{ color: colors.dangerFg, fontSize: 12, marginTop: 6 }}>{employeeLoadError}</Text>
+            ) : null}
+
             {!isPublished && searchQuery.trim().length > 0 && (
-              <ScrollView style={[styles.dropdownResults, { backgroundColor: isDark ? "#1e293b" : "#ffffff" }]} nestedScrollEnabled>
-                {searchResults.map((emp) => (
+              <ScrollView style={[styles.dropdownResults, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]} nestedScrollEnabled>
+                {searchResults.length === 0 ? (
+                  <View style={{ padding: 12 }}>
+                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>Pegawai tidak ditemukan.</Text>
+                  </View>
+                ) : searchResults.map((emp) => (
                   <TouchableOpacity
                     key={emp.id}
-                    style={styles.searchResultRow}
+                    style={[styles.searchResultRow, { borderBottomColor: colors.glassBorder }]}
                     onPress={() => toggleEmployee(emp)}
                   >
-                    <Ionicons name="add-circle-outline" size={18} color="#2563eb" style={{ marginRight: 8 }} />
+                    <Ionicons name="add-circle-outline" size={18} color={colors.accentFg} style={{ marginRight: 8 }} />
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.resultName, { color: colors.textDark }]}>{emp.name}</Text>
-                      <Text style={styles.resultNip}>NIP. {emp.nip}</Text>
+                      <Text style={[styles.resultNip, { color: colors.textMuted }]}>NIP. {emp.nip}</Text>
                     </View>
                   </TouchableOpacity>
                 ))}
@@ -2440,49 +2314,11 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
           </TouchableOpacity>
         </Modal>
       )}
-
-      {/* Floating Action Button (FAB ☰ Menu) */}
-      <FabMenu onNavigateToModule={handleSelectNavTab} activeSubmenu="buat-surat-tugas" />
-    </View>
+    </KepegawaianShell>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-  },
-  backBtn: {
-    paddingRight: 10,
-  },
-  headerTitleCol: {
-    flex: 1,
-  },
-  headerBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 2,
-  },
-  headerBadgeText: {
-    color: "#2563eb",
-    fontSize: 9.5,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    letterSpacing: -0.3,
-  },
-
   stepperContainer: {
     flexDirection: "row",
     alignItems: "center",

@@ -14,8 +14,8 @@ import {
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
-import { useTheme } from "../../theme/ThemeContext";
 import { GlassCard } from "../../components/ui/GlassCard";
+import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
 import { apiClient } from "../../lib/api/client";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useReverbRefresh } from "../../hooks/useReverbRefresh";
@@ -69,6 +69,9 @@ interface InboxSuratTugasScreenProps {
   navigation?: any;
   onBack?: () => void;
   onNavigateToModule?: (moduleKey: string) => void;
+  embedded?: boolean;
+  onDetailChange?: (hasDetail: boolean) => void;
+  closeDetailRef?: React.MutableRefObject<(() => void) | null>;
 }
 
 interface SuratTugasItem {
@@ -89,8 +92,11 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   navigation,
   onBack,
   onNavigateToModule,
+  embedded = false,
+  onDetailChange,
+  closeDetailRef,
 }) => {
-  const { isDark, colors } = useTheme();
+  const { isDark, colors, bottomInset } = useKepegawaianTheme();
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatusFilter, setSelectedStatusFilter] = useState("Semua Status");
   const [selectedSt, setSelectedSt] = useState<SuratTugasItem | null>(null);
@@ -212,23 +218,37 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   useForegroundRefresh(fetchSuratTugas);
   useReverbRefresh(["admin:surat_tugas", "user"], fetchSuratTugas);
 
-  // Handle hardware back press & back gesture: return to Inbox list view first
   useEffect(() => {
-    const onBackPress = () => {
-      if (selectedSt !== null) {
-        setSelectedSt(null);
-        return true; // Consume event & stay in Inbox Surat Tugas list view
-      }
-      if (navigation) {
-        navigation.navigate("Beranda");
-        return true;
-      }
-      return false;
-    };
+    onDetailChange?.(selectedSt !== null);
+  }, [selectedSt, onDetailChange]);
 
-    const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress);
-    return () => subscription.remove();
-  }, [selectedSt, navigation]);
+  useEffect(() => {
+    if (!closeDetailRef) return;
+    closeDetailRef.current = () => setSelectedSt(null);
+    return () => {
+      closeDetailRef.current = null;
+    };
+  }, [closeDetailRef]);
+
+  // Handle hardware back press only while focused so other tabs keep native back behavior
+  useFocusEffect(
+    React.useCallback(() => {
+      const onBackPress = () => {
+        if (selectedSt !== null) {
+          setSelectedSt(null);
+          return true;
+        }
+        if (!embedded && navigation) {
+          navigation.navigate("Beranda");
+          return true;
+        }
+        return false;
+      };
+
+      const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress);
+      return () => subscription.remove();
+    }, [selectedSt, embedded, navigation])
+  );
 
   const handleGoBack = () => {
     if (selectedSt !== null) {
@@ -253,48 +273,36 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     return matchesSearch && item.status === selectedStatusFilter;
   });
 
-  return (
-    <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
-      {/* Top Header Bar */}
-      <View
-        style={[
-          styles.header,
-          { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder },
-        ]}
-      >
-        <TouchableOpacity
-          onPress={handleGoBack}
-          style={styles.backBtn}
-          activeOpacity={0.6}
-          hitSlop={{ top: 25, bottom: 25, left: 25, right: 35 }}
-        >
-          <Ionicons name="arrow-back" size={24} color={colors.textDark} />
-        </TouchableOpacity>
+  const getStatusBadgeStyle = (status: string) => {
+    const upper = status.toUpperCase();
+    if (upper === "DITERBITKAN" || upper === "APPROVED") return { bg: colors.infoBg, fg: colors.infoFg };
+    if (upper === "DITOLAK" || upper === "REJECTED") return { bg: colors.dangerBg, fg: colors.dangerFg };
+    return { bg: colors.neutralBg, fg: colors.neutralFg };
+  };
 
-        <View style={styles.headerTitleCol}>
-          <View style={styles.headerBadgeRow}>
-            <Ionicons name="business" size={13} color="#2563eb" style={{ marginRight: 4 }} />
-            <Text style={styles.headerBadgeText}>KEPEGAWAIAN & SDM</Text>
-          </View>
-          <Text style={[styles.headerTitle, { color: colors.textDark }]}>
-            {selectedSt ? "Detail Surat Tugas" : "Inbox Surat Tugas"}
-          </Text>
-        </View>
+  const openInBuilder = (item: SuratTugasItem, readOnly = false) => {
+    const itemData = item.rawItem || item;
+    if (navigation && typeof navigation.navigate === "function") {
+      navigation.navigate("BuatSuratTugas", readOnly ? { editData: itemData, readOnly: true } : { editData: itemData });
+    } else if (onNavigateToModule) {
+      onNavigateToModule("buat-surat-tugas");
+    }
+  };
 
-        <TouchableOpacity
-          style={{ padding: 8, marginRight: 8 }}
-          onPress={() => navigation && navigation.navigate('Dashboard')}
-          activeOpacity={0.8}
-        >
-          <Ionicons name="grid-outline" size={20} color="#2563eb" />
-        </TouchableOpacity>
-      </View>
-
+  const scrollBody = (
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingBottom: embedded ? bottomInset : 40 },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={isLoading} onRefresh={fetchSuratTugas} tintColor="#2563eb" colors={["#2563eb"]} />
+          <RefreshControl
+            refreshing={isLoading}
+            onRefresh={fetchSuratTugas}
+            tintColor={colors.accentFg}
+            colors={[colors.accentSolid]}
+          />
         }
       >
         {/* VIEW 1: LIST MODE (Default List View) */}
@@ -303,11 +311,11 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
             {/* Controls Search & Filter Row */}
             <View style={styles.controlsRow}>
               <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-                <Ionicons name="search-outline" size={16} color="#94a3b8" style={{ marginRight: 6 }} />
+                <Ionicons name="search-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
                 <TextInput
                   style={[styles.searchInput, { color: colors.textDark }]}
                   placeholder="Cari kegiatan atau nama..."
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.textMuted}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                 />
@@ -328,21 +336,23 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                 <Text style={[styles.filterBtnText, { color: colors.textDark }]}>
                   {selectedStatusFilter}
                 </Text>
-                <Ionicons name="chevron-down" size={14} color="#64748b" />
-              </TouchableOpacity>
-              
-              <TouchableOpacity
-                style={[styles.filterBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, paddingHorizontal: 10 }]}
-                onPress={() => navigation && navigation.navigate('RiwayatSuratTugas')}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="time-outline" size={18} color="#2563eb" />
+                <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
               </TouchableOpacity>
             </View>
 
             {/* Vertical List of Surat Tugas Cards */}
             <View style={styles.verticalListContainer}>
-              {filteredStList.map((item) => (
+              {filteredStList.length === 0 ? (
+                <GlassCard style={[styles.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+                  <Ionicons name="document-text-outline" size={38} color={colors.textMuted} />
+                  <Text style={[styles.emptyTitle, { color: colors.textDark }]}>Belum Ada Surat Tugas</Text>
+                  <Text style={[styles.emptySub, { color: colors.textMuted }]}>
+                    Tidak ada daftar surat tugas yang cocok dengan filter saat ini.
+                  </Text>
+                </GlassCard>
+              ) : filteredStList.map((item) => {
+                const badge = getStatusBadgeStyle(item.status);
+                return (
                 <TouchableOpacity
                   key={item.id}
                   style={[
@@ -353,16 +363,16 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                   activeOpacity={0.8}
                 >
                   <View style={styles.cardHeaderRow}>
-                    <View style={[styles.statusBadge, { backgroundColor: `${item.statusColor}15` }]}>
-                      <Text style={[styles.statusBadgeText, { color: item.statusColor }]}>
+                    <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
+                      <Text style={[styles.statusBadgeText, { color: badge.fg }]}>
                         {item.status}
                       </Text>
                     </View>
-                    <Text style={styles.cardDateText}>{item.periode || item.date}</Text>
+                    <Text style={[styles.cardDateText, { color: colors.textMuted }]}>{item.periode || item.date}</Text>
                   </View>
 
                   {item.nomor_surat ? (
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: "#2563eb", marginBottom: 4 }} numberOfLines={1}>
+                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentFg, marginBottom: 4 }} numberOfLines={1}>
                       {item.nomor_surat}
                     </Text>
                   ) : null}
@@ -371,21 +381,22 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                     {item.title}
                   </Text>
 
-                  <View style={styles.cardFooterRow}>
+                  <View style={[styles.cardFooterRow, { borderTopColor: colors.glassBorder }]}>
                     <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
-                      <Ionicons name="location-outline" size={13} color="#2563eb" style={{ marginRight: 4 }} />
-                      <Text style={styles.cardLocationText} numberOfLines={1}>
+                      <Ionicons name="location-outline" size={13} color={colors.accentFg} style={{ marginRight: 4 }} />
+                      <Text style={[styles.cardLocationText, { color: colors.textMuted }]} numberOfLines={1}>
                         {item.location}
                       </Text>
                     </View>
 
-                    <View style={styles.viewDetailBadge}>
-                      <Text style={styles.viewDetailText}>Detail</Text>
-                      <Ionicons name="chevron-forward" size={12} color="#2563eb" />
+                    <View style={[styles.viewDetailBadge, { backgroundColor: colors.accentSoft }]}>
+                      <Text style={[styles.viewDetailText, { color: colors.accentFg }]}>Detail</Text>
+                      <Ionicons name="chevron-forward" size={12} color={colors.accentFg} />
                     </View>
                   </View>
                 </TouchableOpacity>
-              ))}
+                );
+              })}
             </View>
           </>
         ) : (
@@ -393,18 +404,18 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           <GlassCard style={[styles.detailCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
             {/* Top Back Button to List View */}
             <TouchableOpacity
-              style={styles.backToListBtn}
+              style={[styles.backToListBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
               onPress={() => setSelectedSt(null)}
               activeOpacity={0.7}
             >
-              <Ionicons name="arrow-back" size={16} color="#2563eb" style={{ marginRight: 4 }} />
-              <Text style={styles.backToListText}>Kembali ke Daftar Inbox</Text>
+              <Ionicons name="arrow-back" size={16} color={colors.accentFg} style={{ marginRight: 4 }} />
+              <Text style={[styles.backToListText, { color: colors.accentFg }]}>Kembali ke Daftar Inbox</Text>
             </TouchableOpacity>
 
             {selectedSt.nomor_surat ? (
-              <View style={{ backgroundColor: "#eff6ff", paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, marginBottom: 10, alignSelf: "flex-start", flexDirection: "row", alignItems: "center" }}>
-                <Ionicons name="document-text-outline" size={14} color="#2563eb" style={{ marginRight: 6 }} />
-                <Text style={{ fontSize: 12, fontWeight: "800", color: "#1d4ed8" }}>
+              <View style={{ backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder, borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, marginBottom: 10, alignSelf: "flex-start", flexDirection: "row", alignItems: "center" }}>
+                <Ionicons name="document-text-outline" size={14} color={colors.accentFg} style={{ marginRight: 6 }} />
+                <Text style={{ fontSize: 12, fontWeight: "800", color: colors.accentFg }}>
                   {selectedSt.nomor_surat}
                 </Text>
               </View>
@@ -418,8 +429,8 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
             {/* DAFTAR PERSONIL Presisi User Directive: Ditaruh di Atas Lokasi & Bento Metrics */}
             <View style={styles.personilSection}>
               <View style={styles.personilHeaderRow}>
-                <Ionicons name="people-outline" size={15} color="#2563eb" style={{ marginRight: 4 }} />
-                <Text style={styles.personilTitle}>
+                <Ionicons name="people-outline" size={15} color={colors.accentFg} style={{ marginRight: 4 }} />
+                <Text style={[styles.personilTitle, { color: colors.textSecondary }]}>
                   DAFTAR PERSONIL ({selectedSt.personil.length})
                 </Text>
               </View>
@@ -428,14 +439,14 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                 {selectedSt.personil.map((p, idx) => (
                   <View
                     key={idx}
-                    style={[styles.personilCard, { backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc" }]}
+                    style={[styles.personilCard, { backgroundColor: colors.surfaceMuted }]}
                   >
-                    <View style={styles.personilAvatar}>
-                      <Ionicons name="person-outline" size={14} color="#2563eb" />
+                    <View style={[styles.personilAvatar, { backgroundColor: colors.accentSoft }]}>
+                      <Ionicons name="person-outline" size={14} color={colors.accentFg} />
                     </View>
                     <View style={{ flex: 1 }}>
                       <Text style={[styles.personilName, { color: colors.textDark }]}>{p.name}</Text>
-                      <Text style={styles.personilNip}>{p.nip}</Text>
+                      <Text style={[styles.personilNip, { color: colors.textMuted }]}>{p.nip}</Text>
                     </View>
                   </View>
                 ))}
@@ -445,10 +456,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
             {/* 3 Bento Metric Cards (PERIODE, LOKASI, DANA) */}
             <View style={styles.bentoMetricsRow}>
               {/* Metric 1: PERIODE */}
-              <View style={[styles.metricCard, { backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "#f8fafc" }]}>
-                <Text style={styles.metricLabel}>PERIODE</Text>
+              <View style={[styles.metricCard, { backgroundColor: colors.surfaceMuted }]}>
+                <Text style={[styles.metricLabel, { color: colors.textMuted }]}>PERIODE</Text>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Ionicons name="calendar-outline" size={13} color="#2563eb" style={{ marginRight: 4 }} />
+                  <Ionicons name="calendar-outline" size={13} color={colors.accentFg} style={{ marginRight: 4 }} />
                   <Text style={[styles.metricValue, { color: colors.textDark }]} numberOfLines={2}>
                     {selectedSt.periode}
                   </Text>
@@ -456,10 +467,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
               </View>
 
               {/* Metric 2: LOKASI */}
-              <View style={[styles.metricCard, { backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "#f8fafc" }]}>
-                <Text style={styles.metricLabel}>LOKASI</Text>
+              <View style={[styles.metricCard, { backgroundColor: colors.surfaceMuted }]}>
+                <Text style={[styles.metricLabel, { color: colors.textMuted }]}>LOKASI</Text>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <Ionicons name="location-outline" size={13} color="#2563eb" style={{ marginRight: 4 }} />
+                  <Ionicons name="location-outline" size={13} color={colors.accentFg} style={{ marginRight: 4 }} />
                   <Text style={[styles.metricValue, { color: colors.textDark }]} numberOfLines={2}>
                     {selectedSt.location}
                   </Text>
@@ -467,10 +478,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
               </View>
 
               {/* Metric 3: DANA */}
-              <View style={[styles.metricCard, { backgroundColor: isDark ? "rgba(255,255,255,0.05)" : "#f8fafc" }]}>
-                <Text style={styles.metricLabel}>DANA</Text>
+              <View style={[styles.metricCard, { backgroundColor: colors.surfaceMuted }]}>
+                <Text style={[styles.metricLabel, { color: colors.textMuted }]}>DANA</Text>
                 <View style={{ flexDirection: "row", alignItems: "center" }}>
-                  <View style={styles.blueDot} />
+                  <View style={[styles.blueDot, { backgroundColor: colors.accentFg }]} />
                   <Text style={[styles.metricValue, { color: colors.textDark }]}>
                     {selectedSt.dana}
                   </Text>
@@ -479,7 +490,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
             </View>
 
             {/* Dokumen Dasar Surat Card */}
-            <View style={styles.dokumenCard}>
+            <View style={[styles.dokumenCard, { backgroundColor: isDark ? colors.surfaceRaised : "#0f172a" }]}>
               <View style={styles.dokumenHeaderRow}>
                 <Ionicons name="document-text-outline" size={20} color="#60a5fa" style={{ marginRight: 10 }} />
                 <View style={{ flex: 1 }}>
@@ -489,22 +500,22 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
               </View>
               {selectedSt.rawItem?.file_surat_path || selectedSt.rawItem?.has_file || selectedSt.rawItem?.file?.available ? (
                 <TouchableOpacity
-                  style={styles.downloadDocBtn}
+                  style={[styles.downloadDocBtn, { backgroundColor: colors.accentSolid }]}
                   onPress={handleDownloadDoc}
                   disabled={isDownloadingDoc}
                   activeOpacity={0.8}
                 >
                   {isDownloadingDoc ? (
-                    <ActivityIndicator size="small" color="#ffffff" />
+                    <ActivityIndicator size="small" color={colors.accentOnSolid} />
                   ) : (
                     <>
-                      <Ionicons name="cloud-download-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-                      <Text style={styles.downloadDocBtnText}>UNDUH / LIHAT LAMPIRAN PDF</Text>
+                      <Ionicons name="cloud-download-outline" size={18} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                      <Text style={[styles.downloadDocBtnText, { color: colors.accentOnSolid }]}>UNDUH / LIHAT LAMPIRAN PDF</Text>
                     </>
                   )}
                 </TouchableOpacity>
               ) : (
-                <Text style={styles.dokumenStatusText}>TIDAK ADA LAMPIRAN</Text>
+                <Text style={[styles.dokumenStatusText, { backgroundColor: isDark ? colors.surfaceMuted : "#1e293b", color: colors.textMuted }]}>TIDAK ADA LAMPIRAN</Text>
               )}
             </View>
 
@@ -512,61 +523,37 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
             <View style={styles.actionGroup}>
               {["DITERBITKAN", "APPROVED", "COMPLETED", "PUBLISHED"].includes((selectedSt.status || "").toUpperCase()) ? (
                 <TouchableOpacity
-                  style={[styles.editStBtn, { backgroundColor: "#2563eb", flexDirection: "row", alignItems: "center", justifyContent: "center" }]}
-                  onPress={() => {
-                    if (!selectedSt) return;
-                    const itemData = selectedSt.rawItem || selectedSt;
-                    if (navigation && typeof navigation.navigate === "function") {
-                      navigation.navigate("BuatSuratTugas", { editData: itemData, readOnly: true });
-                    } else if (onNavigateToModule) {
-                      onNavigateToModule("buat-surat-tugas");
-                    }
-                  }}
+                  style={[styles.editStBtn, { backgroundColor: colors.accentSolid, flexDirection: "row", alignItems: "center", justifyContent: "center" }]}
+                  onPress={() => openInBuilder(selectedSt, true)}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="eye-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-                  <Text style={styles.editStText}>LIHAT SURAT TUGAS</Text>
+                  <Ionicons name="eye-outline" size={18} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                  <Text style={[styles.editStText, { color: colors.accentOnSolid }]}>LIHAT SURAT TUGAS</Text>
                 </TouchableOpacity>
               ) : ["PENDING", "DIAJUKAN", "PROSES"].includes((selectedSt.status || "").toUpperCase()) ? (
                 <TouchableOpacity
-                  style={[styles.editStBtn, { backgroundColor: "#2563eb", flexDirection: "row", alignItems: "center", justifyContent: "center" }]}
-                  onPress={() => {
-                    if (!selectedSt) return;
-                    const itemData = selectedSt.rawItem || selectedSt;
-                    if (navigation && typeof navigation.navigate === "function") {
-                      navigation.navigate("BuatSuratTugas", { editData: itemData });
-                    } else if (onNavigateToModule) {
-                      onNavigateToModule("buat-surat-tugas");
-                    }
-                  }}
+                  style={[styles.editStBtn, { backgroundColor: colors.accentSolid, flexDirection: "row", alignItems: "center", justifyContent: "center" }]}
+                  onPress={() => openInBuilder(selectedSt)}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="checkmark-done-circle-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-                  <Text style={styles.editStText}>PROSES SEKARANG</Text>
+                  <Ionicons name="checkmark-done-circle-outline" size={18} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                  <Text style={[styles.editStText, { color: colors.accentOnSolid }]}>PROSES SEKARANG</Text>
                 </TouchableOpacity>
               ) : (
                 <TouchableOpacity
-                  style={[styles.editStBtn, { backgroundColor: "#4f46e5", flexDirection: "row", alignItems: "center", justifyContent: "center" }]}
-                  onPress={() => {
-                    if (!selectedSt) return;
-                    const itemData = selectedSt.rawItem || selectedSt;
-                    if (navigation && typeof navigation.navigate === "function") {
-                      navigation.navigate("BuatSuratTugas", { editData: itemData });
-                    } else if (onNavigateToModule) {
-                      onNavigateToModule("buat-surat-tugas");
-                    }
-                  }}
+                  style={[styles.editStBtn, { backgroundColor: colors.accentSolid, flexDirection: "row", alignItems: "center", justifyContent: "center" }]}
+                  onPress={() => openInBuilder(selectedSt)}
                   activeOpacity={0.8}
                 >
-                  <Ionicons name="create-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-                  <Text style={styles.editStText}>EDIT SURAT TUGAS</Text>
+                  <Ionicons name="create-outline" size={18} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                  <Text style={[styles.editStText, { color: colors.accentOnSolid }]}>EDIT SURAT TUGAS</Text>
                 </TouchableOpacity>
               )}
 
               <View style={styles.secondaryActionRow}>
                 {!["DITERBITKAN", "APPROVED", "COMPLETED", "PUBLISHED"].includes((selectedSt.status || "").toUpperCase()) && (
                   <TouchableOpacity
-                    style={styles.tolakBtn}
+                    style={[styles.tolakBtn, { backgroundColor: colors.dangerBg }]}
                     onPress={() => {
                       Alert.alert(
                         "Tolak Surat Tugas",
@@ -599,6 +586,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                 <TouchableOpacity
                   style={[
                     styles.arsipkanBtn,
+                    { backgroundColor: colors.surfaceMuted },
                     ["DITERBITKAN", "APPROVED", "COMPLETED", "PUBLISHED"].includes((selectedSt.status || "").toUpperCase()) && { flex: 1 },
                   ]}
                   onPress={() => {
@@ -625,15 +613,26 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                   }}
                   activeOpacity={0.8}
                 >
-                  <Text style={styles.arsipkanText}>ARSIPKAN</Text>
+                  <Text style={[styles.arsipkanText, { color: colors.textSecondary }]}>ARSIPKAN</Text>
                 </TouchableOpacity>
               </View>
             </View>
           </GlassCard>
         )}
       </ScrollView>
+  );
 
-    </View>
+  if (embedded) {
+    return <View style={styles.container}>{scrollBody}</View>;
+  }
+
+  return (
+    <KepegawaianShell
+      title={selectedSt ? "Detail Surat Tugas" : "Inbox Surat Tugas"}
+      onBackPress={handleGoBack}
+    >
+      {scrollBody}
+    </KepegawaianShell>
   );
 };
 
@@ -641,50 +640,20 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  header: {
-    flexDirection: "row",
+  emptyCard: {
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
+    padding: 28,
+    borderRadius: 18,
   },
-  backBtn: {
-    paddingRight: 10,
-  },
-  headerTitleCol: {
-    flex: 1,
-  },
-  headerBadgeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 2,
-  },
-  headerBadgeText: {
-    color: "#2563eb",
-    fontSize: 9.5,
+  emptyTitle: {
+    fontSize: 15,
     fontWeight: "800",
-    letterSpacing: 0.5,
+    marginTop: 10,
   },
-  headerTitle: {
-    fontSize: 18,
-    fontWeight: "900",
-    letterSpacing: -0.3,
-  },
-  headerAddStBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#2563eb",
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: RADIUS.pill,
-  },
-  headerAddStText: {
-    color: "#ffffff",
-    fontSize: 11.5,
-    fontWeight: "800",
-    marginLeft: 2,
+  emptySub: {
+    fontSize: 12,
+    textAlign: "center",
+    marginTop: 4,
   },
   scrollContent: {
     paddingHorizontal: 16,
