@@ -336,7 +336,7 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
       setActionLoadingId(item.id);
       const filename = item.nomor_surat ? `ST-${item.nomor_surat.replace(/\//g, "_")}.pdf` : `Surat-Tugas-${item.id}.pdf`;
       const res = await downloadAssignmentFile({ assignmentId: item.id, mode: "management", filename });
-      await shareFile({ localUri: res.localUri, dialogTitle: "Bagikan Surat Tugas PDF", mimeType: "application/pdf" });
+      await shareFile({ localUri: res.localUri, sessionVersion: res.sessionVersion, dialogTitle: "Bagikan Surat Tugas PDF", mimeType: "application/pdf" });
     } catch (err: any) {
       setNotifModal({
         visible: true,

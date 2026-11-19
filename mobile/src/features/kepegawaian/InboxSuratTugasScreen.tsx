@@ -112,7 +112,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         mode: "management",
         filename: cleanFilename,
       });
-      await shareFile({ localUri: downloaded.localUri, dialogTitle: cleanFilename });
+      await shareFile({ localUri: downloaded.localUri, sessionVersion: downloaded.sessionVersion, dialogTitle: cleanFilename });
     } catch (err: any) {
       console.error("Download doc error:", err);
       Alert.alert("Unduh Gagal", err?.message || "Gagal mengunduh dokumen dasar surat.");

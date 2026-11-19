@@ -234,7 +234,7 @@ export default function BmnDetailScreen() {
     documentOpening.current = true;
     try {
       const file = await downloadBmnMediaFile(document.url, document.original_name);
-      await openFile({ localUri: file.localUri, filename: file.filename, mimeType: file.mimeType });
+      await openFile({ localUri: file.localUri, sessionVersion: file.sessionVersion, filename: file.filename, mimeType: file.mimeType });
     } catch {
       setNotificationState({ visible: true, title: 'Dokumen belum dapat dibuka', message: 'Periksa akses atau koneksi, lalu coba lagi.', variant: 'danger', iconName: 'alert-circle-outline' });
     } finally { documentOpening.current = false; }

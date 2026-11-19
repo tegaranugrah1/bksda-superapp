@@ -3,8 +3,11 @@ import { Modal, View, Text, TouchableOpacity, Platform, Image, ActivityIndicator
 import { Ionicons } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
 import { openFile } from "@/lib/files/share";
+import { getSessionVersion } from "@/lib/auth/tokenStorage";
 import { formatDateIndo } from "./portalHelpers";
 import type { PortalModalViewProps, PortalLeaveScanState } from "./portalViewTypes";
+
+let scanFileId = 0;
 
 interface PortalLeaveCancelModalProps extends PortalModalViewProps {
   cancelLeaveTarget: any;
@@ -137,16 +140,18 @@ export function PortalLeaveScanModal({
                   <TouchableOpacity
                     style={[styles.scanOpenNativeBtn, { backgroundColor: colors.accentSolid }]}
                     onPress={async () => {
+                      const sessionVersion = getSessionVersion();
                       try {
                         const base64Body = String(leaveScanModal.dataUrl || "").split(",")[1];
                         const dir = FileSystem.cacheDirectory;
                         if (!base64Body || !dir) return;
                         const safeName = (leaveScanModal.fileName || "scan-cuti.pdf").replace(/[^a-zA-Z0-9._-]/g, "_");
-                        const localUri = `${dir}${safeName}`;
+                        const localUri = `${dir}cuti-${Date.now()}-${++scanFileId}-${safeName}`;
                         await FileSystem.writeAsStringAsync(localUri, base64Body, {
                           encoding: FileSystem.EncodingType.Base64,
                         });
                         await openFile({
+                          sessionVersion,
                           localUri,
                           mimeType: leaveScanModal.mimeType || "application/pdf",
                           dialogTitle: leaveScanModal.title,

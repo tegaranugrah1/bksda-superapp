@@ -32,6 +32,7 @@ export function PortalAssetsView({
   isLoanOverdue, setLayananSubScreen, setBmnActiveTab, setBmnSearchQuery,
   setBmnCategoryFilter, setBmnViewMode, setFailedBmnThumbs,
 }: PortalAssetsViewProps) {
+  const failedPhotoUrls = Object.keys(failedBmnThumbs).filter(url => failedBmnThumbs[url]);
   const filteredBmnAssets = myAssetsList.filter((item: any) => {
     const q = bmnSearchQuery.toLowerCase().trim();
     const matchQuery =
@@ -221,9 +222,9 @@ export function PortalAssetsView({
           {activeBmnItems.map((item: any, idx: number) => {
             const isLoanTab = bmnActiveTab === "pinjaman";
             const isLate = isLoanTab && isLoanOverdue(item);
-            const photo = getPrimaryAssetPhoto(item);
+            const photo = getPrimaryAssetPhoto(item, failedPhotoUrls);
             const thumbKey = `${bmnActiveTab}-grid-${item.loan_id || item.id || idx}`;
-            const showPhoto = Boolean(photo && !failedBmnThumbs[thumbKey]);
+            const showPhoto = Boolean(photo);
             const condInfo = formatAssetCondition(item.kondisi);
             const condPal = getTonePalette(colors, condInfo.tone);
             const loanBadgePal = getTonePalette(colors, isLate ? "danger" : "info");
@@ -250,18 +251,19 @@ export function PortalAssetsView({
                   <View style={[styles.bmnGridPhotoWrap, { backgroundColor: colors.surfaceMuted, borderBottomColor: colors.glassBorder }]}>
                     {showPhoto ? (
                       <BmnPhotoImage
+                        key={photo!.url}
                         source={{ uri: photo!.url }}
                         style={styles.bmnGridPhoto}
                         resizeMode="cover"
                         onError={() =>
-                          setFailedBmnThumbs((prev) => ({ ...prev, [thumbKey]: true }))
+                          setFailedBmnThumbs((prev) => ({ ...prev, [photo!.url]: true }))
                         }
                       />
                     ) : (
                       <View style={styles.bmnGridNoPhoto}>
                         <Ionicons name="camera-outline" size={r.size.iconLg} color={colors.textMuted} />
                         <Text style={[styles.bmnGridNoPhotoText, { color: colors.textMuted }]}>
-                          Belum ada foto
+                          {getPrimaryAssetPhoto(item) ? "Foto tidak dapat dimuat" : "Belum ada foto"}
                         </Text>
                       </View>
                     )}
@@ -396,9 +398,9 @@ export function PortalAssetsView({
           {activeBmnItems.map((item: any, idx: number) => {
             const isLoanTab = bmnActiveTab === "pinjaman";
             const isLate = isLoanTab && isLoanOverdue(item);
-            const photo = getPrimaryAssetPhoto(item);
+            const photo = getPrimaryAssetPhoto(item, failedPhotoUrls);
             const thumbKey = `${bmnActiveTab}-list-${item.loan_id || item.id || idx}`;
-            const showPhoto = Boolean(photo && !failedBmnThumbs[thumbKey]);
+            const showPhoto = Boolean(photo);
             const condInfo = formatAssetCondition(item.kondisi);
             const condPal = getTonePalette(colors, condInfo.tone);
             const loanPal = getTonePalette(colors, isLate ? "danger" : "info");
@@ -425,11 +427,12 @@ export function PortalAssetsView({
                   >
                     {showPhoto ? (
                       <BmnPhotoImage
+                        key={photo!.url}
                         source={{ uri: photo!.url }}
                         style={styles.bmnThumbImg}
                         resizeMode="cover"
                         onError={() =>
-                          setFailedBmnThumbs((prev) => ({ ...prev, [thumbKey]: true }))
+                          setFailedBmnThumbs((prev) => ({ ...prev, [photo!.url]: true }))
                         }
                       />
                     ) : (

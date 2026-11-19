@@ -1,6 +1,8 @@
 import { Platform } from 'react-native';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
+import { getSessionVersion } from '@/lib/auth/tokenStorage';
+import { assertFileSession } from './share';
 
 export function escapeHtml(value: string): string {
   return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
@@ -32,10 +34,14 @@ export function protectDocumentHtml(html: string): string {
 }
 
 export async function printDocument(html: string): Promise<void> {
+  const version = getSessionVersion();
   const protectedHtml = protectDocumentHtml(html);
   if (Platform.OS !== 'web') {
     const { uri } = await Print.printToFileAsync({ html: protectedHtml });
-    if (!await Sharing.isAvailableAsync()) throw new Error('Fitur berbagi PDF tidak tersedia di perangkat ini.');
+    assertFileSession(version, uri);
+    const available = await Sharing.isAvailableAsync();
+    assertFileSession(version, uri);
+    if (!available) throw new Error('Fitur berbagi PDF tidak tersedia di perangkat ini.');
     await Sharing.shareAsync(uri, { UTI: '.pdf', mimeType: 'application/pdf' });
     return;
   }
@@ -49,6 +55,7 @@ export async function printDocument(html: string): Promise<void> {
     const timeout = setTimeout(cleanup, 300_000);
     frame.onload = () => {
       try {
+        assertFileSession(version);
         if (!frame.contentWindow) throw new Error('Pratinjau cetak belum tersedia.');
         frame.contentWindow.onafterprint = cleanup;
         frame.contentWindow.focus(); frame.contentWindow.print(); resolve();

@@ -450,3 +450,38 @@ Harness tambahan menggunakan Node + TypeScript transpileModule di container yang
 1. Unduhan: fake cache file:///dummy-cache/, token dummy-A, generasi awal 1. downloadAsync ditahan sampai request berheader dummy-A dimulai. Panggil handler handlePrint asli dari AST PratinjauSuratTugasModal, ubah generasi menjadi 2 (sesi B), lalu selesaikan download dengan status 200/application/pdf. openFile mock mencatat satu panggilan pada generasi 2 untuk file:///dummy-cache/surat-tugas/ST-DUMMY-A.pdf. Tidak menulis file atau menjalankan file opener native. Harapan perbaikan: hasil usang ditolak dan tidak ada open/share dari instance lama.
 2. Notifikasi: muat item dummy id 1, read_at null, unread_count 1. Mulai refresh yang ditahan, selesaikan markRead dengan unread_count 0, pastikan read_at terisi. Selesaikan refresh tertunda dengan snapshot awal; hasil bermasalah read_at null dan unread_count 1. Harapan perbaikan: snapshot sebelum aksi tidak mengembalikan status baca/hitungan lama.
 3. Foto: render PortalAssetsView grid dengan aset dummy dan foto depan v=1, kemudian gunakan failedBmnThumbs['aset-grid-dummy']=true. Render ulang aset yang sama dengan URL foto v=2. Elemen BmnPhotoImage tetap tidak terpasang, dan teks Belum ada foto ditemukan. Komponen tampilan/helper asli dipakai; komponen native/icon/card diganti elemen dummy. Ini bukti pemilihan render, bukan bukti kegagalan jaringan atau hilangnya objek foto.
+
+
+## Pembaruan Sesi 19 November 2026 — Bagian 189 Perbaikan Berkas Lintas Sesi, Notifikasi dan Foto Portal Mobile
+
+- Menangani tiga temuan review Bagian 188 pada basis 4f3605a4. Desain, warna, bentuk kartu dan spacing dipertahankan. Tidak menghapus tiga style mati yang berada di luar tahap ini; tidak menambah dependency atau mengubah backend, database, storage nyata maupun konfigurasi produksi.
+- Unduhan menangkap generasi sesi sebelum request, memeriksanya lagi setelah pengambilan token/persiapan direktori dan respons sukses pada native, serta sebelum membuat blob pada web. Hasil usang ditolak tanpa mengakhiri sesi baru. DownloadedFile membawa sessionVersion; lima konsumen unduhan SPT/BMN meneruskannya ke openFile/shareFile. Setiap unduhan memakai subdirektori dengan timestamp + counter dan nama berkas semula, sehingga request dengan nama yang sama tidak menimpa hasil lain.
+- Guard sesi pada helper buka/bagikan bersifat sinkron tepat sebelum aksi global, dan diperiksa setelah await pemilihan viewer, penyalinan berkas serta pemeriksaan ketersediaan berbagi. Blob/file lama diupayakan dibersihkan, termasuk salinan share; nama salinan memakai counter agar cleanup lama tidak mengenai request lain. Fallback viewer tetap terikat generasi asal. Pembukaan scan cuti serta dua ekspor PDF form SPT juga menangkap generasi sebelum await. Helper cetak dokumen memeriksa generasi sesudah pembuatan PDF dan sebelum share native / print iframe web. Tidak mengklaim pembatalan request SDK yang sudah berjalan, penghapusan file yang ditolak OS, atau pencabutan dialog/ekspor yang sudah diterima OS sebelum sesi berubah.
+- Aksi markRead tetap memeriksa mounted state dan mencegah POST ganda per item. Setelah POST sukses, status baca lokal dipasang dan refresh baru dimulai, sehingga snapshot GET yang mendahului aksi menjadi usang. Hitungan memakai respons GET terbaru, bukan hitungan dari POST yang bisa tiba terbalik. Navigasi setelah POST sukses tidak menunggu GET tambahan; kegagalan GET tetap memakai penanganan error/retry yang ada. Regresi membuktikan snapshot lama tidak mengembalikan unread/read_at sebelumnya.
+- Kegagalan foto disimpan menurut URL hasil resolusi, bukan ID aset/mode grid-list. Pemilih foto menerima URL gagal dan mencoba kandidat berikutnya; URL dengan versi baru otomatis dapat dicoba. Image diberi React key berdasarkan URL agar siklus pemuat tidak menggunakan instance foto sebelumnya. Grid membedakan Foto tidak dapat dimuat dari Belum ada foto. Prioritas foto, markup/layout, warna dan style tetap.
+- Validasi final: 43/43 tes dalam enam suite mobile lolos. Batch file: 27 tes (download/share/documentHtml); notifikasi + foto: 8 tes; detail SPT: 8 tes. Tes mencakup respons native 200/401 dari sesi lama tanpa logout sesi baru, respons web usang sebelum blob, tujuan unduh bersamaan yang berbeda, penolakan viewer/share setelah await, cleanup salinan/blob, PDF/cetak web usang, snapshot notifikasi, fallback foto grid/list, retry URL baru, label foto kosong dan penerusan metadata sesi pada aksi detail SPT. Satu tes konfirmasi status SPT sempat melewati batas 5 detik; suite terpisah lolos 8/8 dengan --testTimeout=15000 dan batas container tetap 90 detik. Tidak mengganti assertion atau source logika status SPT untuk melewatkan kegagalan itu.
+- TypeScript mobile tanpa emit 0 diagnostik. ESLint portabel terfokus pada tujuh source inti 0 warning/error, dengan override resolver Node/no-unresolved seperti tahap 14; bukan klaim lint Expo penuh karena binding native Linux dependency host masih tidak tersedia. Perbandingan AST setelah normalisasi newline memastikan semua atribut style/className pada sembilan UI yang diedit identik terhadap basis. portalStyles, ThemeContext/token, header dan bottom navigation tidak diubah. Semua runtime memakai sandbox dummy tahap 7; tidak menjalankan E2E/perangkat fisik, build penuh, atau tes backend yang sourcenya tidak berubah.
+- Pengguna meminta langsung update progres dan commit. Perubahan disimpan sebagai checkpoint lokal di codex/portal-security-pentest; belum push/merge/deploy. Rincian reproduksi: docs/mobile-portal-refactor.md.
+
+
+### Tahap 15 — Reproduksi tes tiga temuan portal
+
+Gunakan runner Jest sandbox Tahap 7 (image lokal dan seluruh mount/env/limit sama) dengan daftar --runTestsByPath berikut. Tiap batch merupakan container sementara terpisah, scratch tmpfs saja dapat ditulis. Akun, token, URI, respons API, file SDK dan viewer semuanya dummy/mock; tidak ada file pribadi atau dialog OS nyata yang dibuka.
+
+```text
+# Batch A: 27 tes
+src/lib/files/__tests__/download.test.ts
+src/lib/files/__tests__/share.test.ts
+src/lib/files/__tests__/documentHtml.test.ts
+# Batch B: 8 tes
+src/features/dashboard/__tests__/PortalNotifications.test.tsx
+src/features/dashboard/__tests__/PortalAssetsView.photos.test.tsx
+# Batch C: 8 tes, tambahkan --testTimeout=15000 (timeout container tetap 90 detik)
+src/features/surat-tugas/screens/__tests__/AssignmentDetailScreen.test.tsx
+```
+
+Batch B awal dijalankan bersama suite detail SPT: kedua suite ini lolos, satu tes status pada detail melewati 5 detik. Suite detail kemudian diulang terpisah dengan 15 detik per tes dan lulus seluruh assertion. Kelulusan awal 29 tes pada empat suite sebelum tambahan guard cetak bukan penjumlahan ekstra pada total final 43.
+
+Override lint portabel sama seperti tahap 14; tujuh targetnya adalah lib/files/download.ts, share.ts, documentHtml.ts serta features/dashboard/PortalAssetsView.tsx, PortalNotifications.tsx, portalAssetHelpers.ts, PortalLeaveModals.tsx di bawah mobile/src. Sibling consumer SPT/BMN menerima sessionVersion dan diperiksa compiler TypeScript; tidak mengklaim seluruh source lama bebas warning lint. Pemeriksaan AST style/className memakai source HEAD dan workspace dengan CRLF dinormalisasi sebelum dibandingkan; pemeriksaan tanpa normalisasi sempat menandai perbedaan newline, bukan perubahan style.
+
+- Graph kode tahap 15 diperbarui setelah source/tes final: 15.909 node, 30.098 edge dan 1.052 komunitas, AST tanpa LLM.

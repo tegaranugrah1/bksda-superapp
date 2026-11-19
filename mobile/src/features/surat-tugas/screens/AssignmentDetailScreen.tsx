@@ -46,7 +46,7 @@ export default function AssignmentDetailScreen() {
       });
 
       await openFile({
-        localUri: downloadedFile.localUri,
+        localUri: downloadedFile.localUri, sessionVersion: downloadedFile.sessionVersion,
         mimeType: downloadedFile.mimeType || data.file.mime_type,
         dialogTitle: 'Buka Surat Tugas',
       });

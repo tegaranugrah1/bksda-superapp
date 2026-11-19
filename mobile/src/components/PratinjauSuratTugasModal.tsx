@@ -496,7 +496,7 @@ export const PratinjauSuratTugasModal: React.FC<PratinjauSuratTugasModalProps> =
       });
 
       await openFile({
-        localUri: file.localUri,
+        localUri: file.localUri, sessionVersion: file.sessionVersion,
         filename: file.filename,
         mimeType: file.mimeType || "application/pdf",
         dialogTitle: "Cetak / Simpan Surat Tugas",

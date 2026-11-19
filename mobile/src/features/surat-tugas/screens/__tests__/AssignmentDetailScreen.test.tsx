@@ -128,6 +128,7 @@ describe('AssignmentDetailScreen', () => {
     });
     (updateAssignmentStatus as jest.Mock).mockResolvedValue({ id: 'st-1', status: 'completed' });
     (downloadAssignmentFile as jest.Mock).mockResolvedValue({
+      sessionVersion: 1,
       localUri: 'file:///cache/surat-tugas/ST.001-BKSDA-2026.pdf',
       filename: 'ST.001-BKSDA-2026.pdf',
       mimeType: 'application/pdf',
@@ -248,6 +249,7 @@ describe('AssignmentDetailScreen', () => {
       storage: 'cache',
     });
     expect(openFile).toHaveBeenCalledWith({
+      sessionVersion: 1,
       localUri: 'file:///cache/surat-tugas/ST.001-BKSDA-2026.pdf',
       mimeType: 'application/pdf',
       dialogTitle: 'Buka Surat Tugas',

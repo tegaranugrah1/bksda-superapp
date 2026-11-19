@@ -18,6 +18,7 @@ it('loads the unread count and marks a notification once while a request is pend
   await act(async () => {
     const pending = model.markRead(notification);
     expect(await model.markRead(notification)).toBe(false);
+    (apiClient.get as jest.Mock).mockResolvedValue({ data: { data: [{ ...notification, read_at: '2026-11-19' }], meta: { unread_count: 3 } } });
     finish({ data: { unread_count: 3 } });
     expect(await pending).toBe(true);
   });
@@ -62,4 +63,22 @@ it('does not continue a notification action after its portal has unmounted', asy
   expect(await previous.markRead(notification)).toBe(false);
   expect(apiClient.get).not.toHaveBeenCalled();
   expect(apiClient.post).toHaveBeenCalledTimes(1);
+});
+
+it('does not let a snapshot before markRead undo the completed read', async () => {
+  const item = { id: 1, title: 'Dummy notice', type: 'cuti', read_at: null };
+  let oldRefresh!: (value: unknown) => void;
+  (apiClient.get as jest.Mock).mockResolvedValueOnce({ data: { data: [item], meta: { unread_count: 1 } } })
+    .mockReturnValueOnce(new Promise(resolve => { oldRefresh = resolve; }))
+    .mockResolvedValueOnce({ data: { data: [{ ...item, read_at: '2026-11-19' }], meta: { unread_count: 0 } } });
+  (apiClient.post as jest.Mock).mockResolvedValue({ data: { unread_count: 0 } });
+  let tree!: renderer.ReactTestRenderer;
+  await act(async () => { tree = renderer.create(<Consumer />); });
+  let pending!: Promise<void>;
+  await act(async () => { pending = model.refresh(); });
+  await act(async () => { expect(await model.markRead(item)).toBe(true); });
+  await act(async () => { oldRefresh({ data: { data: [item], meta: { unread_count: 1 } } }); await pending; });
+  expect(model.unread).toBe(0);
+  expect(model.items[0].read_at).toBeTruthy();
+  act(() => tree.unmount());
 });

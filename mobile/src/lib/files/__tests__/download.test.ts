@@ -1,6 +1,8 @@
 import * as FileSystem from 'expo-file-system/legacy';
+import { Platform } from 'react-native';
+import { apiClient } from '@/lib/api/client';
 import { notifySession } from '@/lib/auth/sessionEvents';
-import { getToken } from '@/lib/auth/tokenStorage';
+import { getToken, getSessionVersion, clearToken } from '@/lib/auth/tokenStorage';
 import { downloadAssignmentFile, downloadBmnMediaFile, FileDownloadError } from '../download';
 
 jest.mock('expo-file-system/legacy', () => ({
@@ -15,7 +17,7 @@ jest.mock('@/lib/auth/sessionEvents', () => ({ notifySession: jest.fn() }));
 
 jest.mock('@/lib/auth/tokenStorage', () => ({
   getToken: jest.fn(),
-  getSessionVersion: () => 1,
+  getSessionVersion: jest.fn(() => 1),
   clearToken: jest.fn(),
 }));
 
@@ -26,6 +28,8 @@ jest.mock('@/lib/api/config', () => ({
     apiUrl: 'https://api.test.com/api',
   },
 }));
+
+beforeEach(() => { (getSessionVersion as jest.Mock).mockReturnValue(1); (FileSystem.deleteAsync as jest.Mock).mockResolvedValue(undefined); });
 
 describe('downloadAssignmentFile', () => {
   beforeEach(() => {
@@ -46,12 +50,12 @@ describe('downloadAssignmentFile', () => {
       filename: 'ST.001/BKSDA/2026.pdf',
     });
 
-    expect(FileSystem.makeDirectoryAsync).toHaveBeenCalledWith('file:///cache/surat-tugas/', {
+    expect(FileSystem.makeDirectoryAsync).toHaveBeenCalledWith(expect.stringMatching(/^file:\/\/\/cache\/surat-tugas\/\d+-\d+\/$/), {
       intermediates: true,
     });
     expect(FileSystem.downloadAsync).toHaveBeenCalledWith(
       'https://api.test.com/api/surat-tugas/my/st-1/download',
-      'file:///cache/surat-tugas/ST.001-BKSDA-2026.pdf',
+      expect.stringMatching(/^file:\/\/\/cache\/surat-tugas\/\d+-\d+\/ST.001-BKSDA-2026\.pdf$/),
       {
         headers: {
           Accept: 'application/pdf,application/octet-stream',
@@ -61,6 +65,7 @@ describe('downloadAssignmentFile', () => {
       }
     );
     expect(result).toEqual({
+      sessionVersion: 1,
       localUri: 'file:///cache/surat-tugas/surat-tugas.pdf',
       filename: 'ST.001-BKSDA-2026.pdf',
       mimeType: 'application/pdf',
@@ -78,7 +83,7 @@ describe('downloadAssignmentFile', () => {
 
     expect(FileSystem.downloadAsync).toHaveBeenCalledWith(
       'https://api.test.com/api/surat-tugas/42/download',
-      'file:///documents/surat-tugas/surat tugas.pdf',
+      expect.stringMatching(/^file:\/\/\/documents\/surat-tugas\/\d+-\d+\/surat tugas\.pdf$/),
       expect.any(Object)
     );
   });
@@ -107,7 +112,7 @@ describe('downloadAssignmentFile', () => {
       status: 404,
       message: 'File Surat Tugas tidak ditemukan atau belum tersedia.',
     });
-    expect(FileSystem.deleteAsync).toHaveBeenCalledWith('file:///cache/surat-tugas/surat-tugas.pdf', {
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith((FileSystem.downloadAsync as jest.Mock).mock.calls[0][1], {
       idempotent: true,
     });
   });
@@ -139,7 +144,7 @@ describe('downloadBmnMediaFile', () => {
   });
   it('strips legacy query credentials and downloads PDFs with an Authorization header', async () => {
     await downloadBmnMediaFile('/api/bmn/assets/17/document/bpkb/view?%74oken=old&v=9', 'document.pdf');
-    expect(FileSystem.downloadAsync).toHaveBeenCalledWith('https://api.test.com/api/bmn/assets/17/document/bpkb/view?v=9', 'file:///cache/bmn/document.pdf', expect.objectContaining({headers: expect.objectContaining({Authorization:'Bearer dummy-header-only'})}));
+    expect(FileSystem.downloadAsync).toHaveBeenCalledWith('https://api.test.com/api/bmn/assets/17/document/bpkb/view?v=9', expect.stringMatching(/^file:\/\/\/cache\/bmn\/\d+-\d+\/document\.pdf$/), expect.objectContaining({headers: expect.objectContaining({Authorization:'Bearer dummy-header-only'})}));
   });
   it('rejects external and unrelated endpoints before reading credentials or downloading', async () => {
     for (const url of ['https://external.test/api/bmn/assets/17/document/bpkb/view','https://api.test.com/api/me','//external.test/api/bmn/power-of-attorneys/17/ktp']) {
@@ -147,4 +152,45 @@ describe('downloadBmnMediaFile', () => {
     }
     expect(getToken).not.toHaveBeenCalled(); expect(FileSystem.downloadAsync).not.toHaveBeenCalled();
   });
+});
+
+it.each([200, 401])('rejects a pending native download from a previous session (%s) and preserves the new session', async status => {
+  jest.clearAllMocks();
+  let finish!: (value: unknown) => void;
+  (getToken as jest.Mock).mockResolvedValue('dummy-A');
+  (FileSystem.downloadAsync as jest.Mock).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+  const pending = downloadAssignmentFile({ assignmentId: 'dummy-A' });
+  await new Promise(jest.requireActual('timers').setImmediate);
+  const uri = (FileSystem.downloadAsync as jest.Mock).mock.calls[0][1];
+  (getSessionVersion as jest.Mock).mockReturnValue(2);
+  finish({ status, uri, mimeType: 'application/pdf' });
+  await expect(pending).rejects.toMatchObject({ kind: 'auth' });
+  expect(FileSystem.deleteAsync).toHaveBeenCalledWith(uri, { idempotent: true });
+  expect(clearToken).not.toHaveBeenCalled();
+  expect(notifySession).not.toHaveBeenCalled();
+});
+
+it('gives simultaneous downloads with the same filename distinct destinations', async () => {
+  (getToken as jest.Mock).mockResolvedValue('dummy-A');
+  (FileSystem.downloadAsync as jest.Mock).mockImplementation(async (_url, uri) => ({ uri, status: 200 }));
+  const files = await Promise.all([downloadAssignmentFile({ assignmentId: 1 }), downloadAssignmentFile({ assignmentId: 2 })]);
+  expect(files[0].localUri).not.toBe(files[1].localUri);
+  expect(files.map(file => file.filename)).toEqual(['surat-tugas.pdf', 'surat-tugas.pdf']);
+  expect(files.map(file => file.sessionVersion)).toEqual([1, 1]);
+});
+
+it('rejects a stale web response before creating a blob URL', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(Platform, 'OS')!;
+  const original = URL.createObjectURL;
+  Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+  URL.createObjectURL = jest.fn();
+  try {
+    let finish!: (value: unknown) => void;
+    (apiClient.get as jest.Mock).mockReturnValue(new Promise(resolve => { finish = resolve; }));
+    const pending = downloadAssignmentFile({ assignmentId: 'dummy-web-A' });
+    (getSessionVersion as jest.Mock).mockReturnValue(2);
+    finish({ data: { type: 'application/pdf' }, status: 200 });
+    await expect(pending).rejects.toMatchObject({ kind: 'auth' });
+    expect(URL.createObjectURL).not.toHaveBeenCalled();
+  } finally { Object.defineProperty(Platform, 'OS', descriptor); URL.createObjectURL = original; }
 });

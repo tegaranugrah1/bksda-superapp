@@ -41,10 +41,11 @@ export function usePortalNotifications() {
     if (reading.current.has(item.id)) return false;
     reading.current.add(item.id);
     try {
-      const response = await apiClient.post(`/portal/notifications/${item.id}/read`);
+      await apiClient.post(`/portal/notifications/${item.id}/read`);
       if (!mounted.current) return false;
       setItems(prev => prev.map(value => value.id === item.id ? {...value,read_at:new Date().toISOString()} : value));
-      setUnread(Number(response.data.unread_count ?? 0)); return true;
+      void refresh();
+      return true;
     } catch (failure) {if (mounted.current) setError((failure as ApiError).message || 'Notifikasi belum dapat ditandai dibaca.');return false;}
     finally { reading.current.delete(item.id); }
   };

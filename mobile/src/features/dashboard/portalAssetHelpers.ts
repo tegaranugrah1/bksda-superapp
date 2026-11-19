@@ -14,7 +14,7 @@ export function resolveMobilePhotoUrl(rawUrl?: string | null): string | null {
   return /^https?:\/\//i.test(rawUrl) ? rawUrl : null;
 }
 
-export function getPrimaryAssetPhoto(item: any): { key: string; label: string; url: string } | null {
+export function getPrimaryAssetPhoto(item: any, failedUrls: readonly string[] = []): { key: string; label: string; url: string } | null {
   const candidates: [string, string, string | null | undefined][] = [
     ["geotag", "Foto Geotag", item?.foto_geotag_url || (item?.foto_geotag_path?.startsWith("http") ? item.foto_geotag_path : null)],
     ["depan", "Tampak Depan", item?.foto_depan_url],
@@ -26,7 +26,7 @@ export function getPrimaryAssetPhoto(item: any): { key: string; label: string; u
   ];
   for (const [key, label, raw] of candidates) {
     const url = resolveMobilePhotoUrl(raw);
-    if (url) return { key, label, url };
+    if (url && !failedUrls.includes(url)) return { key, label, url };
   }
   return null;
 }

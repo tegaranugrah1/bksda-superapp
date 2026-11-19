@@ -1,6 +1,7 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
-import { Linking } from 'react-native';
+import { getSessionVersion } from '@/lib/auth/tokenStorage';
+import { Linking, Platform } from 'react-native';
 import { FileShareError, openFile, shareFile } from '../share';
 
 jest.mock('expo-file-system/legacy', () => ({
@@ -8,6 +9,7 @@ jest.mock('expo-file-system/legacy', () => ({
   cacheDirectory: 'file:///cache/',
   makeDirectoryAsync: jest.fn(),
   copyAsync: jest.fn(),
+  deleteAsync: jest.fn().mockResolvedValue(undefined),
 }));
 
 jest.mock('expo-sharing', () => ({
@@ -15,9 +17,12 @@ jest.mock('expo-sharing', () => ({
   shareAsync: jest.fn(),
 }));
 
+jest.mock('@/lib/auth/tokenStorage', () => ({ getSessionVersion: jest.fn(() => 1) }));
+
 describe('file share helpers', () => {
   beforeEach(() => {
     jest.clearAllMocks();
+    (getSessionVersion as jest.Mock).mockReturnValue(1);
     (FileSystem.getInfoAsync as jest.Mock).mockResolvedValue({
       exists: true,
       isDirectory: false,
@@ -40,7 +45,7 @@ describe('file share helpers', () => {
     });
 
     expect(FileSystem.getInfoAsync).toHaveBeenCalledWith('file:///cache/surat-tugas.pdf');
-    expect(Sharing.shareAsync).toHaveBeenCalledWith(expect.stringMatching(/^file:\/\/\/cache\/share\/surat-tugas-\d+\.pdf$/), {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(expect.stringMatching(/^file:\/\/\/cache\/share\/surat-tugas-\d+-\d+\.pdf$/), {
       dialogTitle: 'Bagikan Surat Tugas',
       mimeType: 'application/pdf',
       UTI: 'com.adobe.pdf',
@@ -82,7 +87,7 @@ describe('file share helpers', () => {
 
     await openFile({ localUri: 'file:///cache/surat-tugas.pdf' });
 
-    expect(Sharing.shareAsync).toHaveBeenCalledWith(expect.stringMatching(/^file:\/\/\/cache\/share\/surat-tugas-\d+\.pdf$/), {
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(expect.stringMatching(/^file:\/\/\/cache\/share\/surat-tugas-\d+-\d+\.pdf$/), {
       dialogTitle: 'Bagikan File',
       mimeType: undefined,
       UTI: undefined,
@@ -100,5 +105,41 @@ describe('file share helpers', () => {
       kind: 'open_unavailable',
       message: 'Tidak ada aplikasi yang dapat membuka file ini di perangkat.',
     });
+  });
+
+  it('rejects a file from an old session before touching the viewer', async () => {
+    (getSessionVersion as jest.Mock).mockReturnValue(2);
+    await expect(openFile({ localUri: 'file:///cache/dummy-A.pdf', sessionVersion: 1 })).rejects.toMatchObject({ kind: 'session' });
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith('file:///cache/dummy-A.pdf', { idempotent: true });
+  });
+
+  it('revokes a stale browser blob without triggering a download', async () => {
+    const descriptor = Object.getOwnPropertyDescriptor(Platform, 'OS')!;
+    const original = URL.revokeObjectURL;
+    Object.defineProperty(Platform, 'OS', { configurable: true, value: 'web' });
+    URL.revokeObjectURL = jest.fn();
+    try {
+      (getSessionVersion as jest.Mock).mockReturnValue(2);
+      await expect(shareFile({ localUri: 'blob:dummy-A', sessionVersion: 1 })).rejects.toMatchObject({ kind: 'session' });
+      expect(URL.revokeObjectURL).toHaveBeenCalledWith('blob:dummy-A');
+    } finally { Object.defineProperty(Platform, 'OS', descriptor); URL.revokeObjectURL = original; }
+  });
+
+  it('checks the session again after waiting for the viewer', async () => {
+    jest.spyOn(Linking, 'canOpenURL').mockImplementation(async () => { (getSessionVersion as jest.Mock).mockReturnValue(2); return true; });
+    await expect(openFile({ localUri: 'file:///cache/dummy-A.pdf', sessionVersion: 1 })).rejects.toMatchObject({ kind: 'session' });
+    expect(Linking.openURL).not.toHaveBeenCalled();
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+  });
+
+  it('does not open the share sheet after a session change and removes both copies', async () => {
+    (Sharing.isAvailableAsync as jest.Mock).mockImplementation(async () => { (getSessionVersion as jest.Mock).mockReturnValue(2); return true; });
+    await expect(shareFile({ localUri: 'file:///cache/dummy-A.pdf', sessionVersion: 1 })).rejects.toMatchObject({ kind: 'session' });
+    const copy = (FileSystem.copyAsync as jest.Mock).mock.calls[0][0].to;
+    expect(Sharing.shareAsync).not.toHaveBeenCalled();
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith(copy, { idempotent: true });
+    expect(FileSystem.deleteAsync).toHaveBeenCalledWith('file:///cache/dummy-A.pdf', { idempotent: true });
   });
 });

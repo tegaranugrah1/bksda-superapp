@@ -1,8 +1,9 @@
 import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Linking, Platform } from 'react-native';
+import { getSessionVersion } from '@/lib/auth/tokenStorage';
 
-export type FileShareErrorKind = 'missing' | 'share_unavailable' | 'open_unavailable' | 'unknown';
+export type FileShareErrorKind = 'missing' | 'share_unavailable' | 'open_unavailable' | 'unknown' | 'session';
 
 export class FileShareError extends Error {
   kind: FileShareErrorKind;
@@ -15,12 +16,25 @@ export class FileShareError extends Error {
 }
 
 export type ShareFileOptions = {
+  sessionVersion?: number;
   localUri: string;
   mimeType?: string | null;
   dialogTitle?: string;
   uti?: string;
   filename?: string;
 };
+
+let shareId = 0;
+export function assertFileSession(version: number, ...uris: string[]) {
+  if (version === getSessionVersion()) return;
+  for (const uri of uris) {
+    try {
+      if (Platform.OS === 'web') URL.revokeObjectURL(uri);
+      else void FileSystem.deleteAsync(uri, { idempotent: true }).catch(() => {});
+    } catch { /* Cleanup must not allow a stale file action to continue. */ }
+  }
+  throw new FileShareError('session', 'Sesi berubah. Silakan unduh kembali berkas.');
+}
 
 async function ensureLocalFile(localUri: string) {
   const info = await FileSystem.getInfoAsync(localUri);
@@ -39,7 +53,7 @@ async function copyToShareableFile(localUri: string): Promise<string> {
   }
 
   const shareDirectory = `${directory}share/`;
-  const shareUri = `${shareDirectory}surat-tugas-${Date.now()}.pdf`;
+  const shareUri = `${shareDirectory}surat-tugas-${Date.now()}-${++shareId}.pdf`;
   await FileSystem.makeDirectoryAsync(shareDirectory, { intermediates: true });
   await FileSystem.copyAsync({ from: localUri, to: shareUri });
   return shareUri;
@@ -51,7 +65,9 @@ export async function shareFile({
   dialogTitle = 'Bagikan File',
   uti,
   filename,
+  sessionVersion = getSessionVersion(),
 }: ShareFileOptions): Promise<void> {
+  assertFileSession(sessionVersion, localUri);
   if (Platform.OS === 'web') {
     if (!localUri.startsWith('blob:')) throw new FileShareError('missing', 'File unduhan tidak valid.');
     const anchor = document.createElement('a');
@@ -61,9 +77,11 @@ export async function shareFile({
     return;
   }
   await ensureLocalFile(localUri);
+  assertFileSession(sessionVersion, localUri);
   const shareUri = await copyToShareableFile(localUri);
 
   const isSharingAvailable = await Sharing.isAvailableAsync();
+  assertFileSession(sessionVersion, localUri, shareUri);
   if (!isSharingAvailable) {
     throw new FileShareError('share_unavailable', 'Fitur berbagi file tidak tersedia di perangkat ini.');
   }
@@ -77,20 +95,24 @@ export async function shareFile({
 
 export async function openFile(options: ShareFileOptions): Promise<void> {
   if (Platform.OS === 'web') return shareFile(options);
+  const version = options.sessionVersion ?? getSessionVersion();
+  assertFileSession(version, options.localUri);
   await ensureLocalFile(options.localUri);
 
   try {
     const canOpen = await Linking.canOpenURL(options.localUri);
+    assertFileSession(version, options.localUri);
     if (canOpen) {
       await Linking.openURL(options.localUri);
       return;
     }
-  } catch {
+  } catch (error) {
+    if (error instanceof FileShareError && error.kind === 'session') throw error;
     // Fall through to share sheet fallback below.
   }
 
   try {
-    await shareFile(options);
+    await shareFile({ ...options, sessionVersion: version });
   } catch (error) {
     if (error instanceof FileShareError && error.kind === 'share_unavailable') {
       throw new FileShareError(

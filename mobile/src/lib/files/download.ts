@@ -17,11 +17,17 @@ export type DownloadFileOptions = {
 };
 
 export type DownloadedFile = {
+  sessionVersion: number;
   localUri: string;
   filename: string;
   mimeType?: string | null;
   status: number;
 };
+
+let downloadId = 0;
+function assertDownloadSession(version: number) {
+  if (version !== getSessionVersion()) throw new FileDownloadError('auth', 'Sesi berubah. Silakan unduh kembali berkas.');
+}
 
 export type FileDownloadErrorKind =
   | 'auth'
@@ -113,23 +119,26 @@ export async function downloadBmnMediaFile(url: string, filename?: string | null
 
 async function downloadApiFile(endpoint: string, filename: string | null | undefined, storage: DownloadStorage, folder: string): Promise<DownloadedFile> {
   const safeFilename = sanitizeFilename(filename);
+  const version = getSessionVersion();
   if (Platform.OS === 'web') {
     const response = await apiClient.get<Blob>(endpoint, { responseType: 'blob' });
-    return { localUri: URL.createObjectURL(response.data), filename: safeFilename, mimeType: response.data.type, status: response.status };
+    assertDownloadSession(version);
+    return { sessionVersion: version, localUri: URL.createObjectURL(response.data), filename: safeFilename, mimeType: response.data.type, status: response.status };
   }
-  const version = getSessionVersion();
   const token = await getToken();
+  assertDownloadSession(version);
   if (!token) {
     if (version === getSessionVersion()) notifySession({ type: 'expired' });
     throw new FileDownloadError('auth', 'Sesi Anda telah berakhir. Silakan login kembali.', 401);
   }
 
-  const directory = `${getBaseDirectory(storage)}${folder}/`;
+  const directory = `${getBaseDirectory(storage)}${folder}/${Date.now()}-${++downloadId}/`;
   const localUri = `${directory}${safeFilename}`;
   const downloadUrl = buildApiUrl(endpoint);
 
   try {
     await FileSystem.makeDirectoryAsync(directory, { intermediates: true });
+    assertDownloadSession(version);
 
     const result = await FileSystem.downloadAsync(downloadUrl, localUri, {
       headers: {
@@ -139,22 +148,25 @@ async function downloadApiFile(endpoint: string, filename: string | null | undef
       },
     });
 
+    assertDownloadSession(version);
+
     if (result.status < 200 || result.status >= 300) {
       if (result.status === 401 && version === getSessionVersion()) {
         try { await clearToken(); } finally { notifySession({ type: 'expired' }); }
       }
-      try { await FileSystem.deleteAsync(localUri, { idempotent: true }); }
-      catch { /* Cache cleanup must not mask the HTTP error. */ }
       throw getDownloadError(result.status);
     }
 
     return {
+      sessionVersion: version,
       localUri: result.uri,
       filename: safeFilename,
       mimeType: result.mimeType,
       status: result.status,
     };
   } catch (error) {
+    try { await FileSystem.deleteAsync(localUri, { idempotent: true }); }
+    catch { /* Cache cleanup must not mask the download error. */ }
     if (error instanceof FileDownloadError) {
       throw error;
     }

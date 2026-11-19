@@ -21,6 +21,7 @@ import { GlassCard } from "../../components/ui/GlassCard";
 import { FabMenu } from "../../components/ui/FabMenu";
 import { apiClient } from "../../lib/api/client";
 import { shareFile } from "../../lib/files/share";
+import { getSessionVersion } from "../../lib/auth/tokenStorage";
 
 interface Employee {
   id: string;
@@ -1327,11 +1328,13 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   };
 
   const handleSharePDF = async () => {
+    const sessionVersion = getSessionVersion();
     try {
       setIsGeneratingPdf(true);
       const html = getSuratTugasHtmlContent();
       const { uri } = await Print.printToFileAsync({ html });
       await shareFile({
+        sessionVersion,
         localUri: uri,
         dialogTitle: "Bagikan Surat Tugas BKSDA",
         mimeType: "application/pdf",
@@ -1345,11 +1348,13 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   };
 
   const handleSavePDFToHP = async () => {
+    const sessionVersion = getSessionVersion();
     try {
       setIsGeneratingPdf(true);
       const html = getSuratTugasHtmlContent();
       const { uri } = await Print.printToFileAsync({ html });
       await shareFile({
+        sessionVersion,
         localUri: uri,
         dialogTitle: "Simpan Surat Tugas PDF ke HP",
         mimeType: "application/pdf",
