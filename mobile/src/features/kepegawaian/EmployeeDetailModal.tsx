@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -8,16 +8,27 @@ import {
   Modal,
   Alert,
   TextInput,
+  Image,
+  ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
-import { useTheme } from "../../theme/ThemeContext";
 import { GlassCard } from "../../components/ui/GlassCard";
-import { EmeraldButton } from "../../components/ui/EmeraldButton";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { EmployeeAccessModal } from "./EmployeeAccessModal";
+import {
+  KepegawaianShell,
+  useKepegawaianTheme,
+  resolveEmployeeCategory,
+  splitEmployeePlacement,
+  type EmployeeCategory,
+} from "./KepegawaianShell";
 import { useAuth } from "../auth/AuthProvider";
 import { apiClient } from "../../lib/api/client";
+import { formatDateIndo, getLeaveStatusMeta, getTonePalette } from "../dashboard/portalHelpers";
+import { resolveMobilePhotoUrl } from "../dashboard/portalAssetHelpers";
+
+type DetailTab = "biodata" | "penugasan" | "cuti";
 
 interface EmployeeDetailModalProps {
   visible: boolean;
@@ -26,15 +37,160 @@ interface EmployeeDetailModalProps {
     id: string | number;
     name: string;
     nip: string;
+    category?: EmployeeCategory;
     position?: string;
     workUnit?: string;
+    resorUnit?: string;
     locationId?: string | null;
     rankGrade?: string;
     remainingLeaveDays?: number;
     role?: string;
     accessModules?: string[];
+    isActive?: boolean;
   } | null;
   onEmployeeUpdated?: () => void;
+}
+
+interface MasterLocation {
+  id: string;
+  name: string;
+  parent?: { id: string; name: string } | null;
+}
+
+interface DetailSnapshot {
+  forId: string | null;
+  data: any | null;
+  error: string | null;
+}
+
+interface TabDataSnapshot {
+  forId: string | null;
+  loading: boolean;
+  assignments: any[];
+  assignmentsTotal: number | null;
+  assignmentsError: string | null;
+  leaveSummary: any | null;
+  leaveRequests: any[];
+  leaveError: string | null;
+}
+
+const EMPTY_TAB_DATA: TabDataSnapshot = {
+  forId: null,
+  loading: false,
+  assignments: [],
+  assignmentsTotal: null,
+  assignmentsError: null,
+  leaveSummary: null,
+  leaveRequests: [],
+  leaveError: null,
+};
+
+function cleanValue(val?: string | null): string {
+  const trimmed = String(val ?? "").trim();
+  return trimmed === "-" ? "" : trimmed;
+}
+
+function computeMasaKerjaDisplay(
+  nip: string,
+  category: EmployeeCategory,
+  apiMasaKerja?: string | null
+): string {
+  if (category === "MMP") return "-";
+  const fromApi = cleanValue(apiMasaKerja);
+  if (fromApi) return fromApi;
+
+  const digits = nip.replace(/\D/g, "");
+  if (digits.length < 12) return "-";
+  const yearAdmitted = parseInt(digits.slice(8, 12), 10);
+  const now = new Date();
+  const currentYear = now.getFullYear();
+  if (isNaN(yearAdmitted) || yearAdmitted < 1950 || yearAdmitted > currentYear) return "-";
+
+  const code13_14 = digits.length >= 14 ? parseInt(digits.slice(12, 14), 10) : 0;
+  let totalMonths: number;
+  if (code13_14 >= 1 && code13_14 <= 12) {
+    totalMonths = Math.max(0, (currentYear - yearAdmitted) * 12 + (now.getMonth() + 1 - code13_14));
+  } else {
+    totalMonths = Math.max(0, currentYear - yearAdmitted) * 12;
+  }
+
+  return `${Math.floor(totalMonths / 12)} Tahun ${totalMonths % 12} Bulan`;
+}
+
+function formatNipDisplay(nip: string, category: EmployeeCategory): string {
+  const clean = cleanValue(nip);
+  if (!clean) return "-";
+  if (category === "MMP") return `Username: ${clean}`;
+  if (category === "PPPK") return `NIPPPK. ${clean}`;
+  return `NIP. ${clean}`;
+}
+
+async function loadDetailSnapshot(
+  empId: string,
+  fallbackRecord: any,
+  canWrite: boolean,
+  actorUsername: string,
+  onDetailReady: (snap: DetailSnapshot) => void
+): Promise<TabDataSnapshot> {
+  let rawDetail: any = null;
+  try {
+    const res = await apiClient.get<any>(`/kepegawaian/employees/${empId}`);
+    rawDetail = res.data?.data ?? null;
+    onDetailReady({ forId: empId, data: rawDetail, error: null });
+  } catch (err: any) {
+    onDetailReady({
+      forId: empId,
+      data: null,
+      error: err?.response?.data?.message || "Sebagian detail lengkap gagal dimuat dari server.",
+    });
+  }
+
+  const effectiveRecord = rawDetail ?? fallbackRecord;
+  const effectiveNip = String(effectiveRecord?.nip || "").trim();
+  const isSelf = Boolean(actorUsername && effectiveNip && actorUsername === effectiveNip);
+  const canViewSensitive = canWrite || isSelf;
+  const isMmp = resolveEmployeeCategory(effectiveRecord) === "MMP";
+
+  if (!canViewSensitive) {
+    return { ...EMPTY_TAB_DATA, forId: empId, loading: false };
+  }
+
+  const currentYear = new Date().getFullYear();
+  const [stRes, leaveRes] = await Promise.allSettled([
+    apiClient.get<any>(`/kepegawaian/employees/${empId}/assignment-letters?per_page=10`),
+    !isMmp
+      ? apiClient.get<any>(`/kepegawaian/employees/${empId}/leaves?year=${currentYear}`)
+      : Promise.resolve(null),
+  ]);
+
+  const assignments =
+    stRes.status === "fulfilled" && Array.isArray(stRes.value.data?.data) ? stRes.value.data.data : [];
+  const assignmentsTotal =
+    stRes.status === "fulfilled"
+      ? typeof stRes.value.data?.meta?.total === "number"
+        ? stRes.value.data.meta.total
+        : assignments.length
+      : null;
+  const assignmentsError = stRes.status === "rejected" ? "Gagal memuat riwayat surat tugas." : null;
+
+  const leavePayload = leaveRes.status === "fulfilled" ? leaveRes.value?.data : null;
+  const leaveSummary = !isMmp && leaveRes.status === "fulfilled" ? leavePayload?.data ?? null : null;
+  const leaveRequests =
+    !isMmp && leaveRes.status === "fulfilled" && Array.isArray(leavePayload?.requests)
+      ? leavePayload.requests
+      : [];
+  const leaveError = !isMmp && leaveRes.status === "rejected" ? "Gagal memuat data cuti pegawai." : null;
+
+  return {
+    forId: empId,
+    loading: false,
+    assignments,
+    assignmentsTotal,
+    assignmentsError,
+    leaveSummary,
+    leaveRequests,
+    leaveError,
+  };
 }
 
 export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
@@ -43,12 +199,28 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   employee,
   onEmployeeUpdated,
 }) => {
-  const { isDark, colors } = useTheme();
+  const { colors, shadowXs } = useKepegawaianTheme();
   const { user } = useAuth();
-  const [activeTab, setActiveTab] = useState<string>("penugasan");
+
+  const currentEmpId = employee?.id != null ? String(employee.id) : null;
+  const fetchSeqRef = useRef(0);
+
+  const [tabState, setTabState] = useState<{ forId: string | null; tab: DetailTab }>({
+    forId: null,
+    tab: "biodata",
+  });
+  const [detailState, setDetailState] = useState<DetailSnapshot>({
+    forId: null,
+    data: null,
+    error: null,
+  });
+  const [tabData, setTabData] = useState<TabDataSnapshot>(EMPTY_TAB_DATA);
+  const [photoFailedForId, setPhotoFailedForId] = useState<string | null>(null);
+
   const [accessModalVisible, setAccessModalVisible] = useState(false);
   const [editModalVisible, setEditModalVisible] = useState(false);
   const [resetModalVisible, setResetModalVisible] = useState(false);
+  const [isResettingPassword, setIsResettingPassword] = useState(false);
 
   // Edit form states
   const [editNama, setEditNama] = useState("");
@@ -56,30 +228,134 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const [editJabatan, setEditJabatan] = useState("");
   const [editWorkUnit, setEditWorkUnit] = useState("");
   const [editLocationId, setEditLocationId] = useState<string | null>(null);
-  const [masterLocations, setMasterLocations] = useState<Array<{ id: string; name: string; parent?: { id: string; name: string } | null }>>([]);
+  const [editRankGrade, setEditRankGrade] = useState("");
+  const [editEmail, setEditEmail] = useState("");
+  const [editTelepon, setEditTelepon] = useState("");
+  const [masterLocations, setMasterLocations] = useState<MasterLocation[]>([]);
+  const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
+
+  const isSuperAdmin = user?.role === "super_admin" || user?.role === "superadmin";
+  const kepegawaianModRole = (user as { module_roles?: Record<string, string> } | null)?.module_roles?.kepegawaian;
+  const canWrite =
+    isSuperAdmin ||
+    (kepegawaianModRole
+      ? ["admin", "super_admin", "superadmin"].includes(kepegawaianModRole)
+      : user?.role === "admin");
+
+  const actorUsername = user?.username ? String(user.username).trim() : "";
+
+  const reloadDetail = () => {
+    if (!visible || !currentEmpId) return;
+    const seq = ++fetchSeqRef.current;
+    void loadDetailSnapshot(currentEmpId, employee, canWrite, actorUsername, (snap) => {
+      if (seq === fetchSeqRef.current) setDetailState(snap);
+    }).then((tabsSnap) => {
+      if (seq === fetchSeqRef.current) setTabData(tabsSnap);
+    });
+  };
+
+  useEffect(() => {
+    if (!visible || !currentEmpId) return;
+    let cancelled = false;
+    const seq = ++fetchSeqRef.current;
+    void loadDetailSnapshot(currentEmpId, employee, canWrite, actorUsername, (snap) => {
+      if (!cancelled && seq === fetchSeqRef.current) setDetailState(snap);
+    }).then((tabsSnap) => {
+      if (!cancelled && seq === fetchSeqRef.current) setTabData(tabsSnap);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [visible, currentEmpId, canWrite, actorUsername, employee]);
 
   useEffect(() => {
     if (!editModalVisible) return;
-    apiClient.get<any>("/locations?active_only=1").then((res) => {
-      const rows = Array.isArray(res.data?.data) ? res.data.data : [];
-      setMasterLocations(rows);
-    }).catch(() => {});
+    let cancelled = false;
+    apiClient
+      .get<any>("/locations?active_only=1")
+      .then((res) => {
+        if (!cancelled) {
+          setMasterLocations(Array.isArray(res.data?.data) ? res.data.data : []);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
   }, [editModalVisible]);
-  const [editRankGrade, setEditRankGrade] = useState("");
-  const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
 
   if (!employee) return null;
 
-  const isSuperAdmin = user?.role === "super_admin" || user?.role === "admin";
-  const avatarInitial = (employee.name.charAt(0) || "A").toUpperCase();
+  const isDetailFresh = detailState.forId === currentEmpId && detailState.data !== null;
+  const freshDetail = isDetailFresh ? detailState.data : null;
+  const isDetailError = detailState.forId === currentEmpId ? detailState.error : null;
+
+  const displayName = freshDetail?.nama_lengkap || freshDetail?.name || employee.name;
+  const displayNip = freshDetail?.nip || employee.nip || "-";
+  const category = resolveEmployeeCategory(freshDetail ?? employee);
+  const isMmp = category === "MMP";
+  const displayPosition = cleanValue(freshDetail?.jabatan) || cleanValue(employee.position) || "-";
+  const placement = splitEmployeePlacement(freshDetail ?? employee);
+  const displayRank = cleanValue(freshDetail?.pangkat_golongan) || cleanValue(employee.rankGrade) || "-";
+  const displayEmail = cleanValue(freshDetail?.email);
+  const displayTelepon = cleanValue(freshDetail?.telepon || freshDetail?.no_telepon);
+  const displayBank = cleanValue(freshDetail?.nama_bank);
+  const displayRekening = cleanValue(freshDetail?.nomor_rekening);
+  const isActive = typeof freshDetail?.is_active === "boolean" ? freshDetail.is_active : employee.isActive ?? true;
+  const statusLabel = freshDetail?.status_badge?.label || (isActive ? "Aktif Bertugas" : "Non-Aktif");
+  const statusColorKey = freshDetail?.status_badge?.color || (isActive ? "emerald" : "rose");
+  const masaKerjaDisplay = computeMasaKerjaDisplay(displayNip, category, freshDetail?.masa_kerja);
+
+  const isSelfProfile = Boolean(
+    user?.username && displayNip !== "-" && String(user.username).trim() === String(displayNip).trim()
+  );
+  const canViewSensitive = canWrite || isSelfProfile;
+
+  const currentTabData = tabData.forId === currentEmpId ? tabData : EMPTY_TAB_DATA;
+  const isLoadingTabs = currentTabData.forId !== currentEmpId || currentTabData.loading;
+
+  const requestedTab: DetailTab = tabState.forId === currentEmpId ? tabState.tab : "biodata";
+  const activeTab: DetailTab =
+    !canViewSensitive && requestedTab !== "biodata"
+      ? "biodata"
+      : isMmp && requestedTab === "cuti"
+      ? "biodata"
+      : requestedTab;
+
+  const setActiveTab = (nextTab: DetailTab) => {
+    if (currentEmpId) setTabState({ forId: currentEmpId, tab: nextTab });
+  };
+
+  const photoUrl = photoFailedForId === currentEmpId ? null : resolveMobilePhotoUrl(freshDetail?.foto_url);
+  const avatarInitial = (displayName.charAt(0) || "P").toUpperCase();
+
+  const categoryTone =
+    category === "MMP"
+      ? getTonePalette(colors, "success")
+      : category === "PPPK"
+      ? getTonePalette(colors, "warning")
+      : getTonePalette(colors, "accent");
+
+  const statusTone =
+    statusColorKey === "emerald"
+      ? getTonePalette(colors, "success")
+      : statusColorKey === "amber"
+      ? getTonePalette(colors, "warning")
+      : statusColorKey === "rose" || !isActive
+      ? getTonePalette(colors, "danger")
+      : getTonePalette(colors, "neutral");
 
   const handleOpenEdit = () => {
-    setEditNama(employee.name);
-    setEditNip(employee.nip);
-    setEditJabatan(employee.position || "Pengendali Ekosistem Hutan Ahli Pertama");
-    setEditWorkUnit(employee.workUnit || "");
-    setEditLocationId(employee.locationId ?? null);
-    setEditRankGrade(employee.rankGrade || "PPPK Golongan IX");
+    setEditNama(displayName);
+    setEditNip(displayNip === "-" ? "" : displayNip);
+    setEditJabatan(displayPosition === "-" ? "" : displayPosition);
+    setEditWorkUnit(
+      placement.resorName ? `${placement.unitName} • ${placement.resorName}` : placement.unitName
+    );
+    setEditLocationId(freshDetail?.location_id ?? employee.locationId ?? null);
+    setEditRankGrade(displayRank === "-" ? "" : displayRank);
+    setEditEmail(displayEmail);
+    setEditTelepon(displayTelepon);
     setEditModalVisible(true);
   };
 
@@ -97,734 +373,1240 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
         jabatan: editJabatan.trim(),
         satuan_kerja: editWorkUnit.trim(),
         ...(editLocationId ? { location_id: editLocationId } : {}),
-        pangkat_golongan: editRankGrade.trim(),
+        ...(!isMmp ? { pangkat_golongan: editRankGrade.trim() } : {}),
+        email: editEmail.trim() || null,
+        telepon: editTelepon.trim() || null,
       });
-    } catch {
-      // Local fallback
+      setEditModalVisible(false);
+      reloadDetail();
+      onEmployeeUpdated?.();
+      Alert.alert("Berhasil", `Data pegawai ${editNama.trim()} berhasil diperbarui.`);
+    } catch (err: any) {
+      Alert.alert(
+        "Gagal Menyimpan",
+        err?.response?.data?.message || "Tidak dapat menyimpan perubahan data pegawai."
+      );
     } finally {
       setIsSubmittingEdit(false);
-      setEditModalVisible(false);
-      // Mutate current employee local prop reference
-      employee.name = editNama.trim();
-      employee.nip = editNip.trim();
-      employee.position = editJabatan.trim();
-      employee.workUnit = editWorkUnit.trim();
-      employee.locationId = editLocationId;
-      employee.rankGrade = editRankGrade.trim();
-
-      if (onEmployeeUpdated) onEmployeeUpdated();
-      Alert.alert("Berhasil", `Data pegawai ${editNama} berhasil diperbarui.`);
     }
   };
 
   const handleConfirmResetPassword = async () => {
     setResetModalVisible(false);
+    setIsResettingPassword(true);
     try {
-      await apiClient.post(`/kepegawaian/employees/${employee.id}/reset-password`);
-    } catch {
-      // Local fallback
+      const response = await apiClient.post<any>(`/kepegawaian/employees/${employee.id}/reset-password`);
+      const tempPass = response.data?.temporary_password;
+      const serverMsg = response.data?.message || `Kata sandi pegawai ${displayName} berhasil direset.`;
+      Alert.alert(
+        "Kata Sandi Direset",
+        tempPass
+          ? `${serverMsg}\n\nKata sandi sementara: ${tempPass}\n\nHarap segera sampaikan kepada pegawai yang bersangkutan.`
+          : serverMsg
+      );
+    } catch (err: any) {
+      Alert.alert(
+        "Gagal Reset Password",
+        err?.response?.data?.message || "Tidak dapat mereset kata sandi pegawai."
+      );
+    } finally {
+      setIsResettingPassword(false);
     }
-    Alert.alert(
-      "Kata Sandi Direset",
-      `Kata sandi baru untuk pegawai ${employee.name} berhasil di-reset dan dikirimkan via email.`
-    );
   };
 
+  const infoRows: {
+    key: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    label: string;
+    value: string;
+    subValue?: string;
+    mutedEmpty?: boolean;
+    selectable?: boolean;
+    badgeText?: string;
+  }[] = [
+    { key: "jabatan", icon: "briefcase-outline", label: "Jabatan", value: displayPosition },
+    {
+      key: "unit",
+      icon: "business-outline",
+      label: "Unit Kerja",
+      value: placement.unitName,
+      subValue: placement.resorName,
+    },
+    ...(!isMmp
+      ? [{ key: "rank", icon: "ribbon-outline" as const, label: "Pangkat & Golongan", value: displayRank }]
+      : []),
+    {
+      key: "email",
+      icon: "mail-outline",
+      label: "Email Akun Resmi",
+      value: displayEmail || "Belum diatur",
+      mutedEmpty: !displayEmail,
+      selectable: Boolean(displayEmail),
+    },
+    {
+      key: "phone",
+      icon: "call-outline",
+      label: "Telepon / WhatsApp",
+      value: displayTelepon || "Belum diatur",
+      mutedEmpty: !displayTelepon,
+      selectable: Boolean(displayTelepon),
+    },
+    ...(!isMmp && canViewSensitive
+      ? [
+          {
+            key: "bank",
+            icon: "card-outline" as const,
+            label: "Rekening Penyalur",
+            value: displayRekening || "Belum diinput",
+            badgeText: displayBank || undefined,
+            mutedEmpty: !displayRekening,
+            selectable: Boolean(displayRekening),
+          },
+        ]
+      : []),
+  ];
+
+  const metricCards: {
+    key: DetailTab;
+    label: string;
+    value: string;
+    sub: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    tone: ReturnType<typeof getTonePalette>;
+  }[] = [
+    {
+      key: "biodata",
+      label: "MASA KERJA",
+      value: masaKerjaDisplay,
+      sub: isMmp ? "Mitra Polhut" : "Pengabdian Resmi",
+      icon: "ribbon-outline",
+      tone: getTonePalette(colors, "warning"),
+    },
+    ...(canViewSensitive
+      ? [
+          {
+            key: "penugasan" as const,
+            label: "PENUGASAN",
+            value: currentTabData.assignmentsTotal != null ? String(currentTabData.assignmentsTotal) : "—",
+            sub: "Total Surat Tugas",
+            icon: "document-text-outline" as const,
+            tone: getTonePalette(colors, "accent"),
+          },
+        ]
+      : []),
+    ...(!isMmp && canViewSensitive
+      ? [
+          {
+            key: "cuti" as const,
+            label: "SISA CUTI",
+            value:
+              currentTabData.leaveSummary?.sisa_cuti_tersedia != null
+                ? `${currentTabData.leaveSummary.sisa_cuti_tersedia} Hari`
+                : "—",
+            sub: `Tahun ${new Date().getFullYear()}`,
+            icon: "calendar-outline" as const,
+            tone: getTonePalette(colors, "success"),
+          },
+        ]
+      : []),
+  ];
+
+  const tabs: {
+    key: DetailTab;
+    label: string;
+    icon: keyof typeof Ionicons.glyphMap;
+    badge?: string;
+  }[] = [
+    { key: "biodata", label: "Biodata", icon: "person-outline" },
+    ...(canViewSensitive
+      ? [
+          {
+            key: "penugasan" as const,
+            label: "Penugasan",
+            icon: "document-text-outline" as const,
+            badge:
+              currentTabData.assignmentsTotal != null ? String(currentTabData.assignmentsTotal) : undefined,
+          },
+        ]
+      : []),
+    ...(!isMmp && canViewSensitive
+      ? [
+          {
+            key: "cuti" as const,
+            label: "Cuti",
+            icon: "calendar-outline" as const,
+            badge:
+              currentTabData.leaveSummary?.sisa_cuti_tersedia != null
+                ? `${currentTabData.leaveSummary.sisa_cuti_tersedia}h`
+                : undefined,
+          },
+        ]
+      : []),
+  ];
+
+  const biodataFields: { label: string; value: string; valueColor?: string }[] = [
+    { label: isMmp ? "USERNAME PORTAL" : category === "PPPK" ? "NIPPPK" : "NIP", value: displayNip },
+    { label: "NAMA LENGKAP", value: displayName },
+    { label: "KATEGORI PEGAWAI", value: category === "PPPK" ? "PPPK (P3K)" : category },
+    { label: "JABATAN", value: displayPosition },
+    { label: "UNIT KERJA / SEKSI", value: placement.unitName },
+    ...(placement.resorName ? [{ label: "RESOR / SUB-PENEMPATAN", value: placement.resorName }] : []),
+    ...(!isMmp ? [{ label: "PANGKAT / GOLONGAN", value: displayRank }] : []),
+    { label: "MASA KERJA", value: masaKerjaDisplay },
+    { label: "STATUS", value: statusLabel, valueColor: statusTone.fg },
+    { label: "EMAIL", value: displayEmail || "-" },
+    { label: "TELEPON / WHATSAPP", value: displayTelepon || "-" },
+  ];
+
   return (
-    <Modal visible={visible} animationType="slide" transparent={false}>
-      <View style={[styles.container, { backgroundColor: colors.bgDark }]}>
-        {/* Header with Clickable Back Button & Action Chips */}
-        <View
-          style={[
-            styles.header,
-            { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder },
+    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
+      <KepegawaianShell title="Detail Pegawai" onBackPress={onClose}>
+        <ScrollView
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              maxWidth: 680,
+              width: "100%",
+              alignSelf: "center",
+            },
           ]}
+          showsVerticalScrollIndicator={false}
         >
-          <TouchableOpacity
-            onPress={onClose}
-            style={styles.backBtn}
-            activeOpacity={0.6}
-            hitSlop={{ top: 15, bottom: 15, left: 15, right: 20 }}
-          >
-            <Ionicons name="arrow-back" size={22} color={colors.textDark} />
-            <Text style={[styles.backText, { color: colors.textDark }]}> Kembali</Text>
-          </TouchableOpacity>
+          {isDetailError ? (
+            <GlassCard style={[styles.noticeBanner, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+              <Text style={[styles.noticeBannerText, { color: colors.dangerFg }]}>{isDetailError}</Text>
+            </GlassCard>
+          ) : null}
 
-          <View style={styles.headerActionChips}>
-            <TouchableOpacity
-              style={styles.resetPasswordChip}
-              onPress={() => setResetModalVisible(true)}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="key-outline" size={13} color="#d97706" style={{ marginRight: 4 }} />
-              <Text style={styles.resetPasswordText}>Reset Password</Text>
-            </TouchableOpacity>
-
-            {isSuperAdmin && (
-              <TouchableOpacity
-                style={styles.kelolaAksesChip}
-                onPress={() => setAccessModalVisible(true)}
-                activeOpacity={0.8}
-              >
-                <Ionicons name="shield-checkmark" size={13} color="#2563eb" style={{ marginRight: 4 }} />
-                <Text style={styles.kelolaAksesText}>Kelola Akses</Text>
-              </TouchableOpacity>
-            )}
-          </View>
-        </View>
-
-        <ScrollView contentContainerStyle={styles.scrollContent} showsVerticalScrollIndicator={false}>
-          {/* Main Profile Header Card Presisi Screenshot 2 */}
-          <GlassCard style={[styles.profileCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-            <View style={styles.profileHeaderRow}>
-              <View style={styles.avatarCircle}>
-                <Text style={styles.avatarText}>{avatarInitial}</Text>
+          {/* Profile Cockpit Card (Web Detail Pegawai structure, Kepegawaian mobile styling) */}
+          <GlassCard style={[styles.cockpitCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+            <View style={[styles.cockpitTop, { borderBottomColor: colors.glassBorder }]}>
+              <View style={styles.avatarWrap}>
+                <View
+                  style={[
+                    styles.avatarBox,
+                    { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                  ]}
+                >
+                  {photoUrl ? (
+                    <Image
+                      source={{ uri: photoUrl }}
+                      style={styles.avatarPhoto}
+                      accessibilityLabel={`Foto ${displayName}`}
+                      onError={() => setPhotoFailedForId(currentEmpId)}
+                    />
+                  ) : (
+                    <Text style={[styles.avatarInitial, { color: colors.accentFg }]}>{avatarInitial}</Text>
+                  )}
+                </View>
+                <View
+                  style={[
+                    styles.statusDot,
+                    {
+                      backgroundColor: isActive ? colors.successFg : colors.dangerSolid,
+                      borderColor: colors.cardBg,
+                    },
+                  ]}
+                />
               </View>
 
-              <View style={{ flex: 1 }}>
-                <View style={styles.nameRow}>
-                  <Text style={[styles.profileName, { color: colors.textDark }]}>
-                    {employee.name}
+              <Text style={[styles.profileName, { color: colors.textDark }]}>{displayName}</Text>
+
+              <View style={styles.badgeRow}>
+                <View
+                  testID="detail-category-badge"
+                  style={[styles.pillBadge, { backgroundColor: categoryTone.bg, borderColor: categoryTone.border }]}
+                >
+                  <Text style={[styles.pillBadgeText, { color: categoryTone.fg }]}>
+                    {category === "PPPK" ? "PPPK (P3K)" : category}
                   </Text>
-                  <View style={styles.statusBadge}>
-                    <Text style={styles.statusBadgeText}>Aktif</Text>
+                </View>
+                <View
+                  testID="detail-status-badge"
+                  style={[styles.pillBadge, { backgroundColor: statusTone.bg, borderColor: statusTone.border }]}
+                >
+                  <Ionicons name="checkmark-circle-outline" size={12} color={statusTone.fg} />
+                  <Text style={[styles.pillBadgeText, { color: statusTone.fg }]}>{statusLabel}</Text>
+                </View>
+              </View>
+
+              <View
+                style={[
+                  styles.nipChip,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                ]}
+              >
+                <Text selectable style={[styles.nipChipText, { color: colors.textSecondary }]}>
+                  {formatNipDisplay(displayNip, category)}
+                </Text>
+              </View>
+            </View>
+
+            {/* Structured Info Rows */}
+            <View style={styles.infoList}>
+              {infoRows.map((row) => (
+                <View key={row.key} style={styles.infoRow}>
+                  <View style={[styles.infoIconBox, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+                    <Ionicons name={row.icon} size={15} color={colors.accentFg} />
+                  </View>
+                  <View style={styles.infoBody}>
+                    <View style={styles.infoLabelRow}>
+                      <Text style={[styles.infoLabel, { color: colors.textMuted }]}>{row.label}</Text>
+                      {row.badgeText ? (
+                        <View style={[styles.bankBadge, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+                          <Text style={[styles.bankBadgeText, { color: colors.textSecondary }]}>{row.badgeText}</Text>
+                        </View>
+                      ) : null}
+                    </View>
+                    <Text
+                      selectable={row.selectable}
+                      style={[
+                        styles.infoValue,
+                        { color: row.mutedEmpty ? colors.textMuted : colors.textDark },
+                        row.mutedEmpty && styles.infoMutedItalic,
+                      ]}
+                    >
+                      {row.value}
+                    </Text>
+                    {row.subValue ? (
+                      <Text style={[styles.infoSubValue, { color: colors.textMuted }]}>{row.subValue}</Text>
+                    ) : null}
                   </View>
                 </View>
-
-                <Text style={[styles.profileNip, { color: colors.textMuted }]}>
-                  {employee.nip}
-                </Text>
-              </View>
+              ))}
             </View>
 
-            {/* 4 Bento Stat Cards Grid Presisi Screenshot 2 */}
-            <View style={styles.bentoGrid}>
-              {/* Card 1: JABATAN */}
-              <View style={[styles.bentoCard, { backgroundColor: isDark ? "rgba(255, 255, 255, 0.05)" : "#f8fafc" }]}>
-                <View style={styles.bentoHeaderRow}>
-                  <Ionicons name="briefcase-outline" size={13} color="#3b82f6" style={{ marginRight: 4 }} />
-                  <Text style={styles.bentoLabel}>JABATAN</Text>
-                </View>
-                <Text style={[styles.bentoValue, { color: colors.textDark }]} numberOfLines={2}>
-                  {employee.position || "Pengendali Ekosistem Hutan Ahli Pertama"}
-                </Text>
-              </View>
+            {/* Admin Action Bar (Role-gated) */}
+            {(canWrite || isSuperAdmin) ? (
+              <View style={[styles.adminActionsBar, { borderTopColor: colors.glassBorder }]}>
+                {canWrite ? (
+                  <TouchableOpacity
+                    testID="detail-edit-btn"
+                    style={[
+                      styles.adminActionBtn,
+                      { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                    ]}
+                    onPress={handleOpenEdit}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="create-outline" size={15} color={colors.accentFg} />
+                    <Text style={[styles.adminActionText, { color: colors.accentFg }]}>Edit Data</Text>
+                  </TouchableOpacity>
+                ) : null}
 
-              {/* Card 2: UNIT KERJA */}
-              <View style={[styles.bentoCard, { backgroundColor: isDark ? "rgba(255, 255, 255, 0.05)" : "#f8fafc" }]}>
-                <View style={styles.bentoHeaderRow}>
-                  <Ionicons name="business-outline" size={13} color="#8b5cf6" style={{ marginRight: 4 }} />
-                  <Text style={styles.bentoLabel}>UNIT KERJA</Text>
-                </View>
-                <Text style={[styles.bentoValue, { color: colors.textDark }]} numberOfLines={2}>
-                  {employee.workUnit || "-"}
-                </Text>
-              </View>
+                {isSuperAdmin ? (
+                  <TouchableOpacity
+                    testID="detail-access-btn"
+                    style={[
+                      styles.adminActionBtn,
+                      { backgroundColor: colors.successBg, borderColor: colors.successBorder },
+                    ]}
+                    onPress={() => setAccessModalVisible(true)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="shield-checkmark-outline" size={15} color={colors.successFg} />
+                    <Text style={[styles.adminActionText, { color: colors.successFg }]}>Kelola Akses</Text>
+                  </TouchableOpacity>
+                ) : null}
 
-              {/* Card 3: PANGKAT/GOL */}
-              <View style={[styles.bentoCard, { backgroundColor: isDark ? "rgba(255, 255, 255, 0.05)" : "#f8fafc" }]}>
-                <View style={styles.bentoHeaderRow}>
-                  <Ionicons name="ribbon-outline" size={13} color="#f59e0b" style={{ marginRight: 4 }} />
-                  <Text style={styles.bentoLabel}>PANGKAT/GOL</Text>
-                </View>
-                <Text style={[styles.bentoValue, { color: colors.textDark }]}>
-                  {employee.rankGrade || "PPPK Golongan IX"}
-                </Text>
+                {canWrite ? (
+                  <TouchableOpacity
+                    testID="detail-reset-pw-btn"
+                    disabled={isResettingPassword}
+                    style={[
+                      styles.adminActionBtn,
+                      { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+                    ]}
+                    onPress={() => setResetModalVisible(true)}
+                    activeOpacity={0.8}
+                    accessibilityRole="button"
+                  >
+                    <Ionicons name="key-outline" size={15} color={colors.warningFg} />
+                    <Text style={[styles.adminActionText, { color: colors.warningFg }]}>
+                      {isResettingPassword ? "Mereset..." : "Reset Password"}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </View>
-
-              {/* Card 4: SISA CUTI */}
-              <View style={[styles.bentoCard, { backgroundColor: isDark ? "rgba(255, 255, 255, 0.05)" : "#f8fafc" }]}>
-                <View style={styles.bentoHeaderRow}>
-                  <Ionicons name="calendar-outline" size={13} color="#10b981" style={{ marginRight: 4 }} />
-                  <Text style={styles.bentoLabel}>SISA CUTI (2026)</Text>
-                </View>
-                <Text style={[styles.bentoValue, { color: colors.textDark }]}>
-                  {employee.remainingLeaveDays ?? 12} Hari Kerja
-                </Text>
-              </View>
-            </View>
+            ) : null}
           </GlassCard>
 
-          {/* 2 Item Per Baris Tab Navigation Grid (1 Kolom 2 Item -> Turun Kebawah, No Overflow) */}
-          <View style={styles.tabNavGrid}>
-            <TouchableOpacity
-              style={[styles.tabGridBtn, activeTab === "penugasan" && styles.tabGridBtnActive]}
-              onPress={() => setActiveTab("penugasan")}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="document-text-outline"
-                size={14}
-                color={activeTab === "penugasan" ? "#ffffff" : "#64748b"}
-                style={{ marginRight: 4 }}
-              />
-              <Text style={[styles.tabGridBtnText, activeTab === "penugasan" && styles.tabGridBtnTextActive]}>
-                Riwayat Penugasan
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.tabGridBtn, activeTab === "biodata" && styles.tabGridBtnActive]}
-              onPress={() => setActiveTab("biodata")}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="person-outline"
-                size={14}
-                color={activeTab === "biodata" ? "#ffffff" : "#64748b"}
-                style={{ marginRight: 4 }}
-              />
-              <Text style={[styles.tabGridBtnText, activeTab === "biodata" && styles.tabGridBtnTextActive]}>
-                Biodata
-              </Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.tabGridBtn, activeTab === "cuti" && styles.tabGridBtnActive]}
-              onPress={() => setActiveTab("cuti")}
-              activeOpacity={0.8}
-            >
-              <Ionicons
-                name="calendar-outline"
-                size={14}
-                color={activeTab === "cuti" ? "#ffffff" : "#64748b"}
-                style={{ marginRight: 4 }}
-              />
-              <Text style={[styles.tabGridBtnText, activeTab === "cuti" && styles.tabGridBtnTextActive]}>
-                Cuti Pegawai (PNS)
-              </Text>
-              <View style={styles.tabBadge}>
-                <Text style={styles.tabBadgeText}>12 Hari</Text>
-              </View>
-            </TouchableOpacity>
+          {/* Top Metric Summary Cards */}
+          <View style={styles.metricGrid}>
+            {metricCards.map((card) => (
+              <TouchableOpacity
+                key={card.key}
+                style={[
+                  styles.metricCard,
+                  { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                  shadowXs,
+                ]}
+                onPress={() => setActiveTab(card.key)}
+                activeOpacity={0.8}
+                accessibilityRole="button"
+              >
+                <View style={styles.metricHeader}>
+                  <Text style={[styles.metricLabel, { color: colors.textMuted }]}>{card.label}</Text>
+                  <View style={[styles.metricIconBox, { backgroundColor: card.tone.bg, borderColor: card.tone.border }]}>
+                    <Ionicons name={card.icon} size={14} color={card.tone.fg} />
+                  </View>
+                </View>
+                <Text style={[styles.metricValue, { color: colors.textDark }]} numberOfLines={1}>
+                  {card.value}
+                </Text>
+                <Text style={[styles.metricSub, { color: colors.textMuted }]} numberOfLines={1}>
+                  {card.sub}
+                </Text>
+              </TouchableOpacity>
+            ))}
           </View>
 
-          {/* Tab Content Box Presisi Web Portal Screenshot 2 */}
-          {activeTab === "penugasan" && (
-            <GlassCard style={[styles.tabContentCard, { backgroundColor: colors.cardBg }]}>
-              <View style={styles.penugasanHeaderRow}>
-                <Text style={[styles.sectionTitle, { color: colors.textDark }]}>
-                  Riwayat Penugasan
-                </Text>
+          {/* 3-Tab Segment Control */}
+          <View style={[styles.tabBarCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+            {tabs.map((tab) => {
+              const active = activeTab === tab.key;
+              return (
                 <TouchableOpacity
-                  style={styles.buatStBtn}
-                  onPress={() => Alert.alert("Surat Tugas Baru", "Formulir Pembuatan Surat Tugas Baru.")}
+                  key={tab.key}
+                  testID={`detail-tab-${tab.key}`}
+                  style={[styles.tabBtn, active && { backgroundColor: colors.accentSolid }]}
+                  onPress={() => setActiveTab(tab.key)}
                   activeOpacity={0.8}
+                  accessibilityRole="tab"
+                  accessibilityState={{ selected: active }}
                 >
-                  <Text style={styles.buatStText}>+ Buat Surat Tugas</Text>
-                </TouchableOpacity>
-              </View>
-
-              {/* Sample ST Card Presisi Screenshot 2 */}
-              <View style={[styles.stItemCard, { backgroundColor: isDark ? "rgba(255,255,255,0.06)" : "#f8fafc" }]}>
-                <View style={styles.stCodeBadge}>
-                  <Text style={styles.stCodeText}>
-                    ST.12/K.18/TU/FOLU.NC-23/KSA.0X.0X/B/05/2026
+                  <Ionicons
+                    name={tab.icon}
+                    size={14}
+                    color={active ? colors.accentOnSolid : colors.textMuted}
+                  />
+                  <Text
+                    style={[
+                      styles.tabBtnText,
+                      { color: active ? colors.accentOnSolid : colors.textSecondary },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {tab.label}
                   </Text>
-                </View>
+                  {tab.badge ? (
+                    <View
+                      style={[
+                        styles.tabBadge,
+                        {
+                          backgroundColor: active ? colors.accentOnSolid : colors.surfaceMuted,
+                        },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.tabBadgeText,
+                          { color: active ? colors.accentFg : colors.textMuted },
+                        ]}
+                      >
+                        {tab.badge}
+                      </Text>
+                    </View>
+                  ) : null}
+                </TouchableOpacity>
+              );
+            })}
+          </View>
 
-                <Text style={[styles.stPerihalText, { color: colors.textDark }]}>
-                  Melaksanakan perjalanan dinas dari Samarinda ke Jakarta dalam rangka konsultasi pengelolaan konservasi spesies dan genetik ...
-                </Text>
-
-                <View style={styles.stMetaRow}>
-                  <Ionicons name="calendar-outline" size={13} color="#94a3b8" style={{ marginRight: 4 }} />
-                  <Text style={styles.stDateText}>16 Mei 2026 - 17 Mei 2026</Text>
-                </View>
-              </View>
-            </GlassCard>
-          )}
-
-          {/* Biodata Tab Presisi Screenshot 2 with Edit Button */}
-          {activeTab === "biodata" && (
-            <GlassCard style={[styles.tabContentCard, { backgroundColor: colors.cardBg }]}>
-              <View style={styles.biodataHeaderRow}>
-                <Text style={[styles.sectionTitle, { color: colors.textDark }]}>
-                  Identitas Kepegawaian
-                </Text>
-                {isSuperAdmin && (
+          {/* Active Tab Content */}
+          {activeTab === "biodata" ? (
+            <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+              <View style={[styles.panelHeader, { borderBottomColor: colors.glassBorder }]}>
+                <Text style={[styles.panelTitle, { color: colors.textDark }]}>Identitas & Data Lengkap</Text>
+                {canWrite ? (
                   <TouchableOpacity
-                    style={styles.editBtn}
+                    style={[styles.inlineEditBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
                     onPress={handleOpenEdit}
                     activeOpacity={0.8}
                   >
-                    <Ionicons name="create-outline" size={14} color="#0f172a" style={{ marginRight: 4 }} />
-                    <Text style={styles.editText}>Edit</Text>
+                    <Ionicons name="create-outline" size={13} color={colors.accentFg} />
+                    <Text style={[styles.inlineEditText, { color: colors.accentFg }]}>Edit</Text>
                   </TouchableOpacity>
-                )}
+                ) : null}
               </View>
 
-              <View style={styles.biodataBentoGrid}>
-                {/* NIP */}
-                <View style={[styles.biodataFieldCard, { backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc" }]}>
-                  <Text style={styles.fieldLabel}>NIP</Text>
-                  <Text style={[styles.fieldValue, { color: colors.textDark }]}>{employee.nip}</Text>
-                </View>
-
-                {/* NAMA LENGKAP */}
-                <View style={[styles.biodataFieldCard, { backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc" }]}>
-                  <Text style={styles.fieldLabel}>NAMA LENGKAP</Text>
-                  <Text style={[styles.fieldValue, { color: colors.textDark }]}>{employee.name}</Text>
-                </View>
-
-                {/* JABATAN */}
-                <View style={[styles.biodataFieldCard, { backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc" }]}>
-                  <Text style={styles.fieldLabel}>JABATAN</Text>
-                  <Text style={[styles.fieldValue, { color: colors.textDark }]}>
-                    {employee.position || "Pengendali Ekosistem Hutan Ahli Pertama"}
-                  </Text>
-                </View>
-
-                {/* PANGKAT / GOLONGAN */}
-                <View style={[styles.biodataFieldCard, { backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc" }]}>
-                  <Text style={styles.fieldLabel}>PANGKAT / GOLONGAN</Text>
-                  <Text style={[styles.fieldValue, { color: colors.textDark }]}>
-                    {employee.rankGrade || "PPPK Golongan IX"}
-                  </Text>
-                </View>
-
-                {/* UNIT KERJA */}
-                <View style={[styles.biodataFieldCard, { backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc" }]}>
-                  <Text style={styles.fieldLabel}>UNIT KERJA</Text>
-                  <Text style={[styles.fieldValue, { color: colors.textDark }]}>
-                    {employee.workUnit || "-"}
-                  </Text>
-                </View>
-
-                {/* MASA KERJA */}
-                <View style={[styles.biodataFieldCard, { backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc" }]}>
-                  <Text style={styles.fieldLabel}>MASA KERJA</Text>
-                  <Text style={[styles.fieldValue, { color: colors.textDark }]}>2 Tahun 0 Bulan</Text>
-                </View>
-
-                {/* STATUS */}
-                <View style={[styles.biodataFieldCard, { backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc" }]}>
-                  <Text style={styles.fieldLabel}>STATUS</Text>
-                  <Text style={[styles.fieldValue, { color: "#059669" }]}>Aktif Bertugas</Text>
-                </View>
+              <View style={styles.fieldStack}>
+                {biodataFields.map((field) => (
+                  <View
+                    key={field.label}
+                    style={[styles.fieldCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                  >
+                    <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{field.label}</Text>
+                    <Text style={[styles.fieldValue, { color: field.valueColor || colors.textDark }]}>
+                      {field.value}
+                    </Text>
+                  </View>
+                ))}
               </View>
             </GlassCard>
-          )}
+          ) : null}
 
-          {activeTab === "cuti" && (
-            <GlassCard style={[styles.tabContentCard, { backgroundColor: colors.cardBg }]}>
-              <Text style={[styles.sectionTitle, { color: colors.textDark, marginBottom: 12 }]}>
-                Riwayat & Kuota Cuti (2026)
-              </Text>
-              <View style={[styles.biodataFieldCard, { backgroundColor: isDark ? "rgba(255,255,255,0.04)" : "#f8fafc" }]}>
-                <Text style={styles.fieldLabel}>STATUS HAK CUTI</Text>
-                <Text style={[styles.fieldValue, { color: colors.textDark }]}>
-                  Hak Cuti Tahunan: 12 Hari Kerja • Terpakai: 0 Hari • Sisa Cuti: 12 Hari
+          {activeTab === "penugasan" && canViewSensitive ? (
+            <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+              <View style={[styles.panelHeader, { borderBottomColor: colors.glassBorder }]}>
+                <Text style={[styles.panelTitle, { color: colors.textDark }]}>Riwayat Penugasan (Surat Tugas)</Text>
+              </View>
+
+              {isLoadingTabs ? (
+                <View style={styles.panelStateBox}>
+                  <ActivityIndicator size="small" color={colors.accentFg} />
+                </View>
+              ) : currentTabData.assignmentsError ? (
+                <Text style={[styles.errorMessageText, { color: colors.dangerFg }]}>
+                  {currentTabData.assignmentsError}
+                </Text>
+              ) : currentTabData.assignments.length === 0 ? (
+                <View style={styles.panelStateBox}>
+                  <Ionicons name="document-text-outline" size={26} color={colors.textMuted} />
+                  <Text style={[styles.emptyStateText, { color: colors.textMuted }]}>
+                    Belum ada riwayat surat tugas tercatat.
+                  </Text>
+                </View>
+              ) : (
+                <View style={styles.itemList}>
+                  {currentTabData.assignments.map((st: any, idx: number) => {
+                    const stStatus = String(st.status || "DITERBITKAN").toUpperCase();
+                    const stTone = getTonePalette(
+                      colors,
+                      stStatus === "DITOLAK" || stStatus === "REJECTED"
+                        ? "danger"
+                        : stStatus === "SELESAI" || stStatus === "COMPLETED"
+                        ? "success"
+                        : "accent"
+                    );
+                    return (
+                      <View
+                        key={st.id ?? idx}
+                        style={[styles.subItemCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                      >
+                        <View style={styles.subItemTop}>
+                          <View style={[styles.codePill, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+                            <Text style={[styles.codePillText, { color: colors.accentFg }]} numberOfLines={1}>
+                              {st.nomor_surat || st.nomor || "Belum bernomor"}
+                            </Text>
+                          </View>
+                          <View style={[styles.miniStatusPill, { backgroundColor: stTone.bg, borderColor: stTone.border }]}>
+                            <Text style={[styles.miniStatusText, { color: stTone.fg }]}>{stStatus}</Text>
+                          </View>
+                        </View>
+                        <Text style={[styles.subItemTitle, { color: colors.textDark }]} numberOfLines={3}>
+                          {st.maksud_tujuan || st.nama_kegiatan || st.kegiatan || "Penugasan kedinasan"}
+                        </Text>
+                        <View style={styles.subItemMetaRow}>
+                          <Ionicons name="calendar-outline" size={13} color={colors.textMuted} />
+                          <Text style={[styles.subItemMetaText, { color: colors.textMuted }]}>
+                            {st.tanggal_mulai
+                              ? `${formatDateIndo(st.tanggal_mulai)} – ${formatDateIndo(st.tanggal_selesai || st.tanggal_mulai)}`
+                              : "-"}
+                          </Text>
+                        </View>
+                        {st.tempat_tujuan ? (
+                          <View style={styles.subItemMetaRow}>
+                            <Ionicons name="location-outline" size={13} color={colors.textMuted} />
+                            <Text style={[styles.subItemMetaText, { color: colors.textMuted }]} numberOfLines={1}>
+                              {st.tempat_tujuan}
+                            </Text>
+                          </View>
+                        ) : null}
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </GlassCard>
+          ) : null}
+
+          {activeTab === "cuti" && !isMmp && canViewSensitive ? (
+            <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+              <View style={[styles.panelHeader, { borderBottomColor: colors.glassBorder }]}>
+                <Text style={[styles.panelTitle, { color: colors.textDark }]}>
+                  Kuota & Riwayat Cuti ({new Date().getFullYear()})
                 </Text>
               </View>
+
+              {isLoadingTabs ? (
+                <View style={styles.panelStateBox}>
+                  <ActivityIndicator size="small" color={colors.accentFg} />
+                </View>
+              ) : currentTabData.leaveError ? (
+                <Text style={[styles.errorMessageText, { color: colors.dangerFg }]}>
+                  {currentTabData.leaveError}
+                </Text>
+              ) : (
+                <>
+                  {currentTabData.leaveSummary ? (
+                    <View style={styles.leaveQuotaGrid}>
+                      {[
+                        {
+                          label: "TOTAL HAK",
+                          value: `${currentTabData.leaveSummary.total_hak_cuti ?? "-"} Hari`,
+                        },
+                        {
+                          label: "TERPAKAI",
+                          value: `${currentTabData.leaveSummary.cuti_terpakai_n0 ?? 0} Hari`,
+                        },
+                        {
+                          label: "SISA TERSEDIA",
+                          value: `${currentTabData.leaveSummary.sisa_cuti_tersedia ?? "-"} Hari`,
+                          fg: colors.successFg,
+                        },
+                      ].map((q) => (
+                        <View
+                          key={q.label}
+                          style={[styles.leaveQuotaBox, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                        >
+                          <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{q.label}</Text>
+                          <Text style={[styles.leaveQuotaValue, { color: q.fg || colors.textDark }]}>{q.value}</Text>
+                        </View>
+                      ))}
+                    </View>
+                  ) : null}
+
+                  {currentTabData.leaveRequests.length === 0 ? (
+                    <View style={styles.panelStateBox}>
+                      <Ionicons name="calendar-outline" size={26} color={colors.textMuted} />
+                      <Text style={[styles.emptyStateText, { color: colors.textMuted }]}>
+                        Belum ada riwayat pengajuan cuti.
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.itemList}>
+                      {currentTabData.leaveRequests.map((req: any, idx: number) => {
+                        const meta = getLeaveStatusMeta(req);
+                        const pal = getTonePalette(colors, meta.tone);
+                        return (
+                          <View
+                            key={req.id ?? idx}
+                            style={[styles.subItemCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                          >
+                            <View style={styles.subItemTop}>
+                              <Text style={[styles.subItemTitle, { color: colors.textDark, flex: 1, marginBottom: 0 }]}>
+                                {req.jenis_cuti || "Cuti Tahunan"}
+                              </Text>
+                              <View style={[styles.miniStatusPill, { backgroundColor: pal.bg, borderColor: pal.border }]}>
+                                <Text style={[styles.miniStatusText, { color: pal.fg }]}>
+                                  {meta.label.toUpperCase()}
+                                </Text>
+                              </View>
+                            </View>
+                            <View style={styles.subItemMetaRow}>
+                              <Ionicons name="calendar-outline" size={13} color={colors.textMuted} />
+                              <Text style={[styles.subItemMetaText, { color: colors.textMuted }]}>
+                                {`${formatDateIndo(req.tanggal_mulai)} s/d ${formatDateIndo(req.tanggal_selesai)} (${req.jumlah_hari ?? 1} hari)`}
+                              </Text>
+                            </View>
+                            {req.alasan_cuti ? (
+                              <Text style={[styles.subItemMetaText, { color: colors.textSecondary }]}>
+                                {req.alasan_cuti}
+                              </Text>
+                            ) : null}
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
+                </>
+              )}
             </GlassCard>
-          )}
+          ) : null}
         </ScrollView>
 
-        {/* Custom Glassmorphic Reset Password Confirmation Modal */}
+        {/* Confirm Reset Password */}
         <ConfirmModal
           visible={resetModalVisible}
           title="Reset Password Pegawai"
-          message={`Apakah Anda yakin ingin mereset kata sandi akun ${employee.name}? Kata sandi baru akan dikirimkan via email.`}
+          message={`Kata sandi sementara baru akan dibuat untuk ${displayName} dan seluruh sesi aktif pegawai akan diakhiri. Lanjutkan?`}
           confirmText="Ya, Reset Password"
           cancelText="Batal"
           iconName="key-outline"
           variant="warning"
-          onConfirm={handleConfirmResetPassword}
+          onConfirm={() => void handleConfirmResetPassword()}
           onCancel={() => setResetModalVisible(false)}
         />
 
         {/* Modal IAM Kelola Akses */}
-        {isSuperAdmin && (
+        {isSuperAdmin ? (
           <EmployeeAccessModal
             visible={accessModalVisible}
             onClose={() => setAccessModalVisible(false)}
-            employee={employee}
+            employee={{
+              id: employee.id,
+              name: displayName,
+              nip: displayNip,
+              role: freshDetail?.user?.role || freshDetail?.role || employee.role,
+              accessModules: freshDetail?.user?.access_modules || freshDetail?.access_modules || employee.accessModules,
+            }}
+            onSuccess={() => {
+              reloadDetail();
+              onEmployeeUpdated?.();
+            }}
           />
-        )}
+        ) : null}
 
-        {/* Modal Edit Pegawai Khusus Superadmin */}
-        <Modal visible={editModalVisible} animationType="slide" transparent>
+        {/* Modal Edit Data Pegawai */}
+        <Modal
+          visible={editModalVisible}
+          animationType="slide"
+          transparent
+          onRequestClose={() => setEditModalVisible(false)}
+        >
           <View style={styles.modalOverlay}>
-            <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg }]} highlighted>
+            <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
               <View style={styles.modalHeader}>
                 <Text style={[styles.modalTitle, { color: colors.textDark }]}>Edit Identitas Pegawai</Text>
-                <TouchableOpacity onPress={() => setEditModalVisible(false)}>
-                  <Ionicons name="close" size={20} color="#64748b" />
+                <TouchableOpacity
+                  onPress={() => setEditModalVisible(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup form edit"
+                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                >
+                  <Ionicons name="close" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
               </View>
 
-              <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Nama Lengkap & Gelar</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                    value={editNama}
-                    onChangeText={setEditNama}
-                  />
-                </View>
+              <ScrollView style={{ maxHeight: 400 }} showsVerticalScrollIndicator={false}>
+                {[
+                  { label: "Nama Lengkap & Gelar", value: editNama, onChange: setEditNama, placeholder: "Nama pegawai" },
+                  {
+                    label: isMmp ? "Kode / Username MMP" : "NIP / NIPPPK",
+                    value: editNip,
+                    onChange: setEditNip,
+                    placeholder: isMmp ? "MMP-001" : "18 digit NIP",
+                  },
+                  { label: "Jabatan", value: editJabatan, onChange: setEditJabatan, placeholder: "Jabatan resmi" },
+                ].map((item) => (
+                  <View key={item.label} style={styles.inputGroup}>
+                    <Text style={[styles.label, { color: colors.textSecondary }]}>{item.label}</Text>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                      ]}
+                      placeholder={item.placeholder}
+                      placeholderTextColor={colors.textMuted}
+                      value={item.value}
+                      onChangeText={item.onChange}
+                    />
+                  </View>
+                ))}
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>NIP</Text>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Unit Kerja / Seksi</Text>
                   <TextInput
-                    style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                    value={editNip}
-                    onChangeText={setEditNip}
-                  />
-                </View>
-
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Jabatan</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                    value={editJabatan}
-                    onChangeText={setEditJabatan}
-                  />
-                </View>
-
-                <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Unit Kerja / Seksi</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
+                    style={[
+                      styles.input,
+                      { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                    ]}
                     value={editWorkUnit}
-                    onChangeText={(txt) => { setEditWorkUnit(txt); setEditLocationId(null); }}
+                    onChangeText={(txt) => {
+                      setEditWorkUnit(txt);
+                      setEditLocationId(null);
+                    }}
                   />
-                  {masterLocations.length > 0 && (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+                  {masterLocations.length > 0 ? (
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
                       {masterLocations.map((loc) => {
-                        const label = loc.parent ? `${loc.parent.name} ? ${loc.name}` : loc.name;
+                        const label = loc.parent ? `${loc.parent.name} • ${loc.name}` : loc.name;
                         const selected = editLocationId === loc.id;
                         return (
                           <TouchableOpacity
                             key={loc.id}
-                            onPress={() => { setEditLocationId(loc.id); setEditWorkUnit(label); }}
-                            style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 999, marginRight: 6, borderWidth: 1, borderColor: selected ? "#16a34a" : "#cbd5e1", backgroundColor: selected ? "rgba(22,163,74,0.12)" : "transparent" }}
+                            onPress={() => {
+                              setEditLocationId(loc.id);
+                              setEditWorkUnit(label);
+                            }}
+                            style={[
+                              styles.locationChip,
+                              {
+                                borderColor: selected ? colors.accentSolid : colors.glassBorder,
+                                backgroundColor: selected ? colors.accentSoft : colors.surfaceMuted,
+                              },
+                            ]}
                           >
-                            <Text style={{ fontSize: 11, fontWeight: "600", color: selected ? "#15803d" : colors.textDark }}>{label}</Text>
+                            <Text
+                              style={[
+                                styles.locationChipText,
+                                { color: selected ? colors.accentFg : colors.textSecondary },
+                              ]}
+                            >
+                              {label}
+                            </Text>
                           </TouchableOpacity>
                         );
                       })}
                     </ScrollView>
-                  )}
+                  ) : null}
+                </View>
+
+                {!isMmp ? (
+                  <View style={styles.inputGroup}>
+                    <Text style={[styles.label, { color: colors.textSecondary }]}>Pangkat / Golongan</Text>
+                    <TextInput
+                      style={[
+                        styles.input,
+                        { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                      ]}
+                      value={editRankGrade}
+                      onChangeText={setEditRankGrade}
+                    />
+                  </View>
+                ) : null}
+
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Email</Text>
+                  <TextInput
+                    style={[
+                      styles.input,
+                      { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                    ]}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    value={editEmail}
+                    onChangeText={setEditEmail}
+                  />
                 </View>
 
                 <View style={styles.inputGroup}>
-                  <Text style={styles.label}>Pangkat / Golongan</Text>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Telepon / WhatsApp</Text>
                   <TextInput
-                    style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                    value={editRankGrade}
-                    onChangeText={setEditRankGrade}
+                    style={[
+                      styles.input,
+                      { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                    ]}
+                    keyboardType="phone-pad"
+                    value={editTelepon}
+                    onChangeText={setEditTelepon}
                   />
                 </View>
               </ScrollView>
 
-              <EmeraldButton
-                title={isSubmittingEdit ? "MENYIMPAN..." : "💾 Simpan Perubahan"}
-                onPress={handleSaveEdit}
-                loading={isSubmittingEdit}
-                style={{ marginTop: 12 }}
-              />
+              <TouchableOpacity
+                testID="detail-save-edit-btn"
+                disabled={isSubmittingEdit}
+                style={[
+                  styles.saveEditBtn,
+                  { backgroundColor: colors.accentSolid },
+                  isSubmittingEdit && { opacity: 0.6 },
+                ]}
+                onPress={() => void handleSaveEdit()}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+              >
+                {isSubmittingEdit ? (
+                  <ActivityIndicator color={colors.accentOnSolid} size="small" />
+                ) : (
+                  <Text style={[styles.saveEditText, { color: colors.accentOnSolid }]}>Simpan Perubahan</Text>
+                )}
+              </TouchableOpacity>
             </GlassCard>
           </View>
         </Modal>
-      </View>
+      </KepegawaianShell>
     </Modal>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 48,
-    paddingBottom: 14,
-    borderBottomWidth: 1,
-  },
-  backBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    paddingRight: 10,
-  },
-  backText: {
-    fontSize: 14,
-    fontWeight: "700",
-  },
-  headerActionChips: {
-    flexDirection: "row",
-    gap: 8,
-  },
-  resetPasswordChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#fffbe8",
-    borderWidth: 1,
-    borderColor: "#fde68a",
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.pill,
-  },
-  resetPasswordText: {
-    color: "#d97706",
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  kelolaAksesChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#eff6ff",
-    borderWidth: 1,
-    borderColor: "#bfdbfe",
-    paddingVertical: 5,
-    paddingHorizontal: 10,
-    borderRadius: RADIUS.pill,
-  },
-  kelolaAksesText: {
-    color: "#2563eb",
-    fontSize: 11,
-    fontWeight: "700",
-  },
   scrollContent: {
     paddingHorizontal: 16,
     paddingTop: 16,
     paddingBottom: 40,
   },
-  profileCard: {
+  noticeBanner: {
+    padding: 12,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 12,
+  },
+  noticeBannerText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+  },
+  cockpitCard: {
+    borderRadius: 18,
+    borderWidth: 1,
     padding: 16,
-    marginBottom: 14,
+    marginBottom: 12,
   },
-  profileHeaderRow: {
-    flexDirection: "row",
+  cockpitTop: {
     alignItems: "center",
-    marginBottom: 14,
+    paddingBottom: 14,
+    borderBottomWidth: 1,
   },
-  avatarCircle: {
-    width: 50,
-    height: 50,
-    borderRadius: 25,
-    backgroundColor: "#059669",
+  avatarWrap: {
+    position: "relative",
+    marginBottom: 10,
+  },
+  avatarBox: {
+    width: 72,
+    height: 72,
+    borderRadius: 18,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
+    overflow: "hidden",
   },
-  avatarText: {
-    color: "#ffffff",
-    fontSize: 20,
+  avatarPhoto: {
+    width: "100%",
+    height: "100%",
+  },
+  avatarInitial: {
+    fontSize: 26,
     fontWeight: "800",
   },
-  nameRow: {
+  statusDot: {
+    position: "absolute",
+    bottom: -2,
+    right: -2,
+    width: 18,
+    height: 18,
+    borderRadius: 9,
+    borderWidth: 2,
+  },
+  profileName: {
+    fontSize: 17,
+    fontWeight: "800",
+    lineHeight: 22,
+    textAlign: "center",
+    marginBottom: 8,
+  },
+  badgeRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    justifyContent: "center",
+    gap: 6,
+    marginBottom: 10,
+  },
+  pillBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingVertical: 3,
+    paddingHorizontal: 10,
+  },
+  pillBadgeText: {
+    fontSize: 11,
+    fontWeight: "800",
+    letterSpacing: 0.3,
+  },
+  nipChip: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 5,
+    paddingHorizontal: 12,
+  },
+  nipChipText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  infoList: {
+    paddingTop: 14,
+    gap: 12,
+  },
+  infoRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  infoIconBox: {
+    width: 30,
+    height: 30,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+  },
+  infoBody: {
+    flex: 1,
+    minWidth: 0,
+  },
+  infoLabelRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
+    marginBottom: 2,
   },
-  profileName: {
-    fontSize: 16,
-    fontWeight: "800",
-    flexShrink: 1,
-  },
-  statusBadge: {
-    backgroundColor: "#ecfdf5",
-    borderWidth: 1,
-    borderColor: "#a7f3d0",
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-    borderRadius: RADIUS.pill,
-  },
-  statusBadgeText: {
-    color: "#059669",
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  profileNip: {
-    fontSize: 12,
-    marginTop: 2,
-  },
-
-  /* 4 Bento Stat Cards Grid Presisi Screenshot 2 */
-  bentoGrid: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    marginHorizontal: -4,
-  },
-  bentoCard: {
-    width: "48%",
-    marginHorizontal: "1%",
-    marginBottom: 8,
-    padding: 10,
-    borderRadius: RADIUS.input,
-  },
-  bentoHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 3,
-  },
-  bentoLabel: {
-    color: "#94a3b8",
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  bentoValue: {
-    fontSize: 11,
+  infoLabel: {
+    fontSize: 10.5,
     fontWeight: "700",
-    lineHeight: 14,
+    textTransform: "uppercase",
+    letterSpacing: 0.4,
   },
-
-  /* 2 Item Per Baris Grid Layout (No Overflow) */
-  tabNavGrid: {
+  bankBadge: {
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingHorizontal: 6,
+    paddingVertical: 1,
+  },
+  bankBadgeText: {
+    fontSize: 10,
+    fontWeight: "700",
+  },
+  infoValue: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+  },
+  infoMutedItalic: {
+    fontStyle: "italic",
+    fontWeight: "500",
+  },
+  infoSubValue: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+    marginTop: 1,
+  },
+  adminActionsBar: {
     flexDirection: "row",
     flexWrap: "wrap",
-    marginHorizontal: -4,
-    marginBottom: 14,
+    gap: 8,
+    marginTop: 14,
+    paddingTop: 14,
+    borderTopWidth: 1,
   },
-  tabGridBtn: {
-    width: "48%",
-    marginHorizontal: "1%",
-    marginBottom: 8,
+  adminActionBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    backgroundColor: "#f1f5f9",
-    borderRadius: RADIUS.pill,
-    paddingVertical: 9,
-    paddingHorizontal: 8,
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 8,
+    paddingHorizontal: 12,
+    flexGrow: 1,
   },
-  tabGridBtnActive: {
-    backgroundColor: "#2563eb",
+  adminActionText: {
+    fontSize: 12,
+    fontWeight: "700",
   },
-  tabGridBtnText: {
-    color: "#64748b",
+  metricGrid: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
+    marginBottom: 12,
+  },
+  metricCard: {
+    flexGrow: 1,
+    flexBasis: "30%",
+    minWidth: 140,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 12,
+  },
+  metricHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginBottom: 6,
+  },
+  metricLabel: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+  },
+  metricIconBox: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  metricValue: {
+    fontSize: 16,
+    fontWeight: "800",
+    marginBottom: 2,
+    fontVariant: ["tabular-nums"],
+  },
+  metricSub: {
     fontSize: 11,
-    fontWeight: "600",
   },
-  tabGridBtnTextActive: {
-    color: "#ffffff",
+  tabBarCard: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 5,
+    marginBottom: 12,
+  },
+  tabBtn: {
+    flex: 1,
+    minWidth: 96,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    paddingVertical: 9,
+    paddingHorizontal: 10,
+    borderRadius: 10,
+  },
+  tabBtnText: {
+    fontSize: 12,
     fontWeight: "700",
   },
   tabBadge: {
-    backgroundColor: "#ecfdf5",
     borderRadius: RADIUS.pill,
-    paddingVertical: 1,
     paddingHorizontal: 6,
-    marginLeft: 4,
+    paddingVertical: 1,
   },
   tabBadgeText: {
-    color: "#059669",
-    fontSize: 9,
+    fontSize: 10,
     fontWeight: "800",
+    fontVariant: ["tabular-nums"],
   },
-
-  tabContentCard: {
-    padding: 16,
+  tabPanel: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
   },
-  penugasanHeaderRow: {
+  panelHeader: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    paddingBottom: 10,
     marginBottom: 12,
+    borderBottomWidth: 1,
   },
-  sectionTitle: {
+  panelTitle: {
     fontSize: 14.5,
     fontWeight: "800",
   },
-  buatStBtn: {
-    backgroundColor: "#2563eb",
-    paddingVertical: 5,
-    paddingHorizontal: 10,
+  inlineEditBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
     borderRadius: RADIUS.pill,
-  },
-  buatStText: {
-    color: "#ffffff",
-    fontSize: 11,
-    fontWeight: "700",
-  },
-  stItemCard: {
-    padding: 12,
-    borderRadius: RADIUS.input,
-    borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  stCodeBadge: {
-    backgroundColor: "#eff6ff",
-    alignSelf: "flex-start",
-    paddingVertical: 2,
-    paddingHorizontal: 6,
-    borderRadius: 4,
-    marginBottom: 6,
-  },
-  stCodeText: {
-    color: "#2563eb",
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  stPerihalText: {
-    fontSize: 12.5,
-    lineHeight: 17,
-    fontWeight: "600",
-    marginBottom: 8,
-  },
-  stMetaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  stDateText: {
-    color: "#94a3b8",
-    fontSize: 11,
-  },
-
-  /* Biodata Section Presisi Screenshot 2 */
-  biodataHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 12,
-  },
-  editBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#f1f5f9",
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
     paddingVertical: 4,
     paddingHorizontal: 10,
-    borderRadius: RADIUS.pill,
   },
-  editText: {
-    color: "#0f172a",
+  inlineEditText: {
     fontSize: 11.5,
     fontWeight: "700",
   },
-  biodataBentoGrid: {
+  fieldStack: {
     gap: 8,
   },
-  biodataFieldCard: {
-    padding: 10,
-    borderRadius: RADIUS.input,
+  fieldCard: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
   },
   fieldLabel: {
-    color: "#94a3b8",
-    fontSize: 9.5,
+    fontSize: 10,
     fontWeight: "800",
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     marginBottom: 2,
   },
   fieldValue: {
-    fontSize: 12.5,
+    fontSize: 13,
     fontWeight: "700",
   },
-
+  panelStateBox: {
+    paddingVertical: 24,
+    alignItems: "center",
+    gap: 8,
+  },
+  emptyStateText: {
+    fontSize: 12.5,
+    textAlign: "center",
+  },
+  errorMessageText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    paddingVertical: 12,
+  },
+  itemList: {
+    gap: 10,
+  },
+  subItemCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 6,
+  },
+  subItemTop: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  codePill: {
+    flexShrink: 1,
+    borderWidth: 1,
+    borderRadius: 6,
+    paddingVertical: 2,
+    paddingHorizontal: 8,
+  },
+  codePillText: {
+    fontSize: 11,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+  miniStatusPill: {
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingVertical: 2,
+    paddingHorizontal: 8,
+  },
+  miniStatusText: {
+    fontSize: 10,
+    fontWeight: "800",
+  },
+  subItemTitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "700",
+  },
+  subItemMetaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+  },
+  subItemMetaText: {
+    flex: 1,
+    fontSize: 11.5,
+  },
+  leaveQuotaGrid: {
+    flexDirection: "row",
+    gap: 8,
+    marginBottom: 12,
+  },
+  leaveQuotaBox: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 10,
+  },
+  leaveQuotaValue: {
+    fontSize: 14,
+    fontWeight: "800",
+    fontVariant: ["tabular-nums"],
+  },
   modalOverlay: {
     flex: 1,
     backgroundColor: "rgba(15, 23, 42, 0.65)",
     justifyContent: "center",
-    paddingHorizontal: 20,
+    paddingHorizontal: 16,
   },
   modalContent: {
-    padding: 20,
+    padding: 18,
+    borderRadius: 18,
+    borderWidth: 1,
   },
   modalHeader: {
     flexDirection: "row",
@@ -833,23 +1615,44 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   modalTitle: {
-    fontSize: 17,
+    fontSize: 16.5,
     fontWeight: "800",
   },
   inputGroup: {
     marginBottom: 12,
   },
   label: {
-    color: "#1e293b",
     fontSize: 12,
-    fontWeight: "600",
-    marginBottom: 4,
+    fontWeight: "700",
+    marginBottom: 5,
   },
   input: {
     borderWidth: 1,
     borderRadius: RADIUS.input,
     paddingHorizontal: 12,
-    height: 42,
-    fontSize: 13,
+    height: 44,
+    fontSize: 13.5,
+  },
+  locationChip: {
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 12,
+    paddingVertical: 6,
+    marginRight: 6,
+  },
+  locationChipText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  saveEditBtn: {
+    marginTop: 8,
+    height: 46,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  saveEditText: {
+    fontSize: 14,
+    fontWeight: "800",
   },
 });

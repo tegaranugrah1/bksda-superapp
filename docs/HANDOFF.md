@@ -3777,3 +3777,18 @@ Setelah semua command clean:
   - `npx jest src/features/kepegawaian/__tests__/KepegawaianScreen.test.tsx src/navigation/__tests__/KepegawaianTabs.test.tsx --no-cache`: **2 suite / 5 tes lulus**.
   - **Batas cakupan:** Belum menjalankan build aplikasi penuh, Playwright E2E live, pemeriksaan piksel visual, atau pengujian perangkat fisik.
 - **Graphify & Status Git:** Graph kode diperbarui (`graphify update .`): **15.923 node, 30.137 edge, 1.035 komunitas** (AST tanpa LLM). Perubahan disimpan sebagai commit lokal pada `codex/portal-security-pentest`; belum push/merge/deploy.
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 193 Redesign Detail Pegawai Mobile & Fix Focus `aria-hidden` Navigasi Web
+
+- **Konteks & Pendekatan:** Menutup warning aksesibilitas web `Blocked aria-hidden on an element because its descendant retained focus` secara terpusat di `mobile/App.tsx` (`mobile/src/__tests__/App.test.tsx`) dan meredesain `mobile/src/features/kepegawaian/EmployeeDetailModal.tsx` (`mobile/src/features/kepegawaian/__tests__/EmployeeDetailModal.test.tsx`) pada basis `cc6b4f36` via `/grill-me` dan `/ponytail` (tidak mengubah backend, database, atau konfigurasi produksi).
+- **Navigasi Web (`App.tsx`):** Memasang listener `__unsafe_action__` lewat `useNavigationContainerRef()` pada `Platform.OS === 'web'` untuk me-`blur()` `document.activeElement` (kecuali `noop`, `SET_PARAMS`, atau `document.body`) sebelum React Navigation mengubah state dan menetapkan `aria-hidden="true"` pada layar yang ditinggalkan.
+- **Detail Pegawai (`EmployeeDetailModal.tsx`):**
+  - Membungkus modal dalam `KepegawaianShell` (`title="Detail Pegawai"`) dengan Profile Cockpit ala web (foto via `resolveMobilePhotoUrl`/inisial, dot status, badge `PNS`/`PPPK (P3K)`/`MMP` & status, NIP terformat, daftar info termasuk seksi & resor bertingkat, serta bar aksi `Edit Data`, `Kelola Akses`, `Reset Password` sesuai izin role).
+  - Mengganti dummy ST/masa kerja/kuota cuti (`ST.12/K.18`, `2 Tahun 0 Bulan`, `12 Hari`) dengan pemanggilan API nyata (`/employees/{id}`, `/assignment-letters`, `/leaves?year=...`) berbatas `canViewSensitive` & `!isMmp`, memindahkan default tab ke **Biodata Lengkap**, menampilkan `temporary_password` saat reset password & error server jujur saat Edit, serta menarik helper kategori/penempatan bersama ke `KepegawaianShell.tsx` (`KepegawaianScreen.tsx`). Tab `Uang Makan`/`Riwayat Perubahan`, `Status & Pensiun`, serta upload foto mobile dilewati (`/ponytail`).
+- **Verifikasi (`mobile/`):**
+  - `npx tsc --noEmit`: exit `0`.
+  - `npx eslint` (`--max-warnings=0` pada 7 berkas tersentuh/baru): exit `0` (`0` warning/error).
+  - `npx jest` (`App.test.tsx`, `KepegawaianScreen.test.tsx`, `EmployeeDetailModal.test.tsx`, `KepegawaianTabs.test.tsx` `--no-cache`): **4 suite / 10 tes lulus**.
+  - **Batas cakupan:** Belum menjalankan build aplikasi penuh, Playwright E2E live, pemeriksaan piksel visual, atau pengujian perangkat fisik.
+- **Graphify & Status Git:** Graph kode diperbarui (`graphify update .`): **15.939 node, 30.187 edge, 1.046 komunitas** (AST tanpa LLM). Perubahan disimpan sebagai commit lokal pada `codex/portal-security-pentest`; belum push/merge/deploy.

@@ -13,6 +13,46 @@ import {
 /** Official Kepegawaian module palette (docs/DESIGN_SYSTEM_COLORS.md) paired with Portal shell rhythm. */
 export const KEPEGAWAIAN_BLUE_BACKING = "#1e40af";
 
+export type EmployeeCategory = "PNS" | "PPPK" | "MMP";
+
+export function resolveEmployeeCategory(emp: any): EmployeeCategory {
+  const rawJenis = String(emp?.jenis_pegawai || emp?.category || "").toUpperCase();
+  if (rawJenis === "MMP" || rawJenis === "PPPK" || rawJenis === "PNS") return rawJenis;
+  const cleanNip = String(emp?.nip || "").replace(/\s+/g, "").toUpperCase();
+  if (emp?.is_mmp || cleanNip.startsWith("MMP-")) return "MMP";
+  const gol = String(emp?.pangkat_golongan || emp?.rankGrade || "").toLowerCase();
+  const jab = String(emp?.jabatan || emp?.position || "").toLowerCase();
+  if (
+    emp?.is_pppk ||
+    (cleanNip.length >= 14 && cleanNip.slice(12, 14) === "21") ||
+    gol.includes("pppk") ||
+    gol.includes("p3k") ||
+    gol.startsWith("golongan ") ||
+    jab.includes("pppk")
+  ) {
+    return "PPPK";
+  }
+  return "PNS";
+}
+
+export function splitEmployeePlacement(emp: any): { unitName: string; resorName?: string } {
+  const rawResor = typeof emp?.resor === "string" ? emp.resor.trim() : "";
+  const resorName = emp?.location?.parent
+    ? emp.location.name
+    : rawResor && rawResor !== "-"
+    ? rawResor
+    : typeof emp?.resorUnit === "string" && emp.resorUnit.trim()
+    ? emp.resorUnit.trim()
+    : undefined;
+  const unitName =
+    emp?.location?.parent?.name ||
+    emp?.location?.name ||
+    emp?.satuan_kerja ||
+    emp?.workUnit ||
+    "Balai KSDA Kaltim";
+  return { unitName, resorName };
+}
+
 const KEPEGAWAIAN_SURFACES: Record<"light" | "dark", Partial<ThemeColors>> = {
   light: {
     bgDark: "#eff6ff",

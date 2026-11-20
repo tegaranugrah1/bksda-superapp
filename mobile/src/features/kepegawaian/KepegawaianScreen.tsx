@@ -13,14 +13,19 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
-import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
+import {
+  KepegawaianShell,
+  useKepegawaianTheme,
+  resolveEmployeeCategory,
+  splitEmployeePlacement,
+  type EmployeeCategory,
+} from "./KepegawaianShell";
 
 import { EmployeeDetailModal } from "./EmployeeDetailModal";
 import { EmployeeAccessModal } from "./EmployeeAccessModal";
 import { useAuth } from "../auth/AuthProvider";
 import { apiClient } from "../../lib/api/client";
 
-type EmployeeCategory = "PNS" | "PPPK" | "MMP";
 type EmployeeFilterKey = "all" | "pns" | "pppk" | "mmp" | "inactive" | "trashed";
 
 interface EmployeeCounts {
@@ -47,26 +52,6 @@ interface EmployeeItem {
   role?: string;
   accessModules?: string[];
   isActive?: boolean;
-}
-
-function resolveEmployeeCategory(emp: any): EmployeeCategory {
-  const rawJenis = String(emp?.jenis_pegawai || "").toUpperCase();
-  if (rawJenis === "MMP" || rawJenis === "PPPK" || rawJenis === "PNS") return rawJenis;
-  const cleanNip = String(emp?.nip || "").replace(/\s+/g, "").toUpperCase();
-  if (emp?.is_mmp || cleanNip.startsWith("MMP-")) return "MMP";
-  const gol = String(emp?.pangkat_golongan || "").toLowerCase();
-  const jab = String(emp?.jabatan || "").toLowerCase();
-  if (
-    emp?.is_pppk ||
-    (cleanNip.length >= 14 && cleanNip.slice(12, 14) === "21") ||
-    gol.includes("pppk") ||
-    gol.includes("p3k") ||
-    gol.startsWith("golongan ") ||
-    jab.includes("pppk")
-  ) {
-    return "PPPK";
-  }
-  return "PNS";
 }
 
 interface KepegawaianScreenProps {
@@ -150,20 +135,15 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
             !String(emp.nama_lengkap || emp.name || "").toLowerCase().includes("administrator")
           )
           .map((emp: any) => {
-            const rawResor = typeof emp.resor === "string" ? emp.resor.trim() : "";
-            const resorUnit = emp.location?.parent
-              ? emp.location.name
-              : rawResor && rawResor !== "-"
-              ? rawResor
-              : undefined;
+            const { unitName, resorName } = splitEmployeePlacement(emp);
             return {
               id: emp.id,
               name: emp.nama_lengkap || emp.name,
               nip: emp.nip || "-",
               category: resolveEmployeeCategory(emp),
               position: emp.jabatan || "Staf BKSDA",
-              workUnit: emp.location?.parent?.name || emp.location?.name || emp.satuan_kerja || "Balai KSDA Kaltim",
-              resorUnit,
+              workUnit: unitName,
+              resorUnit: resorName,
               locationId: emp.location_id ?? null,
               rankGrade: emp.pangkat_golongan || undefined,
               remainingLeaveDays: emp.sisa_cuti ?? undefined,
