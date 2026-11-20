@@ -289,7 +289,7 @@ function buildSuratTugasHtml(data: PratinjauSuratTugasItem): string {
     <html>
     <head>
       <meta charset="utf-8">
-      <meta name="viewport" content="width=210mm, initial-scale=0.42, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes">
+      <meta name="viewport" content="width=820, initial-scale=0.42, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes">
       <style>
         * { box-sizing: border-box; }
         html, body {

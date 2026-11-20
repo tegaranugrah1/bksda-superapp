@@ -2,6 +2,7 @@
 import React from "react";
 import { StyleSheet } from "react-native";
 import renderer, { act } from "react-test-renderer";
+import * as DocumentPicker from "expo-document-picker";
 import { ThemeProvider } from "@/theme/ThemeContext";
 import { apiClient } from "@/lib/api/client";
 import { InboxSuratCutiScreen } from "../screens/InboxSuratCutiScreen";
@@ -22,9 +23,14 @@ jest.mock("@react-navigation/native", () => {
 jest.mock("@/lib/api/client", () => ({
   apiClient: {
     get: jest.fn(),
+    post: jest.fn(),
     put: jest.fn(),
     delete: jest.fn(),
   },
+}));
+
+jest.mock("expo-document-picker", () => ({
+  getDocumentAsync: jest.fn(),
 }));
 
 jest.mock("@/hooks/useForegroundRefresh", () => ({
@@ -35,18 +41,22 @@ jest.mock("@/hooks/useReverbRefresh", () => ({
   useReverbRefresh: jest.fn(),
 }));
 
+const mockFormulirModalSpy = jest.fn();
 jest.mock("@/components/FormulirCutiPrintModal", () => {
   const React = require("react");
   const { View, Text } = require("react-native");
   return {
-    FormulirCutiPrintModal: (props: any) =>
-      props.visible
+    calculateMasaKerja: () => "1 Tahun 0 Bulan",
+    FormulirCutiPrintModal: (props: any) => {
+      mockFormulirModalSpy(props);
+      return props.visible
         ? React.createElement(
             View,
             { testID: "mock-formulir-cuti-modal" },
-            React.createElement(Text, null, props.data?.employee?.nama_lengkap || "")
+            React.createElement(Text, null, `${props.mode || "formulir"}:${props.data?.employee?.nama_lengkap || ""}`)
           )
-        : null,
+        : null;
+    },
   };
 });
 
@@ -65,16 +75,37 @@ jest.mock("../components/EditCutiModal", () => {
   };
 });
 
+const mockLeaveScanSpy = jest.fn();
+jest.mock("@/features/dashboard/PortalLeaveModals", () => {
+  const React = require("react");
+  const { View, Text } = require("react-native");
+  return {
+    PortalLeaveScanModal: (props: any) => {
+      mockLeaveScanSpy(props);
+      return props.leaveScanModal?.visible
+        ? React.createElement(
+            View,
+            { testID: "mock-leave-scan-modal" },
+            React.createElement(Text, null, props.leaveScanModal?.fileName || props.leaveScanModal?.title || "")
+          )
+        : null;
+    },
+  };
+});
+
 const SAMPLE_REQUESTS = [
   {
     id: 101,
     nomor_pengajuan: null,
     jenis_cuti: "Cuti Tahunan",
     status: "PENGAJUAN",
-    tanggal_mulai: "2026-11-19",
-    tanggal_selesai: "2026-11-19",
-    jumlah_hari: 1,
+    tanggal_mulai: "2026-11-11",
+    tanggal_selesai: "2026-11-13",
+    jumlah_hari: 3,
     alasan_cuti: "Keperluan Keluarga",
+    sisa_n0: 12,
+    sisa_n1: 0,
+    sisa_n2: 0,
     employee: {
       nama_lengkap: "Tegar Anugrah, A.Md.Kom.",
       nip: "199907072025061006",
@@ -84,10 +115,13 @@ const SAMPLE_REQUESTS = [
   {
     id: 102,
     nomor_pengajuan: "SI.325/K.18/TU/PEG.11.01/B/11/2026",
+    surat_keluar_id: 22,
     surat_keluar: {
       id: 22,
       no_surat: "SI.325/K.18/TU/PEG.11.01/B/11/2026",
     },
+    scan_formulir_path: "cuti_scans/formulir/form.pdf",
+    scan_formulir_nama: "form-cuti-102.pdf",
     jenis_cuti: "Cuti Tahunan",
     status: "DISETUJUI",
     tanggal_mulai: "2026-11-23",
@@ -116,25 +150,106 @@ function collectText(node: any): string {
 
 async function flushPromises() {
   await act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 0));
+    await new Promise((resolve) => setTimeout(resolve, 20));
+  });
+}
+
+function installDefaultGetMock(overrideList?: { data: any; meta?: any; summary_counts?: any }) {
+  (apiClient.get as jest.Mock).mockImplementation((url: string, config?: any) => {
+    if (url === "/kepegawaian/leave-requests") {
+      if (overrideList) {
+        return Promise.resolve({
+          data: {
+            ...overrideList,
+            meta: overrideList.meta
+              ? { ...overrideList.meta, current_page: config?.params?.page ?? 1 }
+              : undefined,
+          },
+        });
+      }
+      return Promise.resolve({
+        data: {
+          data: SAMPLE_REQUESTS,
+          current_page: 1,
+          last_page: 1,
+          total: 2,
+        },
+      });
+    }
+    if (url.endsWith("/preview-surat-izin")) {
+      return Promise.resolve({
+        data: {
+          suggested_tanggal_surat: "2026-11-20",
+          default_catatan: "Sisa Cuti = 9 Hari",
+          components: {
+            nomor_urut: "326",
+            kode_unit: "/K.18/TU/",
+            klasifikasi: "PEG.11.01",
+            bulan_tahun: "/B/11/2026",
+          },
+          default_components: {
+            nomor_urut: "326",
+            kode_unit: "/K.18/TU/",
+            klasifikasi: "PEG.11.01",
+            bulan_tahun: "/B/11/2026",
+          },
+        },
+      });
+    }
+    if (url.includes("/scan-formulir") || url.includes("/scan-surat-izin")) {
+      return Promise.resolve({
+        data: {
+          mime_type: "image/png",
+          file_name: "form-cuti-102.png",
+          data_url: "data:image/png;base64,AA==",
+        },
+      });
+    }
+    if (url === "/kepegawaian/employees") {
+      return Promise.resolve({
+        data: {
+          data: [
+            {
+              id: 55,
+              nama_lengkap: "Budi Santoso",
+              nip: "199001012020011001",
+              jenis_pegawai: "PNS",
+              satuan_kerja: "Balai KSDA Kaltim",
+            },
+          ],
+        },
+      });
+    }
+    if (url === "/kepegawaian/leave-types") {
+      return Promise.resolve({
+        data: {
+          data: [
+            { id: 1, nama: "Cuti Tahunan", kode: "CT", hitung_hari: "hari_kerja", potong_kuota_tahunan: true, maks_hari: null },
+          ],
+          holiday_dates: ["2026-12-25"],
+        },
+      });
+    }
+    if (url === "/kepegawaian/employees/55/leaves") {
+      return Promise.resolve({
+        data: { data: { sisa_cuti_tersedia: 12 } },
+      });
+    }
+    return Promise.resolve({ data: {} });
   });
 }
 
 describe("InboxSuratCutiScreen", () => {
   beforeEach(() => {
     jest.clearAllMocks();
-    (apiClient.get as jest.Mock).mockResolvedValue({
-      data: {
-        data: SAMPLE_REQUESTS,
-        current_page: 1,
-        last_page: 1,
-        total: 2,
-      },
-    });
+    installDefaultGetMock();
+    (apiClient.post as jest.Mock).mockResolvedValue({ data: { data: {} } });
     (apiClient.put as jest.Mock).mockResolvedValue({ data: { ok: true } });
+    (apiClient.delete as jest.Mock).mockResolvedValue({ data: { data: {} } });
+    (DocumentPicker.getDocumentAsync as jest.Mock).mockResolvedValue({ canceled: true, assets: [] });
   });
 
-  it("renders Kepegawaian palette header, floating title card, search/filters, and toggles dark mode", async () => {
+  it("renders Indonesian dates (11 Nov 2026 s/d 13 Nov 2026), header palette, and toggles dark mode", async () => {
     let tree: renderer.ReactTestRenderer;
     await act(async () => {
       tree = renderer.create(
@@ -152,6 +267,7 @@ describe("InboxSuratCutiScreen", () => {
 
     const filterSemua = tree!.root.findByProps({ testID: "inbox-cuti-filter-Semua" });
     const pagination = tree!.root.findByProps({ testID: "inbox-cuti-pagination" });
+    const fullText = collectText(tree!.root);
 
     expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#1e40af");
     expect(StyleSheet.flatten(body.props.style).backgroundColor).toBe("#eff6ff");
@@ -162,13 +278,21 @@ describe("InboxSuratCutiScreen", () => {
     expect(StyleSheet.flatten(filterSemua.props.style).flex).toBe(1);
     expect(filterSemua.findAllByType("View" as any).length).toBe(1);
     expect(collectText(pagination)).toContain("Hal 1 dari 1");
-    expect(collectText(tree!.root)).toContain("11 Hari Kerja");
-    expect(collectText(tree!.root)).toContain("SI.325/K.18/TU/PEG.11.01/B/11/2026");
-    expect(collectText(tree!.root)).toContain("Belum Ada Nomor Surat Izin");
-    expect(collectText(tree!.root)).not.toContain("Polisi Kehutanan Terampil");
-    expect(collectText(tree!.root)).not.toContain("Pranata Komputer Terampil");
-    expect(collectText(tree!.root)).toContain("Kembalikan");
-    expect(collectText(tree!.root)).not.toContain("Kembalikan Pengajuan");
+    expect(fullText).toContain("11 Nov 2026 s/d 13 Nov 2026");
+    expect(fullText).toContain("23 Nov 2026 s/d 7 Des 2026");
+    expect(fullText).toContain("11 Hari Kerja");
+    expect(fullText).toContain("SI.325/K.18/TU/PEG.11.01/B/11/2026");
+    expect(fullText).toContain("Belum Ada Nomor Surat Izin");
+    expect(fullText).not.toContain("Polisi Kehutanan Terampil");
+    expect(fullText).not.toContain("Pranata Komputer Terampil");
+    expect(tree!.root.findByProps({ testID: "inbox-cuti-approve-btn-101" })).toBeTruthy();
+    expect(tree!.root.findByProps({ testID: "inbox-cuti-reject-btn-101" })).toBeTruthy();
+    expect(tree!.root.findAllByProps({ testID: "inbox-cuti-approve-btn-102" }).length).toBe(0);
+    expect(tree!.root.findAllByProps({ testID: "inbox-cuti-reject-btn-102" }).length).toBe(0);
+    expect(tree!.root.findAllByProps({ testID: "inbox-cuti-berkas-btn-101" }).length).toBe(0);
+    expect(tree!.root.findByProps({ testID: "inbox-cuti-berkas-btn-102" })).toBeTruthy();
+    expect(tree!.root.findByProps({ testID: "inbox-cuti-more-btn-101" })).toBeTruthy();
+    expect(tree!.root.findByProps({ testID: "inbox-cuti-more-btn-102" })).toBeTruthy();
 
     const themeBtn = tree!.root.findByProps({ testID: "kepegawaian-theme-btn" });
     await act(async () => {
@@ -181,26 +305,22 @@ describe("InboxSuratCutiScreen", () => {
     });
   });
 
-  it("filters cards by status tab, reads normalized meta pagination (716 total / 72 pages), and triggers search query", async () => {
-    (apiClient.get as jest.Mock).mockImplementation((_url: string, config?: any) =>
-      Promise.resolve({
-        data: {
-          data: SAMPLE_REQUESTS,
-          meta: {
-            current_page: config?.params?.page ?? 1,
-            last_page: 72,
-            per_page: 10,
-            total: 716,
-          },
-          summary_counts: {
-            all: 716,
-            PENGAJUAN: 12,
-            DISETUJUI: 699,
-            DITOLAK: 5,
-          },
-        },
-      })
-    );
+  it("filters cards by status tab and year, reads meta pagination (716 total / 72 pages), and triggers search", async () => {
+    installDefaultGetMock({
+      data: SAMPLE_REQUESTS,
+      meta: {
+        current_page: 1,
+        last_page: 72,
+        per_page: 10,
+        total: 716,
+      },
+      summary_counts: {
+        all: 716,
+        PENGAJUAN: 12,
+        DISETUJUI: 699,
+        DITOLAK: 5,
+      },
+    });
 
     let tree: renderer.ReactTestRenderer;
     await act(async () => {
@@ -247,6 +367,15 @@ describe("InboxSuratCutiScreen", () => {
     expect(tree!.root.findAllByProps({ testID: "inbox-cuti-card-101" }).length).toBe(0);
     expect(tree!.root.findByProps({ testID: "inbox-cuti-card-102" })).toBeTruthy();
 
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-year-trigger" }).props.onPress();
+    });
+    const year2026Btn = tree!.root.findByProps({ testID: "inbox-cuti-year-2026" });
+    await act(async () => {
+      year2026Btn.props.onPress();
+    });
+    await flushPromises();
+
     const searchInput = tree!.root.findByProps({ testID: "inbox-cuti-search-input" });
     await act(async () => {
       searchInput.props.onChangeText("Rara");
@@ -259,6 +388,7 @@ describe("InboxSuratCutiScreen", () => {
         per_page: 10,
         search: "Rara",
         status: "DISETUJUI",
+        year: "2026",
       },
     });
     await act(async () => {
@@ -266,7 +396,7 @@ describe("InboxSuratCutiScreen", () => {
     });
   });
 
-  it("executes status approval confirmation and opens Form Cuti / Edit modals", async () => {
+  it("supports web-parity actions: Approve & Generate SI, Reject, Revert, Delete, Edit, Form Cuti", async () => {
     let tree: renderer.ReactTestRenderer;
     await act(async () => {
       tree = renderer.create(
@@ -277,43 +407,165 @@ describe("InboxSuratCutiScreen", () => {
     });
     await flushPromises();
 
-    const pengajuanCard = tree!.root.findByProps({ testID: "inbox-cuti-card-101" });
-    const touchables = pengajuanCard.findAll(
-      (n) => typeof n.props?.onPress === "function" && String(n.type) !== "View"
-    );
-
-    const formBtn = touchables.find((b) => collectText(b).includes("Form Cuti"));
-    expect(formBtn).toBeTruthy();
     await act(async () => {
-      formBtn!.props.onPress();
+      tree!.root.findByProps({ testID: "inbox-cuti-form-btn-101" }).props.onPress();
     });
     expect(tree!.root.findByProps({ testID: "mock-formulir-cuti-modal" })).toBeTruthy();
+    expect(collectText(tree!.root.findByProps({ testID: "mock-formulir-cuti-modal" }))).toContain("formulir:Tegar Anugrah");
 
-    const editBtn = touchables.find((b) => collectText(b).trim() === "Edit");
-    expect(editBtn).toBeTruthy();
     await act(async () => {
-      editBtn!.props.onPress();
+      tree!.root.findByProps({ testID: "inbox-cuti-more-btn-101" }).props.onPress();
+    });
+    const moreModal101 = tree!.root.findByProps({ testID: "inbox-cuti-more-modal" });
+    expect(collectText(moreModal101)).toContain("Setujui & Terbitkan Surat");
+    await act(async () => {
+      tree!.root.findByProps({ testID: "more-action-edit" }).props.onPress();
     });
     expect(tree!.root.findByProps({ testID: "mock-edit-cuti-modal" })).toBeTruthy();
 
-    const approveBtn = touchables.find((b) => collectText(b).includes("Setujui"));
-    expect(approveBtn).toBeTruthy();
+    // Approve & Generate Surat Izin
     await act(async () => {
-      approveBtn!.props.onPress();
+      tree!.root.findByProps({ testID: "inbox-cuti-approve-btn-101" }).props.onPress();
     });
-    expect(collectText(tree!.root)).toContain("Konfirmasi Persetujuan Cuti");
+    await flushPromises();
+    expect(apiClient.get).toHaveBeenCalledWith("/kepegawaian/leave-requests/101/preview-surat-izin");
+    expect(collectText(tree!.root)).toContain("SI.326/K.18/TU/PEG.11.01/B/11/2026");
 
-    const allTouchables = tree!.root.findAll(
-      (n) => typeof n.props?.onPress === "function" && collectText(n).includes("Ya, Lanjutkan")
-    );
     await act(async () => {
-      allTouchables[0].props.onPress();
+      tree!.root.findByProps({ testID: "inbox-cuti-approve-submit" }).props.onPress();
+    });
+    await flushPromises();
+    expect(apiClient.post).toHaveBeenCalledWith("/kepegawaian/leave-requests/101/generate-surat-izin", {
+      nomor_surat: "SI.326/K.18/TU/PEG.11.01/B/11/2026",
+      catatan_atasan: "Sisa Cuti = 9 Hari",
+      tanggal_surat: "2026-11-20",
+    });
+
+    // Reject 101
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-reject-btn-101" }).props.onPress();
+    });
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-confirm-proceed" }).props.onPress();
+    });
+    await flushPromises();
+    expect(apiClient.put).toHaveBeenCalledWith("/kepegawaian/leave-requests/101/status", {
+      status: "DITOLAK",
+    });
+
+    // Revert 102 via ••• menu
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-more-btn-102" }).props.onPress();
+    });
+    const moreModal102 = tree!.root.findByProps({ testID: "inbox-cuti-more-modal" });
+    const moreText102 = collectText(moreModal102);
+    expect(moreText102).toContain("Generate Ulang Surat");
+    expect(moreText102).toContain("Kembalikan ke Pengajuan");
+    await act(async () => {
+      tree!.root.findByProps({ testID: "more-action-revert" }).props.onPress();
+    });
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-confirm-proceed" }).props.onPress();
+    });
+    await flushPromises();
+    expect(apiClient.put).toHaveBeenCalledWith("/kepegawaian/leave-requests/102/status", {
+      status: "PENGAJUAN",
+    });
+
+    // Delete 101 via ••• menu
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-more-btn-101" }).props.onPress();
+    });
+    await act(async () => {
+      tree!.root.findByProps({ testID: "more-action-delete" }).props.onPress();
+    });
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-confirm-proceed" }).props.onPress();
+    });
+    await flushPromises();
+    expect(apiClient.delete).toHaveBeenCalledWith("/kepegawaian/leave-requests/101");
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it("handles Berkas modal (Digital TTE preview, Scan Formulir, Delete Scan) and Catat Surat Izin", async () => {
+    let tree: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <InboxSuratCutiScreen />
+        </ThemeProvider>
+      );
     });
     await flushPromises();
 
-    expect(apiClient.put).toHaveBeenCalledWith("/kepegawaian/leave-requests/101/status", {
-      status: "DISETUJUI",
+    // Open Berkas on 102 -> open Digital TTE preview
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-berkas-btn-102" }).props.onPress();
     });
+    await act(async () => {
+      tree!.root.findByProps({ testID: "berkas-action-digital-tte" }).props.onPress();
+    });
+    expect(collectText(tree!.root.findByProps({ testID: "mock-formulir-cuti-modal" }))).toContain("surat_izin:Rara Nieng Zulaikhah");
+
+    // Open Berkas on 102 -> open Scan Formulir via usePortalLeaveActions
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-berkas-btn-102" }).props.onPress();
+    });
+    await act(async () => {
+      tree!.root.findByProps({ testID: "berkas-action-scan-formulir" }).props.onPress();
+    });
+    await flushPromises();
+    expect(apiClient.get).toHaveBeenCalledWith("/kepegawaian/leave-requests/102/scan-formulir", {
+      params: { preview: 1 },
+    });
+    expect(tree!.root.findByProps({ testID: "mock-leave-scan-modal" })).toBeTruthy();
+
+    // Open Berkas on 102 -> delete scan formulir
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-berkas-btn-102" }).props.onPress();
+    });
+    await act(async () => {
+      tree!.root.findByProps({ testID: "berkas-delete-formulir" }).props.onPress();
+    });
+    await flushPromises();
+    expect(apiClient.delete).toHaveBeenCalledWith("/kepegawaian/leave-requests/102/scan", {
+      params: { type: "formulir" },
+    });
+
+    // Open Catat SI modal -> pick employee -> fill nomor -> submit
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-catat-btn" }).props.onPress();
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+    });
+    await flushPromises();
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: "catat-emp-item-55" }).props.onPress();
+    });
+    await flushPromises();
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: "catat-nomor-input" }).props.onChangeText("SI.99/K.18/TU/PEG.11.01/B/11/2026");
+      tree!.root.findByProps({ testID: "catat-mulai-input" }).props.onChangeText("2026-11-11");
+      tree!.root.findByProps({ testID: "catat-selesai-input" }).props.onChangeText("2026-11-13");
+    });
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: "inbox-cuti-catat-submit" }).props.onPress();
+    });
+    await flushPromises();
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/kepegawaian/employees/55/leave-records",
+      expect.any(FormData),
+      { headers: { "Content-Type": "multipart/form-data" } }
+    );
+
     await act(async () => {
       tree!.unmount();
     });

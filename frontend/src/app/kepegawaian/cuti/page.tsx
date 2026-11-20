@@ -40,6 +40,22 @@ import {
 } from "./_components/CutiModals";
 import { CatatSuratIzinModal } from "./_components/CatatSuratIzinModal";
 
+const SHORT_MONTHS_ID = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
+
+function formatDateIndo(dateStr?: string | null): string {
+  if (!dateStr) return "-";
+  const parts = String(dateStr).split("T")[0].trim().split("-");
+  if (parts.length === 3) {
+    const year = parseInt(parts[0], 10);
+    const monthIdx = parseInt(parts[1], 10) - 1;
+    const day = parseInt(parts[2], 10);
+    if (!isNaN(year) && !isNaN(monthIdx) && !isNaN(day) && monthIdx >= 0 && monthIdx < 12) {
+      return `${day} ${SHORT_MONTHS_ID[monthIdx]} ${year}`;
+    }
+  }
+  return dateStr;
+}
+
 function notifyLeaveSync(status?: string, id?: number) {
   try {
     if (typeof window !== "undefined" && typeof BroadcastChannel !== "undefined") {
@@ -586,7 +602,7 @@ export default function InboxSuratCutiPage() {
                     {/* Masa Pelaksanaan */}
                     <td className="py-3 px-2 align-top w-[1%] whitespace-nowrap">
                       <div className="font-bold text-[var(--ds-fg)] leading-tight">
-                        {item.tanggal_mulai} s/d {item.tanggal_selesai}
+                        {formatDateIndo(item.tanggal_mulai)} s/d {formatDateIndo(item.tanggal_selesai)}
                       </div>
                       <div className="text-xs font-semibold text-[var(--ds-fg-muted)] mt-1 leading-tight">
                         {item.jumlah_hari} Hari
@@ -680,6 +696,7 @@ export default function InboxSuratCutiPage() {
                         const st = (item.status || "PENGAJUAN").toUpperCase();
                         const isApproved = st === "DISETUJUI" || st === "APPROVED";
                         const isRejected = st === "DITOLAK" || st === "REJECTED";
+                        const isPending = st === "PENGAJUAN" || st === "PENDING";
                         const hasDigitalSurat = !!(item.surat_keluar_id || item.surat_keluar);
                         const hasSuratIzin = !!(item.scan_surat_izin_path || item.scan_surat_path);
                         const hasFormulir = !!item.scan_formulir_path;
@@ -687,7 +704,41 @@ export default function InboxSuratCutiPage() {
 
                         return (
                           <div data-module="kepegawaian" className="kpg-ui inline-flex items-center justify-end gap-1">
-                            {/* 1. Berkas Dropdown Menu */}
+                            {/* 0. Approve & Reject explicit buttons when still PENGAJUAN */}
+                            {isPending && canWrite && (
+                              <>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={toggleStatusMutation.isPending || approveMutation.isPending}
+                                  onClick={() => {
+                                    setApproveMode("approve");
+                                    setApproveItem(item);
+                                  }}
+                                  className="h-8 px-2 text-xs font-semibold rounded-lg gap-1 shadow-xs transition-colors cursor-pointer bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border-[var(--ds-status-success-border)]"
+                                  title="Setujui & Terbitkan Surat Izin Cuti"
+                                >
+                                  <CheckCircle2 className="w-4 h-4 text-[var(--ds-status-success-fg)]" />
+                                  Setujui
+                                </Button>
+                                <Button
+                                  type="button"
+                                  variant="outline"
+                                  size="sm"
+                                  disabled={toggleStatusMutation.isPending || approveMutation.isPending}
+                                  onClick={() => handleRejectLeave(item)}
+                                  className="h-8 px-2 text-xs font-semibold rounded-lg gap-1 shadow-xs transition-colors cursor-pointer bg-[var(--ds-status-danger-bg)] text-[var(--ds-status-danger-fg)] border-[var(--ds-status-danger-border)]"
+                                  title="Tolak Pengajuan Cuti"
+                                >
+                                  <XCircle className="w-4 h-4 text-[var(--ds-status-danger-fg)]" />
+                                  Tolak
+                                </Button>
+                              </>
+                            )}
+
+                            {/* 1. Berkas Dropdown Menu (only after DISETUJUI) */}
+                            {isApproved && (
                             <DropdownMenu>
                               <DropdownMenuTrigger asChild
                                       onPointerDownCapture={(event) => { viewerTriggerRef.current = event.currentTarget; }}
@@ -825,6 +876,7 @@ export default function InboxSuratCutiPage() {
                                 )}
                               </DropdownMenuContent>
                             </DropdownMenu>
+                            )}
 
                             {/* 2. View/Print Form */}
                             <Button

@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState } from "react";
 import {
   Modal,
   View,
@@ -12,7 +12,8 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { apiClient } from "@/lib/api/client";
-import { LeaveRequestPrintData } from "@/components/FormulirCutiPrintModal";
+import { calculateMasaKerja, type LeaveRequestPrintData } from "@/components/FormulirCutiPrintModal";
+import { useKepegawaianTheme } from "../KepegawaianShell";
 
 interface EditCutiModalProps {
   visible: boolean;
@@ -27,6 +28,7 @@ const JENIS_CUTI_OPTIONS = [
   "Cuti Sakit",
   "Cuti Melahirkan",
   "Cuti Karena Alasan Penting",
+  "Cuti Bersama",
   "Cuti di Luar Tanggungan Negara",
 ];
 
@@ -36,46 +38,64 @@ export const EditCutiModal: React.FC<EditCutiModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const [jenisCuti, setJenisCuti] = useState("Cuti Tahunan");
-  const [alasanCuti, setAlasanCuti] = useState("");
-  const [tanggalMulai, setTanggalMulai] = useState("");
-  const [tanggalSelesai, setTanggalSelesai] = useState("");
-  const [alamat, setAlamat] = useState("");
-  const [telepon, setTelepon] = useState("");
-  const [masaKerja, setMasaKerja] = useState("");
+  if (!data) return null;
+  return (
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
+      <EditCutiForm
+        key={`${data.id ?? "edit"}-${visible ? 1 : 0}`}
+        data={data}
+        onClose={onClose}
+        onSuccess={onSuccess}
+      />
+    </Modal>
+  );
+};
+
+const EditCutiForm: React.FC<{
+  data: LeaveRequestPrintData;
+  onClose: () => void;
+  onSuccess: () => void;
+}> = ({ data, onClose, onSuccess }) => {
+  const { colors } = useKepegawaianTheme();
+  const [nomorPengajuan, setNomorPengajuan] = useState(data.nomor_pengajuan || data.surat_keluar?.no_surat || "");
+  const [jenisCuti, setJenisCuti] = useState(data.jenis_cuti || "Cuti Tahunan");
+  const [alasanCuti, setAlasanCuti] = useState(data.alasan_cuti || "");
+  const [tanggalMulai, setTanggalMulai] = useState(data.tanggal_mulai || "");
+  const [tanggalSelesai, setTanggalSelesai] = useState(data.tanggal_selesai || "");
+  const [alamat, setAlamat] = useState(data.alamat_menjalankan_cuti || "");
+  const [telepon, setTelepon] = useState(data.telepon || "");
+  const [masaKerja, setMasaKerja] = useState(
+    data.masa_kerja || calculateMasaKerja(data.employee?.nip, data.employee?.nama_lengkap)
+  );
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  useEffect(() => {
-    if (data) {
-      setJenisCuti(data.jenis_cuti || "Cuti Tahunan");
-      setAlasanCuti(data.alasan_cuti || "");
-      setTanggalMulai(data.tanggal_mulai || "");
-      setTanggalSelesai(data.tanggal_selesai || "");
-      setAlamat(data.alamat_menjalankan_cuti || "");
-      setTelepon(data.telepon || "");
-      setMasaKerja(data.masa_kerja || "");
-    }
-  }, [data]);
-
-  if (!data) return null;
+  const jenisOptions = JENIS_CUTI_OPTIONS.includes(jenisCuti)
+    ? JENIS_CUTI_OPTIONS
+    : [jenisCuti, ...JENIS_CUTI_OPTIONS];
 
   const handleSubmit = async () => {
     if (!alasanCuti.trim()) {
+      setErrorMsg("Mohon isi alasan permohonan cuti.");
       Alert.alert("Form Tidak Lengkap", "Mohon isi alasan permohonan cuti.");
       return;
     }
     if (!alamat.trim()) {
+      setErrorMsg("Mohon isi alamat menjalankan cuti.");
       Alert.alert("Form Tidak Lengkap", "Mohon isi alamat menjalankan cuti.");
       return;
     }
     if (!tanggalMulai || !tanggalSelesai) {
+      setErrorMsg("Mohon tentukan tanggal mulai & selesai cuti.");
       Alert.alert("Form Tidak Lengkap", "Mohon tentukan tanggal mulai & selesai cuti.");
       return;
     }
 
+    setErrorMsg(null);
     setIsSubmitting(true);
     try {
       await apiClient.put(`/kepegawaian/leave-requests/${data.id}`, {
+        nomor_pengajuan: nomorPengajuan.trim() || null,
         jenis_cuti: jenisCuti,
         alasan_cuti: alasanCuti.trim(),
         tanggal_mulai: tanggalMulai,
@@ -92,7 +112,8 @@ export const EditCutiModal: React.FC<EditCutiModalProps> = ({
       onSuccess();
       onClose();
     } catch (err: any) {
-      const msg = err.response?.data?.message || err.response?.data?.error || "Gagal mengedit pengajuan cuti.";
+      const msg = err.response?.data?.message || err.response?.data?.error || err.message || "Gagal mengedit pengajuan cuti.";
+      setErrorMsg(msg);
       Alert.alert("Gagal Edit", msg);
     } finally {
       setIsSubmitting(false);
@@ -100,36 +121,67 @@ export const EditCutiModal: React.FC<EditCutiModalProps> = ({
   };
 
   return (
-    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
-      <View style={styles.overlay}>
-        <View style={styles.contentContainer}>
+    <View style={styles.overlay}>
+        <View style={[styles.contentContainer, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, borderWidth: 1 }]}>
           {/* Header */}
-          <View style={styles.header}>
-            <View>
-              <Text style={styles.headerTitle}>Edit Pengajuan Cuti</Text>
-              <Text style={styles.headerSubtitle}>
+          <View style={[styles.header, { borderBottomColor: colors.glassBorder }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.headerTitle, { color: colors.textDark }]}>Edit Pengajuan Cuti</Text>
+              <Text style={[styles.headerSubtitle, { color: colors.textMuted }]}>
                 Pegawai: {data.employee?.nama_lengkap || "-"}
               </Text>
             </View>
-            <TouchableOpacity style={styles.closeBtn} onPress={onClose}>
-              <Ionicons name="close" size={22} color="#64748b" />
+            <TouchableOpacity style={[styles.closeBtn, { backgroundColor: colors.surfaceMuted }]} onPress={onClose}>
+              <Ionicons name="close" size={22} color={colors.textMuted} />
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
+            {errorMsg ? (
+              <View style={[styles.errorBanner, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+                <Text style={[styles.errorText, { color: colors.dangerFg }]}>{errorMsg}</Text>
+              </View>
+            ) : null}
+
+            {/* 0. Nomor Surat Penetapan Resmi (SI) */}
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Nomor Surat Penetapan Resmi (SI)</Text>
+            <TextInput
+              testID="edit-cuti-nomor-input"
+              style={[styles.input, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+              placeholder="Contoh: SI.12/K.18/TU/PEG.11.01/B/11/2026"
+              placeholderTextColor={colors.textMuted}
+              value={nomorPengajuan}
+              onChangeText={setNomorPengajuan}
+            />
+            <Text style={[styles.helperText, { color: colors.textMuted }]}>
+              Kosongkan jika nomor surat izin belum diterbitkan.
+            </Text>
+
             {/* 1. Jenis Cuti */}
-            <Text style={styles.label}>1. Jenis Cuti</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>1. Jenis Cuti</Text>
             <View style={styles.chipRow}>
-              {JENIS_CUTI_OPTIONS.map((option) => {
+              {jenisOptions.map((option) => {
                 const selected = jenisCuti === option;
                 return (
                   <TouchableOpacity
                     key={option}
-                    style={[styles.chip, selected && styles.chipSelected]}
+                    style={[
+                      styles.chip,
+                      {
+                        backgroundColor: selected ? colors.accentSoft : colors.surfaceMuted,
+                        borderColor: selected ? colors.accentSoftBorder : colors.glassBorder,
+                      },
+                    ]}
                     onPress={() => setJenisCuti(option)}
                     activeOpacity={0.8}
                   >
-                    <Text style={[styles.chipText, selected && styles.chipTextSelected]}>
+                    <Text
+                      style={[
+                        styles.chipText,
+                        { color: selected ? colors.accentFg : colors.textSecondary },
+                        selected && styles.chipTextSelected,
+                      ]}
+                    >
                       {selected ? "✓ " : ""}{option}
                     </Text>
                   </TouchableOpacity>
@@ -138,13 +190,13 @@ export const EditCutiModal: React.FC<EditCutiModalProps> = ({
             </View>
 
             {/* 2. Alasan Cuti */}
-            <Text style={styles.label}>2. Alasan Cuti</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>2. Alasan Cuti</Text>
             <TextInput
-              style={[styles.input, styles.multilineInput]}
+              style={[styles.input, styles.multilineInput, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
               multiline
               numberOfLines={3}
               placeholder="Alasan permohonan cuti..."
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               value={alasanCuti}
               onChangeText={setAlasanCuti}
             />
@@ -152,21 +204,21 @@ export const EditCutiModal: React.FC<EditCutiModalProps> = ({
             {/* 3. Tanggal Mulai & Tanggal Selesai */}
             <View style={styles.dateRow}>
               <View style={{ flex: 1, marginRight: 6 }}>
-                <Text style={styles.label}>Tanggal Mulai</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Tanggal Mulai</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
                   placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.textMuted}
                   value={tanggalMulai}
                   onChangeText={setTanggalMulai}
                 />
               </View>
               <View style={{ flex: 1, marginLeft: 6 }}>
-                <Text style={styles.label}>Tanggal Selesai</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Tanggal Selesai</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
                   placeholder="YYYY-MM-DD"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.textMuted}
                   value={tanggalSelesai}
                   onChangeText={setTanggalSelesai}
                 />
@@ -174,13 +226,13 @@ export const EditCutiModal: React.FC<EditCutiModalProps> = ({
             </View>
 
             {/* 4. Alamat Menjalankan Cuti */}
-            <Text style={styles.label}>4. Alamat Menjalankan Cuti</Text>
+            <Text style={[styles.label, { color: colors.textSecondary }]}>4. Alamat Menjalankan Cuti</Text>
             <TextInput
-              style={[styles.input, styles.multilineInput]}
+              style={[styles.input, styles.multilineInput, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
               multiline
               numberOfLines={2}
               placeholder="Alamat lengkap..."
-              placeholderTextColor="#94a3b8"
+              placeholderTextColor={colors.textMuted}
               value={alamat}
               onChangeText={setAlamat}
             />
@@ -188,22 +240,22 @@ export const EditCutiModal: React.FC<EditCutiModalProps> = ({
             {/* 5. Telepon & Masa Kerja */}
             <View style={styles.dateRow}>
               <View style={{ flex: 1, marginRight: 6 }}>
-                <Text style={styles.label}>Nomor Telepon</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Nomor Telepon</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
                   placeholder="0812..."
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.textMuted}
                   keyboardType="phone-pad"
                   value={telepon}
                   onChangeText={setTelepon}
                 />
               </View>
               <View style={{ flex: 1, marginLeft: 6 }}>
-                <Text style={styles.label}>Masa Kerja</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Masa Kerja</Text>
                 <TextInput
-                  style={styles.input}
+                  style={[styles.input, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
                   placeholder="Contoh: 2 Tahun 0 Bulan"
-                  placeholderTextColor="#94a3b8"
+                  placeholderTextColor={colors.textMuted}
                   value={masaKerja}
                   onChangeText={setMasaKerja}
                 />
@@ -214,30 +266,30 @@ export const EditCutiModal: React.FC<EditCutiModalProps> = ({
           </ScrollView>
 
           {/* Footer Actions */}
-          <View style={styles.footer}>
-            <TouchableOpacity style={styles.cancelBtn} onPress={onClose}>
-              <Text style={styles.cancelBtnText}>Batal</Text>
+          <View style={[styles.footer, { borderTopColor: colors.glassBorder, backgroundColor: colors.cardBg }]}>
+            <TouchableOpacity style={[styles.cancelBtn, { backgroundColor: colors.surfaceMuted }]} onPress={onClose}>
+              <Text style={[styles.cancelBtnText, { color: colors.textSecondary }]}>Batal</Text>
             </TouchableOpacity>
 
             <TouchableOpacity
-              style={[styles.submitBtn, isSubmitting && styles.btnDisabled]}
+              testID="edit-cuti-submit-btn"
+              style={[styles.submitBtn, { backgroundColor: colors.accentSolid }, isSubmitting && styles.btnDisabled]}
               onPress={handleSubmit}
               disabled={isSubmitting}
               activeOpacity={0.8}
             >
               {isSubmitting ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={colors.accentOnSolid} />
               ) : (
                 <>
-                  <Ionicons name="save-outline" size={16} color="#ffffff" style={{ marginRight: 6 }} />
-                  <Text style={styles.submitBtnText}>Simpan Perubahan</Text>
+                  <Ionicons name="save-outline" size={16} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                  <Text style={[styles.submitBtnText, { color: colors.accentOnSolid }]}>Simpan Perubahan</Text>
                 </>
               )}
             </TouchableOpacity>
           </View>
         </View>
       </View>
-    </Modal>
   );
 };
 
@@ -248,7 +300,6 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   contentContainer: {
-    backgroundColor: "#ffffff",
     borderTopLeftRadius: 24,
     borderTopRightRadius: 24,
     maxHeight: "90%",
@@ -262,35 +313,44 @@ const styles = StyleSheet.create({
     paddingTop: 20,
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#f1f5f9",
   },
   headerTitle: {
     fontSize: 16,
-    fontWeight: "800",
-    color: "#0f172a",
+    fontWeight: "700",
   },
   headerSubtitle: {
     fontSize: 12,
-    color: "#64748b",
     marginTop: 2,
   },
   closeBtn: {
     width: 34,
     height: 34,
     borderRadius: 17,
-    backgroundColor: "#f1f5f9",
     alignItems: "center",
     justifyContent: "center",
   },
   formScroll: {
     paddingHorizontal: 20,
-    paddingTop: 16,
+    paddingTop: 14,
+  },
+  errorBanner: {
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+    marginBottom: 8,
+  },
+  errorText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  helperText: {
+    fontSize: 11,
+    marginTop: 4,
   },
   label: {
-    fontSize: 13,
+    fontSize: 12.5,
     fontWeight: "700",
-    color: "#334155",
-    marginBottom: 8,
+    marginBottom: 6,
     marginTop: 10,
   },
   chipRow: {
@@ -299,35 +359,24 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   chip: {
-    paddingVertical: 8,
+    paddingVertical: 7,
     paddingHorizontal: 12,
     borderRadius: 20,
-    backgroundColor: "#f8fafc",
     borderWidth: 1,
-    borderColor: "#e2e8f0",
-  },
-  chipSelected: {
-    backgroundColor: "#ecfdf5",
-    borderColor: "#10b981",
   },
   chipText: {
     fontSize: 12,
-    color: "#64748b",
     fontWeight: "600",
   },
   chipTextSelected: {
-    color: "#059669",
     fontWeight: "700",
   },
   input: {
     borderWidth: 1,
-    borderColor: "#cbd5e1",
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 14,
-    color: "#0f172a",
-    backgroundColor: "#ffffff",
+    fontSize: 13.5,
   },
   multilineInput: {
     textAlignVertical: "top",
@@ -344,19 +393,15 @@ const styles = StyleSheet.create({
     paddingHorizontal: 20,
     paddingTop: 14,
     borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
-    backgroundColor: "#ffffff",
   },
   cancelBtn: {
     paddingVertical: 12,
     paddingHorizontal: 20,
     borderRadius: 12,
-    backgroundColor: "#f1f5f9",
   },
   cancelBtnText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#64748b",
   },
   submitBtn: {
     flexDirection: "row",
@@ -365,14 +410,12 @@ const styles = StyleSheet.create({
     paddingVertical: 12,
     paddingHorizontal: 24,
     borderRadius: 12,
-    backgroundColor: "#2563eb",
     flex: 1,
     marginLeft: 12,
   },
   submitBtnText: {
     fontSize: 14,
     fontWeight: "700",
-    color: "#ffffff",
   },
   btnDisabled: {
     opacity: 0.6,
