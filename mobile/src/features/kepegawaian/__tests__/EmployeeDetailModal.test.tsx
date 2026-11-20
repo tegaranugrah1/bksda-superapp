@@ -450,6 +450,9 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
     expect(allText).toContain("PENGAJUAN");
     expect(allText).toContain("Menunggu Persetujuan");
     expect(allText).toContain("SEDANG DINAS");
+    const runningBadgeText = tree.root.findByProps({ children: "SEDANG DINAS" });
+    // Dot indicator next to SEDANG DINAS must not render in Detail Pegawai
+    expect(runningBadgeText.parent?.children).toHaveLength(1);
     expect(allText).toContain("SELESAI & LAPOR");
     expect(allText).toContain("SPPD Aktif");
     expect(allText).toContain("DIPA Balai KSDA Kalimantan Timur (693614)");
@@ -654,6 +657,26 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
       tree.root.findByProps({ testID: "detail-tab-penugasan" }).props.onPress();
     });
     expect(Number(tree.root.findByProps({ testID: "detail-tab-body-wrap" }).props.style?.minHeight ?? 0)).toBe(0);
+    // Switching Penugasan filter -> Cuti must settle tab opacity cleanly to 1 (never stuck at 0.35)
+    jest.useFakeTimers();
+    try {
+      act(() => {
+        tree.root.findByProps({ testID: "detail-st-filter-running" }).props.onPress();
+      });
+      act(() => {
+        tree.root.findByProps({ testID: "detail-tab-cuti" }).props.onPress();
+      });
+      act(() => {
+        jest.advanceTimersByTime(500);
+      });
+      const cutiBodyStyle = tree.root.findByProps({ testID: "detail-tab-body-wrap" }).props.style;
+      expect(cutiBodyStyle.opacity.__getValue()).toBe(1);
+      const cutiListFade = tree.root.findByProps({ testID: "detail-cuti-list-wrap" }).props.style;
+      expect(cutiListFade.opacity.__getValue()).toBe(1);
+    } finally {
+      jest.useRealTimers();
+    }
+
     act(() => {
       tree.root.findByProps({ testID: "detail-tab-biodata" }).props.onPress();
     });

@@ -312,7 +312,8 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const portalStyles = useMemo(() => createPortalStyles(r), [r]);
   const { user } = useAuth();
   const { height: windowHeight } = useWindowDimensions();
-  const [stFadeAnim] = useState(() => new Animated.Value(1));
+  const [tabFadeAnim] = useState(() => new Animated.Value(1));
+  const [listFadeAnim] = useState(() => new Animated.Value(1));
   const [stScrollAnim] = useState(() => new Animated.Value(0));
   const [stHoldMinHeight, setStHoldMinHeight] = useState(0);
   const [animTarget, setAnimTarget] = useState<"tab" | "list">("tab");
@@ -330,15 +331,22 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const stNaturalHeightRef = useRef(0);
   const holdScopeRef = useRef<"tab" | "list" | null>(null);
   const stReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fadeSafetyTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const fadeRafRef = useRef<number | null>(null);
 
   useEffect(
     () => () => {
       if (stReleaseTimerRef.current) clearTimeout(stReleaseTimerRef.current);
+      if (fadeSafetyTimerRef.current) clearTimeout(fadeSafetyTimerRef.current);
+      if (fadeRafRef.current != null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(fadeRafRef.current);
+      }
       stScrollAnim.removeAllListeners();
       stScrollAnim.stopAnimation();
-      stFadeAnim.stopAnimation();
+      tabFadeAnim.stopAnimation();
+      listFadeAnim.stopAnimation();
     },
-    [stFadeAnim, stScrollAnim]
+    [tabFadeAnim, listFadeAnim, stScrollAnim]
   );
 
   const [tabState, setTabState] = useState<{ forId: string | null; tab: DetailTab }>({
@@ -508,6 +516,21 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       ? "biodata"
       : requestedTab;
 
+  const resetFadeAnimations = () => {
+    if (fadeSafetyTimerRef.current) {
+      clearTimeout(fadeSafetyTimerRef.current);
+      fadeSafetyTimerRef.current = null;
+    }
+    if (fadeRafRef.current != null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(fadeRafRef.current);
+      fadeRafRef.current = null;
+    }
+    tabFadeAnim.stopAnimation();
+    listFadeAnim.stopAnimation();
+    tabFadeAnim.setValue(1);
+    listFadeAnim.setValue(1);
+  };
+
   const clearStHold = () => {
     if (stReleaseTimerRef.current) {
       clearTimeout(stReleaseTimerRef.current);
@@ -526,6 +549,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     }
     stScrollAnim.removeAllListeners();
     stScrollAnim.stopAnimation();
+    resetFadeAnimations();
     const prevHeight = scope === "tab" ? tabNaturalHeightRef.current : stNaturalHeightRef.current;
     if (scrollOffsetRef.current > 0 && prevHeight > 0) {
       holdScopeRef.current = scope;
@@ -536,14 +560,34 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       setStHoldMinHeight(0);
     }
     setAnimTarget(scope);
-    stFadeAnim.stopAnimation();
-    stFadeAnim.setValue(0);
-    Animated.timing(stFadeAnim, {
-      toValue: 1,
-      duration: 340,
-      easing: Easing.out(Easing.cubic),
-      useNativeDriver: Platform.OS !== "web",
-    }).start();
+    const activeFade = scope === "tab" ? tabFadeAnim : listFadeAnim;
+    activeFade.setValue(0);
+    const startFade = () => {
+      fadeRafRef.current = null;
+      Animated.timing(activeFade, {
+        toValue: 1,
+        duration: 300,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: Platform.OS !== "web",
+      }).start(({ finished }) => {
+        if (finished) {
+          activeFade.setValue(1);
+        }
+        if (finished && fadeSafetyTimerRef.current) {
+          clearTimeout(fadeSafetyTimerRef.current);
+          fadeSafetyTimerRef.current = null;
+        }
+      });
+    };
+    fadeSafetyTimerRef.current = setTimeout(() => {
+      fadeSafetyTimerRef.current = null;
+      activeFade.setValue(1);
+    }, 450);
+    if (typeof requestAnimationFrame === "function") {
+      fadeRafRef.current = requestAnimationFrame(startFade);
+    } else {
+      startFade();
+    }
     applyChange();
   };
 
@@ -594,20 +638,16 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     }
   };
 
-  const getAnimatedWrapStyle = (scope: "tab" | "list") =>
-    animTarget === scope
-      ? {
-          minHeight: stHoldMinHeight,
-          opacity: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
-          transform: [
-            { translateY: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
-          ],
-        }
-      : {
-          minHeight: 0,
-          opacity: 1,
-          transform: [{ translateY: 0 }],
-        };
+  const getAnimatedWrapStyle = (scope: "tab" | "list") => {
+    const fadeAnim = scope === "tab" ? tabFadeAnim : listFadeAnim;
+    return {
+      minHeight: animTarget === scope ? stHoldMinHeight : 0,
+      opacity: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+      transform: [
+        { translateY: fadeAnim.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+      ],
+    };
+  };
 
   const renderAnimatedListWrap = (
     prefix: "detail-st" | "detail-cuti",
@@ -840,6 +880,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
 
   const handleCloseDetail = () => {
     clearStHold();
+    resetFadeAnimations();
     tabNaturalHeightRef.current = 0;
     stNaturalHeightRef.current = 0;
     scrollOffsetRef.current = 0;
@@ -1434,9 +1475,6 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                                   { backgroundColor: meta.tone.bg, borderColor: meta.tone.border },
                                 ]}
                               >
-                                {meta.showDot ? (
-                                  <View style={[styles.stStatusDot, { backgroundColor: meta.tone.fg }]} />
-                                ) : null}
                                 <Text style={[styles.stStatusText, { color: meta.tone.fg }]}>
                                   {meta.label}
                                 </Text>
@@ -2366,16 +2404,10 @@ const styles = StyleSheet.create({
   stStatusBadge: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
     borderWidth: 1,
     borderRadius: RADIUS.pill,
     paddingVertical: 3,
     paddingHorizontal: 9,
-  },
-  stStatusDot: {
-    width: 6,
-    height: 6,
-    borderRadius: 3,
   },
   stStatusText: {
     fontSize: 10,
