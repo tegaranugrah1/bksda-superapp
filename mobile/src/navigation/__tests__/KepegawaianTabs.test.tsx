@@ -262,10 +262,19 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     });
 
     const titleCardText = flattenText(hubTree.root.findByProps({ testID: "st-hub-title-card" }));
-    expect(titleCardText).toContain("Inbox Surat Tugas");
+    expect(titleCardText).toContain("Surat Tugas");
+    expect(titleCardText).not.toContain("Inbox Surat Tugas");
     expect(titleCardText).toContain("Buat ST");
     expect(hubTree.root.findByProps({ testID: "st-hub-refresh-btn" })).toBeTruthy();
-    expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-running" }))).toContain("Berjalan 1");
+    expect(hubTree.root.findAllByProps({ testID: "st-segment-riwayat" })).toHaveLength(0);
+    expect(flattenText(hubTree.toJSON())).not.toContain("Riwayat & Sampah");
+
+    expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-all" }))).toContain("Semua 2");
+    expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-pending" }))).toContain("Menunggu 1");
+    expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-approved" }))).toContain("Diterbitkan 1");
+    expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-draft" }))).toContain("Draf 0");
+    expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-rejected" }))).toContain("Ditolak 0");
+    expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-trashed" }))).toContain("Sampah 0");
 
     const runningCardText = flattenText(hubTree.root.findByProps({ testID: "inbox-st-card-501" }));
     expect(runningCardText).toContain("SEDANG DINAS");
@@ -276,11 +285,21 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     expect(runningCardText).toContain("Lihat Surat");
 
     await act(async () => {
-      hubTree.root.findByProps({ testID: "inbox-st-filter-running" }).props.onPress();
+      hubTree.root.findByProps({ testID: "inbox-st-filter-approved" }).props.onPress();
     });
     expect(hubTree.root.findByProps({ testID: "inbox-st-card-501" })).toBeTruthy();
     expect(hubTree.root.findAllByProps({ testID: "inbox-st-card-502" })).toHaveLength(0);
     expect(flattenText(hubTree.toJSON())).not.toContain("rapat koordinasi");
+
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "inbox-st-filter-pending" }).props.onPress();
+    });
+    expect(hubTree.root.findByProps({ testID: "inbox-st-card-502" })).toBeTruthy();
+    expect(hubTree.root.findAllByProps({ testID: "inbox-st-card-501" })).toHaveLength(0);
+
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "inbox-st-filter-all" }).props.onPress();
+    });
 
     // Open Detail Surat Tugas view: switches to Detail Pegawai-style header + 3-card left-aligned layout
     await act(async () => {
@@ -292,7 +311,7 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-primary-btn" }))).toContain("Lihat Surat Tugas");
     expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-download-btn" }))).toContain("Unduh");
     expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-view-doc-btn" }))).toContain("Lihat");
-    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-archive-btn" }))).toContain("Arsipkan");
+    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-archive-btn" }))).toContain("Hapus");
     const detailText = flattenText(hubTree.toJSON());
     expect(detailText).toContain("Daftar Personil Ditugaskan");
     expect(detailText).toMatch(/2\s+Personil/);
@@ -313,13 +332,70 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     });
     expect(hubTree.root.findByProps({ testID: "st-hub-title-card" })).toBeTruthy();
 
-    const riwayatSeg = hubTree.root.findByProps({ testID: "st-segment-riwayat" });
-    await act(async () => {
-      riwayatSeg.props.onPress();
+    // Switch to Sampah chip -> fetches ?trashed=true&per_page=50, supports quick Pulihkan & detail Pulihkan / Hapus Permanen
+    (apiClient.get as jest.Mock).mockImplementation((url: string) => {
+      if (url.includes("trashed=true")) {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                id: 777,
+                status: "draft",
+                nomor_surat: "ST.777/K.18/TU/2026",
+                maksud_tujuan: "Melaksanakan Patroli Sampah",
+                tempat_tujuan: "Berau",
+                tanggal_mulai: "2026-11-20",
+                tanggal_selesai: "2026-11-20",
+                deleted_at: "2026-11-20T00:00:00Z",
+                employees: [{ nama_lengkap: "Budi Santoso", nip: "1985" }],
+              },
+            ],
+          },
+        });
+      }
+      if (url.includes("/surat-tugas/status-counts")) {
+        return Promise.resolve({
+          data: { all: 2, pending: 1, approved: 1, draft: 0, rejected: 0, trashed: 1 },
+        });
+      }
+      return Promise.resolve({ data: { data: [] } });
     });
 
-    const hubText = flattenText(hubTree.toJSON());
-    expect(hubText).toContain("Sampah ST");
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "inbox-st-filter-trashed" }).props.onPress();
+    });
+    expect(apiClient.get).toHaveBeenCalledWith("/surat-tugas?trashed=true&per_page=50");
+    expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-restore-btn-777" }))).toContain("Pulihkan");
+
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "inbox-st-card-777" }).props.onPress();
+    });
+    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-restore-btn" }))).toContain("Pulihkan");
+    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-force-delete-btn" }))).toContain(
+      "Hapus Permanen"
+    );
+
+    (apiClient.post as jest.Mock).mockResolvedValueOnce({ data: { ok: true } });
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "st-detail-restore-btn" }).props.onPress();
+    });
+    await act(async () => {
+      hubTree.root.findByProps({ accessibilityLabel: "Pulihkan" }).props.onPress();
+    });
+    expect(apiClient.post).toHaveBeenCalledWith("/surat-tugas/777/restore");
+
+    // Re-open trashed card & test Hapus Permanen (DELETE /surat-tugas/777/force)
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "inbox-st-card-777" }).props.onPress();
+    });
+    (apiClient.delete as jest.Mock).mockResolvedValueOnce({ data: { ok: true } });
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "st-detail-force-delete-btn" }).props.onPress();
+    });
+    await act(async () => {
+      hubTree.root.findByProps({ accessibilityLabel: "Hapus Permanen" }).props.onPress();
+    });
+    expect(apiClient.delete).toHaveBeenCalledWith("/surat-tugas/777/force");
 
     act(() => {
       hubTree.unmount();

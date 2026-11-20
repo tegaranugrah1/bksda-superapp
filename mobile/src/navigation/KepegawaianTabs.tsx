@@ -7,8 +7,7 @@ import { AnimateUiScreen } from "../components/motion/AnimateUi";
 import { KepegawaianDashboardScreen } from "../features/kepegawaian/KepegawaianDashboardScreen";
 import { KepegawaianScreen } from "../features/kepegawaian/KepegawaianScreen";
 import { TambahPegawaiScreen } from "../features/kepegawaian/TambahPegawaiScreen";
-import { InboxSuratTugasScreen } from "../features/kepegawaian/InboxSuratTugasScreen";
-import { RiwayatSuratTugasScreen } from "../features/kepegawaian/RiwayatSuratTugasScreen";
+import { InboxSuratTugasScreen, type InboxStFilter } from "../features/kepegawaian/InboxSuratTugasScreen";
 import { BuatSuratTugasScreen } from "../features/kepegawaian/BuatSuratTugasScreen";
 import { InboxSuratCutiScreen } from "../features/kepegawaian/screens/InboxSuratCutiScreen";
 import {
@@ -22,7 +21,7 @@ export type KepegawaianTabParamList = {
   Beranda: undefined;
   Pegawai: undefined;
   AksiCepat_Placeholder: undefined;
-  SuratTugas: { initialSegment?: "inbox" | "riwayat" } | undefined;
+  SuratTugas: { initialSegment?: "inbox" | "riwayat"; initialFilter?: InboxStFilter } | undefined;
   Cuti: undefined;
   KepegawaianDashboard: undefined;
   TambahPegawai: undefined;
@@ -60,35 +59,26 @@ function resolveActiveTab(currentRoute?: string): string {
 function SuratTugasHub({
   navigation,
   route,
-  initialSegment,
+  initialFilter,
 }: {
   navigation?: any;
   route?: any;
-  initialSegment?: "inbox" | "riwayat";
+  initialFilter?: InboxStFilter;
 }) {
   const { colors, r, shadowXs } = useKepegawaianTheme();
-  const routeSegment = route?.params?.initialSegment as "inbox" | "riwayat" | undefined;
-  const [segment, setSegment] = React.useState<"inbox" | "riwayat">(
-    routeSegment || initialSegment || "inbox"
-  );
+  const routeFilter = route?.params?.initialFilter as InboxStFilter | undefined;
+  const resolvedInitialFilter: InboxStFilter = routeFilter || initialFilter || "all";
   const [hasInboxDetail, setHasInboxDetail] = React.useState(false);
   const [stCount, setStCount] = React.useState<number | null>(null);
   const closeDetailRef = React.useRef<(() => void) | null>(null);
   const refreshRef = React.useRef<(() => void) | null>(null);
 
-  const showDetailHeader = segment === "inbox" && hasInboxDetail;
-  const hubTitle = showDetailHeader
-    ? "Detail Surat Tugas"
-    : segment === "inbox"
-    ? "Inbox Surat Tugas"
-    : "Riwayat Surat Tugas";
-  const hubSubtitle = showDetailHeader
+  const hubTitle = hasInboxDetail ? "Detail Surat Tugas" : "Surat Tugas";
+  const hubSubtitle = hasInboxDetail
     ? "Rincian penugasan personil & lampiran"
-    : segment === "inbox"
-    ? stCount !== null
-      ? `Total ${stCount} Penugasan Dinas`
-      : "Daftar penugasan dinas & status berjalan"
-    : "Arsip penugasan dinas & sampah ST";
+    : stCount !== null
+    ? `Total ${stCount} Surat Tugas`
+    : "Daftar penugasan dinas & sampah ST";
 
   const floatingTitleCard = (
     <View
@@ -139,93 +129,30 @@ function SuratTugasHub({
 
   return (
     <KepegawaianShell
-      title={showDetailHeader ? "Detail Surat Tugas" : undefined}
-      floatingHeader={showDetailHeader ? undefined : floatingTitleCard}
-      onBackPress={showDetailHeader ? () => closeDetailRef.current?.() : undefined}
+      title={hasInboxDetail ? "Detail Surat Tugas" : undefined}
+      floatingHeader={hasInboxDetail ? undefined : floatingTitleCard}
+      onBackPress={hasInboxDetail ? () => closeDetailRef.current?.() : undefined}
     >
-      {!showDetailHeader ? (
-        <View style={[styles.segmentWrap, { maxWidth: r.size.maxContentWidth, paddingHorizontal: r.space.x4, paddingTop: 10 }]}>
-          <View
-            style={[
-              styles.segmentContainer,
-              {
-                backgroundColor: colors.cardBg,
-                borderColor: colors.glassBorder,
-                borderRadius: r.radius.segment,
-                padding: r.space.x1,
-              },
-              shadowXs,
-            ]}
-          >
-            {[
-              { key: "inbox" as const, label: "Inbox Surat Tugas" },
-              { key: "riwayat" as const, label: "Riwayat & Sampah" },
-            ].map((item) => {
-              const active = segment === item.key;
-              return (
-                <TouchableOpacity
-                  key={item.key}
-                  testID={`st-segment-${item.key}`}
-                  accessibilityRole="tab"
-                  accessibilityState={{ selected: active }}
-                  onPress={() => {
-                    setSegment(item.key);
-                    if (item.key !== "inbox") setHasInboxDetail(false);
-                  }}
-                  style={[
-                    styles.segmentBtn,
-                    { borderRadius: r.radius.inner, paddingVertical: r.space.x2 },
-                    active && { backgroundColor: colors.accentSolid },
-                  ]}
-                  activeOpacity={0.8}
-                >
-                  <Text
-                    numberOfLines={1}
-                    style={[
-                      styles.segmentText,
-                      {
-                        fontSize: r.type.xs,
-                        color: active ? colors.accentOnSolid : colors.textMuted,
-                      },
-                      active && styles.segmentTextActive,
-                    ]}
-                  >
-                    {item.label}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </View>
-      ) : null}
-
-      {segment === "inbox" ? (
-        <InboxSuratTugasScreen
-          navigation={navigation}
-          embedded
-          onDetailChange={setHasInboxDetail}
-          closeDetailRef={closeDetailRef}
-          refreshRef={refreshRef}
-          onCountChange={setStCount}
-        />
-      ) : (
-        <RiwayatSuratTugasScreen
-          navigation={navigation}
-          embedded
-          refreshRef={refreshRef}
-          onCountChange={setStCount}
-        />
-      )}
+      <InboxSuratTugasScreen
+        navigation={navigation}
+        embedded
+        initialFilter={resolvedInitialFilter}
+        onDetailChange={setHasInboxDetail}
+        closeDetailRef={closeDetailRef}
+        refreshRef={refreshRef}
+        onCountChange={setStCount}
+      />
     </KepegawaianShell>
   );
 }
 
 function InboxSuratTugasHubTab(props: any) {
-  return <SuratTugasHub {...props} initialSegment="inbox" />;
+  return <SuratTugasHub {...props} initialFilter="all" />;
 }
 
 function RiwayatSuratTugasHubTab(props: any) {
-  return <SuratTugasHub {...props} initialSegment="riwayat" />;
+  const explicitFilter = props?.route?.params?.initialFilter as InboxStFilter | undefined;
+  return <SuratTugasHub {...props} initialFilter={explicitFilter === "trashed" ? "trashed" : "all"} />;
 }
 
 function KepegawaianBottomNav({
@@ -624,25 +551,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-  },
-  segmentWrap: {
-    width: "100%",
-    alignSelf: "center",
-  },
-  segmentContainer: {
-    flexDirection: "row",
-    borderWidth: 1,
-  },
-  segmentBtn: {
-    flex: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  segmentText: {
-    fontWeight: "600",
-  },
-  segmentTextActive: {
-    fontWeight: "700",
   },
   bottomNavContainer: {
     position: "absolute",

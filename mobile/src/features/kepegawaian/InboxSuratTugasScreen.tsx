@@ -24,13 +24,13 @@ import {
   formatDateIndo,
   formatSumberDanaLabel,
   getPortalStStatusMeta,
-  isCompletedSt,
-  isPendingSt,
-  isRunningSt,
 } from "../dashboard/portalHelpers";
 import { apiClient } from "../../lib/api/client";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useReverbRefresh } from "../../hooks/useReverbRefresh";
+import { usePermissions } from "../../lib/permissions";
+import { ConfirmModal } from "../../components/ui/ConfirmModal";
+import { NotificationModal } from "../../components/ui/NotificationModal";
 import { downloadAssignmentFile } from "@/lib/files/download";
 import { openFile, shareFile } from "@/lib/files/share";
 
@@ -113,13 +113,20 @@ function extractPersonilList(st: any): { name: string; nip: string }[] {
   return [];
 }
 
-type InboxStFilter = "all" | "running" | "pending" | "completed";
+export type InboxStFilter = "all" | "pending" | "approved" | "draft" | "rejected" | "trashed";
+
+const getUpperStatus = (st: any) => String(st?.status || "DRAFT").trim().toUpperCase();
+const isApprovedStatus = (s: string) => ["APPROVED", "COMPLETED", "PUBLISHED", "DITERBITKAN"].includes(s);
+const isPendingStatus = (s: string) => ["PENDING", "DIAJUKAN", "PROSES"].includes(s);
+const isDraftStatus = (s: string) => s === "DRAFT";
+const isRejectedStatus = (s: string) => ["REJECTED", "DITOLAK"].includes(s);
 
 interface InboxSuratTugasScreenProps {
   navigation?: any;
   onBack?: () => void;
   onNavigateToModule?: (moduleKey: string) => void;
   embedded?: boolean;
+  initialFilter?: InboxStFilter;
   onDetailChange?: (hasDetail: boolean) => void;
   closeDetailRef?: React.MutableRefObject<(() => void) | null>;
   refreshRef?: React.MutableRefObject<(() => void) | null>;
@@ -128,7 +135,7 @@ interface InboxSuratTugasScreenProps {
 
 interface SuratTugasItem {
   id: string;
-  status: "DRAFT" | "DITERBITKAN" | "DITOLAK";
+  status: string;
   statusColor: string;
   nomor_surat?: string;
   date: string;
@@ -145,18 +152,52 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   onBack,
   onNavigateToModule,
   embedded = false,
+  initialFilter = "all",
   onDetailChange,
   closeDetailRef,
   refreshRef,
   onCountChange,
 }) => {
   const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
+  const { isAdmin, isSuperAdmin, user } = usePermissions();
+  const canForceDelete = Boolean(
+    isSuperAdmin?.() || isAdmin?.() || user?.role === "super_admin" || user?.role === "admin"
+  );
+
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState<InboxStFilter>("all");
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<InboxStFilter>(initialFilter);
+  const isTrashTab = selectedStatusFilter === "trashed";
   const [selectedSt, setSelectedSt] = useState<SuratTugasItem | null>(null);
   const [stList, setStList] = useState<SuratTugasItem[]>([]);
+  const [trashedList, setTrashedList] = useState<SuratTugasItem[]>([]);
+  const [serverCounts, setServerCounts] = useState<{
+    all?: number;
+    pending?: number;
+    approved?: number;
+    draft?: number;
+    rejected?: number;
+    trashed?: number;
+  } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [isDownloadingDoc, setIsDownloadingDoc] = useState(false);
+  const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const [confirmModal, setConfirmModal] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    confirmText?: string;
+    cancelText?: string;
+    iconName?: keyof typeof Ionicons.glyphMap;
+    variant?: "danger" | "warning" | "info";
+    onConfirm: () => void;
+  }>({ visible: false, title: "", message: "", onConfirm: () => {} });
+  const [notifModal, setNotifModal] = useState<{
+    visible: boolean;
+    title: string;
+    message: string;
+    variant?: "danger" | "warning" | "success" | "info";
+    buttonText?: string;
+  }>({ visible: false, title: "", message: "", variant: "info" });
   const docPreviewBlobUrlRef = React.useRef<string | null>(null);
   const [docPreviewModal, setDocPreviewModal] = useState<{
     visible: boolean;
@@ -334,76 +375,101 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     }
   };
 
+  const mapApiLetterToItem = React.useCallback((st: any): SuratTugasItem => {
+    const rawStatus = getUpperStatus(st);
+    const statusColor = isApprovedStatus(rawStatus)
+      ? "#2563eb"
+      : isRejectedStatus(rawStatus)
+      ? "#ef4444"
+      : "#64748b";
+    const dateStr =
+      st.tanggal_surat ||
+      st.tanggal_mulai ||
+      (st.created_at ? new Date(st.created_at).toLocaleDateString("id-ID") : "2026");
+    const personilArr = extractPersonilList(st);
+    const titleStr =
+      cleanMaksudTujuanSt(st.nama_kegiatan || st.maksud_tujuan || st.kegiatan || st.perihal || st.title) || "-";
+    const tglMulai = st.tanggal_mulai?.split("T")[0];
+    const tglSelesai = st.tanggal_selesai?.split("T")[0];
+    const periodeStr = formatPeriodeIndo(tglMulai, tglSelesai);
+
+    return {
+      id: String(st.id),
+      status: rawStatus,
+      statusColor,
+      nomor_surat: st.nomor_surat || st.st_number || "",
+      date: dateStr,
+      periode: periodeStr,
+      title: titleStr,
+      location: st.tempat_tujuan || st.tujuan || st.location || "Kalimantan Timur",
+      dana: formatSumberDanaLabel(st) || "DIPA Balai KSDA Kalimantan Timur (693614)",
+      personil: personilArr,
+      rawItem: st,
+    };
+  }, []);
+
   const fetchSuratTugas = React.useCallback(async () => {
+    setIsLoading(true);
     try {
       let rawList: any[] = [];
-      try {
-        const response = await apiClient.get<any>("/surat-tugas?mobile=true");
-        if (response.data && Array.isArray(response.data.data)) {
-          rawList = response.data.data;
-        }
-      } catch {}
-
-      if (rawList.length === 0) {
+      if (isTrashTab) {
         try {
-          const myRes = await apiClient.get<any>("/surat-tugas/my");
-          if (myRes.data && Array.isArray(myRes.data.data)) {
-            rawList = myRes.data.data;
+          const response = await apiClient.get<any>("/surat-tugas?trashed=true&per_page=50");
+          if (response.data && Array.isArray(response.data.data)) {
+            rawList = response.data.data;
           }
         } catch {}
-      }
+        const apiList = rawList.map(mapApiLetterToItem);
+        setTrashedList(apiList);
+      } else {
+        try {
+          const response = await apiClient.get<any>("/surat-tugas?mobile=true&per_page=50");
+          if (response.data && Array.isArray(response.data.data)) {
+            rawList = response.data.data;
+          }
+        } catch {}
 
-      if (rawList.length > 0) {
-        const apiList = rawList.map((st: any) => {
-          const rawStatus = (st.status || "DRAFT").toUpperCase();
-          const statusColor =
-            rawStatus === "DITERBITKAN" || rawStatus === "APPROVED"
-              ? "#2563eb"
-              : rawStatus === "DITOLAK" || rawStatus === "REJECTED"
-              ? "#ef4444"
-              : "#64748b";
-          const dateStr =
-            st.tanggal_surat ||
-            st.tanggal_mulai ||
-            (st.created_at ? new Date(st.created_at).toLocaleDateString("id-ID") : "2026");
-          const personilArr = extractPersonilList(st);
+        if (rawList.length === 0) {
+          try {
+            const myRes = await apiClient.get<any>("/surat-tugas/my");
+            if (myRes.data && Array.isArray(myRes.data.data)) {
+              rawList = myRes.data.data;
+            }
+          } catch {}
+        }
 
-          const titleStr =
-            cleanMaksudTujuanSt(st.nama_kegiatan || st.maksud_tujuan || st.kegiatan || st.perihal || st.title) || "-";
-
-          const tglMulai = st.tanggal_mulai?.split('T')[0];
-          const tglSelesai = st.tanggal_selesai?.split('T')[0];
-          const periodeStr = formatPeriodeIndo(tglMulai, tglSelesai);
-
-          return {
-            id: String(st.id),
-            status: rawStatus,
-            statusColor,
-            nomor_surat: st.nomor_surat || st.st_number || "",
-            date: dateStr,
-            periode: periodeStr,
-            title: titleStr,
-            location: st.tempat_tujuan || st.tujuan || st.location || "Kalimantan Timur",
-            dana: formatSumberDanaLabel(st) || "DIPA Balai KSDA Kalimantan Timur (693614)",
-            personil: personilArr,
-            rawItem: st,
-          };
-        });
+        const apiList = rawList.map(mapApiLetterToItem);
         setStList(apiList);
         setSelectedSt((prev) => {
           if (!prev) return null;
           const updated = apiList.find((item: SuratTugasItem) => item.id === prev.id);
           return updated || prev;
         });
-      } else {
-        setStList([]);
+      }
+
+      try {
+        const countsRes = await apiClient.get<any>("/surat-tugas/status-counts");
+        const cData = countsRes?.data?.data || countsRes?.data;
+        if (cData && typeof cData.all === "number") {
+          setServerCounts({
+            all: cData.all,
+            pending: cData.pending,
+            approved: cData.approved,
+            draft: cData.draft,
+            rejected: cData.rejected,
+            trashed: cData.trashed,
+          });
+        }
+      } catch {
+        // Fallback to client-derived counts when status-counts endpoint is unavailable
       }
     } catch {
-      setStList([]);
+      if (isTrashTab) setTrashedList([]);
+      else setStList([]);
     } finally {
       setIsLoading(false);
     }
-  }, []);
+  }, [isTrashTab, mapApiLetterToItem]);
 
   useFocusEffect(
     React.useCallback(() => {
@@ -434,9 +500,36 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     };
   }, [refreshRef, fetchSuratTugas]);
 
+  const localCounts = React.useMemo(
+    () => ({
+      all: stList.length,
+      pending: stList.filter((i) => isPendingStatus(getUpperStatus(i.rawItem || i))).length,
+      approved: stList.filter((i) => isApprovedStatus(getUpperStatus(i.rawItem || i))).length,
+      draft: stList.filter((i) => isDraftStatus(getUpperStatus(i.rawItem || i))).length,
+      rejected: stList.filter((i) => isRejectedStatus(getUpperStatus(i.rawItem || i))).length,
+      trashed: trashedList.length,
+    }),
+    [stList, trashedList]
+  );
+
+  const statusCounts = React.useMemo(
+    () => ({
+      all: typeof serverCounts?.all === "number" ? serverCounts.all : localCounts.all,
+      pending: typeof serverCounts?.pending === "number" ? serverCounts.pending : localCounts.pending,
+      approved: typeof serverCounts?.approved === "number" ? serverCounts.approved : localCounts.approved,
+      draft: typeof serverCounts?.draft === "number" ? serverCounts.draft : localCounts.draft,
+      rejected: typeof serverCounts?.rejected === "number" ? serverCounts.rejected : localCounts.rejected,
+      trashed:
+        typeof serverCounts?.trashed === "number"
+          ? serverCounts.trashed
+          : localCounts.trashed,
+    }),
+    [serverCounts, localCounts]
+  );
+
   useEffect(() => {
-    onCountChange?.(stList.length);
-  }, [stList.length, onCountChange]);
+    onCountChange?.(statusCounts.all);
+  }, [statusCounts.all, onCountChange]);
 
   // Handle hardware back press only while focused so other tabs keep native back behavior
   useFocusEffect(
@@ -468,15 +561,8 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     }
   };
 
-
-  const isPendingOrDraft = (item: SuratTugasItem) =>
-    isPendingSt(item.rawItem || item) || String(item.status || "").toUpperCase() === "DRAFT";
-
-  const runningStCount = stList.filter((i) => isRunningSt(i.rawItem || i)).length;
-  const pendingStCount = stList.filter(isPendingOrDraft).length;
-  const completedStCount = stList.filter((i) => isCompletedSt(i.rawItem || i)).length;
-
-  const filteredStList = stList.filter((item) => {
+  const activeSourceList = isTrashTab ? trashedList : stList;
+  const filteredStList = activeSourceList.filter((item) => {
     const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
       !q ||
@@ -486,12 +572,152 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
       item.personil.some((p) => p.name.toLowerCase().includes(q));
 
     if (!matchesSearch) return false;
-    const rawTarget = item.rawItem || item;
-    if (selectedStatusFilter === "running") return isRunningSt(rawTarget);
-    if (selectedStatusFilter === "pending") return isPendingOrDraft(item);
-    if (selectedStatusFilter === "completed") return isCompletedSt(rawTarget);
+    const upperStatus = getUpperStatus(item.rawItem || item);
+    if (selectedStatusFilter === "pending") return isPendingStatus(upperStatus);
+    if (selectedStatusFilter === "approved") return isApprovedStatus(upperStatus);
+    if (selectedStatusFilter === "draft") return isDraftStatus(upperStatus);
+    if (selectedStatusFilter === "rejected") return isRejectedStatus(upperStatus);
     return true;
   });
+
+  const confirmReject = (target: SuratTugasItem) => {
+    setConfirmModal({
+      visible: true,
+      title: "Tolak Surat Tugas",
+      message: "Apakah Anda yakin ingin menolak permohonan Surat Tugas ini?",
+      confirmText: "Tolak Surat",
+      cancelText: "Batal",
+      iconName: "close-circle-outline",
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirmModal((prev) => ({ ...prev, visible: false }));
+        try {
+          setActionBusyId(target.id);
+          await apiClient.put(`/surat-tugas/${target.id}/status`, { status: "rejected" });
+          setSelectedSt(null);
+          setNotifModal({ visible: true, title: "Berhasil", message: "Surat Tugas telah ditolak.", variant: "success" });
+          fetchSuratTugas();
+        } catch (err: any) {
+          setNotifModal({
+            visible: true,
+            title: "Gagal",
+            message: err?.response?.data?.message || "Gagal memperbarui status Surat Tugas.",
+            variant: "danger",
+          });
+        } finally {
+          setActionBusyId(null);
+        }
+      },
+    });
+  };
+
+  const confirmSoftDelete = (target: SuratTugasItem) => {
+    setConfirmModal({
+      visible: true,
+      title: "Hapus ke Sampah",
+      message: `Surat Tugas "${target.nomor_surat || target.title}" akan dipindahkan ke Sampah. Lanjutkan?`,
+      confirmText: "Hapus ke Sampah",
+      cancelText: "Batal",
+      iconName: "trash-outline",
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirmModal((prev) => ({ ...prev, visible: false }));
+        try {
+          setActionBusyId(target.id);
+          await apiClient.delete(`/surat-tugas/${target.id}`);
+          setSelectedSt(null);
+          setNotifModal({
+            visible: true,
+            title: "Berhasil Dihapus",
+            message: "Surat Tugas telah dipindahkan ke Sampah.",
+            variant: "success",
+          });
+          fetchSuratTugas();
+        } catch (err: any) {
+          setNotifModal({
+            visible: true,
+            title: "Gagal Hapus",
+            message: err?.response?.data?.message || "Gagal memindahkan Surat Tugas ke Sampah.",
+            variant: "danger",
+          });
+        } finally {
+          setActionBusyId(null);
+        }
+      },
+    });
+  };
+
+  const confirmRestore = (target: SuratTugasItem) => {
+    setConfirmModal({
+      visible: true,
+      title: "Pulihkan Surat Tugas",
+      message: `Pulihkan Surat Tugas "${target.nomor_surat || target.title}" dari Sampah ke daftar aktif?`,
+      confirmText: "Pulihkan",
+      cancelText: "Batal",
+      iconName: "refresh-outline",
+      variant: "info",
+      onConfirm: async () => {
+        setConfirmModal((prev) => ({ ...prev, visible: false }));
+        try {
+          setActionBusyId(target.id);
+          await apiClient.post(`/surat-tugas/${target.id}/restore`);
+          setSelectedSt(null);
+          setNotifModal({
+            visible: true,
+            title: "Berhasil Dipulihkan",
+            message: "Surat Tugas berhasil dipulihkan dari Sampah.",
+            variant: "success",
+          });
+          fetchSuratTugas();
+        } catch (err: any) {
+          setNotifModal({
+            visible: true,
+            title: "Gagal Pulihkan",
+            message: err?.response?.data?.message || "Gagal memulihkan Surat Tugas dari Sampah.",
+            variant: "danger",
+          });
+        } finally {
+          setActionBusyId(null);
+        }
+      },
+    });
+  };
+
+  const confirmForceDelete = (target: SuratTugasItem) => {
+    setConfirmModal({
+      visible: true,
+      title: "Hapus Permanen",
+      message: `Surat Tugas "${target.nomor_surat || target.title}" akan dihapus permanen dan tidak bisa dipulihkan kembali. Lanjutkan?`,
+      confirmText: "Hapus Permanen",
+      cancelText: "Batal",
+      iconName: "trash-outline",
+      variant: "danger",
+      onConfirm: async () => {
+        setConfirmModal((prev) => ({ ...prev, visible: false }));
+        try {
+          setActionBusyId(target.id);
+          await apiClient.delete(`/surat-tugas/${target.id}/force`);
+          setSelectedSt(null);
+          setNotifModal({
+            visible: true,
+            title: "Dihapus Permanen",
+            message: "Surat Tugas telah dihapus permanen dari sistem.",
+            variant: "success",
+          });
+          fetchSuratTugas();
+        } catch (err: any) {
+          setNotifModal({
+            visible: true,
+            title: "Gagal Menghapus",
+            message: err?.response?.data?.message || "Gagal menghapus permanen Surat Tugas.",
+            variant: "danger",
+          });
+        } finally {
+          setActionBusyId(null);
+        }
+      },
+    });
+  };
 
   const openInBuilder = (item: SuratTugasItem, readOnly = false) => {
     const itemData = item.rawItem || item;
@@ -516,8 +742,11 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
       ) || selectedSt.title;
     const hasAttachment = Boolean(raw.file_surat_path || raw.has_file || raw.file?.available);
     const upperStatus = (selectedSt.status || "").toUpperCase();
-    const isDetailPublished = ["DITERBITKAN", "APPROVED", "COMPLETED", "PUBLISHED"].includes(upperStatus);
-    const isDetailPending = ["PENDING", "DIAJUKAN", "PROSES"].includes(upperStatus);
+    const isDetailPublished = isApprovedStatus(upperStatus);
+    const isDetailPending = isPendingStatus(upperStatus);
+    const isDetailRejected = isRejectedStatus(upperStatus);
+    const isItemTrashed = isTrashTab || Boolean(raw.deleted_at);
+    const isActionBusy = actionBusyId === selectedSt.id;
 
     const primaryAction = isDetailPublished
       ? { label: "Lihat Surat Tugas", icon: "eye-outline" as const, readOnly: true }
@@ -540,45 +769,6 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         muted: !hasAttachment,
       },
     ];
-
-    const confirmReject = () => {
-      Alert.alert("Tolak Surat Tugas", "Apakah Anda yakin ingin menolak permohonan Surat Tugas ini?", [
-        { text: "Batal", style: "cancel" },
-        {
-          text: "Tolak",
-          style: "destructive",
-          onPress: async () => {
-            try {
-              await apiClient.put(`/surat-tugas/${selectedSt.id}/status`, { status: "rejected" });
-              Alert.alert("Berhasil", "Surat Tugas telah ditolak.");
-              fetchSuratTugas();
-              setSelectedSt(null);
-            } catch {
-              Alert.alert("Gagal", "Gagal memperbarui status.");
-            }
-          },
-        },
-      ]);
-    };
-
-    const confirmArchive = () => {
-      Alert.alert("Arsipkan Surat Tugas", "Surat Tugas ini akan dipindahkan ke arsip sampah. Lanjutkan?", [
-        { text: "Batal", style: "cancel" },
-        {
-          text: "Arsipkan",
-          onPress: async () => {
-            try {
-              await apiClient.delete(`/surat-tugas/${selectedSt.id}`);
-              Alert.alert("Berhasil", "Surat Tugas telah diarsipkan.");
-              fetchSuratTugas();
-              setSelectedSt(null);
-            } catch {
-              Alert.alert("Gagal", "Gagal mengarsipkan Surat Tugas.");
-            }
-          },
-        },
-      ]);
-    };
 
     return (
       <View style={styles.detailStack}>
@@ -687,82 +877,122 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           </View>
 
           <View style={[styles.adminActionsBar, { borderTopColor: colors.glassBorder }]}>
-            <View style={styles.adminActionsRow}>
-              <TouchableOpacity
-                testID="st-detail-primary-btn"
-                style={[styles.adminActionBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
-                onPress={() => openInBuilder(selectedSt, primaryAction.readOnly)}
-                activeOpacity={0.75}
-              >
-                <Ionicons name={primaryAction.icon} size={16} color={colors.accentFg} />
-                <Text style={[styles.adminActionText, { color: colors.accentFg }]} numberOfLines={1}>
-                  {primaryAction.label}
-                </Text>
-              </TouchableOpacity>
-
-              {!isDetailPublished && (
+            {isItemTrashed ? (
+              <View style={styles.adminActionsRow}>
                 <TouchableOpacity
-                  testID="st-detail-reject-btn"
-                  style={[styles.adminActionBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
-                  onPress={confirmReject}
+                  testID="st-detail-restore-btn"
+                  style={[styles.adminActionBtn, { backgroundColor: colors.successBg, borderColor: colors.successBorder }]}
+                  onPress={() => confirmRestore(selectedSt)}
+                  disabled={isActionBusy}
                   activeOpacity={0.75}
                 >
-                  <Ionicons name="close-circle-outline" size={16} color={colors.dangerFg} />
-                  <Text style={[styles.adminActionText, { color: colors.dangerFg }]} numberOfLines={1}>
-                    Tolak
+                  <Ionicons name="refresh-outline" size={16} color={colors.successFg} />
+                  <Text style={[styles.adminActionText, { color: colors.successFg }]} numberOfLines={1}>
+                    Pulihkan
                   </Text>
                 </TouchableOpacity>
-              )}
-            </View>
 
-            <View style={styles.adminActionsRow}>
-              {hasAttachment && (
-                <>
+                {canForceDelete && (
                   <TouchableOpacity
-                    testID="st-detail-download-btn"
-                    style={[styles.adminActionBtn, { backgroundColor: colors.infoBg, borderColor: colors.infoBorder }]}
-                    onPress={handleDownloadDoc}
-                    disabled={isDownloadingDoc}
+                    testID="st-detail-force-delete-btn"
+                    style={[styles.adminActionBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
+                    onPress={() => confirmForceDelete(selectedSt)}
+                    disabled={isActionBusy}
                     activeOpacity={0.75}
                   >
-                    {isDownloadingDoc ? (
-                      <ActivityIndicator size="small" color={colors.infoFg} />
-                    ) : (
-                      <>
-                        <Ionicons name="cloud-download-outline" size={16} color={colors.infoFg} />
-                        <Text style={[styles.adminActionText, { color: colors.infoFg }]} numberOfLines={1}>
-                          Unduh
-                        </Text>
-                      </>
-                    )}
-                  </TouchableOpacity>
-
-                  <TouchableOpacity
-                    testID="st-detail-view-doc-btn"
-                    style={[styles.adminActionBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
-                    onPress={handleViewDoc}
-                    activeOpacity={0.75}
-                  >
-                    <Ionicons name="eye-outline" size={16} color={colors.accentFg} />
-                    <Text style={[styles.adminActionText, { color: colors.accentFg }]} numberOfLines={1}>
-                      Lihat
+                    <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
+                    <Text style={[styles.adminActionText, { color: colors.dangerFg }]} numberOfLines={1}>
+                      Hapus Permanen
                     </Text>
                   </TouchableOpacity>
-                </>
-              )}
+                )}
+              </View>
+            ) : (
+              <View style={styles.adminActionsRow}>
+                <TouchableOpacity
+                  testID="st-detail-primary-btn"
+                  style={[styles.adminActionBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                  onPress={() => openInBuilder(selectedSt, primaryAction.readOnly)}
+                  disabled={isActionBusy}
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name={primaryAction.icon} size={16} color={colors.accentFg} />
+                  <Text style={[styles.adminActionText, { color: colors.accentFg }]} numberOfLines={1}>
+                    {primaryAction.label}
+                  </Text>
+                </TouchableOpacity>
 
-              <TouchableOpacity
-                testID="st-detail-archive-btn"
-                style={[styles.adminActionBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
-                onPress={confirmArchive}
-                activeOpacity={0.75}
-              >
-                <Ionicons name="archive-outline" size={16} color={colors.textSecondary} />
-                <Text style={[styles.adminActionText, { color: colors.textSecondary }]} numberOfLines={1}>
-                  Arsipkan
-                </Text>
-              </TouchableOpacity>
-            </View>
+                {!isDetailPublished && !isDetailRejected && (
+                  <TouchableOpacity
+                    testID="st-detail-reject-btn"
+                    style={[styles.adminActionBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
+                    onPress={() => confirmReject(selectedSt)}
+                    disabled={isActionBusy}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="close-circle-outline" size={16} color={colors.dangerFg} />
+                    <Text style={[styles.adminActionText, { color: colors.dangerFg }]} numberOfLines={1}>
+                      Tolak
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
+
+            {(hasAttachment || !isItemTrashed) && (
+              <View style={styles.adminActionsRow}>
+                {hasAttachment && (
+                  <>
+                    <TouchableOpacity
+                      testID="st-detail-download-btn"
+                      style={[styles.adminActionBtn, { backgroundColor: colors.infoBg, borderColor: colors.infoBorder }]}
+                      onPress={handleDownloadDoc}
+                      disabled={isDownloadingDoc || isActionBusy}
+                      activeOpacity={0.75}
+                    >
+                      {isDownloadingDoc ? (
+                        <ActivityIndicator size="small" color={colors.infoFg} />
+                      ) : (
+                        <>
+                          <Ionicons name="cloud-download-outline" size={16} color={colors.infoFg} />
+                          <Text style={[styles.adminActionText, { color: colors.infoFg }]} numberOfLines={1}>
+                            Unduh
+                          </Text>
+                        </>
+                      )}
+                    </TouchableOpacity>
+
+                    <TouchableOpacity
+                      testID="st-detail-view-doc-btn"
+                      style={[styles.adminActionBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                      onPress={handleViewDoc}
+                      disabled={isActionBusy}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="eye-outline" size={16} color={colors.accentFg} />
+                      <Text style={[styles.adminActionText, { color: colors.accentFg }]} numberOfLines={1}>
+                        Lihat
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                )}
+
+                {!isItemTrashed && (
+                  <TouchableOpacity
+                    testID="st-detail-archive-btn"
+                    style={[styles.adminActionBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                    onPress={() => confirmSoftDelete(selectedSt)}
+                    disabled={isActionBusy}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
+                    <Text style={[styles.adminActionText, { color: colors.dangerFg }]} numberOfLines={1}>
+                      Hapus
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </View>
+            )}
           </View>
         </View>
       </View>
@@ -820,17 +1050,26 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
               </View>
             </View>
 
-            {/* 4-Tab Equal-Width Status Filter Bar (Cuti + Portal Tugas parity) */}
-            <View style={styles.filterBar}>
+            {/* 6-Tab Scrollable Status Filter Bar (Web ST Inbox Parity) */}
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={styles.filterScroll}
+              contentContainerStyle={styles.filterBar}
+            >
               {(
                 [
-                  { key: "all", label: "Semua", count: stList.length, accent: colors.accentFg },
-                  { key: "running", label: "Berjalan", count: runningStCount, accent: colors.accentFg },
-                  { key: "pending", label: "Pengajuan", count: pendingStCount, accent: colors.warningFg },
-                  { key: "completed", label: "Selesai", count: completedStCount, accent: colors.successFg },
-                ] as { key: InboxStFilter; label: string; count: number; accent: string }[]
+                  { key: "all", label: "Semua", count: statusCounts.all, accent: colors.accentFg },
+                  { key: "pending", label: "Menunggu", count: statusCounts.pending, accent: colors.warningFg },
+                  { key: "approved", label: "Diterbitkan", count: statusCounts.approved, accent: colors.successFg },
+                  { key: "draft", label: "Draf", count: statusCounts.draft, accent: colors.textSecondary },
+                  { key: "rejected", label: "Ditolak", count: statusCounts.rejected, accent: colors.dangerFg },
+                  { key: "trashed", label: "Sampah", count: statusCounts.trashed, accent: colors.dangerFg, danger: true },
+                ] as { key: InboxStFilter; label: string; count: number; accent: string; danger?: boolean }[]
               ).map((tab) => {
                 const active = selectedStatusFilter === tab.key;
+                const activeBg = tab.danger ? colors.dangerSolid : colors.accentSolid;
+                const activeFg = tab.danger ? "#ffffff" : colors.accentOnSolid;
                 return (
                   <TouchableOpacity
                     key={tab.key}
@@ -838,12 +1077,15 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                     style={[
                       styles.filterChip,
                       {
-                        backgroundColor: active ? colors.accentSolid : colors.cardBg,
-                        borderColor: active ? colors.accentSolid : colors.glassBorder,
+                        backgroundColor: active ? activeBg : colors.cardBg,
+                        borderColor: active ? activeBg : colors.glassBorder,
                       },
                       !active && shadowXs,
                     ]}
-                    onPress={() => setSelectedStatusFilter(tab.key)}
+                    onPress={() => {
+                      setSelectedStatusFilter(tab.key);
+                      setSelectedSt(null);
+                    }}
                     activeOpacity={0.8}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: active }}
@@ -851,7 +1093,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                     <Text
                       style={[
                         styles.filterChipText,
-                        { color: active ? colors.accentOnSolid : colors.textMuted },
+                        { color: active ? activeFg : colors.textMuted },
                         active && styles.filterChipTextActive,
                       ]}
                       numberOfLines={1}
@@ -861,7 +1103,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                     <Text
                       style={[
                         styles.filterChipCount,
-                        { color: active ? colors.accentOnSolid : tab.accent },
+                        { color: active ? activeFg : tab.accent },
                       ]}
                       numberOfLines={1}
                     >
@@ -870,22 +1112,37 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                   </TouchableOpacity>
                 );
               })}
-            </View>
+            </ScrollView>
 
             {/* Vertical List of Portal-Style Surat Tugas Cards */}
             <View style={styles.verticalListContainer}>
-              {filteredStList.length === 0 ? (
+              {isLoading && activeSourceList.length === 0 ? (
                 <GlassCard style={[styles.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-                  <Ionicons name="document-text-outline" size={38} color={colors.textMuted} />
-                  <Text style={[styles.emptyTitle, { color: colors.textDark }]}>Belum Ada Surat Tugas</Text>
+                  <ActivityIndicator size="large" color={colors.accentFg} />
+                  <Text style={[styles.emptySub, { color: colors.textMuted, marginTop: 10 }]}>
+                    {isTrashTab ? "Memuat Surat Tugas di Sampah..." : "Memuat daftar Surat Tugas..."}
+                  </Text>
+                </GlassCard>
+              ) : filteredStList.length === 0 ? (
+                <GlassCard style={[styles.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+                  <Ionicons
+                    name={isTrashTab ? "trash-outline" : "document-text-outline"}
+                    size={38}
+                    color={colors.textMuted}
+                  />
+                  <Text style={[styles.emptyTitle, { color: colors.textDark }]}>
+                    {isTrashTab ? "Sampah Surat Tugas Kosong" : "Belum Ada Surat Tugas"}
+                  </Text>
                   <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-                    Tidak ada daftar surat tugas yang cocok dengan filter saat ini.
+                    {isTrashTab
+                      ? "Belum ada surat tugas yang dihapus atau diarsipkan ke Sampah."
+                      : "Tidak ada daftar surat tugas yang cocok dengan filter saat ini."}
                   </Text>
                 </GlassCard>
               ) : filteredStList.map((item) => {
                 const rawTarget = item.rawItem || item;
                 const stMeta = getPortalStStatusMeta(rawTarget, colors);
-                const isRunning = stMeta.kind === "running";
+                const isRunning = !isTrashTab && stMeta.kind === "running";
                 const iconColor = isRunning ? colors.accentFg : colors.textMuted;
                 const displayTitle =
                   extractSuratTugasDalamRangka(
@@ -968,9 +1225,31 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                         <Text style={[styles.activeDutyFooterCaption, { color: colors.textMuted }]} numberOfLines={1}>
                           {item.nomor_surat || "Belum bernomor"}
                         </Text>
-                        <View style={styles.activeDutyFooterAction}>
-                          <Text style={[styles.seeAllText, { color: colors.accentFg }]}>Lihat Surat</Text>
-                          <Ionicons name="chevron-forward" size={r.size.iconSm} color={colors.accentFg} />
+                        <View style={styles.activeDutyFooterRight}>
+                          {isTrashTab && (
+                            <TouchableOpacity
+                              testID={`inbox-st-restore-btn-${item.id}`}
+                              style={[
+                                styles.quickRestoreChip,
+                                { backgroundColor: colors.successBg, borderColor: colors.successBorder },
+                              ]}
+                              onPress={(e) => {
+                                (e as any)?.stopPropagation?.();
+                                confirmRestore(item);
+                              }}
+                              disabled={actionBusyId === item.id}
+                              activeOpacity={0.8}
+                            >
+                              <Ionicons name="refresh-outline" size={13} color={colors.successFg} />
+                              <Text style={[styles.quickRestoreChipText, { color: colors.successFg }]}>
+                                Pulihkan
+                              </Text>
+                            </TouchableOpacity>
+                          )}
+                          <View style={styles.activeDutyFooterAction}>
+                            <Text style={[styles.seeAllText, { color: colors.accentFg }]}>Lihat Surat</Text>
+                            <Ionicons name="chevron-forward" size={r.size.iconSm} color={colors.accentFg} />
+                          </View>
                         </View>
                       </View>
                     </GlassCard>
@@ -1059,11 +1338,40 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     </Modal>
   );
 
+  const modalOverlays = (
+    <>
+      {docPreviewModalNode}
+      {confirmModal.visible && (
+        <ConfirmModal
+          visible={confirmModal.visible}
+          title={confirmModal.title}
+          message={confirmModal.message}
+          confirmText={confirmModal.confirmText}
+          cancelText={confirmModal.cancelText}
+          iconName={confirmModal.iconName}
+          variant={confirmModal.variant}
+          onConfirm={confirmModal.onConfirm}
+          onCancel={() => setConfirmModal((prev) => ({ ...prev, visible: false }))}
+        />
+      )}
+      {notifModal.visible && (
+        <NotificationModal
+          visible={notifModal.visible}
+          title={notifModal.title}
+          message={notifModal.message}
+          variant={notifModal.variant}
+          buttonText={notifModal.buttonText}
+          onClose={() => setNotifModal((prev) => ({ ...prev, visible: false }))}
+        />
+      )}
+    </>
+  );
+
   if (embedded) {
     return (
       <View style={styles.container}>
         {scrollBody}
-        {docPreviewModalNode}
+        {modalOverlays}
       </View>
     );
   }
@@ -1079,10 +1387,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     >
       <View style={styles.titleCardTextWrap}>
         <Text style={[styles.pageTitle, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
-          {selectedSt ? "Detail Surat Tugas" : "Inbox Surat Tugas"}
+          {selectedSt ? "Detail Surat Tugas" : "Surat Tugas"}
         </Text>
         <Text style={[styles.pageSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
-          {selectedSt ? "Rincian penugasan personil & lampiran" : `Total ${stList.length} Penugasan Dinas`}
+          {selectedSt ? "Rincian penugasan personil & lampiran" : `Total ${statusCounts.all} Surat Tugas`}
         </Text>
       </View>
       <View style={styles.titleActionsRow}>
@@ -1121,12 +1429,12 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
 
   return (
     <KepegawaianShell
-      title={selectedSt ? "Detail Surat Tugas" : "Inbox Surat Tugas"}
+      title={selectedSt ? "Detail Surat Tugas" : "Surat Tugas"}
       floatingHeader={selectedSt ? undefined : floatingTitleCard}
       onBackPress={handleGoBack}
     >
       {scrollBody}
-      {docPreviewModalNode}
+      {modalOverlays}
     </KepegawaianShell>
   );
 };
@@ -1220,22 +1528,23 @@ const styles = StyleSheet.create({
     fontSize: 13,
     padding: 0,
   },
+  filterScroll: {
+    marginBottom: 12,
+  },
   filterBar: {
     flexDirection: "row",
     alignItems: "stretch",
-    gap: 6,
-    width: "100%",
-    marginBottom: 12,
+    gap: 8,
+    paddingRight: 4,
   },
   filterChip: {
-    flex: 1,
-    minWidth: 0,
+    minWidth: 74,
     flexDirection: "column",
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
     paddingVertical: 8,
-    paddingHorizontal: 4,
+    paddingHorizontal: 12,
     borderRadius: 12,
     borderWidth: 1,
   },
@@ -1316,6 +1625,24 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
+  },
+  activeDutyFooterRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  quickRestoreChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  quickRestoreChipText: {
+    fontSize: 11.5,
+    fontWeight: "700",
   },
   activeDutyFooterAction: {
     flexDirection: "row",
