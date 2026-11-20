@@ -3799,3 +3799,14 @@ Implementasi bagian 90–95 sudah selesai dan tercatat pada commit lokal `8e3d0a
 - **Verifikasi ([InboxSuratCutiScreen.test.tsx](mobile/src/features/kepegawaian/__tests__/InboxSuratCutiScreen.test.tsx)):**
   - Mobile: `npx tsc --noEmit` (`0` error), `npx eslint --max-warnings=0` (`0` error/warning), `npx jest` (`InboxSuratCutiScreen.test.tsx`, `EmployeeDetailModal.test.tsx`, `KepegawaianTabs.test.tsx`) **3 suite / 13 tes lulus**.
   - Web: `npx tsc --noEmit` (`0` error), `npx eslint src/app/kepegawaian/cuti/page.tsx --max-warnings=0` (`0` error/warning). Disimpan lokal di `codex/portal-security-pentest`.
+
+
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 206 Penyelarasan Floating Title Card Menu Pegawai & Tugas Mobile serta Kartu Surat Tugas Gaya Portal (`6bb3c9a8`)
+
+- **Menu `Pegawai` ([KepegawaianScreen.tsx](mobile/src/features/kepegawaian/KepegawaianScreen.tsx)):** Menambahkan *floating title card* (`pegawai-title-card`: `Daftar Pegawai`, total personil, tombol `[+ Tambah]`, & `[refresh]`) via `KepegawaianShell` `floatingHeader`, menyamakan ukuran bilah pencarian (`height: 42`, `borderRadius: 14`), chip filter (`borderRadius: 12`), serta kartu pegawai (`borderRadius: 18`). Menu **Beranda** ([KepegawaianDashboardScreen.tsx](mobile/src/features/kepegawaian/KepegawaianDashboardScreen.tsx)) dipertahankan tetap utuh.
+- **Menu `Tugas` & Kartu Portal Mobile ([KepegawaianTabs.tsx](mobile/src/navigation/KepegawaianTabs.tsx), [InboxSuratTugasScreen.tsx](mobile/src/features/kepegawaian/InboxSuratTugasScreen.tsx), [RiwayatSuratTugasScreen.tsx](mobile/src/features/kepegawaian/RiwayatSuratTugasScreen.tsx)):**
+  - Menambahkan *floating title card* `st-hub-title-card` (`[+ Buat ST]` & `[refresh]`) di `SuratTugasHub` serta dukungan `floatingHeader` standalone di Inbox/Riwayat ST.
+  - Memakai ulang helper [portalHelpers.ts](mobile/src/features/dashboard/portalHelpers.ts) (`extractSuratTugasDalamRangka`, `formatDateIndo`, `formatSumberDanaLabel`, `getPortalStStatusMeta`, `isRunningSt`, `isPendingSt`, `isCompletedSt`) untuk 4 tab filter Inbox (`Semua`, `Berjalan`, `Pengajuan`, `Selesai`), menyamakan tinggi penuh bilah pencarian Inbox (`width: "100%"`, `height: 42`) dengan Riwayat & Sampah, menempatkan judul di kiri atas + badge status (`SEDANG DINAS`, dll.) di pojok kanan atas, serta memindahkan nomor surat ke footer bawah menggantikan `"SPPD Aktif"`.
+- **Verifikasi ([KepegawaianScreen.test.tsx](mobile/src/features/kepegawaian/__tests__/KepegawaianScreen.test.tsx), [KepegawaianTabs.test.tsx](mobile/src/navigation/__tests__/KepegawaianTabs.test.tsx)):** `npx tsc --noEmit` (`0`), `npx eslint --max-warnings=0` (`0`), `npx jest` **5 suite / 16 tes lolos** (`KepegawaianTabs`, `KepegawaianScreen`, `InboxSuratCutiScreen`, `EmployeeDetailModal`, `PortalTasksTab`, bermock), dan `graphify update .` -> **16.031 node, 30.476 edge, 1.042 komunitas**. Disimpan lokal di `codex/portal-security-pentest`.
