@@ -14,7 +14,11 @@ import { printDocument } from "@/lib/files/documentHtml";
 
 export interface LeaveRequestPrintData {
   id?: number | string;
-  nomor_pengajuan?: string;
+  nomor_pengajuan?: string | null;
+  surat_keluar?: {
+    id?: number;
+    no_surat?: string | null;
+  } | null;
   tanggal_pengajuan?: string;
   jenis_cuti: string;
   alasan_cuti: string;

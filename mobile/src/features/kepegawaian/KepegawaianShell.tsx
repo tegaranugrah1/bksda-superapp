@@ -119,6 +119,7 @@ interface KepegawaianShellProps {
   subtitle?: string;
   onBackPress?: () => void;
   onNavigatePortal?: () => void;
+  floatingHeader?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -128,6 +129,7 @@ export function KepegawaianShell({
   subtitle = "Kepegawaian • BKSDA Kaltim",
   onBackPress,
   onNavigatePortal,
+  floatingHeader,
   children,
 }: KepegawaianShellProps) {
   const { isDark, toggleTheme, colors, r } = useKepegawaianTheme();
@@ -159,9 +161,16 @@ export function KepegawaianShell({
 
   const R = r.radius;
   const S = r.space;
+  const hasFloatingHeader = Boolean(floatingHeader);
 
   return (
-    <View testID="kepegawaian-surface" style={[styles.container, { backgroundColor: KEPEGAWAIAN_BLUE_BACKING }]}>
+    <View
+      testID="kepegawaian-surface"
+      style={[
+        styles.container,
+        { backgroundColor: hasFloatingHeader ? colors.bgDark : KEPEGAWAIAN_BLUE_BACKING },
+      ]}
+    >
       {isFocused && <StatusBar style="light" />}
       <View
         testID="kepegawaian-header"
@@ -170,17 +179,21 @@ export function KepegawaianShell({
           {
             backgroundColor: KEPEGAWAIAN_BLUE_BACKING,
             paddingTop: Platform.OS === "web" ? S.x3 : S.x12,
-            paddingBottom: S.x3,
+            paddingBottom: hasFloatingHeader ? S.x8 : S.x3,
+            borderBottomLeftRadius: hasFloatingHeader ? R.card + S.x2 : 0,
+            borderBottomRightRadius: hasFloatingHeader ? R.card + S.x2 : 0,
           },
+          hasFloatingHeader && styles.floatingHeaderBase,
         ]}
       >
-        <View style={[styles.headerInner, { maxWidth: r.size.maxContentWidth, gap: 6 }]}>
+        <View style={[styles.headerInner, { maxWidth: r.size.maxContentWidth, gap: 8 }]}>
           <View style={styles.headerLeft}>
             {onBackPress ? (
               <TouchableOpacity
                 testID="kepegawaian-back-btn"
                 onPress={onBackPress}
                 style={[styles.headerCircleBtn, styles.backControlBtn]}
+                hitSlop={4}
                 accessibilityRole="button"
                 accessibilityLabel="Kembali"
                 activeOpacity={0.75}
@@ -200,7 +213,7 @@ export function KepegawaianShell({
 
             <View style={styles.brandTextWrap}>
               <Text style={styles.brandTitle} numberOfLines={1}>
-                {onBackPress && title ? title : "Kementerian Kehutanan"}
+                {onBackPress && title && !hasFloatingHeader ? title : "Kementerian Kehutanan"}
               </Text>
               <Text style={styles.brandSub} numberOfLines={1}>
                 {subtitle}
@@ -213,11 +226,12 @@ export function KepegawaianShell({
               testID="kepegawaian-theme-btn"
               onPress={toggleTheme}
               style={styles.headerCircleBtn}
+              hitSlop={4}
               accessibilityRole="button"
               accessibilityLabel={isDark ? "Aktifkan tema terang" : "Aktifkan tema gelap"}
               activeOpacity={0.75}
             >
-              <Ionicons name={isDark ? "sunny" : "moon-outline"} size={r.size.iconMd} color="#ffffff" />
+              <Ionicons name={isDark ? "sunny-outline" : "moon-outline"} size={r.size.iconMd} color="#e2e8f0" />
             </TouchableOpacity>
 
             {!onBackPress ? (
@@ -225,16 +239,26 @@ export function KepegawaianShell({
                 testID="kepegawaian-portal-btn"
                 onPress={handleGoPortal}
                 style={styles.headerCircleBtn}
+                hitSlop={4}
                 accessibilityRole="button"
                 accessibilityLabel="Kembali ke Portal Utama"
                 activeOpacity={0.75}
               >
-                <Ionicons name="apps-outline" size={r.size.iconMd} color="#ffffff" />
+                <Ionicons name="apps" size={r.size.iconMd} color="#e2e8f0" />
               </TouchableOpacity>
             ) : null}
           </View>
         </View>
       </View>
+
+      {floatingHeader ? (
+        <View
+          testID="kepegawaian-floating-header"
+          style={[styles.floatingHeaderWrap, { maxWidth: r.size.maxContentWidth }]}
+        >
+          {floatingHeader}
+        </View>
+      ) : null}
 
       <View
         testID="kepegawaian-body"
@@ -242,10 +266,10 @@ export function KepegawaianShell({
           styles.bodySheet,
           {
             backgroundColor: colors.bgDark,
-            borderTopLeftRadius: R.card + S.x2,
-            borderTopRightRadius: R.card + S.x2,
-            marginTop: Platform.OS === "web" ? -1 : 0,
-            paddingTop: Platform.OS === "web" ? 1 : 0,
+            borderTopLeftRadius: hasFloatingHeader ? 0 : R.card + S.x2,
+            borderTopRightRadius: hasFloatingHeader ? 0 : R.card + S.x2,
+            marginTop: !hasFloatingHeader && Platform.OS === "web" ? -1 : 0,
+            paddingTop: !hasFloatingHeader && Platform.OS === "web" ? 1 : 0,
           },
         ]}
       >
@@ -260,7 +284,18 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
+  },
+  floatingHeaderBase: {
+    zIndex: 1,
+  },
+  floatingHeaderWrap: {
+    width: "100%",
+    alignSelf: "center",
+    paddingHorizontal: 16,
+    marginTop: -22,
+    marginBottom: 4,
+    zIndex: 2,
   },
   headerInner: {
     width: "100%",
@@ -274,15 +309,17 @@ const styles = StyleSheet.create({
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 10,
   },
   logoBadge: {
-    backgroundColor: "#ffffff",
+    backgroundColor: "rgba(255,255,255,0.94)",
+    borderWidth: 1,
+    borderColor: "rgba(255,255,255,0.32)",
     padding: 4,
   },
   logoImage: {
-    width: 40,
-    height: 40,
+    width: 38,
+    height: 38,
   },
   logoImageCompact: {
     width: 32,
@@ -308,21 +345,21 @@ const styles = StyleSheet.create({
   headerRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 8,
   },
   headerCircleBtn: {
-    width: 48,
-    height: 48,
-    borderRadius: 9999,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     borderWidth: 1,
     backgroundColor: "rgba(255,255,255,0.12)",
-    borderColor: "rgba(255,255,255,0.24)",
+    borderColor: "rgba(255,255,255,0.22)",
     alignItems: "center",
     justifyContent: "center",
   },
   backControlBtn: {
-    width: 44,
-    height: 44,
+    width: 38,
+    height: 38,
   },
   bodySheet: {
     flex: 1,

@@ -29,6 +29,13 @@ interface ConfirmTarget {
   employeeName: string;
 }
 
+interface SummaryCounts {
+  all: number;
+  PENGAJUAN: number;
+  DISETUJUI: number;
+  DITOLAK: number;
+}
+
 export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack }) => {
   const nav = React.useContext(NavigationContext);
   const route = React.useContext(NavigationRouteContext);
@@ -43,9 +50,16 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   const [processingId, setProcessingId] = useState<number | string | null>(null);
 
   // Pagination State
+  const flatListRef = React.useRef<FlatList<LeaveRequestPrintData>>(null);
   const [page, setPage] = useState(1);
   const [lastPage, setLastPage] = useState(1);
   const [total, setTotal] = useState(0);
+  const [summaryCounts, setSummaryCounts] = useState<SummaryCounts>({
+    all: 0,
+    PENGAJUAN: 0,
+    DISETUJUI: 0,
+    DITOLAK: 0,
+  });
 
   // Selected item for Formulir Cuti Modal preview
   const [previewItem, setPreviewItem] = useState<LeaveRequestPrintData | null>(null);
@@ -60,26 +74,78 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   const [confirmVisible, setConfirmVisible] = useState(false);
   const [isUpdatingStatus, setIsUpdatingStatus] = useState(false);
 
+  const goToPage = useCallback((nextPage: number) => {
+    setPage(nextPage);
+    flatListRef.current?.scrollToOffset?.({ offset: 0, animated: true });
+  }, []);
+
   const fetchLeaveRequests = useCallback(async () => {
+    const statusParam =
+      selectedFilter === "Pengajuan"
+        ? "PENGAJUAN"
+        : selectedFilter === "Disetujui"
+        ? "DISETUJUI"
+        : selectedFilter === "Ditolak"
+        ? "DITOLAK"
+        : undefined;
     try {
       const response = await apiClient.get("/kepegawaian/leave-requests", {
         params: {
           page,
-          per_page: 15,
+          per_page: 10,
           search: searchQuery.trim() || undefined,
+          ...(statusParam ? { status: statusParam } : {}),
         },
       });
       setLoadError(null);
 
-      if (response.data?.data && Array.isArray(response.data.data)) {
-        setRequests(response.data.data);
-        setPage(response.data.current_page || 1);
-        setLastPage(response.data.last_page || 1);
-        setTotal(response.data.total || response.data.data.length);
+      const payload = response.data;
+      const meta = payload?.meta;
+      const list = Array.isArray(payload?.data)
+        ? payload.data
+        : Array.isArray(payload)
+        ? payload
+        : [];
+      const rawTotal = meta?.total ?? payload?.total ?? payload?.summary_counts?.all;
+      const parsedTotal = rawTotal !== undefined && rawTotal !== null ? Number(rawTotal) : NaN;
+      const nextTotal = Number.isFinite(parsedTotal) ? parsedTotal : list.length;
+      const rawLastPage = meta?.last_page ?? payload?.last_page;
+      const parsedLastPage =
+        rawLastPage !== undefined && rawLastPage !== null ? Number(rawLastPage) : NaN;
+      const nextLastPage = Math.max(
+        1,
+        Number.isFinite(parsedLastPage) && parsedLastPage > 0
+          ? parsedLastPage
+          : Math.ceil(nextTotal / 10) || 1
+      );
+
+      setRequests(list);
+      setLastPage(nextLastPage);
+      setTotal(nextTotal);
+      const sc = payload?.summary_counts;
+      if (sc && typeof sc === "object") {
+        setSummaryCounts({
+          all: Number(sc.all ?? nextTotal) || 0,
+          PENGAJUAN: Number(sc.PENGAJUAN ?? 0) || 0,
+          DISETUJUI: Number(sc.DISETUJUI ?? 0) || 0,
+          DITOLAK: Number(sc.DITOLAK ?? 0) || 0,
+        });
       } else {
-        const listData = Array.isArray(response.data) ? response.data : [];
-        setRequests(listData);
-        setTotal(listData.length);
+        setSummaryCounts({
+          all: nextTotal,
+          PENGAJUAN: list.filter(
+            (x: LeaveRequestPrintData) => (x.status || "PENGAJUAN").toUpperCase() === "PENGAJUAN"
+          ).length,
+          DISETUJUI: list.filter(
+            (x: LeaveRequestPrintData) => (x.status || "").toUpperCase() === "DISETUJUI"
+          ).length,
+          DITOLAK: list.filter(
+            (x: LeaveRequestPrintData) => (x.status || "").toUpperCase() === "DITOLAK"
+          ).length,
+        });
+      }
+      if (page > nextLastPage) {
+        setPage(nextLastPage);
       }
     } catch {
       setLoadError("Gagal memuat daftar permohonan cuti.");
@@ -87,7 +153,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
       setLoading(false);
       setRefreshing(false);
     }
-  }, [page, searchQuery]);
+  }, [page, searchQuery, selectedFilter]);
 
   useFocusEffect(
     useCallback(() => {
@@ -184,74 +250,104 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     const emp = item.employee || {};
     const empName = emp.nama_lengkap || "-";
     const empNip = emp.nip ? `NIP. ${emp.nip}` : "-";
+    const nomorSuratIzin = (item.surat_keluar?.no_surat || item.nomor_pengajuan || "").trim();
     const isProcessing = processingId === item.id;
 
     const statusBadgeBg = isSetuju ? colors.successBg : isTolak ? colors.dangerBg : colors.warningBg;
     const statusBadgeFg = isSetuju ? colors.successFg : isTolak ? colors.dangerFg : colors.warningFg;
+    const statusBadgeBorder = isSetuju ? colors.successBorder : isTolak ? colors.dangerBorder : colors.warningBorder;
 
     return (
-      <View style={[styles.card, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+      <View
+        testID={item.id != null ? `inbox-cuti-card-${item.id}` : undefined}
+        style={[styles.card, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+      >
         <View style={styles.cardHeaderRow}>
           <View style={[styles.badgeContainer, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
             <Text style={[styles.badgeJenisText, { color: colors.accentFg }]}>{item.jenis_cuti}</Text>
           </View>
 
-          <View style={[styles.statusBadge, { backgroundColor: statusBadgeBg }]}>
+          <View style={[styles.statusBadge, { backgroundColor: statusBadgeBg, borderColor: statusBadgeBorder }]}>
             <Text style={[styles.statusText, { color: statusBadgeFg }]}>{status}</Text>
           </View>
         </View>
 
         <Text style={[styles.empNameText, { color: colors.textDark }]}>{empName}</Text>
-        <Text style={[styles.empNipText, { color: colors.textMuted }]}>{empNip} • {emp.jabatan || "Pegawai"}</Text>
+        <Text style={[styles.empNipText, { color: colors.textMuted }]}>{empNip}</Text>
 
         <View style={[styles.divider, { backgroundColor: colors.glassBorder }]} />
 
-        <View style={styles.infoRow}>
-          <Ionicons name="calendar-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
-          <Text style={[styles.infoText, { color: colors.textSecondary }]}>
-            {item.tanggal_mulai} s/d {item.tanggal_selesai} ({item.jumlah_hari} Hari Kerja)
+        <View style={styles.nomorRow}>
+          <Ionicons
+            name="document-text-outline"
+            size={15}
+            color={nomorSuratIzin ? colors.accentFg : colors.warningFg}
+            style={styles.infoIcon}
+          />
+          <Text
+            style={[
+              styles.nomorText,
+              { color: nomorSuratIzin ? colors.textDark : colors.warningFg },
+            ]}
+            numberOfLines={1}
+          >
+            {nomorSuratIzin || "Belum Ada Nomor Surat Izin"}
           </Text>
         </View>
 
-        <View style={styles.infoRow}>
-          <Ionicons name="chatbox-ellipses-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
-          <Text style={[styles.infoText, { color: colors.textSecondary }]} numberOfLines={2}>
-            Alasan: {item.alasan_cuti || "-"}
+        <View style={styles.dateRow}>
+          <View style={styles.dateLeft}>
+            <Ionicons name="calendar-outline" size={15} color={colors.textMuted} style={styles.infoIcon} />
+            <Text style={[styles.dateText, { color: colors.textSecondary }]} numberOfLines={1}>
+              {item.tanggal_mulai} s/d {item.tanggal_selesai}
+            </Text>
+          </View>
+          <View style={[styles.durationBadge, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+            <Text style={[styles.durationBadgeText, { color: colors.accentFg }]}>
+              {item.jumlah_hari} Hari Kerja
+            </Text>
+          </View>
+        </View>
+
+        <View style={styles.reasonRow}>
+          <Ionicons name="chatbox-ellipses-outline" size={15} color={colors.textMuted} style={styles.reasonIcon} />
+          <Text style={[styles.reasonText, { color: colors.textMuted }]} numberOfLines={2}>
+            Alasan: <Text style={[styles.reasonValueText, { color: colors.textDark }]}>{item.alasan_cuti || "-"}</Text>
           </Text>
         </View>
 
         {/* Action Buttons Row (Form Cuti, Edit, Hapus) */}
         <View style={[styles.actionRow, { borderTopColor: colors.glassBorder }]}>
           <TouchableOpacity
-            style={[styles.previewBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+            style={[styles.secondaryActionBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
             onPress={() => openPreview(item)}
             activeOpacity={0.8}
           >
-            <Ionicons name="eye-outline" size={14} color={colors.accentFg} style={{ marginRight: 4 }} />
-            <Text style={[styles.previewBtnText, { color: colors.accentFg }]}>Form Cuti</Text>
+            <Ionicons name="eye-outline" size={14} color={colors.accentFg} />
+            <Text style={[styles.secondaryActionText, { color: colors.accentFg }]} numberOfLines={1}>Form Cuti</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.editBtn, { backgroundColor: colors.warningBg, borderColor: colors.warningBorder }]}
+            style={[styles.secondaryActionBtn, { backgroundColor: colors.warningBg, borderColor: colors.warningBorder }]}
             onPress={() => openEdit(item)}
             activeOpacity={0.8}
           >
-            <Ionicons name="create-outline" size={14} color={colors.warningFg} style={{ marginRight: 4 }} />
-            <Text style={[styles.editBtnText, { color: colors.warningFg }]}>Edit</Text>
+            <Ionicons name="create-outline" size={14} color={colors.warningFg} />
+            <Text style={[styles.secondaryActionText, { color: colors.warningFg }]} numberOfLines={1}>Edit</Text>
           </TouchableOpacity>
 
           <TouchableOpacity
-            style={[styles.deleteBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
+            style={[styles.secondaryActionBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
             onPress={() => item.id && handleDeleteRequest(item.id)}
             disabled={isProcessing}
             activeOpacity={0.8}
           >
-            <Ionicons name="trash-outline" size={14} color={colors.dangerFg} style={{ marginRight: 4 }} />
-            <Text style={[styles.deleteBtnText, { color: colors.dangerFg }]}>Hapus</Text>
+            <Ionicons name="trash-outline" size={14} color={colors.dangerFg} />
+            <Text style={[styles.secondaryActionText, { color: colors.dangerFg }]} numberOfLines={1}>Hapus</Text>
           </TouchableOpacity>
         </View>
 
-        {/* Admin Action Row (Setujui / Tolak / Reset ke Pengajuan) */}
+        {/* Admin Action Row (Setujui / Tolak / Kembalikan) */}
         <View style={styles.statusActionGroup}>
           {!isSetuju && (
             <TouchableOpacity
@@ -260,8 +356,8 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
               disabled={isProcessing}
               activeOpacity={0.8}
             >
-              <Ionicons name="checkmark-circle-outline" size={15} color={colors.accentOnSolid} style={{ marginRight: 4 }} />
-              <Text style={[styles.approveBtnText, { color: colors.accentOnSolid }]}>Setujui</Text>
+              <Ionicons name="checkmark-circle-outline" size={15} color={colors.accentOnSolid} />
+              <Text style={[styles.statusActionText, { color: colors.accentOnSolid }]} numberOfLines={1}>Setujui</Text>
             </TouchableOpacity>
           )}
 
@@ -272,8 +368,8 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
               disabled={isProcessing}
               activeOpacity={0.8}
             >
-              <Ionicons name="close-circle-outline" size={15} color={colors.dangerFg} style={{ marginRight: 4 }} />
-              <Text style={[styles.rejectBtnText, { color: colors.dangerFg }]}>Tolak</Text>
+              <Ionicons name="close-circle-outline" size={15} color={colors.dangerFg} />
+              <Text style={[styles.statusActionText, { color: colors.dangerFg }]} numberOfLines={1}>Tolak</Text>
             </TouchableOpacity>
           )}
 
@@ -284,8 +380,8 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
               disabled={isProcessing}
               activeOpacity={0.8}
             >
-              <Ionicons name="refresh-circle-outline" size={15} color={colors.warningFg} style={{ marginRight: 4 }} />
-              <Text style={[styles.resetBtnText, { color: colors.warningFg }]}>Kembalikan Pengajuan</Text>
+              <Ionicons name="arrow-undo-outline" size={15} color={colors.warningFg} />
+              <Text style={[styles.statusActionText, { color: colors.warningFg }]} numberOfLines={1}>Kembalikan</Text>
             </TouchableOpacity>
           )}
         </View>
@@ -293,9 +389,44 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     );
   };
 
+  const floatingTitleCard = (
+    <View
+      testID="inbox-cuti-title-card"
+      style={[
+        styles.titleCard,
+        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+        shadowXs,
+      ]}
+    >
+      <View style={styles.titleCardTextWrap}>
+        <Text style={[styles.pageTitle, { color: colors.textDark, fontSize: r.type.xl }]}>
+          Inbox Surat Cuti
+        </Text>
+        <Text style={[styles.pageSubtitle, { color: colors.textMuted }]}>
+          Total {total} Pengajuan Cuti
+        </Text>
+      </View>
+      <TouchableOpacity
+        testID="inbox-cuti-refresh-btn"
+        style={[
+          styles.refreshBtn,
+          { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+        ]}
+        onPress={onRefresh}
+        hitSlop={4}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityLabel="Muat ulang daftar cuti"
+      >
+        <Ionicons name="refresh" size={18} color={colors.accentFg} />
+      </TouchableOpacity>
+    </View>
+  );
+
   return (
     <KepegawaianShell
       title={showBack ? "Inbox Surat Cuti" : undefined}
+      floatingHeader={floatingTitleCard}
       onBackPress={
         showBack
           ? () => {
@@ -306,32 +437,13 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
       }
     >
       <View style={[styles.widthContainer, { maxWidth: r.size.maxContentWidth }]}>
-        {/* Section Heading & Refresh */}
-        <View style={styles.sectionTopRow}>
-          <View style={{ flex: 1 }}>
-            <Text style={[styles.pageTitle, { color: colors.textDark, fontSize: r.type.xxl }]}>
-              Inbox Surat Cuti
-            </Text>
-            <Text style={[styles.pageSubtitle, { color: colors.textMuted }]}>
-              Total {total} Pengajuan Cuti
-            </Text>
-          </View>
-          <TouchableOpacity
-            style={[styles.refreshBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
-            onPress={onRefresh}
-            accessibilityRole="button"
-            accessibilityLabel="Muat ulang daftar cuti"
-          >
-            <Ionicons name="refresh" size={20} color={colors.accentFg} />
-          </TouchableOpacity>
-        </View>
-
         {/* Search Input */}
         <View style={[styles.searchContainer, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-          <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginRight: 8 }} />
+          <Ionicons name="search-outline" size={17} color={colors.textMuted} style={styles.searchIcon} />
           <TextInput
+            testID="inbox-cuti-search-input"
             style={[styles.searchInput, { color: colors.textDark }]}
-            placeholder="Cari nama pegawai, NIP, atau jenis cuti..."
+            placeholder="Cari nama, NIP, nomor surat, atau jenis cuti..."
             placeholderTextColor={colors.textMuted}
             value={searchQuery}
             onChangeText={(text) => {
@@ -340,35 +452,69 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
             }}
           />
           {searchQuery.length > 0 && (
-            <TouchableOpacity onPress={() => setSearchQuery("")}>
+            <TouchableOpacity
+              testID="inbox-cuti-search-clear"
+              onPress={() => {
+                setSearchQuery("");
+                setPage(1);
+              }}
+            >
               <Ionicons name="close-circle" size={18} color={colors.textMuted} />
             </TouchableOpacity>
           )}
         </View>
 
-        {/* Filter Chips */}
-        <View style={styles.filterBar}>
-          {["Semua", "Pengajuan", "Disetujui", "Ditolak"].map((filter) => {
-            const active = selectedFilter === filter;
-            return (
-              <TouchableOpacity
-                key={filter}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? colors.accentSolid : colors.cardBg,
-                    borderColor: active ? colors.accentSolid : colors.glassBorder,
-                  },
-                ]}
-                onPress={() => setSelectedFilter(filter)}
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.filterChipText, { color: active ? colors.accentOnSolid : colors.textSecondary }, active && styles.filterChipTextActive]}>
-                  {filter}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
+        {/* Equal-width Status Filter Tabs */}
+        <View style={styles.filterWrap}>
+          <View style={styles.filterBar}>
+            {[
+              { key: "Semua", count: summaryCounts.all, accent: colors.accentFg },
+              { key: "Pengajuan", count: summaryCounts.PENGAJUAN, accent: colors.warningFg },
+              { key: "Disetujui", count: summaryCounts.DISETUJUI, accent: colors.successFg },
+              { key: "Ditolak", count: summaryCounts.DITOLAK, accent: colors.dangerFg },
+            ].map((filter) => {
+              const active = selectedFilter === filter.key;
+              return (
+                <TouchableOpacity
+                  key={filter.key}
+                  testID={`inbox-cuti-filter-${filter.key}`}
+                  style={[
+                    styles.filterChip,
+                    {
+                      backgroundColor: active ? colors.accentSolid : colors.cardBg,
+                      borderColor: active ? colors.accentSolid : colors.glassBorder,
+                    },
+                    shadowXs,
+                  ]}
+                  onPress={() => {
+                    setSelectedFilter(filter.key);
+                    setPage(1);
+                  }}
+                  activeOpacity={0.8}
+                >
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      { color: active ? colors.accentOnSolid : colors.textSecondary },
+                      active && styles.filterChipTextActive,
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {filter.key}
+                  </Text>
+                  <Text
+                    style={[
+                      styles.filterChipCount,
+                      { color: active ? colors.accentOnSolid : filter.accent },
+                    ]}
+                    numberOfLines={1}
+                  >
+                    {filter.count}
+                  </Text>
+                </TouchableOpacity>
+              );
+            })}
+          </View>
         </View>
 
         {loadError ? (
@@ -385,6 +531,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
           </View>
         ) : (
           <FlatList
+            ref={flatListRef}
             data={filteredRequests}
             keyExtractor={(item, index) => item.id?.toString() || index.toString()}
             renderItem={renderItem}
@@ -398,12 +545,24 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
               />
             }
             ListFooterComponent={
-              lastPage > 1 ? (
-                <View style={[styles.paginationRow, { borderTopColor: colors.glassBorder }]}>
+              filteredRequests.length > 0 || lastPage > 1 ? (
+                <View
+                  testID="inbox-cuti-pagination"
+                  style={[
+                    styles.paginationRow,
+                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                    shadowXs,
+                  ]}
+                >
                   <TouchableOpacity
-                    style={[styles.pageBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, page <= 1 && styles.pageBtnDisabled]}
+                    testID="inbox-cuti-prev-page"
+                    style={[
+                      styles.pageBtn,
+                      { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                      page <= 1 && styles.pageBtnDisabled,
+                    ]}
                     disabled={page <= 1}
-                    onPress={() => setPage((p) => Math.max(1, p - 1))}
+                    onPress={() => goToPage(Math.max(1, page - 1))}
                     activeOpacity={0.8}
                   >
                     <Ionicons name="chevron-back" size={16} color={page <= 1 ? colors.textMuted : colors.textDark} />
@@ -415,9 +574,14 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
                   </Text>
 
                   <TouchableOpacity
-                    style={[styles.pageBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, page >= lastPage && styles.pageBtnDisabled]}
+                    testID="inbox-cuti-next-page"
+                    style={[
+                      styles.pageBtn,
+                      { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                      page >= lastPage && styles.pageBtnDisabled,
+                    ]}
                     disabled={page >= lastPage}
-                    onPress={() => setPage((p) => Math.min(lastPage, p + 1))}
+                    onPress={() => goToPage(Math.min(lastPage, page + 1))}
                     activeOpacity={0.8}
                   >
                     <Text style={[styles.pageBtnText, { color: page >= lastPage ? colors.textMuted : colors.textDark }]}>Berikutnya</Text>
@@ -486,8 +650,8 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
 
               <Text style={[styles.confirmMessage, { color: colors.textSecondary }]}>
                 Apakah Anda yakin ingin memperbarui status pengajuan cuti pegawai{" "}
-                <Text style={{ fontWeight: "800", color: colors.textDark }}>{confirmTarget.employeeName}</Text>{" "}
-                menjadi <Text style={{ fontWeight: "800", color: colors.textDark }}>{confirmTarget.newStatus}</Text>?
+                <Text style={{ fontWeight: "700", color: colors.textDark }}>{confirmTarget.employeeName}</Text>{" "}
+                menjadi <Text style={{ fontWeight: "700", color: colors.textDark }}>{confirmTarget.newStatus}</Text>?
               </Text>
 
               <View style={styles.confirmBtnRow}>
@@ -551,26 +715,33 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
-  sectionTopRow: {
+  titleCard: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    borderRadius: 18,
+    borderWidth: 1,
     paddingHorizontal: 16,
-    paddingTop: 16,
-    gap: 10,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  titleCardTextWrap: {
+    flex: 1,
+    minWidth: 0,
   },
   pageTitle: {
-    fontWeight: "800",
+    fontWeight: "700",
     letterSpacing: -0.3,
   },
   pageSubtitle: {
     fontSize: 12.5,
+    fontWeight: "500",
     marginTop: 2,
   },
   refreshBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 9999,
+    width: 40,
+    height: 40,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -579,7 +750,7 @@ const styles = StyleSheet.create({
     marginHorizontal: 16,
     marginBottom: 8,
     padding: 10,
-    borderRadius: 10,
+    borderRadius: 12,
     borderWidth: 1,
   },
   errorText: {
@@ -591,12 +762,15 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     marginHorizontal: 16,
-    marginTop: 12,
-    marginBottom: 8,
+    marginTop: 10,
+    marginBottom: 10,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    borderRadius: 12,
+    borderRadius: 14,
     borderWidth: 1,
+  },
+  searchIcon: {
+    marginRight: 8,
   },
   searchInput: {
     flex: 1,
@@ -604,35 +778,50 @@ const styles = StyleSheet.create({
     padding: 0,
   },
 
-  filterBar: {
-    flexDirection: "row",
-    flexWrap: "wrap",
+  filterWrap: {
     paddingHorizontal: 16,
     marginBottom: 10,
-    gap: 8,
+  },
+  filterBar: {
+    flexDirection: "row",
+    alignItems: "stretch",
+    gap: 6,
+    width: "100%",
   },
   filterChip: {
-    paddingVertical: 6,
-    paddingHorizontal: 14,
-    borderRadius: 20,
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 12,
     borderWidth: 1,
   },
   filterChipText: {
-    fontSize: 12,
+    fontSize: 11,
     fontWeight: "600",
   },
   filterChipTextActive: {
     fontWeight: "700",
   },
+  filterChipCount: {
+    fontSize: 14,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
 
   listContent: {
     paddingHorizontal: 16,
+    paddingTop: 2,
     paddingBottom: 24,
   },
   card: {
-    borderRadius: 16,
+    borderRadius: 18,
     padding: 16,
-    marginBottom: 12,
+    marginBottom: 14,
     borderWidth: 1,
   },
   cardHeaderRow: {
@@ -649,79 +838,114 @@ const styles = StyleSheet.create({
   },
   badgeJenisText: {
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   statusBadge: {
     paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
+    paddingVertical: 3,
+    borderRadius: 9999,
+    borderWidth: 1,
   },
-  statusText: { fontSize: 11, fontWeight: "800" },
+  statusText: {
+    fontSize: 10.5,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+  },
 
   empNameText: {
     fontSize: 15,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   empNipText: {
     fontSize: 12,
+    fontWeight: "500",
     marginTop: 2,
   },
   divider: {
     height: 1,
-    marginVertical: 10,
+    marginVertical: 11,
+    opacity: 0.65,
   },
-  infoRow: {
+  nomorRow: {
     flexDirection: "row",
     alignItems: "center",
     marginBottom: 6,
   },
-  infoText: {
-    fontSize: 13,
+  nomorText: {
+    fontSize: 12.5,
+    fontWeight: "600",
     flex: 1,
+  },
+  dateRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginBottom: 6,
+  },
+  dateLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    flex: 1,
+    minWidth: 0,
+  },
+  infoIcon: {
+    marginRight: 6,
+  },
+  dateText: {
+    fontSize: 12.5,
+    fontWeight: "500",
+    flex: 1,
+  },
+  durationBadge: {
+    paddingHorizontal: 10,
+    paddingVertical: 3,
+    borderRadius: 9999,
+    borderWidth: 1,
+  },
+  durationBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  reasonRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    marginBottom: 2,
+  },
+  reasonIcon: {
+    marginRight: 6,
+    marginTop: 2,
+  },
+  reasonText: {
+    fontSize: 12.5,
+    flex: 1,
+    lineHeight: 18,
+  },
+  reasonValueText: {
+    fontWeight: "600",
   },
 
   actionRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    marginTop: 10,
-    paddingTop: 10,
+    gap: 8,
+    marginTop: 12,
+    paddingTop: 12,
     borderTopWidth: 1,
   },
-  previewBtn: {
+  secondaryActionBtn: {
+    flex: 1,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
     borderWidth: 1,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: 8,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: 11,
   },
-  previewBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  editBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-  },
-  editBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  deleteBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    paddingVertical: 7,
-    paddingHorizontal: 10,
-    borderRadius: 8,
-  },
-  deleteBtnText: {
-    fontSize: 12,
+  secondaryActionText: {
+    fontSize: 11.5,
     fontWeight: "700",
   },
 
@@ -736,36 +960,34 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 5,
     borderWidth: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  rejectBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
+    paddingVertical: 9.5,
+    paddingHorizontal: 8,
+    borderRadius: 11,
   },
   approveBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 8,
-    borderRadius: 8,
-  },
-  approveBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
+    gap: 5,
+    paddingVertical: 9.5,
+    paddingHorizontal: 8,
+    borderRadius: 11,
   },
   resetBtn: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
+    gap: 5,
     borderWidth: 1,
-    paddingVertical: 8,
-    borderRadius: 8,
+    paddingVertical: 9.5,
+    paddingHorizontal: 8,
+    borderRadius: 11,
   },
-  resetBtnText: {
+  statusActionText: {
     fontSize: 12,
     fontWeight: "700",
   },
@@ -796,7 +1018,7 @@ const styles = StyleSheet.create({
   },
   confirmTitle: {
     fontSize: 17,
-    fontWeight: "800",
+    fontWeight: "700",
     textAlign: "center",
     marginBottom: 8,
   },
@@ -837,18 +1059,20 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    paddingVertical: 14,
-    paddingHorizontal: 4,
-    marginTop: 8,
-    borderTopWidth: 1,
+    paddingVertical: 12,
+    paddingHorizontal: 14,
+    marginTop: 4,
+    borderRadius: 16,
+    borderWidth: 1,
   },
   pageBtn: {
     flexDirection: "row",
     alignItems: "center",
+    gap: 2,
     borderWidth: 1,
-    paddingVertical: 6,
-    paddingHorizontal: 12,
-    borderRadius: 8,
+    paddingVertical: 7,
+    paddingHorizontal: 11,
+    borderRadius: 10,
   },
   pageBtnDisabled: {
     opacity: 0.45,
@@ -880,7 +1104,7 @@ const styles = StyleSheet.create({
   },
   emptyTitle: {
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "700",
     marginTop: 12,
   },
   emptySubtitle: {
