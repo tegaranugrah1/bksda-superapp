@@ -126,6 +126,8 @@ interface BuatSuratTugasScreenProps {
   navigation?: any;
   onBack?: () => void;
   onNavigateToModule?: (moduleKey: string) => void;
+  editData?: any;
+  onSaved?: () => void;
 }
 
 function parsePersonnelData(raw: any, availableEmployees: Employee[]): Employee[] {
@@ -331,6 +333,8 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   navigation,
   onBack,
   onNavigateToModule,
+  editData: editDataProp,
+  onSaved,
 }) => {
   const { colors, r, shadowXs } = useKepegawaianTheme();
 
@@ -474,7 +478,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
 
   // ST BUILDER PREMIUM STATE (Synced with Web /kepegawaian/surat-tugas/create)
   const route = useRoute<any>();
-  const editData = route?.params?.editData;
+  const editData = editDataProp ?? route?.params?.editData;
   const [editId, setEditId] = useState<string | null>(null);
   const [suratStatus, setSuratStatus] = useState<string>("draft");
   const isPublished = ["diterbitkan", "approved", "completed", "published"].includes(suratStatus.toLowerCase());
@@ -2143,6 +2147,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
 
   const navigateBackToInbox = () => {
     setNotification((prev) => ({ ...prev, visible: false }));
+    onSaved?.();
     if (navigation && typeof navigation.navigate === "function") {
       navigation.navigate("InboxSuratTugas");
     } else if (onNavigateToModule) {
@@ -2514,7 +2519,10 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     availableSumberDanaOptions.find((o) => o.id === sumberDana)?.label || sumberDana.toUpperCase();
 
   return (
-    <KepegawaianShell title={editId ? "Edit Surat Tugas" : "Buat Surat Tugas"} onBackPress={handleGoBack}>
+    <KepegawaianShell
+      title={isPublished ? "Lihat Surat Tugas" : editId ? "Edit Surat Tugas" : "Buat Surat Tugas"}
+      onBackPress={handleGoBack}
+    >
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,

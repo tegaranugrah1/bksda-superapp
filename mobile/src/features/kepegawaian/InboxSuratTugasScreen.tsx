@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect } from "react";
 import {
   View,
   Text,
@@ -18,6 +18,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
+import { BuatSuratTugasScreen } from "./BuatSuratTugasScreen";
 import { KepegawaianShell, KepegawaianTransitionView, useKepegawaianTheme } from "./KepegawaianShell";
 import {
   extractSuratTugasDalamRangka,
@@ -182,14 +183,20 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   const [isDownloadingDoc, setIsDownloadingDoc] = useState(false);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
-  const pendingBuilderNavRef = useRef<{ item: SuratTugasItem; readOnly: boolean } | null>(null);
+  const [builderEditData, setBuilderEditData] = useState<any | null>(null);
+  const [builderModalVisible, setBuilderModalVisible] = useState(false);
 
   const handleOpenDetail = (item: SuratTugasItem) => {
     setSelectedSt(item);
     setDetailModalVisible(true);
   };
 
+  const handleCloseBuilder = () => {
+    setBuilderModalVisible(false);
+  };
+
   const handleCloseDetail = () => {
+    setBuilderModalVisible(false);
     setDetailModalVisible(false);
   };
   const [confirmModal, setConfirmModal] = useState<{
@@ -497,7 +504,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
 
   useEffect(() => {
     if (!closeDetailRef) return;
-    closeDetailRef.current = () => setDetailModalVisible(false);
+    closeDetailRef.current = () => {
+      setBuilderModalVisible(false);
+      setDetailModalVisible(false);
+    };
     return () => {
       closeDetailRef.current = null;
     };
@@ -546,6 +556,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   useFocusEffect(
     React.useCallback(() => {
       const onBackPress = () => {
+        if (builderModalVisible) {
+          setBuilderModalVisible(false);
+          return true;
+        }
         if (detailModalVisible) {
           setDetailModalVisible(false);
           return true;
@@ -559,11 +573,13 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
 
       const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress);
       return () => subscription.remove();
-    }, [detailModalVisible, embedded, navigation])
+    }, [builderModalVisible, detailModalVisible, embedded, navigation])
   );
 
   const handleGoBack = () => {
-    if (detailModalVisible) {
+    if (builderModalVisible) {
+      setBuilderModalVisible(false);
+    } else if (detailModalVisible) {
       setDetailModalVisible(false);
     } else if (onBack) {
       onBack();
@@ -730,23 +746,9 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     });
   };
 
-  const navigateToBuilder = (item: SuratTugasItem, readOnly = false) => {
-    const itemData = item.rawItem || item;
-    if (navigation && typeof navigation.navigate === "function") {
-      navigation.navigate("BuatSuratTugas", readOnly ? { editData: itemData, readOnly: true } : { editData: itemData });
-    } else if (onNavigateToModule) {
-      onNavigateToModule("buat-surat-tugas");
-    }
-  };
-
-  const openInBuilder = (item: SuratTugasItem, readOnly = false) => {
-    if (Platform.OS === "web" && detailModalVisible) {
-      pendingBuilderNavRef.current = { item, readOnly };
-      setDetailModalVisible(false);
-      return;
-    }
-    setDetailModalVisible(false);
-    navigateToBuilder(item, readOnly);
+  const openInBuilder = (item: SuratTugasItem) => {
+    setBuilderEditData(item.rawItem || item);
+    setBuilderModalVisible(true);
   };
 
   const renderDetailContent = () => {
@@ -770,10 +772,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     const isActionBusy = actionBusyId === selectedSt.id;
 
     const primaryAction = isDetailPublished
-      ? { label: "Lihat Surat Tugas", icon: "eye-outline" as const, readOnly: true }
+      ? { label: "Lihat Surat Tugas", icon: "eye-outline" as const }
       : isDetailPending
-      ? { label: "Proses Sekarang", icon: "checkmark-done-circle-outline" as const, readOnly: false }
-      : { label: "Edit Surat Tugas", icon: "create-outline" as const, readOnly: false };
+      ? { label: "Proses Sekarang", icon: "checkmark-done-circle-outline" as const }
+      : { label: "Edit Surat Tugas", icon: "create-outline" as const };
 
     const maksudTujuan =
       cleanMaksudTujuanSt(raw.maksud_tujuan || raw.kegiatan || selectedSt.title) || selectedSt.title || "-";
@@ -933,7 +935,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                 <TouchableOpacity
                   testID="st-detail-primary-btn"
                   style={[styles.adminActionBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
-                  onPress={() => openInBuilder(selectedSt, primaryAction.readOnly)}
+                  onPress={() => openInBuilder(selectedSt)}
                   disabled={isActionBusy}
                   activeOpacity={0.75}
                 >
@@ -1391,15 +1393,6 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
       visible={detailModalVisible}
       animationType="slide"
       transparent={false}
-      onDismiss={() => {
-        const pending = pendingBuilderNavRef.current;
-        if (!pending) return;
-        pendingBuilderNavRef.current = null;
-        if (Platform.OS === "web" && typeof document !== "undefined") {
-          (document.activeElement as HTMLElement | null)?.blur();
-        }
-        navigateToBuilder(pending.item, pending.readOnly);
-      }}
       onRequestClose={handleCloseDetail}
     >
       <KepegawaianShell title="Detail Surat Tugas" onBackPress={handleCloseDetail}>
@@ -1419,6 +1412,22 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         >
           {renderDetailContent()}
         </ScrollView>
+        <Modal
+          testID="st-builder-modal"
+          visible={builderModalVisible}
+          animationType="slide"
+          transparent={false}
+          onRequestClose={handleCloseBuilder}
+        >
+          {builderEditData ? (
+            <BuatSuratTugasScreen
+              key={String(builderEditData?.id ?? "builder")}
+              editData={builderEditData}
+              onBack={handleCloseBuilder}
+              onSaved={fetchSuratTugas}
+            />
+          ) : null}
+        </Modal>
         {detailModalVisible ? modalOverlays : null}
       </KepegawaianShell>
     </Modal>

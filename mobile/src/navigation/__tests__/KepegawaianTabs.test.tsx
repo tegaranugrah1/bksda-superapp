@@ -75,7 +75,19 @@ jest.mock("@react-navigation/native", () => {
 
 jest.mock("@/features/kepegawaian/KepegawaianScreen", () => ({ KepegawaianScreen: () => null }));
 jest.mock("@/features/kepegawaian/TambahPegawaiScreen", () => ({ TambahPegawaiScreen: () => null }));
-jest.mock("@/features/kepegawaian/BuatSuratTugasScreen", () => ({ BuatSuratTugasScreen: () => null }));
+jest.mock("@/features/kepegawaian/BuatSuratTugasScreen", () => {
+  const React = require("react");
+  const { View, Text, TouchableOpacity } = require("react-native");
+  return {
+    BuatSuratTugasScreen: (props: any) =>
+      React.createElement(
+        View,
+        { testID: "mock-st-builder" },
+        React.createElement(Text, null, props.editData?.nomor_surat || ""),
+        React.createElement(TouchableOpacity, { testID: "mock-st-builder-back", onPress: props.onBack })
+      ),
+  };
+});
 jest.mock("@/features/kepegawaian/screens/InboxSuratCutiScreen", () => ({ InboxSuratCutiScreen: () => null }));
 
 function flattenText(node: any): string {
@@ -336,6 +348,22 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     expect(detailText.indexOf("Daftar Personil Ditugaskan")).toBeLessThan(
       detailText.indexOf("Rincian Penugasan & Dokumen")
     );
+
+    // Open ST Builder ("Lihat Surat Tugas" / "Proses Sekarang") in nested slide modal, then Back returns to Detail ST first
+    await act(async () => {
+      openedDetailModal.findByProps({ testID: "st-detail-primary-btn" }).props.onPress();
+    });
+    const builderModal = hubTree.root.findByProps({ testID: "st-builder-modal" });
+    expect(builderModal.props.visible).toBe(true);
+    expect(builderModal.props.animationType).toBe("slide");
+    expect(flattenText(builderModal.findByProps({ testID: "mock-st-builder" }))).toContain("ST.101/K.18/TU/2026");
+    expect(hubTree.root.findByProps({ testID: "st-detail-modal" }).props.visible).toBe(true);
+
+    await act(async () => {
+      builderModal.findByProps({ testID: "mock-st-builder-back" }).props.onPress();
+    });
+    expect(hubTree.root.findByProps({ testID: "st-builder-modal" }).props.visible).toBe(false);
+    expect(hubTree.root.findByProps({ testID: "st-detail-modal" }).props.visible).toBe(true);
 
     await act(async () => {
       openedDetailModal.findByProps({ testID: "kepegawaian-back-btn" }).props.onPress();
