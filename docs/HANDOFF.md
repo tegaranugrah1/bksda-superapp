@@ -3898,3 +3898,16 @@ Setelah semua command clean:
 - **Deduplikasi Tampilan Nama & Merk/Tipe Aset di UI ([asset-utils.ts](frontend/src/app/bmn/_lib/asset-utils.ts), [assets/[id]/page.tsx](frontend/src/app/bmn/assets/[id]/page.tsx), [bmn-detail-ui.cjs](frontend/tests/bmn-detail-ui.cjs)):**
   - Memperluas `deduplicateMerkTipe()` agar memotong pengulangan paruh kiri vs paruh kanan frasa yang identik (`words.length % 2 === 0`) dan menerapkannya pada `FormInputRow` **`Nama`** saat `!isEditMode` (DB dan input Mode Edit tetap memakai nilai asli agar tidak menimbulkan false diff saat upload/simpan).
 - **Verifikasi:** `php -l` bersih; PHPUnit **36/36 tes lolos (127 asersi)**; cek PostgreSQL lokal (`status=200`, `filtered_updated=1622`); Frontend `tsc --noEmit`, `eslint --max-warnings=0`, `node tests/bmn-assets-ui.cjs`, dan `node tests/bmn-detail-ui.cjs` lulus; `graphify update .` -> **15.994 node, 30.353 edge, 1.036 komunitas**.
+
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 202 Centang Massal per Kolom, Filter Kolom Update, & Pencarian Merk Import Review BMN (`4d52927c`)
+
+- **Seleksi Massal per Kolom & Semua Kolom Update ([ImportReviewController.php](backend/app/Modules/Bmn/Controllers/ImportReviewController.php), [import-review/[batchId]/page.tsx](frontend/src/app/bmn/import-review/[batchId]/page.tsx)):**
+  - **Backend:** Menambah `computeFieldSummary()` (`jsonb_each` di PostgreSQL, loop di SQLite) pada `show()` dan `bulkSelection()`; menambah aksi `select_field`/`clear_field` (1 query `jsonb_set` + `jsonb_exists`) dan `select_updated`/`clear_updated` (1 query `jsonb_object_agg` + `jsonb_set` khusus `diff_status = 'updated'` agar centang `Aset Baru` tetap utuh).
+  - **Frontend:** Panel **`Centang massal kolom update`** menggunakan grid 4 kolom (`grid-cols-1 sm:grid-cols-2 md:grid-cols-3 lg:grid-cols-4`) dengan tombol **`Centang semua kolom`**, **`Lepas semua kolom`**, toggle **`Hanya yg dicentang (n)`**, serta ekspansi daftar lengkap (`Tampilkan semua`).
+- **Filter Baris per Kolom & Pencarian Merk Barang:**
+  - `buildFilteredRowsQuery()` menerima `changed_field` (`__selected__` atau nama kolom via `jsonb_exists`/`json_extract`) terhubung ke dropdown **`Tampilkan per Kolom`** dan `focusField` pada `DiffFields` untuk menempatkan kolom target di urutan teratas.
+  - `applyIdentityFilters()` + `jsonLikeSql()` memperluas pencarian `nama_barang` ke `nama_barang`, `merk`, `tipe`, `merk_tipe`, dan `nama`, disertai subteks `merkTipePreview` di bawah kolom `Nama Barang`.
+- **Verifikasi & Status Git ([BmnLayoutAndSecurityRegressionTest.php](backend/tests/Feature/BmnLayoutAndSecurityRegressionTest.php)):**
+  - `php -l` bersih; PHPUnit (`BmnLayoutAndSecurityRegressionTest`, `BmnMasterDataTest`, `BmnTagTest`, `NotificationBmnLifecycleTest`) **65/65 tes lolos (383 asersi)**; uji rolled-back PostgreSQL pada batch `01a1f74c-ef50-736a-8048-ed547abab822` (`umur_aset` `1606`, `sbsk` `1`, `select_updated` `249.6 ms` -> `1622` update + `28` baru, `clear_updated` `224.5 ms` -> `0` update + `28` baru); Frontend `node tests/bmn-assets-ui.cjs`, `node tests/bmn-detail-ui.cjs`, `npx tsc --noEmit`, `eslint --max-warnings=0` lulus; `graphify update .` -> **16.001 node, 30.375 edge, 1.031 komunitas**. Disimpan pada branch `fix/bmn-import-review-checkbox-perf`.
