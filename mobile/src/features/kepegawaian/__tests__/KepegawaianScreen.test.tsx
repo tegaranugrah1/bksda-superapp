@@ -125,6 +125,11 @@ describe("KepegawaianScreen employee card list & filters", () => {
     });
 
     const renderedText = flattenText(tree.toJSON());
+    const titleCardText = flattenText(tree.root.findByProps({ testID: "pegawai-title-card" })).replace(/\s+/g, " ");
+    expect(titleCardText).toContain("Daftar Pegawai");
+    expect(titleCardText).toContain("Total 12 Personil BKSDA Kaltim");
+    expect(tree.root.findByProps({ testID: "pegawai-tambah-btn" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "pegawai-refresh-btn" })).toBeTruthy();
     expect(renderedText).toContain("Dr. H. Muhammad Ardiansyah Rahman, S.Hut., M.Si.");
     expect(renderedText).toContain("198504122010011008");
     expect(renderedText).toContain("Kantor Balai KSDA Kalimantan Timur");

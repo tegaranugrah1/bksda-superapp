@@ -72,17 +72,79 @@ function SuratTugasHub({
     routeSegment || initialSegment || "inbox"
   );
   const [hasInboxDetail, setHasInboxDetail] = React.useState(false);
+  const [stCount, setStCount] = React.useState<number | null>(null);
   const closeDetailRef = React.useRef<(() => void) | null>(null);
+  const refreshRef = React.useRef<(() => void) | null>(null);
 
   const showDetailHeader = segment === "inbox" && hasInboxDetail;
+  const hubTitle = showDetailHeader
+    ? "Detail Surat Tugas"
+    : segment === "inbox"
+    ? "Inbox Surat Tugas"
+    : "Riwayat Surat Tugas";
+  const hubSubtitle = showDetailHeader
+    ? "Rincian penugasan personil & lampiran"
+    : segment === "inbox"
+    ? stCount !== null
+      ? `Total ${stCount} Penugasan Dinas`
+      : "Daftar penugasan dinas & status berjalan"
+    : "Arsip penugasan dinas & sampah ST";
+
+  const floatingTitleCard = (
+    <View
+      testID="st-hub-title-card"
+      style={[
+        styles.hubTitleCard,
+        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+        shadowXs,
+      ]}
+    >
+      <View style={styles.hubTitleTextWrap}>
+        <Text style={[styles.hubTitleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
+          {hubTitle}
+        </Text>
+        <Text style={[styles.hubSubtitleText, { color: colors.textMuted }]} numberOfLines={1}>
+          {hubSubtitle}
+        </Text>
+      </View>
+      <View style={styles.hubActionsRow}>
+        <TouchableOpacity
+          testID="st-hub-create-btn"
+          style={[styles.hubCreateBtn, { backgroundColor: colors.accentSolid }]}
+          onPress={() => navigation?.navigate?.("BuatSuratTugas")}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Buat Surat Tugas Baru"
+        >
+          <Ionicons name="add" size={16} color={colors.accentOnSolid} />
+          <Text style={[styles.hubCreateBtnText, { color: colors.accentOnSolid }]}>Buat ST</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="st-hub-refresh-btn"
+          style={[
+            styles.hubRefreshBtn,
+            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+          ]}
+          onPress={() => refreshRef.current?.()}
+          hitSlop={4}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Muat ulang daftar surat tugas"
+        >
+          <Ionicons name="refresh" size={18} color={colors.accentFg} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
 
   return (
     <KepegawaianShell
       title={showDetailHeader ? "Detail Surat Tugas" : undefined}
+      floatingHeader={floatingTitleCard}
       onBackPress={showDetailHeader ? () => closeDetailRef.current?.() : undefined}
     >
       {!showDetailHeader ? (
-        <View style={[styles.segmentWrap, { maxWidth: r.size.maxContentWidth, paddingHorizontal: r.space.x4, paddingTop: r.space.x3 }]}>
+        <View style={[styles.segmentWrap, { maxWidth: r.size.maxContentWidth, paddingHorizontal: r.space.x4, paddingTop: 10 }]}>
           <View
             style={[
               styles.segmentContainer,
@@ -143,9 +205,16 @@ function SuratTugasHub({
           embedded
           onDetailChange={setHasInboxDetail}
           closeDetailRef={closeDetailRef}
+          refreshRef={refreshRef}
+          onCountChange={setStCount}
         />
       ) : (
-        <RiwayatSuratTugasScreen navigation={navigation} embedded />
+        <RiwayatSuratTugasScreen
+          navigation={navigation}
+          embedded
+          refreshRef={refreshRef}
+          onCountChange={setStCount}
+        />
       )}
     </KepegawaianShell>
   );
@@ -508,6 +577,54 @@ export default function KepegawaianTabs({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
+  hubTitleCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  hubTitleTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  hubTitleText: {
+    fontWeight: "700",
+    letterSpacing: -0.3,
+  },
+  hubSubtitleText: {
+    fontSize: 12.5,
+    fontWeight: "500",
+    marginTop: 2,
+  },
+  hubActionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  hubCreateBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 40,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  hubCreateBtnText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  hubRefreshBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   segmentWrap: {
     width: "100%",
     alignSelf: "center",

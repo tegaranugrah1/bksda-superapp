@@ -1,4 +1,4 @@
-import React, { useState, useCallback } from "react";
+import React, { useState, useCallback, useEffect } from "react";
 import {
   View,
   Text,
@@ -15,6 +15,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
+import {
+  extractSuratTugasDalamRangka,
+  formatDateIndo,
+  formatSumberDanaLabel,
+  getPortalStStatusMeta,
+} from "../dashboard/portalHelpers";
 
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { NotificationModal } from "../../components/ui/NotificationModal";
@@ -23,49 +29,6 @@ import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useReverbRefresh } from "../../hooks/useReverbRefresh";
 import { downloadAssignmentFile } from "@/lib/files/download";
 import { shareFile } from "@/lib/files/share";
-
-function formatDateIndo(dateStr?: string | null): string {
-  if (!dateStr) return "-";
-  const cleaned = String(dateStr).split("T")[0].trim();
-  const parts = cleaned.split("-");
-  if (parts.length === 3) {
-    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
-    const year = parseInt(parts[0], 10);
-    const monthIdx = parseInt(parts[1], 10) - 1;
-    const day = parseInt(parts[2], 10);
-    if (!isNaN(year) && !isNaN(monthIdx) && !isNaN(day) && monthIdx >= 0 && monthIdx < 12) {
-      return `${day} ${months[monthIdx]} ${year}`;
-    }
-  }
-  return dateStr;
-}
-
-function formatPeriodeIndo(tglMulai?: string | null, tglSelesai?: string | null): string {
-  if (!tglMulai) return "-";
-  const startClean = String(tglMulai).split("T")[0].trim();
-  const endClean = tglSelesai ? String(tglSelesai).split("T")[0].trim() : startClean;
-
-  if (startClean === endClean) {
-    return formatDateIndo(startClean);
-  }
-
-  const p1 = startClean.split("-");
-  const p2 = endClean.split("-");
-  if (p1.length === 3 && p2.length === 3) {
-    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
-    const y1 = parseInt(p1[0], 10);
-    const m1 = parseInt(p1[1], 10) - 1;
-    const d1 = parseInt(p1[2], 10);
-    const y2 = parseInt(p2[0], 10);
-    const m2 = parseInt(p2[1], 10) - 1;
-    const d2 = parseInt(p2[2], 10);
-
-    if (y1 === y2 && m1 === m2) {
-      return `${d1} - ${d2} ${months[m1]} ${y1}`;
-    }
-  }
-  return `${formatDateIndo(startClean)} - ${formatDateIndo(endClean)}`;
-}
 
 function cleanMaksudTujuan(text?: string | null): string {
   if (!text) return "";
@@ -83,6 +46,8 @@ interface RiwayatSuratTugasScreenProps {
   onBack?: () => void;
   onNavigateToModule?: (moduleKey: string) => void;
   embedded?: boolean;
+  refreshRef?: React.MutableRefObject<(() => void) | null>;
+  onCountChange?: (count: number) => void;
 }
 
 interface SuratTugasItem {
@@ -103,8 +68,10 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
   onBack,
   onNavigateToModule,
   embedded = false,
+  refreshRef,
+  onCountChange,
 }) => {
-  const { colors, bottomInset } = useKepegawaianTheme();
+  const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatus, setSelectedStatus] = useState<string>("");
@@ -215,10 +182,22 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
     }, [embedded, navigation])
   );
 
-  const handleRefresh = () => {
+  const handleRefresh = useCallback(() => {
     setIsRefreshing(true);
     fetchHistory();
-  };
+  }, [fetchHistory]);
+
+  useEffect(() => {
+    if (!refreshRef) return;
+    refreshRef.current = handleRefresh;
+    return () => {
+      refreshRef.current = null;
+    };
+  }, [refreshRef, handleRefresh]);
+
+  useEffect(() => {
+    onCountChange?.(stList.length);
+  }, [stList.length, onCountChange]);
 
   const handleSoftDelete = (item: SuratTugasItem) => {
     const titleSnippet = item.maksud_tujuan.length > 45 ? `${item.maksud_tujuan.substring(0, 45)}...` : item.maksud_tujuan;
@@ -385,20 +364,11 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
     { key: "completed", label: "Selesai" },
   ];
 
-  const getStatusStyle = (status: string) => {
-    const key = status.toLowerCase();
-    if (key === "approved") return { label: "DITERBITKAN", bg: colors.successBg, text: colors.successFg };
-    if (key === "pending") return { label: "PENDING", bg: colors.warningBg, text: colors.warningFg };
-    if (key === "rejected") return { label: "DITOLAK", bg: colors.dangerBg, text: colors.dangerFg };
-    if (key === "completed") return { label: "SELESAI", bg: colors.infoBg, text: colors.infoFg };
-    return { label: status ? status.toUpperCase() : "DRAFT", bg: colors.neutralBg, text: colors.neutralFg };
-  };
-
   const scrollBody = (
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: embedded ? bottomInset : 40 },
+          { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: embedded ? bottomInset : 40 },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -410,10 +380,10 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
           />
         }
       >
-        {/* Search & Filter Controls */}
-        <GlassCard style={[styles.controlCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-          <View style={[styles.searchRow, { backgroundColor: colors.surfaceMuted }]}>
-            <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginRight: 8 }} />
+        {/* Clean Cuti-Style Toolbar */}
+        <View style={styles.toolbarWrap}>
+          <View style={[styles.searchRow, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+            <Ionicons name="search-outline" size={17} color={colors.textMuted} style={{ marginRight: 8 }} />
             <TextInput
               style={[styles.searchInput, { color: colors.textDark }]}
               placeholder="Cari nomor, maksud kegiatan, lokasi, pegawai..."
@@ -434,9 +404,10 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
               style={[
                 styles.archiveChip,
                 {
-                  backgroundColor: !isTrashMode ? colors.accentSoft : colors.surfaceMuted,
+                  backgroundColor: !isTrashMode ? colors.accentSoft : colors.cardBg,
                   borderColor: !isTrashMode ? colors.accentSoftBorder : colors.glassBorder,
                 },
+                shadowXs,
               ]}
               activeOpacity={0.8}
             >
@@ -451,9 +422,10 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
               style={[
                 styles.archiveChip,
                 {
-                  backgroundColor: isTrashMode ? colors.dangerBg : colors.surfaceMuted,
+                  backgroundColor: isTrashMode ? colors.dangerBg : colors.cardBg,
                   borderColor: isTrashMode ? colors.dangerBorder : colors.glassBorder,
                 },
+                shadowXs,
               ]}
               activeOpacity={0.8}
             >
@@ -475,9 +447,10 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
                   style={[
                     styles.chip,
                     {
-                      backgroundColor: isSelected ? colors.accentSolid : colors.surfaceMuted,
+                      backgroundColor: isSelected ? colors.accentSolid : colors.cardBg,
                       borderColor: isSelected ? colors.accentSolid : colors.glassBorder,
                     },
+                    !isSelected && shadowXs,
                   ]}
                   activeOpacity={0.8}
                 >
@@ -488,7 +461,7 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
               );
             })}
           </ScrollView>
-        </GlassCard>
+        </View>
 
         {loadError ? (
           <GlassCard style={[styles.errorBanner, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
@@ -503,7 +476,7 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
             <Text style={[styles.loadingText, { color: colors.textMuted }]}>Memuat riwayat surat tugas...</Text>
           </View>
         ) : filteredList.length === 0 ? (
-          <GlassCard style={[styles.emptyBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+          <GlassCard style={[styles.emptyBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
             <Ionicons name={isTrashMode ? "trash-bin-outline" : "document-text-outline"} size={44} color={colors.textMuted} />
             <Text style={[styles.emptyTitle, { color: colors.textDark }]}>
               {isTrashMode ? "Sampah Kosong" : "Belum Ada Surat Tugas"}
@@ -514,55 +487,89 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
           </GlassCard>
         ) : (
           filteredList.map((item) => {
-            const stConf = getStatusStyle(item.status);
-            const periodeStr = formatPeriodeIndo(item.tanggal_mulai, item.tanggal_selesai);
+            const rawTarget = item.rawItem || item;
+            const stMeta = getPortalStStatusMeta(rawTarget, colors);
+            const isRunning = stMeta.kind === "running";
+            const iconColor = isRunning ? colors.accentFg : colors.textMuted;
+            const displayTitle =
+              extractSuratTugasDalamRangka(
+                rawTarget?.maksud_tujuan || rawTarget?.kegiatan || item.maksud_tujuan,
+                item.tempat_tujuan
+              ) || item.maksud_tujuan;
+            const displayPeriode = `${formatDateIndo(item.tanggal_mulai)} – ${formatDateIndo(item.tanggal_selesai || item.tanggal_mulai)}`;
+            const displayDana = formatSumberDanaLabel(rawTarget);
+            const personilNames = item.employees
+              ?.map((e) => e.nama_lengkap || e.name || "")
+              .filter(Boolean)
+              .join(", ");
             const isProcessingThis = actionLoadingId === item.id;
 
             return (
-              <GlassCard key={item.id} style={[styles.card, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-                {/* Header Row: Status Badge & Periode */}
+              <GlassCard
+                key={item.id}
+                style={[
+                  styles.card,
+                  {
+                    backgroundColor: colors.cardBg,
+                    borderColor: isRunning ? colors.accentSoftBorder : colors.glassBorder,
+                  },
+                  shadowXs,
+                ]}
+              >
+                {/* Header Row: Title Top-Left & Portal Status Badge Top-Right */}
                 <View style={styles.cardHeader}>
-                  <View style={[styles.statusBadge, { backgroundColor: stConf.bg }]}>
-                    <Text style={[styles.statusText, { color: stConf.text }]}>{stConf.label}</Text>
-                  </View>
-                  <View style={styles.periodeRow}>
-                    <Ionicons name="calendar-outline" size={13} color={colors.textMuted} style={{ marginRight: 4 }} />
-                    <Text style={[styles.periodeText, { color: colors.textMuted }]}>{periodeStr}</Text>
+                  <Text style={[styles.titleText, { color: colors.textDark }]} numberOfLines={2}>
+                    {displayTitle}
+                  </Text>
+                  <View
+                    style={[
+                      styles.statusBadge,
+                      { backgroundColor: stMeta.tone.bg, borderColor: stMeta.tone.border },
+                    ]}
+                  >
+                    <Text style={[styles.statusText, { color: stMeta.tone.fg }]}>{stMeta.label}</Text>
                   </View>
                 </View>
 
-                {/* Nomor Surat */}
-                {item.nomor_surat ? (
-                  <Text style={[styles.nomorSuratText, { color: colors.accentFg }]}>
-                    {item.nomor_surat}
-                  </Text>
-                ) : null}
-
-                {/* Maksud Tujuan */}
-                <Text style={[styles.titleText, { color: colors.textDark }]} numberOfLines={3}>
-                  {item.maksud_tujuan}
-                </Text>
-
-                {/* Lokasi */}
-                <View style={styles.locationRow}>
-                  <Ionicons name="location-outline" size={14} color={colors.accentFg} style={{ marginRight: 4 }} />
-                  <Text style={[styles.locationText, { color: colors.textMuted }]} numberOfLines={1}>
-                    {item.tempat_tujuan}
-                  </Text>
-                </View>
-
-                {/* Personil */}
-                {item.employees && item.employees.length > 0 ? (
-                  <View style={[styles.personilContainer, { backgroundColor: colors.surfaceMuted }]}>
-                    <Text style={[styles.personilLabel, { color: colors.textMuted }]}>PERSONIL ({item.employees.length}):</Text>
-                    <Text style={[styles.personilNames, { color: colors.textDark }]} numberOfLines={2}>
-                      {item.employees.map((e) => e.nama_lengkap || e.name || "Pegawai").join(", ")}
+                {/* Portal-Style Meta Stack */}
+                <View style={styles.metaStack}>
+                  <View style={styles.metaRow}>
+                    <Ionicons name="calendar-outline" size={r.size.iconSm} color={iconColor} />
+                    <Text style={[styles.metaText, { color: colors.textMuted }]} numberOfLines={1}>
+                      {displayPeriode}
                     </Text>
                   </View>
-                ) : null}
+                  <View style={styles.metaRow}>
+                    <Ionicons name="location-outline" size={r.size.iconSm} color={iconColor} />
+                    <Text style={[styles.metaText, { color: colors.textMuted }]} numberOfLines={1}>
+                      {item.tempat_tujuan}
+                    </Text>
+                  </View>
+                  {Boolean(displayDana) && (
+                    <View style={styles.metaRow}>
+                      <Ionicons name="wallet-outline" size={r.size.iconSm} color={iconColor} />
+                      <Text style={[styles.metaText, { color: colors.textMuted }]} numberOfLines={1}>
+                        {displayDana}
+                      </Text>
+                    </View>
+                  )}
+                  {Boolean(personilNames) && (
+                    <View style={styles.metaRow}>
+                      <Ionicons name="people-outline" size={r.size.iconSm} color={iconColor} />
+                      <Text style={[styles.metaText, { color: colors.textMuted }]} numberOfLines={1}>
+                        {personilNames}
+                      </Text>
+                    </View>
+                  )}
+                </View>
 
-                {/* Actions */}
-                <View style={[styles.actionRow, { borderTopColor: colors.glassBorder }]}>
+                {/* Bottom Divider + Nomor Surat + Actions */}
+                <View style={[styles.footerWrap, { borderTopColor: colors.glassBorder }]}>
+                  <Text style={[styles.nomorSuratText, { color: colors.textMuted }]} numberOfLines={1}>
+                    {item.nomor_surat || "Belum bernomor"}
+                  </Text>
+
+                  <View style={styles.actionRow}>
                   {isTrashMode ? (
                     <TouchableOpacity
                       style={[styles.btnAction, { backgroundColor: colors.successBg, borderColor: colors.successBorder }]}
@@ -615,6 +622,7 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
                       </TouchableOpacity>
                     </>
                   )}
+                  </View>
                 </View>
               </GlassCard>
             );
@@ -659,9 +667,61 @@ export const RiwayatSuratTugasScreen: React.FC<RiwayatSuratTugasScreenProps> = (
     );
   }
 
+  const floatingTitleCard = (
+    <View
+      testID="riwayat-st-title-card"
+      style={[
+        styles.titleCard,
+        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+        shadowXs,
+      ]}
+    >
+      <View style={styles.titleCardTextWrap}>
+        <Text style={[styles.pageTitle, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
+          {isTrashMode ? "Sampah Surat Tugas" : "Riwayat Surat Tugas"}
+        </Text>
+        <Text style={[styles.pageSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
+          Total {stList.length} Penugasan Dinas
+        </Text>
+      </View>
+      <View style={styles.titleActionsRow}>
+        <TouchableOpacity
+          testID="riwayat-st-create-btn"
+          style={[styles.createStBtn, { backgroundColor: colors.accentSolid }]}
+          onPress={() => {
+            if (navigation && typeof navigation.navigate === "function") {
+              navigation.navigate("BuatSuratTugas");
+            } else if (onNavigateToModule) {
+              onNavigateToModule("buat-surat-tugas");
+            }
+          }}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="add" size={16} color={colors.accentOnSolid} />
+          <Text style={[styles.createStBtnText, { color: colors.accentOnSolid }]}>Buat ST</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="riwayat-st-refresh-btn"
+          style={[
+            styles.refreshBtn,
+            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+          ]}
+          onPress={handleRefresh}
+          hitSlop={4}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Muat ulang riwayat surat tugas"
+        >
+          <Ionicons name="refresh" size={18} color={colors.accentFg} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
   return (
     <KepegawaianShell
       title={isTrashMode ? "Sampah Surat Tugas" : "Riwayat Surat Tugas"}
+      floatingHeader={floatingTitleCard}
       onBackPress={() => {
         if (onBack) onBack();
         else if (navigation) navigation.navigate("SuratTugas");
@@ -677,6 +737,75 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
+  titleCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  titleCardTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  titleActionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  pageTitle: {
+    fontWeight: "700",
+    letterSpacing: -0.3,
+  },
+  pageSubtitle: {
+    fontSize: 12.5,
+    fontWeight: "500",
+    marginTop: 2,
+  },
+  createStBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 40,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  createStBtnText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  refreshBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 10,
+    paddingBottom: 100,
+  },
+  toolbarWrap: {
+    marginBottom: 12,
+  },
+  searchRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    height: 42,
+  },
+  searchInput: {
+    flex: 1,
+    fontSize: 13,
+    padding: 0,
+  },
   archiveToggleRow: {
     flexDirection: "row",
     gap: 8,
@@ -687,11 +816,28 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: 6,
     paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: RADIUS.pill,
+    paddingVertical: 8,
+    borderRadius: 12,
     borderWidth: 1,
   },
   archiveChipText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  chipScroll: {
+    marginTop: 10,
+  },
+  chipContainer: {
+    flexDirection: "row",
+    gap: 6,
+  },
+  chip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  chipText: {
     fontSize: 11.5,
     fontWeight: "700",
   },
@@ -705,45 +851,6 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
   },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 100,
-  },
-  controlCard: {
-    padding: 12,
-    marginBottom: 16,
-    borderRadius: RADIUS.card,
-  },
-  searchRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "rgba(148, 163, 184, 0.1)",
-    borderRadius: RADIUS.input,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13,
-    paddingVertical: 2,
-  },
-  chipScroll: {
-    marginTop: 10,
-  },
-  chipContainer: {
-    flexDirection: "row",
-    gap: 6,
-  },
-  chip: {
-    paddingHorizontal: 12,
-    paddingVertical: 5,
-    borderRadius: RADIUS.pill,
-    borderWidth: 1,
-  },
-  chipText: {
-    fontSize: 11,
-    fontWeight: "700",
-  },
   loadingBox: {
     paddingVertical: 40,
     alignItems: "center",
@@ -755,7 +862,8 @@ const styles = StyleSheet.create({
   emptyBox: {
     padding: 30,
     alignItems: "center",
-    borderRadius: RADIUS.card,
+    borderRadius: 18,
+    borderWidth: 1,
   },
   emptyTitle: {
     fontSize: 16,
@@ -770,78 +878,64 @@ const styles = StyleSheet.create({
   card: {
     padding: 16,
     marginBottom: 12,
-    borderRadius: RADIUS.card,
+    borderRadius: 18,
+    borderWidth: 1,
   },
   cardHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
-    alignItems: "center",
-    marginBottom: 8,
+    alignItems: "flex-start",
+    gap: 10,
+    marginBottom: 10,
   },
   statusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: RADIUS.input,
+    flexShrink: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
   },
   statusText: {
-    fontSize: 10,
-    fontWeight: "800",
-    letterSpacing: 0.5,
-  },
-  periodeRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginLeft: "auto",
-  },
-  periodeText: {
     fontSize: 11,
-    fontWeight: "600",
+    fontWeight: "700",
   },
   nomorSuratText: {
     fontSize: 12,
-    fontWeight: "700",
-    fontFamily: "monospace",
-    marginBottom: 4,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+    marginBottom: 10,
   },
   titleText: {
+    flex: 1,
+    minWidth: 0,
     fontSize: 14,
     fontWeight: "700",
     lineHeight: 20,
-    marginBottom: 8,
+    marginBottom: 0,
   },
-  locationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 8,
-  },
-  locationText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  personilContainer: {
-    backgroundColor: "rgba(148, 163, 184, 0.08)",
-    padding: 8,
-    borderRadius: RADIUS.input,
+  metaStack: {
+    gap: 6,
     marginBottom: 12,
   },
-  personilLabel: {
-    fontSize: 9,
-    fontWeight: "800",
-    color: "#64748b",
-    letterSpacing: 0.5,
-    marginBottom: 2,
+  metaRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
-  personilNames: {
-    fontSize: 12,
-    fontWeight: "600",
+  metaText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
+  footerWrap: {
+    borderTopWidth: 1,
+    paddingTop: 10,
   },
   actionRow: {
     flexDirection: "row",
     flexWrap: "wrap",
     gap: 8,
-    borderTopWidth: 1,
-    borderTopColor: "rgba(148, 163, 184, 0.15)",
-    paddingTop: 10,
   },
   btnAction: {
     flexDirection: "row",

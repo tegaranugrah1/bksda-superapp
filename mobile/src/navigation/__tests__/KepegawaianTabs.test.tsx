@@ -217,6 +217,34 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     const SuratTugasHub = capturedTabScreens.SuratTugas;
     expect(SuratTugasHub).toBeDefined();
 
+    (apiClient.get as jest.Mock).mockResolvedValueOnce({
+      data: {
+        data: [
+          {
+            id: 501,
+            status: "approved",
+            nomor_surat: "ST.101/K.18/TU/2026",
+            maksud_tujuan: "Melaksanakan perjalanan dinas dalam rangka Patroli Karhutla, selama 3 hari",
+            tempat_tujuan: "SKW III Balikpapan",
+            tanggal_mulai: "2026-11-10",
+            tanggal_selesai: "2026-11-12",
+            sumber_dana: "dipa",
+            employees: [{ nama_lengkap: "Budi Santoso", nip: "1985" }],
+          },
+          {
+            id: 502,
+            status: "pending",
+            nomor_surat: "",
+            maksud_tujuan: "Melaksanakan kegiatan rapat koordinasi wilayah",
+            tempat_tujuan: "Samarinda",
+            tanggal_mulai: "2026-11-15",
+            tanggal_selesai: "2026-11-15",
+            employees: [{ nama_lengkap: "Siti Aminah", nip: "1990" }],
+          },
+        ],
+      },
+    });
+
     let hubTree: any;
     await act(async () => {
       hubTree = renderer.create(
@@ -225,6 +253,27 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
         </ThemeProvider>
       );
     });
+
+    const titleCardText = flattenText(hubTree.root.findByProps({ testID: "st-hub-title-card" }));
+    expect(titleCardText).toContain("Inbox Surat Tugas");
+    expect(titleCardText).toContain("Buat ST");
+    expect(hubTree.root.findByProps({ testID: "st-hub-refresh-btn" })).toBeTruthy();
+    expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-running" }))).toContain("Berjalan 1");
+
+    const runningCardText = flattenText(hubTree.root.findByProps({ testID: "inbox-st-card-501" }));
+    expect(runningCardText).toContain("SEDANG DINAS");
+    expect(runningCardText).toContain("ST.101/K.18/TU/2026");
+    expect(runningCardText).toContain("Patroli Karhutla");
+    expect(runningCardText).toContain("10 Nov 2026 – 12 Nov 2026");
+    expect(runningCardText).not.toContain("SPPD Aktif");
+    expect(runningCardText).toContain("Lihat Surat");
+
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "inbox-st-filter-running" }).props.onPress();
+    });
+    expect(hubTree.root.findByProps({ testID: "inbox-st-card-501" })).toBeTruthy();
+    expect(hubTree.root.findAllByProps({ testID: "inbox-st-card-502" })).toHaveLength(0);
+    expect(flattenText(hubTree.toJSON())).not.toContain("rapat koordinasi");
 
     const riwayatSeg = hubTree.root.findByProps({ testID: "st-segment-riwayat" });
     await act(async () => {

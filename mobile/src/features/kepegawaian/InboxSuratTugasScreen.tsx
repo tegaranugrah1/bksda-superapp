@@ -16,28 +16,20 @@ import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
-import { formatSumberDanaLabel } from "../dashboard/portalHelpers";
+import {
+  extractSuratTugasDalamRangka,
+  formatDateIndo,
+  formatSumberDanaLabel,
+  getPortalStStatusMeta,
+  isCompletedSt,
+  isPendingSt,
+  isRunningSt,
+} from "../dashboard/portalHelpers";
 import { apiClient } from "../../lib/api/client";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useReverbRefresh } from "../../hooks/useReverbRefresh";
 import { downloadAssignmentFile } from "@/lib/files/download";
 import { shareFile } from "@/lib/files/share";
-
-function formatDateIndo(dateStr?: string | null): string {
-  if (!dateStr) return "-";
-  const cleaned = String(dateStr).split("T")[0].trim();
-  const parts = cleaned.split("-");
-  if (parts.length === 3) {
-    const months = ["Jan", "Feb", "Mar", "Apr", "Mei", "Jun", "Jul", "Agt", "Sep", "Okt", "Nov", "Des"];
-    const year = parseInt(parts[0], 10);
-    const monthIdx = parseInt(parts[1], 10) - 1;
-    const day = parseInt(parts[2], 10);
-    if (!isNaN(year) && !isNaN(monthIdx) && !isNaN(day) && monthIdx >= 0 && monthIdx < 12) {
-      return `${day} ${months[monthIdx]} ${year}`;
-    }
-  }
-  return dateStr;
-}
 
 function formatPeriodeIndo(tglMulai?: string | null, tglSelesai?: string | null): string {
   if (!tglMulai) return "-";
@@ -66,6 +58,8 @@ function formatPeriodeIndo(tglMulai?: string | null, tglSelesai?: string | null)
   return `${formatDateIndo(startClean)} - ${formatDateIndo(endClean)}`;
 }
 
+type InboxStFilter = "all" | "running" | "pending" | "completed";
+
 interface InboxSuratTugasScreenProps {
   navigation?: any;
   onBack?: () => void;
@@ -73,6 +67,8 @@ interface InboxSuratTugasScreenProps {
   embedded?: boolean;
   onDetailChange?: (hasDetail: boolean) => void;
   closeDetailRef?: React.MutableRefObject<(() => void) | null>;
+  refreshRef?: React.MutableRefObject<(() => void) | null>;
+  onCountChange?: (count: number) => void;
 }
 
 interface SuratTugasItem {
@@ -96,10 +92,12 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   embedded = false,
   onDetailChange,
   closeDetailRef,
+  refreshRef,
+  onCountChange,
 }) => {
-  const { isDark, colors, bottomInset } = useKepegawaianTheme();
+  const { isDark, colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedStatusFilter, setSelectedStatusFilter] = useState("Semua Status");
+  const [selectedStatusFilter, setSelectedStatusFilter] = useState<InboxStFilter>("all");
   const [selectedSt, setSelectedSt] = useState<SuratTugasItem | null>(null);
   const [stList, setStList] = useState<SuratTugasItem[]>([]);
   const [isLoading, setIsLoading] = useState(true);
@@ -231,6 +229,18 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     };
   }, [closeDetailRef]);
 
+  useEffect(() => {
+    if (!refreshRef) return;
+    refreshRef.current = fetchSuratTugas;
+    return () => {
+      refreshRef.current = null;
+    };
+  }, [refreshRef, fetchSuratTugas]);
+
+  useEffect(() => {
+    onCountChange?.(stList.length);
+  }, [stList.length, onCountChange]);
+
   // Handle hardware back press only while focused so other tabs keep native back behavior
   useFocusEffect(
     React.useCallback(() => {
@@ -262,24 +272,29 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   };
 
 
+  const isPendingOrDraft = (item: SuratTugasItem) =>
+    isPendingSt(item.rawItem || item) || String(item.status || "").toUpperCase() === "DRAFT";
+
+  const runningStCount = stList.filter((i) => isRunningSt(i.rawItem || i)).length;
+  const pendingStCount = stList.filter(isPendingOrDraft).length;
+  const completedStCount = stList.filter((i) => isCompletedSt(i.rawItem || i)).length;
+
   const filteredStList = stList.filter((item) => {
-    const q = searchQuery.toLowerCase();
+    const q = searchQuery.trim().toLowerCase();
     const matchesSearch =
+      !q ||
       item.title.toLowerCase().includes(q) ||
       (item.nomor_surat && item.nomor_surat.toLowerCase().includes(q)) ||
       item.location.toLowerCase().includes(q) ||
       item.personil.some((p) => p.name.toLowerCase().includes(q));
 
-    if (selectedStatusFilter === "Semua Status") return matchesSearch;
-    return matchesSearch && item.status === selectedStatusFilter;
+    if (!matchesSearch) return false;
+    const rawTarget = item.rawItem || item;
+    if (selectedStatusFilter === "running") return isRunningSt(rawTarget);
+    if (selectedStatusFilter === "pending") return isPendingOrDraft(item);
+    if (selectedStatusFilter === "completed") return isCompletedSt(rawTarget);
+    return true;
   });
-
-  const getStatusBadgeStyle = (status: string) => {
-    const upper = status.toUpperCase();
-    if (upper === "DITERBITKAN" || upper === "APPROVED") return { bg: colors.infoBg, fg: colors.infoFg };
-    if (upper === "DITOLAK" || upper === "REJECTED") return { bg: colors.dangerBg, fg: colors.dangerFg };
-    return { bg: colors.neutralBg, fg: colors.neutralFg };
-  };
 
   const openInBuilder = (item: SuratTugasItem, readOnly = false) => {
     const itemData = item.rawItem || item;
@@ -294,7 +309,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: embedded ? bottomInset : 40 },
+          { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: embedded ? bottomInset : 40 },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -309,42 +324,88 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         {/* VIEW 1: LIST MODE (Default List View) */}
         {!selectedSt ? (
           <>
-            {/* Controls Search & Filter Row */}
-            <View style={styles.controlsRow}>
-              <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-                <Ionicons name="search-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
+            {/* Search Input Bar (Cuti parity) */}
+            <View style={styles.searchToolbarRow}>
+              <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+                <Ionicons name="search-outline" size={17} color={colors.textMuted} style={{ marginRight: 8 }} />
                 <TextInput
+                  testID="inbox-st-search-input"
                   style={[styles.searchInput, { color: colors.textDark }]}
-                  placeholder="Cari kegiatan atau nama..."
+                  placeholder="Cari nomor ST, kegiatan, lokasi, atau personil..."
                   placeholderTextColor={colors.textMuted}
                   value={searchQuery}
                   onChangeText={setSearchQuery}
                 />
+                {searchQuery.length > 0 ? (
+                  <TouchableOpacity
+                    testID="inbox-st-search-clear"
+                    onPress={() => setSearchQuery("")}
+                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    accessibilityRole="button"
+                    accessibilityLabel="Bersihkan pencarian"
+                  >
+                    <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                  </TouchableOpacity>
+                ) : null}
               </View>
-
-              <TouchableOpacity
-                style={[styles.filterBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
-                onPress={() =>
-                  Alert.alert("Filter Status", "Pilih status pengajuan:", [
-                    { text: "Semua Status", onPress: () => setSelectedStatusFilter("Semua Status") },
-                    { text: "DRAFT", onPress: () => setSelectedStatusFilter("DRAFT") },
-                    { text: "DITERBITKAN", onPress: () => setSelectedStatusFilter("DITERBITKAN") },
-                    { text: "Batal", style: "cancel" },
-                  ])
-                }
-                activeOpacity={0.8}
-              >
-                <Text style={[styles.filterBtnText, { color: colors.textDark }]}>
-                  {selectedStatusFilter}
-                </Text>
-                <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
-              </TouchableOpacity>
             </View>
 
-            {/* Vertical List of Surat Tugas Cards */}
+            {/* 4-Tab Equal-Width Status Filter Bar (Cuti + Portal Tugas parity) */}
+            <View style={styles.filterBar}>
+              {(
+                [
+                  { key: "all", label: "Semua", count: stList.length, accent: colors.accentFg },
+                  { key: "running", label: "Berjalan", count: runningStCount, accent: colors.accentFg },
+                  { key: "pending", label: "Pengajuan", count: pendingStCount, accent: colors.warningFg },
+                  { key: "completed", label: "Selesai", count: completedStCount, accent: colors.successFg },
+                ] as { key: InboxStFilter; label: string; count: number; accent: string }[]
+              ).map((tab) => {
+                const active = selectedStatusFilter === tab.key;
+                return (
+                  <TouchableOpacity
+                    key={tab.key}
+                    testID={`inbox-st-filter-${tab.key}`}
+                    style={[
+                      styles.filterChip,
+                      {
+                        backgroundColor: active ? colors.accentSolid : colors.cardBg,
+                        borderColor: active ? colors.accentSolid : colors.glassBorder,
+                      },
+                      !active && shadowXs,
+                    ]}
+                    onPress={() => setSelectedStatusFilter(tab.key)}
+                    activeOpacity={0.8}
+                    accessibilityRole="tab"
+                    accessibilityState={{ selected: active }}
+                  >
+                    <Text
+                      style={[
+                        styles.filterChipText,
+                        { color: active ? colors.accentOnSolid : colors.textMuted },
+                        active && styles.filterChipTextActive,
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {tab.label}
+                    </Text>
+                    <Text
+                      style={[
+                        styles.filterChipCount,
+                        { color: active ? colors.accentOnSolid : tab.accent },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      {tab.count}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+
+            {/* Vertical List of Portal-Style Surat Tugas Cards */}
             <View style={styles.verticalListContainer}>
               {filteredStList.length === 0 ? (
-                <GlassCard style={[styles.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+                <GlassCard style={[styles.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
                   <Ionicons name="document-text-outline" size={38} color={colors.textMuted} />
                   <Text style={[styles.emptyTitle, { color: colors.textDark }]}>Belum Ada Surat Tugas</Text>
                   <Text style={[styles.emptySub, { color: colors.textMuted }]}>
@@ -352,50 +413,98 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                   </Text>
                 </GlassCard>
               ) : filteredStList.map((item) => {
-                const badge = getStatusBadgeStyle(item.status);
+                const rawTarget = item.rawItem || item;
+                const stMeta = getPortalStStatusMeta(rawTarget, colors);
+                const isRunning = stMeta.kind === "running";
+                const iconColor = isRunning ? colors.accentFg : colors.textMuted;
+                const displayTitle =
+                  extractSuratTugasDalamRangka(
+                    rawTarget?.maksud_tujuan || rawTarget?.kegiatan || item.title,
+                    item.location
+                  ) ||
+                  item.title ||
+                  "Penugasan Kedinasan Resmi BKSDA";
+                const displayPeriode = rawTarget?.tanggal_mulai
+                  ? `${formatDateIndo(rawTarget.tanggal_mulai)} – ${formatDateIndo(rawTarget.tanggal_selesai || rawTarget.tanggal_mulai)}`
+                  : item.periode;
+                const displayDana = formatSumberDanaLabel(rawTarget) || item.dana;
+                const personilNames = item.personil.map((p) => p.name).filter(Boolean).join(", ");
+
                 return (
-                <TouchableOpacity
-                  key={item.id}
-                  style={[
-                    styles.verticalStCard,
-                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                  ]}
-                  onPress={() => setSelectedSt(item)}
-                  activeOpacity={0.8}
-                >
-                  <View style={styles.cardHeaderRow}>
-                    <View style={[styles.statusBadge, { backgroundColor: badge.bg }]}>
-                      <Text style={[styles.statusBadgeText, { color: badge.fg }]}>
-                        {item.status}
-                      </Text>
-                    </View>
-                    <Text style={[styles.cardDateText, { color: colors.textMuted }]}>{item.periode || item.date}</Text>
-                  </View>
+                  <TouchableOpacity
+                    key={item.id}
+                    testID={`inbox-st-card-${item.id}`}
+                    onPress={() => setSelectedSt(item)}
+                    activeOpacity={0.85}
+                  >
+                    <GlassCard
+                      style={[
+                        styles.activeDutyCard,
+                        {
+                          backgroundColor: colors.cardBg,
+                          borderColor: isRunning ? colors.accentSoftBorder : colors.glassBorder,
+                        },
+                        shadowXs,
+                      ]}
+                    >
+                      <View style={styles.activeDutyHeader}>
+                        <Text style={[styles.activeDutyTitle, { color: colors.textDark }]} numberOfLines={2}>
+                          {displayTitle}
+                        </Text>
+                        <View
+                          style={[
+                            styles.activeDutyBadge,
+                            { backgroundColor: stMeta.tone.bg, borderColor: stMeta.tone.border },
+                          ]}
+                        >
+                          <Text style={[styles.activeDutyBadgeText, { color: stMeta.tone.fg }]}>
+                            {stMeta.label}
+                          </Text>
+                        </View>
+                      </View>
 
-                  {item.nomor_surat ? (
-                    <Text style={{ fontSize: 11, fontWeight: "700", color: colors.accentFg, marginBottom: 4 }} numberOfLines={1}>
-                      {item.nomor_surat}
-                    </Text>
-                  ) : null}
+                      <View style={styles.activeDutyMetaStack}>
+                        <View style={styles.metaItem}>
+                          <Ionicons name="calendar-outline" size={r.size.iconSm} color={iconColor} />
+                          <Text style={[styles.metaItemText, { color: colors.textMuted }]} numberOfLines={1}>
+                            {displayPeriode}
+                          </Text>
+                        </View>
+                        <View style={styles.metaItem}>
+                          <Ionicons name="location-outline" size={r.size.iconSm} color={iconColor} />
+                          <Text style={[styles.metaItemText, { color: colors.textMuted }]} numberOfLines={1}>
+                            {item.location || "Wilayah Kerja BKSDA Kaltim"}
+                          </Text>
+                        </View>
+                        {Boolean(displayDana) && (
+                          <View style={styles.metaItem}>
+                            <Ionicons name="wallet-outline" size={r.size.iconSm} color={iconColor} />
+                            <Text style={[styles.metaItemText, { color: colors.textMuted }]} numberOfLines={1}>
+                              {displayDana}
+                            </Text>
+                          </View>
+                        )}
+                        {Boolean(personilNames) && (
+                          <View style={styles.metaItem}>
+                            <Ionicons name="people-outline" size={r.size.iconSm} color={iconColor} />
+                            <Text style={[styles.metaItemText, { color: colors.textMuted }]} numberOfLines={1}>
+                              {personilNames}
+                            </Text>
+                          </View>
+                        )}
+                      </View>
 
-                  <Text style={[styles.cardTitleText, { color: colors.textDark }]} numberOfLines={2}>
-                    {item.title}
-                  </Text>
-
-                  <View style={[styles.cardFooterRow, { borderTopColor: colors.glassBorder }]}>
-                    <View style={{ flexDirection: "row", alignItems: "center", flex: 1 }}>
-                      <Ionicons name="location-outline" size={13} color={colors.accentFg} style={{ marginRight: 4 }} />
-                      <Text style={[styles.cardLocationText, { color: colors.textMuted }]} numberOfLines={1}>
-                        {item.location}
-                      </Text>
-                    </View>
-
-                    <View style={[styles.viewDetailBadge, { backgroundColor: colors.accentSoft }]}>
-                      <Text style={[styles.viewDetailText, { color: colors.accentFg }]}>Detail</Text>
-                      <Ionicons name="chevron-forward" size={12} color={colors.accentFg} />
-                    </View>
-                  </View>
-                </TouchableOpacity>
+                      <View style={[styles.activeDutyFooterDivider, { borderTopColor: colors.glassBorder }]}>
+                        <Text style={[styles.activeDutyFooterCaption, { color: colors.textMuted }]} numberOfLines={1}>
+                          {item.nomor_surat || "Belum bernomor"}
+                        </Text>
+                        <View style={styles.activeDutyFooterAction}>
+                          <Text style={[styles.seeAllText, { color: colors.accentFg }]}>Lihat Surat</Text>
+                          <Ionicons name="chevron-forward" size={r.size.iconSm} color={colors.accentFg} />
+                        </View>
+                      </View>
+                    </GlassCard>
+                  </TouchableOpacity>
                 );
               })}
             </View>
@@ -627,9 +736,61 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     return <View style={styles.container}>{scrollBody}</View>;
   }
 
+  const floatingTitleCard = (
+    <View
+      testID="inbox-st-title-card"
+      style={[
+        styles.titleCard,
+        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+        shadowXs,
+      ]}
+    >
+      <View style={styles.titleCardTextWrap}>
+        <Text style={[styles.pageTitle, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
+          {selectedSt ? "Detail Surat Tugas" : "Inbox Surat Tugas"}
+        </Text>
+        <Text style={[styles.pageSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
+          {selectedSt ? "Rincian penugasan personil & lampiran" : `Total ${stList.length} Penugasan Dinas`}
+        </Text>
+      </View>
+      <View style={styles.titleActionsRow}>
+        <TouchableOpacity
+          testID="inbox-st-create-btn"
+          style={[styles.createStBtn, { backgroundColor: colors.accentSolid }]}
+          onPress={() => {
+            if (navigation && typeof navigation.navigate === "function") {
+              navigation.navigate("BuatSuratTugas");
+            } else if (onNavigateToModule) {
+              onNavigateToModule("buat-surat-tugas");
+            }
+          }}
+          activeOpacity={0.85}
+        >
+          <Ionicons name="add" size={16} color={colors.accentOnSolid} />
+          <Text style={[styles.createStBtnText, { color: colors.accentOnSolid }]}>Buat ST</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="inbox-st-refresh-btn"
+          style={[
+            styles.refreshBtn,
+            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+          ]}
+          onPress={fetchSuratTugas}
+          hitSlop={4}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Muat ulang daftar surat tugas"
+        >
+          <Ionicons name="refresh" size={18} color={colors.accentFg} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
   return (
     <KepegawaianShell
       title={selectedSt ? "Detail Surat Tugas" : "Inbox Surat Tugas"}
+      floatingHeader={floatingTitleCard}
       onBackPress={handleGoBack}
     >
       {scrollBody}
@@ -640,6 +801,54 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
 const styles = StyleSheet.create({
   container: {
     flex: 1,
+  },
+  titleCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  titleCardTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  titleActionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  pageTitle: {
+    fontWeight: "700",
+    letterSpacing: -0.3,
+  },
+  pageSubtitle: {
+    fontSize: 12.5,
+    fontWeight: "500",
+    marginTop: 2,
+  },
+  createStBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    height: 40,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+  },
+  createStBtnText: {
+    fontSize: 12.5,
+    fontWeight: "700",
+  },
+  refreshBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   emptyCard: {
     alignItems: "center",
@@ -658,102 +867,131 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 10,
     paddingBottom: 90,
   },
-  controlsRow: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 16,
+  searchToolbarRow: {
+    marginBottom: 10,
   },
   searchBox: {
-    flex: 1,
+    width: "100%",
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderRadius: RADIUS.input,
-    paddingHorizontal: 10,
-    height: 44,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    height: 42,
   },
   searchInput: {
     flex: 1,
     fontSize: 13,
+    padding: 0,
   },
-  filterBtn: {
+  filterBar: {
     flexDirection: "row",
-    alignItems: "center",
-    borderWidth: 1,
-    borderRadius: RADIUS.input,
-    paddingHorizontal: 12,
-    height: 44,
+    alignItems: "stretch",
     gap: 6,
+    width: "100%",
+    marginBottom: 12,
   },
-  filterBtnText: {
-    fontSize: 12,
-    fontWeight: "700",
-  },
-
-  /* Vertical List of ST Cards */
-  verticalListContainer: {
-    gap: 12,
-  },
-  verticalStCard: {
-    borderRadius: 18,
+  filterChip: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
+    paddingVertical: 8,
+    paddingHorizontal: 4,
+    borderRadius: 12,
     borderWidth: 1,
-    padding: 14,
   },
-  cardHeaderRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 8,
-  },
-  statusBadge: {
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: RADIUS.pill,
-  },
-  statusBadgeText: {
-    fontSize: 10,
-    fontWeight: "800",
-  },
-  cardDateText: {
-    color: "#94a3b8",
-    fontSize: 10,
-    fontWeight: "700",
-  },
-  cardTitleText: {
-    fontSize: 13,
-    fontWeight: "800",
-    lineHeight: 18,
-    marginBottom: 10,
-  },
-  cardFooterRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingTop: 8,
-    borderTopWidth: 1,
-    borderTopColor: "#f1f5f9",
-  },
-  cardLocationText: {
-    color: "#64748b",
+  filterChipText: {
     fontSize: 11,
     fontWeight: "600",
   },
-  viewDetailBadge: {
+  filterChipTextActive: {
+    fontWeight: "700",
+  },
+  filterChipCount: {
+    fontSize: 14,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
+  },
+
+  /* Portal-Style Vertical List of ST Cards */
+  verticalListContainer: {
+    gap: 12,
+  },
+  activeDutyCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    padding: 16,
+  },
+  activeDutyHeader: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 10,
+  },
+  activeDutyBadge: {
+    flexShrink: 0,
+    paddingHorizontal: 10,
+    paddingVertical: 4,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  activeDutyBadgeText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  activeDutyTitle: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    fontWeight: "700",
+    lineHeight: 20,
+    marginBottom: 0,
+  },
+  activeDutyMetaStack: {
+    gap: 6,
+  },
+  metaItem: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#eff6ff",
-    paddingVertical: 3,
-    paddingHorizontal: 8,
-    borderRadius: RADIUS.pill,
+    gap: 8,
   },
-  viewDetailText: {
-    color: "#2563eb",
-    fontSize: 11,
-    fontWeight: "800",
-    marginRight: 2,
+  metaItemText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
+  activeDutyFooterDivider: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    borderTopWidth: 1,
+    paddingTop: 10,
+    marginTop: 10,
+  },
+  activeDutyFooterCaption: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+  },
+  activeDutyFooterAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+  },
+  seeAllText: {
+    fontSize: 12.5,
+    fontWeight: "700",
   },
 
   /* Detail Card View */

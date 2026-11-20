@@ -324,8 +324,61 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
     }
   };
 
+  const totalEmployeeCount = counts?.active ?? counts?.total ?? displayedEmployees.length;
+
+  const floatingTitleCard = (
+    <View
+      testID="pegawai-title-card"
+      style={[
+        styles.titleCard,
+        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+        shadowXs,
+      ]}
+    >
+      <View style={styles.titleCardTextWrap}>
+        <Text style={[styles.mainTitle, { color: colors.textDark, fontSize: r.type.xl }]}>
+          Daftar Pegawai
+        </Text>
+        <Text style={[styles.mainSub, { color: colors.textMuted }]} numberOfLines={1}>
+          Total {totalEmployeeCount} Personil BKSDA Kaltim
+        </Text>
+      </View>
+      <View style={styles.titleActionsRow}>
+        <TouchableOpacity
+          testID="pegawai-tambah-btn"
+          style={[styles.tambahPegawaiBtn, { backgroundColor: colors.accentSolid }]}
+          onPress={handleOpenTambahPegawai}
+          activeOpacity={0.85}
+          accessibilityRole="button"
+          accessibilityLabel="Tambah Pegawai"
+        >
+          <Ionicons name="person-add-outline" size={15} color={colors.accentOnSolid} />
+          <Text style={[styles.tambahPegawaiText, { color: colors.accentOnSolid }]}>Tambah</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="pegawai-refresh-btn"
+          style={[
+            styles.refreshBtn,
+            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+          ]}
+          onPress={fetchEmployeeData}
+          hitSlop={4}
+          activeOpacity={0.8}
+          accessibilityRole="button"
+          accessibilityLabel="Muat ulang daftar pegawai"
+        >
+          <Ionicons name="refresh" size={18} color={colors.accentFg} />
+        </TouchableOpacity>
+      </View>
+    </View>
+  );
+
   return (
-    <KepegawaianShell title={onBack ? "Daftar Pegawai" : undefined} onBackPress={onBack}>
+    <KepegawaianShell
+      title={onBack ? "Daftar Pegawai" : undefined}
+      floatingHeader={floatingTitleCard}
+      onBackPress={onBack}
+    >
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -333,18 +386,10 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
         ]}
         showsVerticalScrollIndicator={false}
       >
-        {/* Module Title Section */}
-        <View style={styles.titleSection}>
-          <Text style={[styles.mainTitle, { color: colors.textDark, fontSize: r.type.xxl }]}>Daftar Pegawai</Text>
-          <Text style={[styles.mainSub, { color: colors.textMuted }]}>
-            Kelola informasi personil PNS, PPPK, MMP, dan hak akses sistem.
-          </Text>
-        </View>
-
-        {/* Action Controls Row */}
+        {/* Search Toolbar */}
         <View style={styles.controlsRow}>
           <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-            <Ionicons name="search-outline" size={16} color={colors.textMuted} style={{ marginRight: 6 }} />
+            <Ionicons name="search-outline" size={17} color={colors.textMuted} style={{ marginRight: 8 }} />
             <TextInput
               style={[styles.searchInput, { color: colors.textDark }]}
               placeholder="Cari nama, NIP, atau penempatan..."
@@ -363,15 +408,6 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
               </TouchableOpacity>
             ) : null}
           </View>
-
-          <TouchableOpacity
-            style={[styles.tambahPegawaiBtn, { backgroundColor: colors.accentSolid }, shadowXs]}
-            onPress={handleOpenTambahPegawai}
-            activeOpacity={0.85}
-          >
-            <Ionicons name="person-add-outline" size={15} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
-            <Text style={[styles.tambahPegawaiText, { color: colors.accentOnSolid }]}>Tambah Pegawai</Text>
-          </TouchableOpacity>
         </View>
 
         {/* Horizontal Filter Pills (Web parity: Semua Pegawai, PNS, PPPK, MMP, Purna Tugas, Terhapus) */}
@@ -683,68 +719,94 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
 const styles = StyleSheet.create({
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 16,
+    paddingTop: 10,
   },
-  titleSection: {
-    marginBottom: 14,
+  titleCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  titleCardTextWrap: {
+    flex: 1,
+    minWidth: 0,
+  },
+  titleActionsRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
   },
   mainTitle: {
     fontWeight: "700",
     letterSpacing: -0.3,
-    marginBottom: 4,
   },
   mainSub: {
-    fontSize: 13,
+    fontSize: 12.5,
+    fontWeight: "500",
+    marginTop: 2,
+  },
+  refreshBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
   },
   controlsRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    marginBottom: 14,
+    marginBottom: 10,
   },
   searchBox: {
     flex: 1,
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderRadius: RADIUS.input,
-    paddingHorizontal: 10,
-    height: 48,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    height: 42,
   },
   searchInput: {
     flex: 1,
     fontSize: 13,
+    padding: 0,
   },
   tambahPegawaiBtn: {
-    borderRadius: RADIUS.input,
-    paddingVertical: 8,
-    paddingHorizontal: 14,
+    borderRadius: 12,
+    paddingHorizontal: 12,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
-    height: 48,
+    gap: 5,
+    height: 40,
   },
   tambahPegawaiText: {
     fontSize: 12.5,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   filterScroll: {
-    marginBottom: 12,
+    marginBottom: 10,
   },
   filterRow: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 6,
     paddingVertical: 2,
   },
   filterChip: {
     borderWidth: 1,
-    borderRadius: RADIUS.pill,
+    borderRadius: 12,
     paddingHorizontal: 12,
     paddingVertical: 8,
   },
   filterChipText: {
-    fontSize: 12,
+    fontSize: 11.5,
     fontWeight: "700",
   },
   noticeCard: {
@@ -770,7 +832,7 @@ const styles = StyleSheet.create({
     fontWeight: "600",
   },
   stateCard: {
-    borderRadius: 16,
+    borderRadius: 18,
     borderWidth: 1,
     paddingVertical: 24,
     paddingHorizontal: 16,
@@ -780,7 +842,7 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   employeeCard: {
-    borderRadius: 14,
+    borderRadius: 18,
     borderWidth: 1,
     padding: 0,
     overflow: "hidden",
