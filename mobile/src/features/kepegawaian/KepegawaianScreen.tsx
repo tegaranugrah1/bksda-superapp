@@ -15,6 +15,7 @@ import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
 import {
   KepegawaianShell,
+  KepegawaianTransitionView,
   useKepegawaianTheme,
   resolveEmployeeCategory,
   splitEmployeePlacement,
@@ -76,6 +77,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [loadError, setLoadError] = useState<string | null>(null);
   const requestSeqRef = useRef(0);
+  const scrollRef = useRef<ScrollView>(null);
 
   // Pagination state (10 items per page)
   const [currentPage, setCurrentPage] = useState(1);
@@ -386,6 +388,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
       onBackPress={onBack}
     >
       <ScrollView
+        ref={scrollRef}
         contentContainerStyle={[
           styles.scrollContent,
           { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: bottomInset },
@@ -469,6 +472,11 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           })}
         </ScrollView>
 
+        <KepegawaianTransitionView
+          testID="employee-list-transition"
+          transitionKey={`${effectiveFilter}:${safePage}`}
+          variant="tab"
+        >
         {isTrashedView ? (
           <GlassCard style={[styles.noticeCard, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
             <Text style={[styles.noticeText, { color: colors.dangerFg }]}>
@@ -669,7 +677,10 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
                     safePage === 1 && styles.pageBtnDisabled,
                   ]}
                   disabled={safePage === 1}
-                  onPress={() => setCurrentPage(Math.max(1, safePage - 1))}
+                  onPress={() => {
+                    setCurrentPage(Math.max(1, safePage - 1));
+                    scrollRef.current?.scrollTo({ y: 0, animated: true });
+                  }}
                   activeOpacity={0.7}
                 >
                   <Text
@@ -690,7 +701,10 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
                     safePage >= totalPages && styles.pageBtnDisabled,
                   ]}
                   disabled={safePage >= totalPages}
-                  onPress={() => setCurrentPage(Math.min(totalPages, safePage + 1))}
+                  onPress={() => {
+                    setCurrentPage(Math.min(totalPages, safePage + 1));
+                    scrollRef.current?.scrollTo({ y: 0, animated: true });
+                  }}
                   activeOpacity={0.7}
                 >
                   <Text
@@ -707,6 +721,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
             </GlassCard>
           </View>
         )}
+        </KepegawaianTransitionView>
       </ScrollView>
 
       {/* Modal Detail Pegawai (Opens when clicking any employee) */}

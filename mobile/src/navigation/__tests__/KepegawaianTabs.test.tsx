@@ -275,6 +275,7 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-draft" }))).toContain("Draf 0");
     expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-rejected" }))).toContain("Ditolak 0");
     expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-trashed" }))).toContain("Sampah 0");
+    expect(hubTree.root.findAllByProps({ testID: "inbox-st-list-transition" }).length).toBeGreaterThan(0);
 
     const runningCardText = flattenText(hubTree.root.findByProps({ testID: "inbox-st-card-501" }));
     expect(runningCardText).toContain("SEDANG DINAS");
@@ -301,18 +302,27 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
       hubTree.root.findByProps({ testID: "inbox-st-filter-all" }).props.onPress();
     });
 
-    // Open Detail Surat Tugas view: switches to Detail Pegawai-style header + 3-card left-aligned layout
+    const initialDetailModal = hubTree.root.findByProps({ testID: "st-detail-modal" });
+    expect(initialDetailModal.props.visible).toBe(false);
+    expect(initialDetailModal.props.animationType).toBe("slide");
+
+    // Open Detail Surat Tugas view: opens in slide Modal matching Detail Pegawai while keeping hub mounted
     await act(async () => {
       hubTree.root.findByProps({ testID: "inbox-st-card-501" }).props.onPress();
     });
-    expect(hubTree.root.findAllByProps({ testID: "st-hub-title-card" })).toHaveLength(0);
-    expect(flattenText(hubTree.root.findByProps({ testID: "kepegawaian-header" }))).toContain("Detail Surat Tugas");
-    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-status-badge" }))).toContain("SEDANG DINAS");
-    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-primary-btn" }))).toContain("Lihat Surat Tugas");
-    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-download-btn" }))).toContain("Unduh");
-    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-view-doc-btn" }))).toContain("Lihat");
-    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-archive-btn" }))).toContain("Hapus");
-    const detailText = flattenText(hubTree.toJSON());
+    const openedDetailModal = hubTree.root.findByProps({ testID: "st-detail-modal" });
+    expect(openedDetailModal.props.visible).toBe(true);
+    expect(openedDetailModal.props.animationType).toBe("slide");
+    expect(hubTree.root.findByProps({ testID: "st-hub-title-card" })).toBeTruthy();
+    expect(flattenText(openedDetailModal.findByProps({ testID: "kepegawaian-header" }))).toContain(
+      "Detail Surat Tugas"
+    );
+    expect(flattenText(openedDetailModal.findByProps({ testID: "st-detail-status-badge" }))).toContain("SEDANG DINAS");
+    expect(flattenText(openedDetailModal.findByProps({ testID: "st-detail-primary-btn" }))).toContain("Lihat Surat Tugas");
+    expect(flattenText(openedDetailModal.findByProps({ testID: "st-detail-download-btn" }))).toContain("Unduh");
+    expect(flattenText(openedDetailModal.findByProps({ testID: "st-detail-view-doc-btn" }))).toContain("Lihat");
+    expect(flattenText(openedDetailModal.findByProps({ testID: "st-detail-archive-btn" }))).toContain("Hapus");
+    const detailText = flattenText(openedDetailModal);
     expect(detailText).toContain("Daftar Personil Ditugaskan");
     expect(detailText).toMatch(/2\s+Personil/);
     expect(detailText).not.toMatch(/2\s+Orang/);
@@ -328,8 +338,9 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     );
 
     await act(async () => {
-      hubTree.root.findByProps({ testID: "kepegawaian-back-btn" }).props.onPress();
+      openedDetailModal.findByProps({ testID: "kepegawaian-back-btn" }).props.onPress();
     });
+    expect(hubTree.root.findByProps({ testID: "st-detail-modal" }).props.visible).toBe(false);
     expect(hubTree.root.findByProps({ testID: "st-hub-title-card" })).toBeTruthy();
 
     // Switch to Sampah chip -> fetches ?trashed=true&per_page=50, supports quick Pulihkan & detail Pulihkan / Hapus Permanen
@@ -370,6 +381,7 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     await act(async () => {
       hubTree.root.findByProps({ testID: "inbox-st-card-777" }).props.onPress();
     });
+    expect(hubTree.root.findByProps({ testID: "st-detail-modal" }).props.visible).toBe(true);
     expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-restore-btn" }))).toContain("Pulihkan");
     expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-force-delete-btn" }))).toContain(
       "Hapus Permanen"
@@ -383,6 +395,7 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
       hubTree.root.findByProps({ accessibilityLabel: "Pulihkan" }).props.onPress();
     });
     expect(apiClient.post).toHaveBeenCalledWith("/surat-tugas/777/restore");
+    expect(hubTree.root.findByProps({ testID: "st-detail-modal" }).props.visible).toBe(false);
 
     // Re-open trashed card & test Hapus Permanen (DELETE /surat-tugas/777/force)
     await act(async () => {
@@ -396,6 +409,7 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
       hubTree.root.findByProps({ accessibilityLabel: "Hapus Permanen" }).props.onPress();
     });
     expect(apiClient.delete).toHaveBeenCalledWith("/surat-tugas/777/force");
+    expect(hubTree.root.findByProps({ testID: "st-detail-modal" }).props.visible).toBe(false);
 
     act(() => {
       hubTree.unmount();

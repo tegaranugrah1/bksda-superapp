@@ -1,9 +1,9 @@
 import React from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
+import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
-import { AnimateUiScreen } from "../components/motion/AnimateUi";
 import { KepegawaianDashboardScreen } from "../features/kepegawaian/KepegawaianDashboardScreen";
 import { KepegawaianScreen } from "../features/kepegawaian/KepegawaianScreen";
 import { TambahPegawaiScreen } from "../features/kepegawaian/TambahPegawaiScreen";
@@ -13,7 +13,9 @@ import { InboxSuratCutiScreen } from "../features/kepegawaian/screens/InboxSurat
 import {
   KEPEGAWAIAN_BLUE_BACKING,
   KepegawaianShell,
+  KepegawaianTransitionView,
   useKepegawaianTheme,
+  type KepegawaianMotionVariant,
 } from "../features/kepegawaian/KepegawaianShell";
 import { usePermissions } from "../lib/permissions";
 
@@ -68,17 +70,12 @@ function SuratTugasHub({
   const { colors, r, shadowXs } = useKepegawaianTheme();
   const routeFilter = route?.params?.initialFilter as InboxStFilter | undefined;
   const resolvedInitialFilter: InboxStFilter = routeFilter || initialFilter || "all";
-  const [hasInboxDetail, setHasInboxDetail] = React.useState(false);
   const [stCount, setStCount] = React.useState<number | null>(null);
-  const closeDetailRef = React.useRef<(() => void) | null>(null);
   const refreshRef = React.useRef<(() => void) | null>(null);
 
-  const hubTitle = hasInboxDetail ? "Detail Surat Tugas" : "Surat Tugas";
-  const hubSubtitle = hasInboxDetail
-    ? "Rincian penugasan personil & lampiran"
-    : stCount !== null
-    ? `Total ${stCount} Surat Tugas`
-    : "Daftar penugasan dinas & sampah ST";
+  const hubTitle = "Surat Tugas";
+  const hubSubtitle =
+    stCount !== null ? `Total ${stCount} Surat Tugas` : "Daftar penugasan dinas & sampah ST";
 
   const floatingTitleCard = (
     <View
@@ -128,17 +125,11 @@ function SuratTugasHub({
   );
 
   return (
-    <KepegawaianShell
-      title={hasInboxDetail ? "Detail Surat Tugas" : undefined}
-      floatingHeader={hasInboxDetail ? undefined : floatingTitleCard}
-      onBackPress={hasInboxDetail ? () => closeDetailRef.current?.() : undefined}
-    >
+    <KepegawaianShell floatingHeader={floatingTitleCard}>
       <InboxSuratTugasScreen
         navigation={navigation}
         embedded
         initialFilter={resolvedInitialFilter}
-        onDetailChange={setHasInboxDetail}
-        closeDetailRef={closeDetailRef}
         refreshRef={refreshRef}
         onCountChange={setStCount}
       />
@@ -443,6 +434,31 @@ function KepegawaianQuickActionsModal({
 
 const EmptySlot = () => null;
 
+function KepegawaianRouteMotion({
+  variant,
+  children,
+}: {
+  variant: KepegawaianMotionVariant;
+  children: React.ReactNode;
+}) {
+  const [focusTick, setFocusTick] = React.useState(0);
+  useFocusEffect(
+    React.useCallback(() => {
+      setFocusTick((prev) => prev + 1);
+    }, [])
+  );
+  return (
+    <KepegawaianTransitionView
+      testID={`kepegawaian-route-motion-${variant}`}
+      transitionKey={focusTick}
+      variant={variant}
+      style={{ flex: 1 }}
+    >
+      {children}
+    </KepegawaianTransitionView>
+  );
+}
+
 export default function KepegawaianTabs({ navigation }: any) {
   const { hasModule } = usePermissions();
   const [quickActionsVisible, setQuickActionsVisible] = React.useState(false);
@@ -462,8 +478,10 @@ export default function KepegawaianTabs({ navigation }: any) {
   return (
     <View style={{ flex: 1, backgroundColor: KEPEGAWAIAN_BLUE_BACKING }}>
       <Tab.Navigator
-        screenLayout={({ children }) => (
-          <AnimateUiScreen style={{ flex: 1 }}>{children}</AnimateUiScreen>
+        screenLayout={({ route, children }) => (
+          <KepegawaianRouteMotion variant={FORM_ROUTES.has(route.name) ? "open" : "tab"}>
+            {children}
+          </KepegawaianRouteMotion>
         )}
         backBehavior="history"
         tabBar={({ state, navigation: tabNavigation }) => {

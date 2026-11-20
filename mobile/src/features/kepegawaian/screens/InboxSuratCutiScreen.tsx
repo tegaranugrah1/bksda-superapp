@@ -30,7 +30,12 @@ import {
   type LeaveRequestPrintData,
 } from "@/components/FormulirCutiPrintModal";
 import { EditCutiModal } from "../components/EditCutiModal";
-import { KepegawaianShell, resolveEmployeeCategory, useKepegawaianTheme } from "../KepegawaianShell";
+import {
+  KepegawaianShell,
+  KepegawaianTransitionView,
+  resolveEmployeeCategory,
+  useKepegawaianTheme,
+} from "../KepegawaianShell";
 
 interface ConfirmTarget {
   id: number | string;
@@ -1159,6 +1164,12 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
         ) : null}
 
         {/* Content List */}
+        <KepegawaianTransitionView
+          testID="inbox-cuti-list-transition"
+          transitionKey={`${selectedFilter}:${selectedYear}:${page}`}
+          variant="tab"
+          style={{ flex: 1, minHeight: 0 }}
+        >
         {loading ? (
           <View style={styles.loadingContainer}>
             <ActivityIndicator size="large" color={colors.accentFg} />
@@ -1236,6 +1247,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
             }
           />
         )}
+        </KepegawaianTransitionView>
       </View>
 
       {/* Reject / Revert / Delete Confirmation Modal */}

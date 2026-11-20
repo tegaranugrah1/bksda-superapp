@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useRef } from "react";
 import {
   View,
   Text,
@@ -18,7 +18,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
-import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
+import { KepegawaianShell, KepegawaianTransitionView, useKepegawaianTheme } from "./KepegawaianShell";
 import {
   extractSuratTugasDalamRangka,
   formatDateIndo,
@@ -181,6 +181,17 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   const [isLoading, setIsLoading] = useState(true);
   const [isDownloadingDoc, setIsDownloadingDoc] = useState(false);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
+  const [detailModalVisible, setDetailModalVisible] = useState(false);
+  const pendingBuilderNavRef = useRef<{ item: SuratTugasItem; readOnly: boolean } | null>(null);
+
+  const handleOpenDetail = (item: SuratTugasItem) => {
+    setSelectedSt(item);
+    setDetailModalVisible(true);
+  };
+
+  const handleCloseDetail = () => {
+    setDetailModalVisible(false);
+  };
   const [confirmModal, setConfirmModal] = useState<{
     visible: boolean;
     title: string;
@@ -481,12 +492,12 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   useReverbRefresh(["admin:surat_tugas", "user"], fetchSuratTugas);
 
   useEffect(() => {
-    onDetailChange?.(selectedSt !== null);
-  }, [selectedSt, onDetailChange]);
+    onDetailChange?.(detailModalVisible);
+  }, [detailModalVisible, onDetailChange]);
 
   useEffect(() => {
     if (!closeDetailRef) return;
-    closeDetailRef.current = () => setSelectedSt(null);
+    closeDetailRef.current = () => setDetailModalVisible(false);
     return () => {
       closeDetailRef.current = null;
     };
@@ -535,8 +546,8 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   useFocusEffect(
     React.useCallback(() => {
       const onBackPress = () => {
-        if (selectedSt !== null) {
-          setSelectedSt(null);
+        if (detailModalVisible) {
+          setDetailModalVisible(false);
           return true;
         }
         if (!embedded && navigation) {
@@ -548,12 +559,12 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
 
       const subscription = BackHandler.addEventListener("hardwareBackPress", onBackPress);
       return () => subscription.remove();
-    }, [selectedSt, embedded, navigation])
+    }, [detailModalVisible, embedded, navigation])
   );
 
   const handleGoBack = () => {
-    if (selectedSt !== null) {
-      setSelectedSt(null);
+    if (detailModalVisible) {
+      setDetailModalVisible(false);
     } else if (onBack) {
       onBack();
     } else if (navigation) {
@@ -594,7 +605,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         try {
           setActionBusyId(target.id);
           await apiClient.put(`/surat-tugas/${target.id}/status`, { status: "rejected" });
-          setSelectedSt(null);
+          setDetailModalVisible(false);
           setNotifModal({ visible: true, title: "Berhasil", message: "Surat Tugas telah ditolak.", variant: "success" });
           fetchSuratTugas();
         } catch (err: any) {
@@ -625,7 +636,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         try {
           setActionBusyId(target.id);
           await apiClient.delete(`/surat-tugas/${target.id}`);
-          setSelectedSt(null);
+          setDetailModalVisible(false);
           setNotifModal({
             visible: true,
             title: "Berhasil Dihapus",
@@ -661,7 +672,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         try {
           setActionBusyId(target.id);
           await apiClient.post(`/surat-tugas/${target.id}/restore`);
-          setSelectedSt(null);
+          setDetailModalVisible(false);
           setNotifModal({
             visible: true,
             title: "Berhasil Dipulihkan",
@@ -697,7 +708,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         try {
           setActionBusyId(target.id);
           await apiClient.delete(`/surat-tugas/${target.id}/force`);
-          setSelectedSt(null);
+          setDetailModalVisible(false);
           setNotifModal({
             visible: true,
             title: "Dihapus Permanen",
@@ -719,13 +730,23 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     });
   };
 
-  const openInBuilder = (item: SuratTugasItem, readOnly = false) => {
+  const navigateToBuilder = (item: SuratTugasItem, readOnly = false) => {
     const itemData = item.rawItem || item;
     if (navigation && typeof navigation.navigate === "function") {
       navigation.navigate("BuatSuratTugas", readOnly ? { editData: itemData, readOnly: true } : { editData: itemData });
     } else if (onNavigateToModule) {
       onNavigateToModule("buat-surat-tugas");
     }
+  };
+
+  const openInBuilder = (item: SuratTugasItem, readOnly = false) => {
+    if (Platform.OS === "web" && detailModalVisible) {
+      pendingBuilderNavRef.current = { item, readOnly };
+      setDetailModalVisible(false);
+      return;
+    }
+    setDetailModalVisible(false);
+    navigateToBuilder(item, readOnly);
   };
 
   const renderDetailContent = () => {
@@ -1004,8 +1025,8 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         contentContainerStyle={[
           styles.scrollContent,
           {
-            maxWidth: selectedSt ? 680 : r.size.maxContentWidth,
-            paddingTop: selectedSt ? 16 : 10,
+            maxWidth: r.size.maxContentWidth,
+            paddingTop: 10,
             width: "100%",
             alignSelf: "center",
             paddingBottom: embedded ? bottomInset : 40,
@@ -1021,101 +1042,103 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           />
         }
       >
-        {/* VIEW 1: LIST MODE (Default List View) */}
-        {!selectedSt ? (
-          <>
-            {/* Search Input Bar (Cuti parity) */}
-            <View style={styles.searchToolbarRow}>
-              <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-                <Ionicons name="search-outline" size={17} color={colors.textMuted} style={{ marginRight: 8 }} />
-                <TextInput
-                  testID="inbox-st-search-input"
-                  style={[styles.searchInput, { color: colors.textDark }]}
-                  placeholder="Cari nomor ST, kegiatan, lokasi, atau personil..."
-                  placeholderTextColor={colors.textMuted}
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                />
-                {searchQuery.length > 0 ? (
-                  <TouchableOpacity
-                    testID="inbox-st-search-clear"
-                    onPress={() => setSearchQuery("")}
-                    hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                    accessibilityRole="button"
-                    accessibilityLabel="Bersihkan pencarian"
-                  >
-                    <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-                  </TouchableOpacity>
-                ) : null}
-              </View>
-            </View>
+        {/* Search Input Bar (Cuti parity) */}
+        <View style={styles.searchToolbarRow}>
+          <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+            <Ionicons name="search-outline" size={17} color={colors.textMuted} style={{ marginRight: 8 }} />
+            <TextInput
+              testID="inbox-st-search-input"
+              style={[styles.searchInput, { color: colors.textDark }]}
+              placeholder="Cari nomor ST, kegiatan, lokasi, atau personil..."
+              placeholderTextColor={colors.textMuted}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 ? (
+              <TouchableOpacity
+                testID="inbox-st-search-clear"
+                onPress={() => setSearchQuery("")}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Bersihkan pencarian"
+              >
+                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
 
-            {/* 6-Tab Scrollable Status Filter Bar (Web ST Inbox Parity) */}
-            <ScrollView
-              horizontal
-              showsHorizontalScrollIndicator={false}
-              style={styles.filterScroll}
-              contentContainerStyle={styles.filterBar}
-            >
-              {(
-                [
-                  { key: "all", label: "Semua", count: statusCounts.all, accent: colors.accentFg },
-                  { key: "pending", label: "Menunggu", count: statusCounts.pending, accent: colors.warningFg },
-                  { key: "approved", label: "Diterbitkan", count: statusCounts.approved, accent: colors.successFg },
-                  { key: "draft", label: "Draf", count: statusCounts.draft, accent: colors.textSecondary },
-                  { key: "rejected", label: "Ditolak", count: statusCounts.rejected, accent: colors.dangerFg },
-                  { key: "trashed", label: "Sampah", count: statusCounts.trashed, accent: colors.dangerFg, danger: true },
-                ] as { key: InboxStFilter; label: string; count: number; accent: string; danger?: boolean }[]
-              ).map((tab) => {
-                const active = selectedStatusFilter === tab.key;
-                const activeBg = tab.danger ? colors.dangerSolid : colors.accentSolid;
-                const activeFg = tab.danger ? "#ffffff" : colors.accentOnSolid;
-                return (
-                  <TouchableOpacity
-                    key={tab.key}
-                    testID={`inbox-st-filter-${tab.key}`}
-                    style={[
-                      styles.filterChip,
-                      {
-                        backgroundColor: active ? activeBg : colors.cardBg,
-                        borderColor: active ? activeBg : colors.glassBorder,
-                      },
-                      !active && shadowXs,
-                    ]}
-                    onPress={() => {
-                      setSelectedStatusFilter(tab.key);
-                      setSelectedSt(null);
-                    }}
-                    activeOpacity={0.8}
-                    accessibilityRole="tab"
-                    accessibilityState={{ selected: active }}
-                  >
-                    <Text
-                      style={[
-                        styles.filterChipText,
-                        { color: active ? activeFg : colors.textMuted },
-                        active && styles.filterChipTextActive,
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {tab.label}
-                    </Text>
-                    <Text
-                      style={[
-                        styles.filterChipCount,
-                        { color: active ? activeFg : tab.accent },
-                      ]}
-                      numberOfLines={1}
-                    >
-                      {tab.count}
-                    </Text>
-                  </TouchableOpacity>
-                );
-              })}
-            </ScrollView>
+        {/* 6-Tab Scrollable Status Filter Bar (Web ST Inbox Parity) */}
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterScroll}
+          contentContainerStyle={styles.filterBar}
+        >
+          {(
+            [
+              { key: "all", label: "Semua", count: statusCounts.all, accent: colors.accentFg },
+              { key: "pending", label: "Menunggu", count: statusCounts.pending, accent: colors.warningFg },
+              { key: "approved", label: "Diterbitkan", count: statusCounts.approved, accent: colors.successFg },
+              { key: "draft", label: "Draf", count: statusCounts.draft, accent: colors.textSecondary },
+              { key: "rejected", label: "Ditolak", count: statusCounts.rejected, accent: colors.dangerFg },
+              { key: "trashed", label: "Sampah", count: statusCounts.trashed, accent: colors.dangerFg, danger: true },
+            ] as { key: InboxStFilter; label: string; count: number; accent: string; danger?: boolean }[]
+          ).map((tab) => {
+            const active = selectedStatusFilter === tab.key;
+            const activeBg = tab.danger ? colors.dangerSolid : colors.accentSolid;
+            const activeFg = tab.danger ? "#ffffff" : colors.accentOnSolid;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                testID={`inbox-st-filter-${tab.key}`}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: active ? activeBg : colors.cardBg,
+                    borderColor: active ? activeBg : colors.glassBorder,
+                  },
+                  !active && shadowXs,
+                ]}
+                onPress={() => {
+                  setSelectedStatusFilter(tab.key);
+                  setDetailModalVisible(false);
+                }}
+                activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    { color: active ? activeFg : colors.textMuted },
+                    active && styles.filterChipTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+                <Text
+                  style={[
+                    styles.filterChipCount,
+                    { color: active ? activeFg : tab.accent },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.count}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
 
-            {/* Vertical List of Portal-Style Surat Tugas Cards */}
-            <View style={styles.verticalListContainer}>
+        {/* Vertical List of Portal-Style Surat Tugas Cards */}
+        <KepegawaianTransitionView
+          testID="inbox-st-list-transition"
+          transitionKey={selectedStatusFilter}
+          variant="tab"
+          style={styles.verticalListContainer}
+        >
               {isLoading && activeSourceList.length === 0 ? (
                 <GlassCard style={[styles.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
                   <ActivityIndicator size="large" color={colors.accentFg} />
@@ -1161,7 +1184,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                   <TouchableOpacity
                     key={item.id}
                     testID={`inbox-st-card-${item.id}`}
-                    onPress={() => setSelectedSt(item)}
+                    onPress={() => handleOpenDetail(item)}
                     activeOpacity={0.85}
                   >
                     <GlassCard
@@ -1254,14 +1277,9 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                       </View>
                     </GlassCard>
                   </TouchableOpacity>
-                );
-              })}
-            </View>
-          </>
-        ) : (
-          /* VIEW 2: DETAIL MODE (Opens when tapping a card) */
-          renderDetailContent()
-        )}
+            );
+          })}
+        </KepegawaianTransitionView>
       </ScrollView>
   );
 
@@ -1367,11 +1385,51 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     </>
   );
 
+  const detailModalNode = (
+    <Modal
+      testID="st-detail-modal"
+      visible={detailModalVisible}
+      animationType="slide"
+      transparent={false}
+      onDismiss={() => {
+        const pending = pendingBuilderNavRef.current;
+        if (!pending) return;
+        pendingBuilderNavRef.current = null;
+        if (Platform.OS === "web" && typeof document !== "undefined") {
+          (document.activeElement as HTMLElement | null)?.blur();
+        }
+        navigateToBuilder(pending.item, pending.readOnly);
+      }}
+      onRequestClose={handleCloseDetail}
+    >
+      <KepegawaianShell title="Detail Surat Tugas" onBackPress={handleCloseDetail}>
+        <ScrollView
+          key={selectedSt?.id ?? "empty"}
+          contentContainerStyle={[
+            styles.scrollContent,
+            {
+              maxWidth: 680,
+              paddingTop: 16,
+              width: "100%",
+              alignSelf: "center",
+              paddingBottom: 40,
+            },
+          ]}
+          showsVerticalScrollIndicator={false}
+        >
+          {renderDetailContent()}
+        </ScrollView>
+        {detailModalVisible ? modalOverlays : null}
+      </KepegawaianShell>
+    </Modal>
+  );
+
   if (embedded) {
     return (
       <View style={styles.container}>
         {scrollBody}
-        {modalOverlays}
+        {detailModalNode}
+        {!detailModalVisible ? modalOverlays : null}
       </View>
     );
   }
@@ -1387,10 +1445,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     >
       <View style={styles.titleCardTextWrap}>
         <Text style={[styles.pageTitle, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
-          {selectedSt ? "Detail Surat Tugas" : "Surat Tugas"}
+          Surat Tugas
         </Text>
         <Text style={[styles.pageSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
-          {selectedSt ? "Rincian penugasan personil & lampiran" : `Total ${statusCounts.all} Surat Tugas`}
+          {`Total ${statusCounts.all} Surat Tugas`}
         </Text>
       </View>
       <View style={styles.titleActionsRow}>
@@ -1429,12 +1487,13 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
 
   return (
     <KepegawaianShell
-      title={selectedSt ? "Detail Surat Tugas" : "Surat Tugas"}
-      floatingHeader={selectedSt ? undefined : floatingTitleCard}
+      title="Surat Tugas"
+      floatingHeader={floatingTitleCard}
       onBackPress={handleGoBack}
     >
       {scrollBody}
-      {modalOverlays}
+      {detailModalNode}
+      {!detailModalVisible ? modalOverlays : null}
     </KepegawaianShell>
   );
 };

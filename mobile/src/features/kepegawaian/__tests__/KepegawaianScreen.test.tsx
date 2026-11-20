@@ -1,7 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from "react";
 import renderer, { act } from "react-test-renderer";
-import { Alert } from "react-native";
+import { Alert, Animated, StyleSheet } from "react-native";
 import { KepegawaianScreen } from "../KepegawaianScreen";
 import { ThemeProvider } from "@/theme/ThemeContext";
 import { apiClient } from "@/lib/api/client";
@@ -160,6 +160,10 @@ describe("KepegawaianScreen employee card list & filters", () => {
       .filter((node: any) => node.props.name === "search-outline");
     expect(searchIcons).toHaveLength(1);
 
+    // Transition view exists and plays tab animation (300ms) + settles opacity to 1
+    expect(tree.root.findAllByProps({ testID: "employee-list-transition" }).length).toBeGreaterThan(0);
+    const timingSpy = jest.spyOn(Animated, "timing");
+
     // Switch filter to PPPK -> sends jenis_pegawai=PPPK & status=active
     await act(async () => {
       tree.root.findByProps({ testID: "employee-filter-pppk" }).props.onPress();
@@ -167,6 +171,20 @@ describe("KepegawaianScreen employee card list & filters", () => {
     expect(apiClient.get).toHaveBeenLastCalledWith("/kepegawaian/employees", {
       params: { page: 1, per_page: 10, status: "active", jenis_pegawai: "PPPK" },
     });
+    await act(async () => {
+      jest.advanceTimersByTime(500);
+    });
+    expect(timingSpy).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ duration: 300, toValue: 1 })
+    );
+    const listWrapNode = tree.root
+      .findAllByProps({ testID: "employee-list-transition" })
+      .find((node: any) => Boolean(node.props?.style));
+    expect(listWrapNode).toBeTruthy();
+    const listWrapOpacity = StyleSheet.flatten(listWrapNode.props.style)?.opacity;
+    expect(typeof listWrapOpacity === "number" ? listWrapOpacity : listWrapOpacity?.__getValue?.()).toBe(1);
+    timingSpy.mockRestore();
 
     // Switch filter to Purna Tugas -> sends status=inactive
     await act(async () => {

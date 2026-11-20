@@ -1,5 +1,17 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Image, Platform, StyleSheet } from "react-native";
+import {
+  AccessibilityInfo,
+  Animated,
+  Easing,
+  Image,
+  Platform,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+  type StyleProp,
+  type ViewStyle,
+} from "react-native";
 import { NavigationContext } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
@@ -112,6 +124,134 @@ export function useKepegawaianTheme() {
     shadowLg: PORTAL_5_TOKENS.shadow.lg(isDark),
     bottomInset: r.size.bottomNavHeight + r.size.bottomNavBottom + r.space.x6,
   };
+}
+
+export type KepegawaianMotionVariant = "tab" | "open";
+
+const KEPEGAWAIAN_MOTION: Record<
+  KepegawaianMotionVariant,
+  { duration: number; startOpacity: number; startY: number }
+> = {
+  tab: { duration: 300, startOpacity: 0.35, startY: 8 },
+  open: { duration: 280, startOpacity: 0.25, startY: 28 },
+};
+
+// ponytail: skips scroll-height hold from EmployeeDetailModal because top-pinned filter bars start at y=0; add scroll-hold if a mid-page tab bar is added later.
+export function KepegawaianTransitionView({
+  transitionKey,
+  variant = "tab",
+  animateOnMount = false,
+  style,
+  testID,
+  children,
+}: {
+  transitionKey: string | number;
+  variant?: KepegawaianMotionVariant;
+  animateOnMount?: boolean;
+  style?: StyleProp<ViewStyle>;
+  testID?: string;
+  children: React.ReactNode;
+}) {
+  const [anim] = React.useState(() => new Animated.Value(1));
+  const prevKeyRef = React.useRef<string | number | null>(animateOnMount ? null : transitionKey);
+  const reduceMotionRef = React.useRef(false);
+  const rafRef = React.useRef<number | null>(null);
+  const safetyRef = React.useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  React.useEffect(() => {
+    let mounted = true;
+    const apply = (enabled: boolean) => {
+      if (!mounted) return;
+      reduceMotionRef.current = Boolean(enabled);
+      if (enabled) {
+        anim.stopAnimation();
+        anim.setValue(1);
+      }
+    };
+    const sub = AccessibilityInfo.addEventListener?.("reduceMotionChanged", apply);
+    AccessibilityInfo.isReduceMotionEnabled?.().then(apply).catch(() => {});
+    return () => {
+      mounted = false;
+      sub?.remove?.();
+    };
+  }, [anim]);
+
+  React.useEffect(() => {
+    if (prevKeyRef.current === transitionKey) return;
+    prevKeyRef.current = transitionKey;
+
+    if (safetyRef.current) {
+      clearTimeout(safetyRef.current);
+      safetyRef.current = null;
+    }
+    if (rafRef.current != null && typeof cancelAnimationFrame === "function") {
+      cancelAnimationFrame(rafRef.current);
+      rafRef.current = null;
+    }
+    anim.stopAnimation();
+
+    if (reduceMotionRef.current) {
+      anim.setValue(1);
+      return;
+    }
+
+    const { duration } = KEPEGAWAIAN_MOTION[variant];
+    anim.setValue(0);
+    const start = () => {
+      rafRef.current = null;
+      Animated.timing(anim, {
+        toValue: 1,
+        duration,
+        easing: Easing.out(Easing.cubic),
+        useNativeDriver: Platform.OS !== "web",
+      }).start(({ finished }) => {
+        if (finished) {
+          anim.setValue(1);
+          if (safetyRef.current) {
+            clearTimeout(safetyRef.current);
+            safetyRef.current = null;
+          }
+        }
+      });
+    };
+    safetyRef.current = setTimeout(() => {
+      safetyRef.current = null;
+      anim.setValue(1);
+    }, duration + 150);
+
+    if (typeof requestAnimationFrame === "function") {
+      rafRef.current = requestAnimationFrame(start);
+    } else {
+      start();
+    }
+  }, [transitionKey, variant, anim]);
+
+  React.useEffect(
+    () => () => {
+      if (safetyRef.current) clearTimeout(safetyRef.current);
+      if (rafRef.current != null && typeof cancelAnimationFrame === "function") {
+        cancelAnimationFrame(rafRef.current);
+      }
+      anim.stopAnimation();
+    },
+    [anim]
+  );
+
+  const { startOpacity, startY } = KEPEGAWAIAN_MOTION[variant];
+  return (
+    <Animated.View
+      testID={testID}
+      style={[
+        style,
+        {
+          opacity: anim.interpolate({ inputRange: [0, 1], outputRange: [startOpacity, 1] }),
+          transform: [{ translateY: anim.interpolate({ inputRange: [0, 1], outputRange: [startY, 0] }) }],
+        },
+      ]}
+    >
+      {children}
+    </Animated.View>
+  );
 }
 
 interface KepegawaianShellProps {

@@ -21,7 +21,7 @@ import * as Print from "expo-print";
 import { DocumentHtmlView } from "../../components/DocumentHtmlView";
 import { HEADER_NEW_BASE64 } from "../../assets/headerNewBase64";
 import { RADIUS } from "../../theme";
-import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
+import { KepegawaianShell, KepegawaianTransitionView, useKepegawaianTheme } from "./KepegawaianShell";
 import { apiClient } from "../../lib/api/client";
 import { downloadAssignmentFile } from "../../lib/files/download";
 import { openFile, shareFile } from "../../lib/files/share";
@@ -363,6 +363,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   >(null);
 
   // ACCORDION NAVIGATION & HELPER STATE
+  const [hasToggledSection, setHasToggledSection] = useState(false);
   const [expandedSections, setExpandedSections] = useState<Record<BuilderSectionKey, boolean>>({
     nomor: true,
     menimbang: true,
@@ -371,11 +372,14 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     untuk: true,
     tembusan_ttd: true,
   });
-  const toggleSection = (key: BuilderSectionKey) =>
+  const toggleSection = (key: BuilderSectionKey) => {
+    setHasToggledSection(true);
     setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  };
   const allSectionsExpanded = Object.values(expandedSections).every(Boolean);
   const toggleAllSections = () => {
     const nextVal = !allSectionsExpanded;
+    setHasToggledSection(true);
     setExpandedSections({
       nomor: nextVal,
       menimbang: nextVal,
@@ -2402,7 +2406,17 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             style={{ marginLeft: 4 }}
           />
         </TouchableOpacity>
-        {isOpen ? <View style={styles.accordionBody}>{children}</View> : null}
+        {isOpen ? (
+          <KepegawaianTransitionView
+            testID={`st-builder-body-${sectionKey}`}
+            transitionKey={`${sectionKey}-open`}
+            variant="tab"
+            animateOnMount={hasToggledSection}
+            style={styles.accordionBody}
+          >
+            {children}
+          </KepegawaianTransitionView>
+        ) : null}
       </View>
     );
   };
