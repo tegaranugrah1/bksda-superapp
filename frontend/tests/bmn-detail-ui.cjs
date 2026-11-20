@@ -41,6 +41,7 @@ const imports = {
   '@/app/bmn/_components/TagBadge': { TagBadge: 'tag' },
   '@/app/bmn/_components/TagAssignmentDialog': { TagAssignmentDialog: 'tag-dialog' },
   '@/app/bmn/_lib/location-options': { SIMAN_LOKASI_RUANG_OPTIONS: [], STRUKTUR_LOKASI_OPTIONS: [], mergeLokasiOptions: () => [] },
+  '@/app/bmn/_lib/asset-utils': load('../../_lib/asset-utils.ts'),
   '@/lib/locations': { useMasterLocations: () => ({data:[]}) },
   '../assets.css': {}, './detail.css': {},
 };
@@ -237,4 +238,13 @@ assert(!render(gallery.PhotoGallery,{...galleryProps,geotagAvailable:false}).som
 reset(); asset={...asset,geotag_available:false};nodes=render(page.default,{});
 assert(!nodes.some(n=>n.type==='img' && n.props.src==='/geo.jpg'));
 assert(nodes.some(n=>text(n)==='Berkas belum tersedia'));
+writable = true; reset();
+const rawDupNama = 'DJI Mini 3 Pro With DJI RC Remote DJI Mini 3 Pro With DJI RC Remote';
+asset={...asset,nama:rawDupNama};
+nodes=render(page.default,{});
+assert(nodes.some(n=>text(n)==='DJI Mini 3 Pro With DJI RC Remote'));
+assert(!nodes.some(n=>text(n)===rawDupNama));
+find(nodes,'button','Edit Aset').props.onClick();
+nodes=render(page.default,{});
+assert.equal(find(nodes,'input','Nama').props.value, rawDupNama);
 console.log('BMN detail: forms, statuses, tabs, edit/cancel, read-only/loading/error, photo/document navigation, focus return, image fallback and decoded-photo availability states PASS');
