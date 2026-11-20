@@ -12,20 +12,24 @@ interface PortalLeaveViewProps extends PortalViewProps {
   cutiPendingHari: number;
   cutiYearFilter: number | "all";
   displayLeaveRequests: LeaveRequestPrintData[];
-  setLayananSubScreen: (value: PortalServiceScreen) => void;
-  setCutiModalVisible: (value: boolean) => void;
+  setLayananSubScreen?: (value: PortalServiceScreen) => void;
+  setCutiModalVisible?: (value: boolean) => void;
   setCutiYearFilter: (value: number | "all") => void;
   renderLeaveCardActions: (request: any, beforeModalOpen?: () => void) => React.ReactNode;
+  showHeader?: boolean;
+  showApplyButton?: boolean;
+  renderListContainer?: (children: React.ReactNode) => React.ReactNode;
 }
 
 export function PortalLeaveView({
   styles, colors, r, shadowXs,
   leaveBalance, resolvedSisaCuti, cutiPendingHari, cutiYearFilter,
   displayLeaveRequests, setLayananSubScreen, setCutiModalVisible, setCutiYearFilter,
-  renderLeaveCardActions,
+  renderLeaveCardActions, showHeader = true, showApplyButton = true, renderListContainer,
 }: PortalLeaveViewProps) {
   const cutiCurrentYear = new Date().getFullYear();
-  const cutiHakN = leaveBalance?.hak_cuti_n == null ? null : Number(leaveBalance.hak_cuti_n);
+  const rawHakN = leaveBalance?.hak_cuti_n ?? leaveBalance?.total_hak_cuti ?? null;
+  const cutiHakN = rawHakN == null ? null : Number(rawHakN);
   const cutiSisaN1 = Number(leaveBalance?.hak_n1_diakui ?? leaveBalance?.sisa_cuti_n1 ?? 0);
   const cutiSisaN2 = Number(leaveBalance?.hak_n2_diakui ?? 0);
   const cutiTerpakai = leaveBalance?.cuti_terpakai_n0 ?? (cutiHakN != null && resolvedSisaCuti != null ? Math.max(0, cutiHakN - resolvedSisaCuti) : null);
@@ -49,23 +53,113 @@ export function PortalLeaveView({
     return year === cutiYearFilter;
   });
 
-  return (
-    <>
-      <View style={styles.subScreenHeader}>
-        <TouchableOpacity
-          style={[styles.subScreenBackBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
-          onPress={() => setLayananSubScreen("menu")}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="arrow-back" size={r.size.iconLg} color={colors.textDark} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.subScreenTitle, { color: colors.textDark }]}>Riwayat Pengajuan Cuti</Text>
-          <Text style={[styles.subScreenSubtitle, { color: colors.textMuted }]}>
-            Arsip Permohonan & Penetapan Izin Cuti ASN
+  const leaveListContent = (
+    <View style={[styles.listStack, styles.leaveListGap]}>
+      {filteredLeaveRequests.length === 0 ? (
+        <View style={[styles.emptySubStateCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+          <Ionicons name="calendar-outline" size={r.size.iconEmpty} color={colors.warningFg} />
+          <Text style={[styles.emptySubTitle, { color: colors.textDark }]}>Tidak Ada Pengajuan Cuti</Text>
+          <Text style={[styles.emptySubDesc, { color: colors.textMuted }]}>
+            Tidak ada riwayat cuti tercatat untuk filter tahun yang dipilih.
           </Text>
         </View>
-      </View>
+      ) : (
+        filteredLeaveRequests.map((req: any, idx: number) => {
+          const statusMeta = getLeaveStatusMeta(req);
+          const badgePal = getTonePalette(colors, statusMeta.kind === "approved" || statusMeta.kind === "verified" ? "neutral" : statusMeta.tone);
+          const cleanAlasan =
+            !req.alasan_cuti || String(req.alasan_cuti).toLowerCase().includes("sisa cuti")
+              ? `Sesuai ketentuan ${req.jenis_cuti || "Cuti"}`
+              : req.alasan_cuti;
+
+          return (
+            <GlassCard
+              key={req.id || idx}
+              style={[styles.leaveDetailCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+            >
+              <View style={styles.leaveCardHeader}>
+                <View style={{ flex: 1 }}>
+                  <View style={styles.leaveTitleRow}>
+                    <Text style={[styles.leaveItemTitle, { color: colors.textDark }]}>
+                      {req.jenis_cuti || "Cuti Tahunan"}
+                    </Text>
+                    <View style={[styles.bmnConditionBadge, { backgroundColor: badgePal.bg, borderColor: badgePal.border }]}>
+                      <Text style={[styles.bmnConditionText, { color: badgePal.fg }]}>
+                        {statusMeta.label.toUpperCase()}
+                      </Text>
+                    </View>
+                  </View>
+                  {req.nomor_pengajuan ? (
+                    <Text style={[styles.leaveNomorText, { color: colors.textMuted }]}>
+                      {req.nomor_pengajuan}
+                    </Text>
+                  ) : (
+                    <Text style={[styles.leaveNomorEmpty, { color: colors.textMuted }]}>
+                      (Nomor surat penetapan belum diterbitkan)
+                    </Text>
+                  )}
+                </View>
+
+                <View style={[styles.leaveDaysPill, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+                  <Text style={[styles.leaveDaysPillText, { color: colors.textDark }]}>
+                    {`${req.jumlah_hari || 1} Hari`}
+                  </Text>
+                </View>
+              </View>
+
+              <View style={[styles.leavePeriodBox, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+                <Ionicons name="calendar-outline" size={r.size.iconSm} color={colors.accentFg} style={styles.inlineIcon} />
+                <Text style={[styles.leaveDateText, { color: colors.textDark }]}>
+                  {`${formatDateIndo(req.tanggal_mulai)} s/d ${formatDateIndo(req.tanggal_selesai)}`}
+                </Text>
+              </View>
+
+              <Text style={[styles.leaveAlasanFullText, { color: colors.textSecondary }]}>
+                <Text style={[styles.leaveAlasanLabel, { color: colors.textDark }]}>Alasan: </Text>
+                {cleanAlasan}
+              </Text>
+
+              {Boolean(req.catatan_atasan) && (
+                <View style={[styles.leaveApprovalNote, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+                  <Text style={[styles.leaveApprovalNoteText, { color: colors.textSecondary }]}>
+                    <Text style={styles.leaveApprovalNoteStrong}>Catatan Persetujuan: </Text>
+                    {req.catatan_atasan}
+                  </Text>
+                </View>
+              )}
+
+              <View style={[styles.leaveCardFooter, { borderTopColor: colors.glassBorder }]}>
+                <Text style={[styles.leaveAppliedDate, { color: colors.textMuted }]}>
+                  {`Tgl: ${formatDateIndo(req.tanggal_pengajuan || req.tanggal_mulai)}`}
+                </Text>
+                {renderLeaveCardActions(req)}
+              </View>
+            </GlassCard>
+          );
+        })
+      )}
+    </View>
+  );
+
+  return (
+    <>
+      {showHeader && setLayananSubScreen ? (
+        <View style={styles.subScreenHeader}>
+          <TouchableOpacity
+            style={[styles.subScreenBackBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+            onPress={() => setLayananSubScreen("menu")}
+            activeOpacity={0.7}
+          >
+            <Ionicons name="arrow-back" size={r.size.iconLg} color={colors.textDark} />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.subScreenTitle, { color: colors.textDark }]}>Riwayat Pengajuan Cuti</Text>
+            <Text style={[styles.subScreenSubtitle, { color: colors.textMuted }]}>
+              Arsip Permohonan & Penetapan Izin Cuti ASN
+            </Text>
+          </View>
+        </View>
+      ) : null}
 
       {/* Grouped quota summary; brand color is reserved for the application action. */}
       <View style={[styles.cutiHeroCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
@@ -79,14 +173,24 @@ export function PortalLeaveView({
               </Text>
             )}
           </View>
-          <TouchableOpacity
-            style={[styles.cutiHeroActionBtn, { backgroundColor: colors.accentSolid, borderColor: colors.accentSolid }]}
-            onPress={() => setCutiModalVisible(true)}
-            activeOpacity={0.8}
-          >
-            <Ionicons name="add" size={r.size.iconMd} color={colors.accentOnSolid} style={styles.inlineIcon} />
-            <Text style={[styles.cutiHeroActionText, { color: colors.accentOnSolid }]}>Ajukan Cuti</Text>
-          </TouchableOpacity>
+          {showApplyButton && setCutiModalVisible ? (
+            <TouchableOpacity
+              style={[styles.cutiHeroActionBtn, { backgroundColor: colors.accentSolid, borderColor: colors.accentSolid }]}
+              onPress={() => setCutiModalVisible(true)}
+              activeOpacity={0.8}
+            >
+              <Ionicons name="add" size={r.size.iconMd} color={colors.accentOnSolid} style={styles.inlineIcon} />
+              <Text style={[styles.cutiHeroActionText, { color: colors.accentOnSolid }]}>Ajukan Cuti</Text>
+            </TouchableOpacity>
+          ) : (
+            <View
+              testID="cuti-hero-year-badge"
+              style={[styles.cutiHeroActionBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+            >
+              <Ionicons name="calendar-outline" size={r.size.iconSm} color={colors.accentFg} style={styles.inlineIcon} />
+              <Text style={[styles.cutiHeroActionText, { color: colors.accentFg }]}>{`Tahun ${cutiCurrentYear}`}</Text>
+            </View>
+          )}
         </View>
 
         <View style={styles.cutiQuotaStrip}>
@@ -117,6 +221,7 @@ export function PortalLeaveView({
           return (
             <TouchableOpacity
               key={String(p.year)}
+              testID={`leave-year-filter-${p.year}`}
               style={[
                 styles.yearPillBtn,
                 {
@@ -141,91 +246,7 @@ export function PortalLeaveView({
       </ScrollView>
 
       {/* Leave Cards List */}
-      <View style={[styles.listStack, styles.leaveListGap]}>
-        {filteredLeaveRequests.length === 0 ? (
-          <View style={[styles.emptySubStateCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
-            <Ionicons name="calendar-outline" size={r.size.iconEmpty} color={colors.warningFg} />
-            <Text style={[styles.emptySubTitle, { color: colors.textDark }]}>Tidak Ada Pengajuan Cuti</Text>
-            <Text style={[styles.emptySubDesc, { color: colors.textMuted }]}>
-              Tidak ada riwayat cuti tercatat untuk filter tahun yang dipilih.
-            </Text>
-          </View>
-        ) : (
-          filteredLeaveRequests.map((req: any, idx: number) => {
-            const statusMeta = getLeaveStatusMeta(req);
-            const badgePal = getTonePalette(colors, statusMeta.kind === "approved" || statusMeta.kind === "verified" ? "neutral" : statusMeta.tone);
-            const cleanAlasan =
-              !req.alasan_cuti || String(req.alasan_cuti).toLowerCase().includes("sisa cuti")
-                ? `Sesuai ketentuan ${req.jenis_cuti || "Cuti"}`
-                : req.alasan_cuti;
-
-            return (
-              <GlassCard
-                key={req.id || idx}
-                style={[styles.leaveDetailCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
-              >
-                <View style={styles.leaveCardHeader}>
-                  <View style={{ flex: 1 }}>
-                    <View style={styles.leaveTitleRow}>
-                      <Text style={[styles.leaveItemTitle, { color: colors.textDark }]}>
-                        {req.jenis_cuti || "Cuti Tahunan"}
-                      </Text>
-                      <View style={[styles.bmnConditionBadge, { backgroundColor: badgePal.bg, borderColor: badgePal.border }]}>
-                        <Text style={[styles.bmnConditionText, { color: badgePal.fg }]}>
-                          {statusMeta.label.toUpperCase()}
-                        </Text>
-                      </View>
-                    </View>
-                    {req.nomor_pengajuan ? (
-                      <Text style={[styles.leaveNomorText, { color: colors.textMuted }]}>
-                        {req.nomor_pengajuan}
-                      </Text>
-                    ) : (
-                      <Text style={[styles.leaveNomorEmpty, { color: colors.textMuted }]}>
-                        (Nomor surat penetapan belum diterbitkan)
-                      </Text>
-                    )}
-                  </View>
-
-                  <View style={[styles.leaveDaysPill, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
-                    <Text style={[styles.leaveDaysPillText, { color: colors.textDark }]}>
-                      {`${req.jumlah_hari || 1} Hari`}
-                    </Text>
-                  </View>
-                </View>
-
-                <View style={[styles.leavePeriodBox, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
-                  <Ionicons name="calendar-outline" size={r.size.iconSm} color={colors.accentFg} style={styles.inlineIcon} />
-                  <Text style={[styles.leaveDateText, { color: colors.textDark }]}>
-                    {`${formatDateIndo(req.tanggal_mulai)} s/d ${formatDateIndo(req.tanggal_selesai)}`}
-                  </Text>
-                </View>
-
-                <Text style={[styles.leaveAlasanFullText, { color: colors.textSecondary }]}>
-                  <Text style={[styles.leaveAlasanLabel, { color: colors.textDark }]}>Alasan: </Text>
-                  {cleanAlasan}
-                </Text>
-
-                {Boolean(req.catatan_atasan) && (
-                  <View style={[styles.leaveApprovalNote, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
-                    <Text style={[styles.leaveApprovalNoteText, { color: colors.textSecondary }]}>
-                      <Text style={styles.leaveApprovalNoteStrong}>Catatan Persetujuan: </Text>
-                      {req.catatan_atasan}
-                    </Text>
-                  </View>
-                )}
-
-                <View style={[styles.leaveCardFooter, { borderTopColor: colors.glassBorder }]}>
-                  <Text style={[styles.leaveAppliedDate, { color: colors.textMuted }]}>
-                    {`Tgl: ${formatDateIndo(req.tanggal_pengajuan || req.tanggal_mulai)}`}
-                  </Text>
-                  {renderLeaveCardActions(req)}
-                </View>
-              </GlassCard>
-            );
-          })
-        )}
-      </View>
+      {renderListContainer ? renderListContainer(leaveListContent) : leaveListContent}
     </>
   );
 }

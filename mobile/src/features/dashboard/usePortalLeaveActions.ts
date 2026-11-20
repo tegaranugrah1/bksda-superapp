@@ -3,7 +3,6 @@ import { Alert, Platform } from "react-native";
 import { apiClient } from "@/lib/api/client";
 import type { LeaveRequestPrintData } from "@/components/FormulirCutiPrintModal";
 import type { PortalLeaveScanState } from "./portalViewTypes";
-import type { usePortalData } from "./usePortalData";
 
 function base64DataUrlToBlobUrl(dataUrl: string): string | null {
   try {
@@ -25,10 +24,18 @@ function base64DataUrlToBlobUrl(dataUrl: string): string | null {
   }
 }
 
+interface UsePortalLeaveActionsOptions {
+  fetchMyLeaveRequests?: () => void;
+  fetchMyLeaveBalance?: () => void;
+  scanBasePath?: string;
+}
+
 /** Keep leave actions mounted with the portal so tab changes preserve their state. */
 export function usePortalLeaveActions({
-  fetchMyLeaveRequests, fetchMyLeaveBalance,
-}: Pick<ReturnType<typeof usePortalData>, "fetchMyLeaveRequests" | "fetchMyLeaveBalance">) {
+  fetchMyLeaveRequests,
+  fetchMyLeaveBalance,
+  scanBasePath = "/me/leave-requests",
+}: UsePortalLeaveActionsOptions = {}) {
   const [cutiPreviewItem, setCutiPreviewItem] = useState<LeaveRequestPrintData | null>(null);
   const [cutiPreviewVisible, setCutiPreviewVisible] = useState(false);
   const [cancelLeaveTarget, setCancelLeaveTarget] = useState<any>(null);
@@ -74,7 +81,8 @@ export function usePortalLeaveActions({
       ? "Surat Izin Cuti Resmi (TTE Kepala Balai)"
       : "Scan Formulir Permohonan Cuti (TTD & Cap Balai)";
 
-    const endpoint = `/me/leave-requests/${encodeURIComponent(String(req.id))}/${isSuratIzin ? "scan-surat-izin" : "scan-formulir"}`;
+    const normalizedBase = scanBasePath.replace(/\/+$/, "");
+    const endpoint = `${normalizedBase}/${encodeURIComponent(String(req.id))}/${isSuratIzin ? "scan-surat-izin" : "scan-formulir"}`;
     setLeaveScanModal({ visible: true, title, fileName, loading: true });
     try {
       const response = await apiClient.get<any>(endpoint, { params: { preview: 1 } });
@@ -111,7 +119,7 @@ export function usePortalLeaveActions({
         error: msg,
       });
     }
-  }, [releaseScanBlob]);
+  }, [releaseScanBlob, scanBasePath]);
 
   const handleConfirmCancelLeave = React.useCallback(async () => {
     if (!cancelLeaveTarget || cancelLock.current || !mounted.current) return;
@@ -121,8 +129,8 @@ export function usePortalLeaveActions({
       await apiClient.delete(`/me/leave-requests/${encodeURIComponent(String(cancelLeaveTarget.id))}`);
       if (!mounted.current) return;
       setCancelLeaveTarget(null);
-      fetchMyLeaveRequests();
-      fetchMyLeaveBalance();
+      fetchMyLeaveRequests?.();
+      fetchMyLeaveBalance?.();
     } catch (err: any) {
       if (!mounted.current) return;
       const msg = err?.message || "Gagal membatalkan permohonan cuti.";
@@ -140,6 +148,6 @@ export function usePortalLeaveActions({
   return {
     cutiPreviewItem, setCutiPreviewItem, cutiPreviewVisible, setCutiPreviewVisible,
     cancelLeaveTarget, setCancelLeaveTarget, isCancellingLeave,
-    leaveScanModal, closeLeaveScanModal, handleOpenLeaveScan, handleConfirmCancelLeave,
+    leaveScanModal, closeLeaveScanModal, handleOpenLeaveScan, handleConfirmCancelLeave, invalidateScans,
   };
 }

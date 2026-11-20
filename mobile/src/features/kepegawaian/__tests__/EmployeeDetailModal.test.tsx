@@ -50,6 +50,40 @@ jest.mock("@/components/PratinjauSuratTugasModal", () => {
   };
 });
 
+const mockFormulirCutiModalSpy = jest.fn();
+jest.mock("@/components/FormulirCutiPrintModal", () => {
+  const React = require("react");
+  const { View, Text } = require("react-native");
+  return {
+    FormulirCutiPrintModal: (props: any) => {
+      mockFormulirCutiModalSpy(props);
+      if (!props.visible) return null;
+      return React.createElement(
+        View,
+        { testID: "mock-formulir-cuti-modal" },
+        React.createElement(Text, null, props.data?.employee?.nama_lengkap || "")
+      );
+    },
+  };
+});
+
+const mockLeaveScanModalSpy = jest.fn();
+jest.mock("@/features/dashboard/PortalLeaveModals", () => {
+  const React = require("react");
+  const { View, Text } = require("react-native");
+  return {
+    PortalLeaveScanModal: (props: any) => {
+      mockLeaveScanModalSpy(props);
+      if (!props.leaveScanModal?.visible) return null;
+      return React.createElement(
+        View,
+        { testID: "mock-leave-scan-modal" },
+        React.createElement(Text, null, props.leaveScanModal?.title || "")
+      );
+    },
+  };
+});
+
 jest.mock("@/components/ui/GlassCard", () => {
   const React = require("react");
   const { View } = require("react-native");
@@ -155,17 +189,50 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
       if (url.includes("/leaves")) {
         return Promise.resolve({
           data: {
-            data: { total_hak_cuti: 14, cuti_terpakai_n0: 3, sisa_cuti_tersedia: 11 },
+            data: {
+              hak_cuti_n: 12,
+              hak_n1_diakui: 2,
+              hak_n2_diakui: 0,
+              total_hak_cuti: 14,
+              cuti_terpakai_n0: 3,
+              sisa_cuti_tersedia: 11,
+              pending_cuti_tahunan: 1,
+            },
             requests: [
               {
                 id: 55,
+                nomor_pengajuan: "CT.55/2026",
                 jenis_cuti: "Cuti Tahunan",
                 status: "APPROVED",
                 tanggal_mulai: "2026-06-10",
                 tanggal_selesai: "2026-06-12",
+                tanggal_pengajuan: "2026-06-01",
                 jumlah_hari: 3,
+                alasan_cuti: "Liburan keluarga tahunan",
+                catatan_atasan: "Disetujui sesuai jadwal kerja.",
+                scan_surat_izin_path: "leave-scans/55-izin.pdf",
+                scan_formulir_path: "leave-scans/55-form.pdf",
+              },
+              {
+                id: 56,
+                jenis_cuti: "Cuti Alasan Penting",
+                status: "PENDING",
+                tanggal_mulai: "2025-11-03",
+                tanggal_selesai: "2025-11-04",
+                tanggal_pengajuan: "2025-11-01",
+                jumlah_hari: 1,
+                alasan_cuti: "Keperluan keluarga mendesak",
               },
             ],
+          },
+        });
+      }
+      if (url === "/kepegawaian/leave-requests/55/scan-surat-izin") {
+        return Promise.resolve({
+          data: {
+            data_url: "data:application/pdf;base64,JVBERi0xLjQ=",
+            file_name: "izin-55.pdf",
+            mime_type: "application/pdf",
           },
         });
       }
@@ -252,7 +319,7 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
       tree.root.findByProps({ testID: "detail-tab-cuti" }).props.onPress();
     });
     const cutiText = flattenText(tree.toJSON());
-    expect(cutiText).toContain("14 Hari");
+    expect(cutiText).toContain("12 Hari");
     expect(cutiText).toContain("11 Hari");
 
     // Trigger Reset Password -> displays real temporary_password
@@ -436,6 +503,102 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
           id: 1,
           nomor_surat: "ST.99/TEST/2026",
           dasar: ["Permen LHK No. 1"],
+        }),
+      })
+    );
+
+    act(() => tree.unmount());
+  });
+
+  it("renders Portal-style Cuti tab with year filter, FormulirCutiPrintModal, and scan preview without apply/cancel actions", async () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 9, role: "super_admin", username: "superadmin", access_modules: ["kepegawaian"] },
+    });
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <EmployeeDetailModal visible onClose={jest.fn()} employee={SAMPLE_PNS} />
+        </ThemeProvider>
+      );
+    });
+
+    act(() => {
+      tree.root.findByProps({ testID: "detail-tab-cuti" }).props.onPress();
+    });
+
+    const currentYear = new Date().getFullYear();
+    const allCutiText = flattenText(tree.toJSON());
+    expect(allCutiText).toContain(`SISA KUOTA CUTI ${currentYear}`);
+    expect(allCutiText).toContain("11 Hari Kerja");
+    expect(allCutiText).toContain("1 Hari sedang proses pengajuan");
+    expect(allCutiText).toContain("12 Hari");
+    expect(allCutiText).toContain("2 Hari");
+    expect(allCutiText).toContain("3 Hari");
+    expect(flattenText(tree.root.findByProps({ testID: "cuti-hero-year-badge" }))).toContain(
+      `Tahun ${currentYear}`
+    );
+    expect(allCutiText).not.toContain("Ajukan Cuti");
+    expect(allCutiText).not.toContain("Batalkan");
+    expect(allCutiText).toContain("Semua (2)");
+    expect(allCutiText).toContain("2026 (1)");
+    expect(allCutiText).toContain("2025 (1)");
+    expect(allCutiText).toContain("CT.55/2026");
+    expect(allCutiText).toContain("Disetujui sesuai jadwal kerja.");
+    expect(tree.root.findAllByProps({ testID: "leave-action-cancel-56" })).toHaveLength(0);
+
+    // Filter to 2025 -> shows only 2025 request and keeps minHeight 0 when idle
+    act(() => {
+      tree.root.findByProps({ testID: "leave-year-filter-2025" }).props.onPress();
+    });
+    const text2025 = flattenText(tree.toJSON());
+    expect(text2025).toContain("Cuti Alasan Penting");
+    expect(text2025).toContain("Keperluan keluarga mendesak");
+    expect(text2025).not.toContain("CT.55/2026");
+    const cutiListStyle = tree.root.findByProps({ testID: "detail-cuti-list-wrap" }).props.style;
+    expect(Number(cutiListStyle?.minHeight ?? 0)).toBe(0);
+
+    // Cetak Formulir Cuti on pending request (56) opens FormulirCutiPrintModal with employee metadata
+    act(() => {
+      tree.root.findByProps({ testID: "leave-action-cetak-56" }).props.onPress();
+    });
+    expect(mockFormulirCutiModalSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        visible: true,
+        data: expect.objectContaining({
+          id: 56,
+          sisa_n1: 2,
+          employee: expect.objectContaining({
+            nama_lengkap: "Dr. Rina Kusuma",
+            satuan_kerja: "SKW III Balikpapan",
+            resor: "Resor Balikpapan",
+            pangkat_golongan: "Penata (III/c)",
+          }),
+        }),
+      })
+    );
+
+    // Filter to 2026 -> shows approved request (55) and opens Surat Izin scan preview via Kepegawaian endpoint
+    act(() => {
+      tree.root.findByProps({ testID: "leave-year-filter-2026" }).props.onPress();
+    });
+    const text2026 = flattenText(tree.toJSON());
+    expect(text2026).toContain("CT.55/2026");
+    expect(text2026).not.toContain("Cuti Alasan Penting");
+
+    await act(async () => {
+      await tree.root.findByProps({ testID: "leave-action-surat-izin-55" }).props.onPress();
+    });
+    expect(apiClient.get).toHaveBeenCalledWith(
+      "/kepegawaian/leave-requests/55/scan-surat-izin",
+      { params: { preview: 1 } }
+    );
+    expect(mockLeaveScanModalSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        leaveScanModal: expect.objectContaining({
+          visible: true,
+          fileName: "izin-55.pdf",
         }),
       })
     );

@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useMemo } from "react";
 import {
   View,
   Text,
@@ -33,7 +33,6 @@ import {
   extractSuratTugasDalamRangka,
   formatDateIndo,
   formatSumberDanaLabel,
-  getLeaveStatusMeta,
   getPortalStStatusMeta,
   getTonePalette,
   isCompletedSt,
@@ -41,6 +40,15 @@ import {
   isRunningSt,
 } from "../dashboard/portalHelpers";
 import { resolveMobilePhotoUrl } from "../dashboard/portalAssetHelpers";
+import { PortalLeaveView } from "../dashboard/PortalLeaveView";
+import { PortalLeaveCardActions } from "../dashboard/PortalLeaveCardActions";
+import { PortalLeaveScanModal } from "../dashboard/PortalLeaveModals";
+import { createPortalStyles } from "../dashboard/portalStyles";
+import { usePortalLeaveActions } from "../dashboard/usePortalLeaveActions";
+import {
+  FormulirCutiPrintModal,
+  type LeaveRequestPrintData,
+} from "../../components/FormulirCutiPrintModal";
 import {
   PratinjauSuratTugasModal,
   type PratinjauSuratTugasItem,
@@ -300,7 +308,8 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   employee,
   onEmployeeUpdated,
 }) => {
-  const { colors, shadowXs } = useKepegawaianTheme();
+  const { colors, r, shadowXs, shadowLg } = useKepegawaianTheme();
+  const portalStyles = useMemo(() => createPortalStyles(r), [r]);
   const { user } = useAuth();
   const { height: windowHeight } = useWindowDimensions();
   const [stFadeAnim] = useState(() => new Animated.Value(1));
@@ -336,6 +345,10 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const [stFilterState, setStFilterState] = useState<{ forId: string | null; filter: StFilter }>({
     forId: null,
     filter: "all",
+  });
+  const [cutiYearState, setCutiYearState] = useState<{ forId: string | null; year: number | "all" }>({
+    forId: null,
+    year: "all",
   });
   const [previewState, setPreviewState] = useState<{
     forId: string | null;
@@ -383,6 +396,20 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       : user?.role === "admin");
 
   const actorUsername = user?.username ? String(user.username).trim() : "";
+
+  const {
+    cutiPreviewItem,
+    setCutiPreviewItem,
+    cutiPreviewVisible,
+    setCutiPreviewVisible,
+    setCancelLeaveTarget,
+    leaveScanModal,
+    closeLeaveScanModal,
+    handleOpenLeaveScan,
+    invalidateScans,
+  } = usePortalLeaveActions({
+    scanBasePath: canWrite ? "/kepegawaian/leave-requests" : "/me/leave-requests",
+  });
 
   const reloadDetail = () => {
     if (!visible || !currentEmpId) return;
@@ -492,13 +519,12 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const setActiveTab = (nextTab: DetailTab) => {
     if (!currentEmpId) return;
     clearStHold();
+    stNaturalHeightRef.current = 0;
+    stListOffsetYRef.current = 0;
     setTabState({ forId: currentEmpId, tab: nextTab });
   };
 
-  const activeStFilter: StFilter =
-    stFilterState.forId === currentEmpId ? stFilterState.filter : "all";
-  const setActiveStFilter = (nextFilter: StFilter) => {
-    if (!currentEmpId || nextFilter === activeStFilter) return;
+  const beginListFilterTransition = (applyFilter: () => void) => {
     if (stReleaseTimerRef.current) {
       clearTimeout(stReleaseTimerRef.current);
       stReleaseTimerRef.current = null;
@@ -521,8 +547,115 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== "web",
     }).start();
-    setStFilterState({ forId: currentEmpId, filter: nextFilter });
+    applyFilter();
   };
+
+  const handleListInnerLayout = (naturalH: number) => {
+    stNaturalHeightRef.current = naturalH;
+    if (!stHoldPendingRef.current) return;
+    stHoldPendingRef.current = false;
+    const viewportH = scrollViewportHeightRef.current || windowHeight;
+    const contentBottom = stSectionTopYRef.current + stListOffsetYRef.current + naturalH + 40;
+    const targetMaxScroll = Math.max(0, contentBottom - viewportH);
+    const startY = scrollOffsetRef.current;
+    if (startY > targetMaxScroll + 4) {
+      if (stReleaseTimerRef.current) {
+        clearTimeout(stReleaseTimerRef.current);
+        stReleaseTimerRef.current = null;
+      }
+      stScrollAnim.removeAllListeners();
+      stScrollAnim.stopAnimation();
+      stScrollAnim.setValue(0);
+      stScrollAnim.addListener(({ value }) => {
+        const nextY = startY + (targetMaxScroll - startY) * value;
+        detailScrollRef.current?.scrollTo({ y: nextY, animated: false });
+      });
+      stReleaseTimerRef.current = setTimeout(clearStHold, 650);
+      Animated.timing(stScrollAnim, {
+        toValue: 1,
+        duration: 460,
+        easing: Easing.inOut(Easing.cubic),
+        useNativeDriver: false,
+      }).start(({ finished }) => {
+        if (finished) clearStHold();
+      });
+    } else {
+      clearStHold();
+    }
+  };
+
+  const renderAnimatedListWrap = (
+    prefix: "detail-st" | "detail-cuti",
+    children: React.ReactNode
+  ) => (
+    <Animated.View
+      testID={`${prefix}-list-wrap`}
+      onLayout={(e) => {
+        stListOffsetYRef.current = e.nativeEvent.layout.y;
+      }}
+      style={{
+        minHeight: stHoldMinHeight,
+        opacity: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+        transform: [
+          { translateY: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+        ],
+      }}
+    >
+      <View
+        testID={`${prefix}-inner-wrap`}
+        onLayout={(e) => handleListInnerLayout(e.nativeEvent.layout.height)}
+      >
+        {children}
+      </View>
+    </Animated.View>
+  );
+
+  const activeStFilter: StFilter =
+    stFilterState.forId === currentEmpId ? stFilterState.filter : "all";
+  const setActiveStFilter = (nextFilter: StFilter) => {
+    if (!currentEmpId || nextFilter === activeStFilter) return;
+    beginListFilterTransition(() => setStFilterState({ forId: currentEmpId, filter: nextFilter }));
+  };
+
+  const leaveBalance = currentTabData.leaveSummary;
+  const resolvedSisaCuti =
+    leaveBalance?.sisa_cuti_tersedia != null
+      ? Number(leaveBalance.sisa_cuti_tersedia)
+      : leaveBalance?.sisa_cuti_n != null
+      ? Number(leaveBalance.sisa_cuti_n)
+      : null;
+  const cutiPendingHari = Number(leaveBalance?.pending_cuti_tahunan ?? 0);
+  const activeCutiYear: number | "all" =
+    cutiYearState.forId === currentEmpId ? cutiYearState.year : "all";
+  const setActiveCutiYear = (nextYear: number | "all") => {
+    if (!currentEmpId || nextYear === activeCutiYear) return;
+    beginListFilterTransition(() => setCutiYearState({ forId: currentEmpId, year: nextYear }));
+  };
+  const enrichedLeaveRequests: LeaveRequestPrintData[] = currentTabData.leaveRequests.map((req: any) => ({
+    ...req,
+    telepon: req?.telepon || displayTelepon || "-",
+    masa_kerja: req?.masa_kerja || (masaKerjaDisplay !== "-" ? masaKerjaDisplay : undefined),
+    sisa_n2:
+      req?.sisa_n2 ?? (leaveBalance?.hak_n2_diakui != null ? Number(leaveBalance.hak_n2_diakui) : undefined),
+    sisa_n1:
+      req?.sisa_n1 ?? (leaveBalance?.hak_n1_diakui != null ? Number(leaveBalance.hak_n1_diakui) : undefined),
+    sisa_n0:
+      req?.sisa_n0 ??
+      (leaveBalance?.sisa_cuti_n != null
+        ? Number(leaveBalance.sisa_cuti_n)
+        : leaveBalance?.hak_cuti_n != null && leaveBalance?.cuti_terpakai_n0 != null
+        ? Math.max(0, Number(leaveBalance.hak_cuti_n) - Number(leaveBalance.cuti_terpakai_n0))
+        : resolvedSisaCuti ?? undefined),
+    employee: {
+      nama_lengkap: displayName,
+      nip: displayNip !== "-" ? displayNip : "",
+      jabatan: displayPosition !== "-" ? displayPosition : "",
+      satuan_kerja: placement.unitName || "Balai KSDA Kalimantan Timur",
+      resor: placement.resorName || null,
+      pangkat_golongan: displayRank !== "-" ? displayRank : "",
+      ...req?.employee,
+    },
+  }));
   const activePreviewSt: PratinjauSuratTugasItem | null =
     previewState.forId === currentEmpId ? previewState.item : null;
 
@@ -688,6 +821,10 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
 
   const handleCloseDetail = () => {
     clearStHold();
+    closeLeaveScanModal();
+    invalidateScans();
+    setCutiPreviewVisible(false);
+    setCutiPreviewItem(null);
     previewSeqRef.current += 1;
     setPreviewState({ forId: null, item: null });
     onClose();
@@ -1220,58 +1357,9 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                     })}
                   </View>
 
-                  <Animated.View
-                    testID="detail-st-list-wrap"
-                    onLayout={(e) => {
-                      stListOffsetYRef.current = e.nativeEvent.layout.y;
-                    }}
-                    style={{
-                      minHeight: stHoldMinHeight,
-                      opacity: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
-                      transform: [
-                        { translateY: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
-                      ],
-                    }}
-                  >
-                    <View
-                      testID="detail-st-inner-wrap"
-                      onLayout={(e) => {
-                        const naturalH = e.nativeEvent.layout.height;
-                        stNaturalHeightRef.current = naturalH;
-                        if (!stHoldPendingRef.current) return;
-                        stHoldPendingRef.current = false;
-                        const viewportH = scrollViewportHeightRef.current || windowHeight;
-                        const contentBottom =
-                          stSectionTopYRef.current + stListOffsetYRef.current + naturalH + 40;
-                        const targetMaxScroll = Math.max(0, contentBottom - viewportH);
-                        const startY = scrollOffsetRef.current;
-                        if (startY > targetMaxScroll + 4) {
-                          if (stReleaseTimerRef.current) {
-                            clearTimeout(stReleaseTimerRef.current);
-                            stReleaseTimerRef.current = null;
-                          }
-                          stScrollAnim.removeAllListeners();
-                          stScrollAnim.stopAnimation();
-                          stScrollAnim.setValue(0);
-                          stScrollAnim.addListener(({ value }) => {
-                            const nextY = startY + (targetMaxScroll - startY) * value;
-                            detailScrollRef.current?.scrollTo({ y: nextY, animated: false });
-                          });
-                          stReleaseTimerRef.current = setTimeout(clearStHold, 650);
-                          Animated.timing(stScrollAnim, {
-                            toValue: 1,
-                            duration: 460,
-                            easing: Easing.inOut(Easing.cubic),
-                            useNativeDriver: false,
-                          }).start(({ finished }) => {
-                            if (finished) clearStHold();
-                          });
-                        } else {
-                          clearStHold();
-                        }
-                      }}
-                    >
-                  {filteredAssignments.length === 0 ? (
+                  {renderAnimatedListWrap(
+                    "detail-st",
+                    filteredAssignments.length === 0 ? (
                     <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
                       <View style={styles.panelStateBox}>
                         <Ionicons name="document-text-outline" size={26} color={colors.textMuted} />
@@ -1370,107 +1458,65 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                           </TouchableOpacity>
                         );
                       })}
-                    </View>
+                      </View>
+                    )
                   )}
-                    </View>
-                  </Animated.View>
                 </>
               )}
             </View>
           ) : null}
 
           {activeTab === "cuti" && !isMmp && canViewSensitive ? (
-            <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-              <View style={[styles.panelHeader, { borderBottomColor: colors.glassBorder }]}>
-                <Text style={[styles.panelTitle, { color: colors.textDark }]}>
-                  Kuota & Riwayat Cuti ({new Date().getFullYear()})
-                </Text>
-              </View>
-
+            <View
+              style={styles.stSectionWrap}
+              onLayout={(e) => {
+                stSectionTopYRef.current = e.nativeEvent.layout.y;
+              }}
+            >
               {isLoadingTabs ? (
-                <View style={styles.panelStateBox}>
-                  <ActivityIndicator size="small" color={colors.accentFg} />
-                </View>
+                <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+                  <View style={styles.panelStateBox}>
+                    <ActivityIndicator size="small" color={colors.accentFg} />
+                  </View>
+                </GlassCard>
               ) : currentTabData.leaveError ? (
-                <Text style={[styles.errorMessageText, { color: colors.dangerFg }]}>
-                  {currentTabData.leaveError}
-                </Text>
+                <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+                  <Text style={[styles.errorMessageText, { color: colors.dangerFg }]}>
+                    {currentTabData.leaveError}
+                  </Text>
+                </GlassCard>
               ) : (
-                <>
-                  {currentTabData.leaveSummary ? (
-                    <View style={styles.leaveQuotaGrid}>
-                      {[
-                        {
-                          label: "TOTAL HAK",
-                          value: `${currentTabData.leaveSummary.total_hak_cuti ?? "-"} Hari`,
-                        },
-                        {
-                          label: "TERPAKAI",
-                          value: `${currentTabData.leaveSummary.cuti_terpakai_n0 ?? 0} Hari`,
-                        },
-                        {
-                          label: "SISA TERSEDIA",
-                          value: `${currentTabData.leaveSummary.sisa_cuti_tersedia ?? "-"} Hari`,
-                          fg: colors.successFg,
-                        },
-                      ].map((q) => (
-                        <View
-                          key={q.label}
-                          style={[styles.leaveQuotaBox, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
-                        >
-                          <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{q.label}</Text>
-                          <Text style={[styles.leaveQuotaValue, { color: q.fg || colors.textDark }]}>{q.value}</Text>
-                        </View>
-                      ))}
-                    </View>
-                  ) : null}
-
-                  {currentTabData.leaveRequests.length === 0 ? (
-                    <View style={styles.panelStateBox}>
-                      <Ionicons name="calendar-outline" size={26} color={colors.textMuted} />
-                      <Text style={[styles.emptyStateText, { color: colors.textMuted }]}>
-                        Belum ada riwayat pengajuan cuti.
-                      </Text>
-                    </View>
-                  ) : (
-                    <View style={styles.itemList}>
-                      {currentTabData.leaveRequests.map((req: any, idx: number) => {
-                        const meta = getLeaveStatusMeta(req);
-                        const pal = getTonePalette(colors, meta.tone);
-                        return (
-                          <View
-                            key={req.id ?? idx}
-                            style={[styles.subItemCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
-                          >
-                            <View style={styles.subItemTop}>
-                              <Text style={[styles.subItemTitle, { color: colors.textDark, flex: 1, marginBottom: 0 }]}>
-                                {req.jenis_cuti || "Cuti Tahunan"}
-                              </Text>
-                              <View style={[styles.miniStatusPill, { backgroundColor: pal.bg, borderColor: pal.border }]}>
-                                <Text style={[styles.miniStatusText, { color: pal.fg }]}>
-                                  {meta.label.toUpperCase()}
-                                </Text>
-                              </View>
-                            </View>
-                            <View style={styles.subItemMetaRow}>
-                              <Ionicons name="calendar-outline" size={13} color={colors.textMuted} />
-                              <Text style={[styles.subItemMetaText, { color: colors.textMuted }]}>
-                                {`${formatDateIndo(req.tanggal_mulai)} s/d ${formatDateIndo(req.tanggal_selesai)} (${req.jumlah_hari ?? 1} hari)`}
-                              </Text>
-                            </View>
-                            {req.alasan_cuti ? (
-                              <Text style={[styles.subItemMetaText, { color: colors.textSecondary }]}>
-                                {req.alasan_cuti}
-                              </Text>
-                            ) : null}
-                          </View>
-                        );
-                      })}
-                    </View>
+                <PortalLeaveView
+                  styles={portalStyles}
+                  colors={colors}
+                  r={r}
+                  shadowXs={shadowXs}
+                  leaveBalance={leaveBalance}
+                  resolvedSisaCuti={resolvedSisaCuti}
+                  cutiPendingHari={cutiPendingHari}
+                  cutiYearFilter={activeCutiYear}
+                  displayLeaveRequests={enrichedLeaveRequests}
+                  setCutiYearFilter={setActiveCutiYear}
+                  showHeader={false}
+                  showApplyButton={false}
+                  renderListContainer={(node) => renderAnimatedListWrap("detail-cuti", node)}
+                  renderLeaveCardActions={(req, beforeModalOpen) => (
+                    <PortalLeaveCardActions
+                      styles={portalStyles}
+                      colors={colors}
+                      r={r}
+                      req={req}
+                      allowCancel={false}
+                      beforeModalOpen={beforeModalOpen}
+                      handleOpenLeaveScan={handleOpenLeaveScan}
+                      setCancelLeaveTarget={setCancelLeaveTarget}
+                      setCutiPreviewItem={setCutiPreviewItem}
+                      setCutiPreviewVisible={setCutiPreviewVisible}
+                    />
                   )}
-                </>
+                />
               )}
-            </GlassCard>
+            </View>
           ) : null}
         </ScrollView>
 
@@ -1512,6 +1558,24 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           onClose={() => {
             previewSeqRef.current += 1;
             setPreviewState({ forId: null, item: null });
+          }}
+        />
+
+        <PortalLeaveScanModal
+          styles={portalStyles}
+          colors={colors}
+          r={r}
+          shadowLg={shadowLg}
+          leaveScanModal={leaveScanModal}
+          closeLeaveScanModal={closeLeaveScanModal}
+        />
+
+        <FormulirCutiPrintModal
+          visible={cutiPreviewVisible}
+          data={cutiPreviewItem}
+          onClose={() => {
+            setCutiPreviewVisible(false);
+            setCutiPreviewItem(null);
           }}
         />
 
@@ -2224,41 +2288,10 @@ const styles = StyleSheet.create({
   itemList: {
     gap: 10,
   },
-  subItemCard: {
-    borderWidth: 1,
-    borderRadius: 12,
-    padding: 12,
-    gap: 6,
-  },
-  subItemTop: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    gap: 8,
-  },
-  miniStatusPill: {
-    borderWidth: 1,
-    borderRadius: RADIUS.pill,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-  },
-  miniStatusText: {
-    fontSize: 10,
-    fontWeight: "600",
-  },
-  subItemTitle: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "600",
-  },
   subItemMetaRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-  },
-  subItemMetaText: {
-    flex: 1,
-    fontSize: 11.5,
   },
   stSectionWrap: {
     marginBottom: 4,
@@ -2356,22 +2389,6 @@ const styles = StyleSheet.create({
   stFooterActionText: {
     fontSize: 12,
     fontWeight: "600",
-  },
-  leaveQuotaGrid: {
-    flexDirection: "row",
-    gap: 8,
-    marginBottom: 12,
-  },
-  leaveQuotaBox: {
-    flex: 1,
-    borderWidth: 1,
-    borderRadius: 10,
-    padding: 10,
-  },
-  leaveQuotaValue: {
-    fontSize: 14,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
   },
   modalOverlay: {
     flex: 1,

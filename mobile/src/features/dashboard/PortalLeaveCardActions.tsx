@@ -11,10 +11,11 @@ interface PortalLeaveCardActionsProps extends
     "handleOpenLeaveScan" | "setCancelLeaveTarget" | "setCutiPreviewItem" | "setCutiPreviewVisible"> {
   req: any;
   beforeModalOpen?: () => void;
+  allowCancel?: boolean;
 }
 
 export function PortalLeaveCardActions({
-  styles, colors, r, req, beforeModalOpen,
+  styles, colors, r, req, beforeModalOpen, allowCancel = true,
   handleOpenLeaveScan, setCancelLeaveTarget, setCutiPreviewItem, setCutiPreviewVisible,
 }: PortalLeaveCardActionsProps) {
   const statusMeta = getLeaveStatusMeta(req);
@@ -29,6 +30,7 @@ export function PortalLeaveCardActions({
     return (
       <View style={[styles.leaveCardActions]}>
           <TouchableOpacity
+            testID={`leave-action-surat-izin-${req.id ?? "item"}`}
             disabled={!hasSuratIzin}
             style={[
               styles.leavePrintOfficialBtn,
@@ -57,6 +59,7 @@ export function PortalLeaveCardActions({
           </TouchableOpacity>
 
           <TouchableOpacity
+            testID={`leave-action-formulir-${req.id ?? "item"}`}
             disabled={!hasFormulir}
             style={[
               styles.leavePrintOfficialBtn,
@@ -89,8 +92,9 @@ export function PortalLeaveCardActions({
 
   return (
     <View style={[styles.leaveCardActions]}>
-      {statusMeta.canCancel && Boolean(req.id) && (
+      {allowCancel && statusMeta.canCancel && Boolean(req.id) && (
         <TouchableOpacity
+          testID={`leave-action-cancel-${req.id}`}
           style={[styles.leavePrintOfficialBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
           onPress={() => {
             beforeModalOpen?.();
@@ -103,6 +107,7 @@ export function PortalLeaveCardActions({
         </TouchableOpacity>
       )}
       <TouchableOpacity
+        testID={`leave-action-cetak-${req.id ?? "item"}`}
         style={[styles.leavePrintOfficialBtn, { backgroundColor: colors.cardBg, borderColor: colors.borderControl }]}
         onPress={() => {
           beforeModalOpen?.();
