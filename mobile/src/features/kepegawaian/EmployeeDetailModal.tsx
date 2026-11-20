@@ -315,6 +315,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const [stFadeAnim] = useState(() => new Animated.Value(1));
   const [stScrollAnim] = useState(() => new Animated.Value(0));
   const [stHoldMinHeight, setStHoldMinHeight] = useState(0);
+  const [animTarget, setAnimTarget] = useState<"tab" | "list">("tab");
 
   const currentEmpId = employee?.id != null ? String(employee.id) : null;
   const fetchSeqRef = useRef(0);
@@ -322,10 +323,12 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const detailScrollRef = useRef<ScrollView>(null);
   const scrollOffsetRef = useRef(0);
   const scrollViewportHeightRef = useRef(0);
+  const tabSectionTopYRef = useRef(0);
+  const tabNaturalHeightRef = useRef(0);
   const stSectionTopYRef = useRef(0);
   const stListOffsetYRef = useRef(0);
   const stNaturalHeightRef = useRef(0);
-  const stHoldPendingRef = useRef(false);
+  const holdScopeRef = useRef<"tab" | "list" | null>(null);
   const stReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   useEffect(
@@ -512,33 +515,27 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     }
     stScrollAnim.removeAllListeners();
     stScrollAnim.stopAnimation();
-    stHoldPendingRef.current = false;
+    holdScopeRef.current = null;
     setStHoldMinHeight(0);
   };
 
-  const setActiveTab = (nextTab: DetailTab) => {
-    if (!currentEmpId) return;
-    clearStHold();
-    stNaturalHeightRef.current = 0;
-    stListOffsetYRef.current = 0;
-    setTabState({ forId: currentEmpId, tab: nextTab });
-  };
-
-  const beginListFilterTransition = (applyFilter: () => void) => {
+  const beginTransition = (scope: "tab" | "list", applyChange: () => void) => {
     if (stReleaseTimerRef.current) {
       clearTimeout(stReleaseTimerRef.current);
       stReleaseTimerRef.current = null;
     }
     stScrollAnim.removeAllListeners();
     stScrollAnim.stopAnimation();
-    if (scrollOffsetRef.current > 0 && stNaturalHeightRef.current > 0) {
-      stHoldPendingRef.current = true;
-      setStHoldMinHeight(stNaturalHeightRef.current);
+    const prevHeight = scope === "tab" ? tabNaturalHeightRef.current : stNaturalHeightRef.current;
+    if (scrollOffsetRef.current > 0 && prevHeight > 0) {
+      holdScopeRef.current = scope;
+      setStHoldMinHeight(prevHeight);
       stReleaseTimerRef.current = setTimeout(clearStHold, 650);
     } else {
-      stHoldPendingRef.current = false;
+      holdScopeRef.current = null;
       setStHoldMinHeight(0);
     }
+    setAnimTarget(scope);
     stFadeAnim.stopAnimation();
     stFadeAnim.setValue(0);
     Animated.timing(stFadeAnim, {
@@ -547,15 +544,28 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       easing: Easing.out(Easing.cubic),
       useNativeDriver: Platform.OS !== "web",
     }).start();
-    applyFilter();
+    applyChange();
   };
 
-  const handleListInnerLayout = (naturalH: number) => {
-    stNaturalHeightRef.current = naturalH;
-    if (!stHoldPendingRef.current) return;
-    stHoldPendingRef.current = false;
+  const setActiveTab = (nextTab: DetailTab) => {
+    if (!currentEmpId || nextTab === activeTab) return;
+    stNaturalHeightRef.current = 0;
+    stListOffsetYRef.current = 0;
+    stSectionTopYRef.current = 0;
+    beginTransition("tab", () => setTabState({ forId: currentEmpId, tab: nextTab }));
+  };
+
+  const handleSectionInnerLayout = (scope: "tab" | "list", naturalH: number) => {
+    if (scope === "tab") tabNaturalHeightRef.current = naturalH;
+    else stNaturalHeightRef.current = naturalH;
+    if (holdScopeRef.current !== scope) return;
+    holdScopeRef.current = null;
     const viewportH = scrollViewportHeightRef.current || windowHeight;
-    const contentBottom = stSectionTopYRef.current + stListOffsetYRef.current + naturalH + 40;
+    const baseTopY =
+      scope === "tab"
+        ? tabSectionTopYRef.current
+        : tabSectionTopYRef.current + stSectionTopYRef.current + stListOffsetYRef.current;
+    const contentBottom = baseTopY + naturalH + 40;
     const targetMaxScroll = Math.max(0, contentBottom - viewportH);
     const startY = scrollOffsetRef.current;
     if (startY > targetMaxScroll + 4) {
@@ -584,6 +594,21 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     }
   };
 
+  const getAnimatedWrapStyle = (scope: "tab" | "list") =>
+    animTarget === scope
+      ? {
+          minHeight: stHoldMinHeight,
+          opacity: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+          transform: [
+            { translateY: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+          ],
+        }
+      : {
+          minHeight: 0,
+          opacity: 1,
+          transform: [{ translateY: 0 }],
+        };
+
   const renderAnimatedListWrap = (
     prefix: "detail-st" | "detail-cuti",
     children: React.ReactNode
@@ -593,17 +618,11 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       onLayout={(e) => {
         stListOffsetYRef.current = e.nativeEvent.layout.y;
       }}
-      style={{
-        minHeight: stHoldMinHeight,
-        opacity: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
-        transform: [
-          { translateY: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
-        ],
-      }}
+      style={getAnimatedWrapStyle("list")}
     >
       <View
         testID={`${prefix}-inner-wrap`}
-        onLayout={(e) => handleListInnerLayout(e.nativeEvent.layout.height)}
+        onLayout={(e) => handleSectionInnerLayout("list", e.nativeEvent.layout.height)}
       >
         {children}
       </View>
@@ -614,7 +633,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     stFilterState.forId === currentEmpId ? stFilterState.filter : "all";
   const setActiveStFilter = (nextFilter: StFilter) => {
     if (!currentEmpId || nextFilter === activeStFilter) return;
-    beginListFilterTransition(() => setStFilterState({ forId: currentEmpId, filter: nextFilter }));
+    beginTransition("list", () => setStFilterState({ forId: currentEmpId, filter: nextFilter }));
   };
 
   const leaveBalance = currentTabData.leaveSummary;
@@ -629,7 +648,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     cutiYearState.forId === currentEmpId ? cutiYearState.year : "all";
   const setActiveCutiYear = (nextYear: number | "all") => {
     if (!currentEmpId || nextYear === activeCutiYear) return;
-    beginListFilterTransition(() => setCutiYearState({ forId: currentEmpId, year: nextYear }));
+    beginTransition("list", () => setCutiYearState({ forId: currentEmpId, year: nextYear }));
   };
   const enrichedLeaveRequests: LeaveRequestPrintData[] = currentTabData.leaveRequests.map((req: any) => ({
     ...req,
@@ -821,6 +840,9 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
 
   const handleCloseDetail = () => {
     clearStHold();
+    tabNaturalHeightRef.current = 0;
+    stNaturalHeightRef.current = 0;
+    scrollOffsetRef.current = 0;
     closeLeaveScanModal();
     invalidateScans();
     setCutiPreviewVisible(false);
@@ -1259,6 +1281,17 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           </View>
 
           {/* Active Tab Content */}
+          <Animated.View
+            testID="detail-tab-body-wrap"
+            onLayout={(e) => {
+              tabSectionTopYRef.current = e.nativeEvent.layout.y;
+            }}
+            style={getAnimatedWrapStyle("tab")}
+          >
+            <View
+              testID="detail-tab-inner-wrap"
+              onLayout={(e) => handleSectionInnerLayout("tab", e.nativeEvent.layout.height)}
+            >
           {activeTab === "biodata" ? (
             <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
               <View style={[styles.panelHeader, { borderBottomColor: colors.glassBorder }]}>
@@ -1518,6 +1551,8 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
               )}
             </View>
           ) : null}
+            </View>
+          </Animated.View>
         </ScrollView>
 
         {/* Confirm Reset Password */}

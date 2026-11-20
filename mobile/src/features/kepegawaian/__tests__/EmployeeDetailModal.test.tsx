@@ -605,4 +605,61 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
 
     act(() => tree.unmount());
   });
+
+  it("applies smooth scroll-hold and fade transition across all detail tabs", async () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 9, role: "super_admin", username: "superadmin", access_modules: ["kepegawaian"] },
+    });
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <EmployeeDetailModal visible onClose={jest.fn()} employee={SAMPLE_PNS} />
+        </ThemeProvider>
+      );
+    });
+
+    const { ScrollView } = require("react-native");
+    const scrollView = tree.root.findByType(ScrollView);
+    const tabWrap = tree.root.findByProps({ testID: "detail-tab-body-wrap" });
+    const tabInner = tree.root.findByProps({ testID: "detail-tab-inner-wrap" });
+
+    act(() => {
+      scrollView.props.onLayout({ nativeEvent: { layout: { height: 600 } } });
+      tabWrap.props.onLayout({ nativeEvent: { layout: { y: 260 } } });
+      tabInner.props.onLayout({ nativeEvent: { layout: { height: 800 } } });
+      scrollView.props.onScroll({ nativeEvent: { contentOffset: { y: 350 } } });
+    });
+
+    // Switch Biodata -> Cuti while scrolled down: holds previous height temporarily
+    act(() => {
+      tree.root.findByProps({ testID: "detail-tab-cuti" }).props.onPress();
+    });
+    expect(Number(tree.root.findByProps({ testID: "detail-tab-body-wrap" }).props.style?.minHeight ?? 0)).toBe(800);
+    expect(Number(tree.root.findByProps({ testID: "detail-cuti-list-wrap" }).props.style?.minHeight ?? 0)).toBe(0);
+
+    // Shorter Cuti tab layout triggers eased upward scroll, then user drag releases hold cleanly
+    act(() => {
+      tree.root.findByProps({ testID: "detail-tab-inner-wrap" }).props.onLayout({
+        nativeEvent: { layout: { height: 300 } },
+      });
+      scrollView.props.onScrollBeginDrag();
+    });
+    expect(Number(tree.root.findByProps({ testID: "detail-tab-body-wrap" }).props.style?.minHeight ?? 0)).toBe(0);
+
+    // Switching Cuti -> Penugasan -> Biodata when not scrolled keeps minHeight at 0
+    act(() => {
+      scrollView.props.onScroll({ nativeEvent: { contentOffset: { y: 0 } } });
+      tree.root.findByProps({ testID: "detail-tab-penugasan" }).props.onPress();
+    });
+    expect(Number(tree.root.findByProps({ testID: "detail-tab-body-wrap" }).props.style?.minHeight ?? 0)).toBe(0);
+    act(() => {
+      tree.root.findByProps({ testID: "detail-tab-biodata" }).props.onPress();
+    });
+    expect(flattenText(tree.toJSON())).toContain("Identitas & Data Lengkap");
+    expect(Number(tree.root.findByProps({ testID: "detail-tab-body-wrap" }).props.style?.minHeight ?? 0)).toBe(0);
+
+    act(() => tree.unmount());
+  });
 });
