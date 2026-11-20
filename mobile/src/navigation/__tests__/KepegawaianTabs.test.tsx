@@ -224,12 +224,19 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
             id: 501,
             status: "approved",
             nomor_surat: "ST.101/K.18/TU/2026",
-            maksud_tujuan: "Melaksanakan perjalanan dinas dalam rangka Patroli Karhutla, selama 3 hari",
+            maksud_tujuan:
+              "Melaksanakan perjalanan dinas dalam rangka Patroli Karhutla sampai di Berau, selama 3 (tiga) hari terhitung mulai tanggal 10 s/d 12 November 2026; Membuat laporan tertulis paling lambat 7 (tujuh) hari kerja setelah selesainya kegiatan tersebut.",
             tempat_tujuan: "SKW III Balikpapan",
             tanggal_mulai: "2026-11-10",
             tanggal_selesai: "2026-11-12",
             sumber_dana: "dipa",
-            employees: [{ nama_lengkap: "Budi Santoso", nip: "1985" }],
+            has_file: true,
+            file_surat_path: "lampiran-501.pdf",
+            personel_summary: "Budi Santoso +1 lainnya",
+            employees: [
+              { nama_lengkap: "Budi Santoso", nip: "1985" },
+              { nama_lengkap: "Siti Aminah", nip: "1990" },
+            ],
           },
           {
             id: 502,
@@ -274,6 +281,37 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     expect(hubTree.root.findByProps({ testID: "inbox-st-card-501" })).toBeTruthy();
     expect(hubTree.root.findAllByProps({ testID: "inbox-st-card-502" })).toHaveLength(0);
     expect(flattenText(hubTree.toJSON())).not.toContain("rapat koordinasi");
+
+    // Open Detail Surat Tugas view: switches to Detail Pegawai-style header + 3-card left-aligned layout
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "inbox-st-card-501" }).props.onPress();
+    });
+    expect(hubTree.root.findAllByProps({ testID: "st-hub-title-card" })).toHaveLength(0);
+    expect(flattenText(hubTree.root.findByProps({ testID: "kepegawaian-header" }))).toContain("Detail Surat Tugas");
+    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-status-badge" }))).toContain("SEDANG DINAS");
+    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-primary-btn" }))).toContain("Lihat Surat Tugas");
+    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-download-btn" }))).toContain("Unduh");
+    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-view-doc-btn" }))).toContain("Lihat");
+    expect(flattenText(hubTree.root.findByProps({ testID: "st-detail-archive-btn" }))).toContain("Arsipkan");
+    const detailText = flattenText(hubTree.toJSON());
+    expect(detailText).toContain("Daftar Personil Ditugaskan");
+    expect(detailText).toMatch(/2\s+Personil/);
+    expect(detailText).not.toMatch(/2\s+Orang/);
+    expect(detailText).toContain("Budi Santoso");
+    expect(detailText).toContain("Siti Aminah");
+    expect(detailText).not.toContain("+1 lainnya");
+    expect(detailText).toContain("Melaksanakan perjalanan dinas dalam rangka Patroli Karhutla sampai di Berau");
+    expect(detailText).not.toContain("Membuat laporan");
+    expect(detailText).not.toContain("selama 3");
+    expect(detailText).toContain("Rincian Penugasan & Dokumen");
+    expect(detailText.indexOf("Daftar Personil Ditugaskan")).toBeLessThan(
+      detailText.indexOf("Rincian Penugasan & Dokumen")
+    );
+
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "kepegawaian-back-btn" }).props.onPress();
+    });
+    expect(hubTree.root.findByProps({ testID: "st-hub-title-card" })).toBeTruthy();
 
     const riwayatSeg = hubTree.root.findByProps({ testID: "st-segment-riwayat" });
     await act(async () => {

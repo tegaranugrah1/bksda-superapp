@@ -140,7 +140,7 @@ function SuratTugasHub({
   return (
     <KepegawaianShell
       title={showDetailHeader ? "Detail Surat Tugas" : undefined}
-      floatingHeader={floatingTitleCard}
+      floatingHeader={showDetailHeader ? undefined : floatingTitleCard}
       onBackPress={showDetailHeader ? () => closeDetailRef.current?.() : undefined}
     >
       {!showDetailHeader ? (
