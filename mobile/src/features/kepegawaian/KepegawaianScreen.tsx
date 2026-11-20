@@ -206,14 +206,20 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
       ? employees
       : localFilteredEmployees.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
 
-  const filterOptions: { key: EmployeeFilterKey; label: string; count?: number; danger?: boolean }[] = [
-    { key: "all", label: "Semua Pegawai", count: counts?.active ?? counts?.total },
-    { key: "pns", label: "PNS", count: counts?.pns },
-    { key: "pppk", label: "PPPK", count: counts?.pppk },
-    { key: "mmp", label: "MMP", count: counts?.mmp },
-    { key: "inactive", label: "Purna Tugas", count: counts?.inactive },
+  const filterOptions: {
+    key: EmployeeFilterKey;
+    label: string;
+    count?: number;
+    accent: string;
+    danger?: boolean;
+  }[] = [
+    { key: "all", label: "Semua Pegawai", count: counts?.active ?? counts?.total, accent: colors.accentFg },
+    { key: "pns", label: "PNS", count: counts?.pns, accent: colors.accentFg },
+    { key: "pppk", label: "PPPK", count: counts?.pppk, accent: colors.warningFg },
+    { key: "mmp", label: "MMP", count: counts?.mmp, accent: colors.successFg },
+    { key: "inactive", label: "Purna Tugas", count: counts?.inactive, accent: colors.textSecondary },
     ...(canViewTrashed
-      ? [{ key: "trashed" as const, label: "Terhapus", count: counts?.trashed, danger: true }]
+      ? [{ key: "trashed" as const, label: "Terhapus", count: counts?.trashed, accent: colors.dangerFg, danger: true }]
       : []),
   ];
 
@@ -415,40 +421,48 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           horizontal
           showsHorizontalScrollIndicator={false}
           style={styles.filterScroll}
-          contentContainerStyle={styles.filterRow}
+          contentContainerStyle={styles.filterBar}
         >
           {filterOptions.map((opt) => {
             const active = effectiveFilter === opt.key;
-            const bgColor = active
-              ? opt.danger
-                ? colors.dangerSolid
-                : colors.accentSolid
-              : colors.cardBg;
-            const borderColor = active
-              ? opt.danger
-                ? colors.dangerSolid
-                : colors.accentSolid
-              : opt.danger
-              ? colors.dangerBorder
-              : colors.glassBorder;
-            const textColor = active
-              ? colors.accentOnSolid
-              : opt.danger
-              ? colors.dangerFg
-              : colors.textSecondary;
+            const activeBg = opt.danger ? colors.dangerSolid : colors.accentSolid;
+            const activeFg = opt.danger ? "#ffffff" : colors.accentOnSolid;
 
             return (
               <TouchableOpacity
                 key={opt.key}
                 testID={`employee-filter-${opt.key}`}
-                style={[styles.filterChip, { backgroundColor: bgColor, borderColor }, shadowXs]}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: active ? activeBg : colors.cardBg,
+                    borderColor: active ? activeBg : colors.glassBorder,
+                  },
+                  !active && shadowXs,
+                ]}
                 onPress={() => handleFilterChange(opt.key)}
                 activeOpacity={0.8}
-                accessibilityRole="button"
+                accessibilityRole="tab"
                 accessibilityState={{ selected: active }}
               >
-                <Text style={[styles.filterChipText, { color: textColor }]}>
-                  {typeof opt.count === "number" ? `${opt.label} (${opt.count})` : opt.label}
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    { color: active ? activeFg : colors.textMuted },
+                    active && styles.filterChipTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {opt.label}
+                </Text>
+                <Text
+                  style={[
+                    styles.filterChipCount,
+                    { color: active ? activeFg : opt.accent },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {typeof opt.count === "number" ? opt.count : "—"}
                 </Text>
               </TouchableOpacity>
             );
@@ -791,23 +805,36 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   filterScroll: {
-    marginBottom: 10,
+    marginBottom: 12,
   },
-  filterRow: {
+  filterBar: {
     flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingVertical: 2,
+    alignItems: "stretch",
+    gap: 8,
+    paddingRight: 4,
   },
   filterChip: {
-    borderWidth: 1,
-    borderRadius: 12,
-    paddingHorizontal: 12,
+    minWidth: 74,
+    flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 2,
     paddingVertical: 8,
+    paddingHorizontal: 12,
+    borderRadius: 12,
+    borderWidth: 1,
   },
   filterChipText: {
-    fontSize: 11.5,
+    fontSize: 11,
+    fontWeight: "600",
+  },
+  filterChipTextActive: {
     fontWeight: "700",
+  },
+  filterChipCount: {
+    fontSize: 14,
+    fontWeight: "700",
+    fontVariant: ["tabular-nums"],
   },
   noticeCard: {
     paddingHorizontal: 12,

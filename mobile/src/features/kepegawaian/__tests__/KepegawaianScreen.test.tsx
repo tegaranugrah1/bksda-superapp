@@ -145,11 +145,13 @@ describe("KepegawaianScreen employee card list & filters", () => {
     expect(flattenText(tree.root.findByProps({ testID: "employee-card-body-101" }))).not.toContain("NIP");
 
     // Filter pills visible except Terhapus for normal user
-    expect(flattenText(tree.root.findByProps({ testID: "employee-filter-all" }))).toContain("Semua Pegawai (12)");
-    expect(flattenText(tree.root.findByProps({ testID: "employee-filter-pns" }))).toContain("PNS (7)");
-    expect(flattenText(tree.root.findByProps({ testID: "employee-filter-pppk" }))).toContain("PPPK (3)");
-    expect(flattenText(tree.root.findByProps({ testID: "employee-filter-mmp" }))).toContain("MMP (2)");
-    expect(flattenText(tree.root.findByProps({ testID: "employee-filter-inactive" }))).toContain("Purna Tugas (4)");
+    const allFilter = tree.root.findByProps({ testID: "employee-filter-all" });
+    expect(allFilter.props.accessibilityRole).toBe("tab");
+    expect(flattenText(allFilter)).toContain("Semua Pegawai 12");
+    expect(flattenText(tree.root.findByProps({ testID: "employee-filter-pns" }))).toContain("PNS 7");
+    expect(flattenText(tree.root.findByProps({ testID: "employee-filter-pppk" }))).toContain("PPPK 3");
+    expect(flattenText(tree.root.findByProps({ testID: "employee-filter-mmp" }))).toContain("MMP 2");
+    expect(flattenText(tree.root.findByProps({ testID: "employee-filter-inactive" }))).toContain("Purna Tugas 4");
     expect(tree.root.findAllByProps({ testID: "employee-filter-trashed" })).toHaveLength(0);
 
     // Search icon only in search box, never in employee cards
@@ -210,7 +212,7 @@ describe("KepegawaianScreen employee card list & filters", () => {
     });
 
     const trashedFilter = tree.root.findByProps({ testID: "employee-filter-trashed" });
-    expect(flattenText(trashedFilter)).toContain("Terhapus (2)");
+    expect(flattenText(trashedFilter)).toContain("Terhapus 2");
 
     // Non-trashed super_admin buttons don't open detail modal
     act(() => {
