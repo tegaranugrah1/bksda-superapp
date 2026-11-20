@@ -4,6 +4,7 @@ import {
   Text,
   TextInput,
   TouchableOpacity,
+  Pressable,
   ScrollView,
   StyleSheet,
   ActivityIndicator,
@@ -14,9 +15,10 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRoute } from "@react-navigation/native";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
 
-import { WebView } from "react-native-webview";
+import { DocumentHtmlView } from "../../components/DocumentHtmlView";
 import { HEADER_NEW_BASE64 } from "../../assets/headerNewBase64";
 import { RADIUS } from "../../theme";
 import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
@@ -24,12 +26,15 @@ import { apiClient } from "../../lib/api/client";
 import { downloadAssignmentFile } from "../../lib/files/download";
 import { openFile, shareFile } from "../../lib/files/share";
 import { getSessionVersion } from "../../lib/auth/tokenStorage";
+import { generateSuratTugasPdfBlobWeb } from "./stPdfWebExport";
 import {
   DEFAULT_PLH_PRINSIP_TEXT,
   DEFAULT_TASK_TYPES,
   PLH_TARGET_OPTIONS,
   buildKegiatanDiktumText,
   buildLampiranBedaHariHtml,
+  buildOfficialBksdaSuratTugasWordMhtml,
+  buildSuratTugasFilename,
   calculateDaysBetween,
   detectPlhTargetRole,
   extractBuruhCount,
@@ -428,9 +433,17 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     });
   }, [revokeBaseDocBlob]);
 
-  // PREVIEW CETAK & PRINT STATE
+  const webBlobCleanupRef = React.useRef<(() => void)[]>([]);
+  useEffect(() => () => {
+    webBlobCleanupRef.current.forEach((cleanup) => cleanup());
+    webBlobCleanupRef.current = [];
+  }, []);
+
+  // PREVIEW, SAVE & SHARE EXPORT STATE
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
-  const [isGeneratingPdf, setIsGeneratingPdf] = useState(false);
+  const [exportActionModal, setExportActionModal] = useState<"save" | "share" | null>(null);
+  const [exportingFormat, setExportingFormat] = useState<"word" | "pdf" | null>(null);
+  const isExportingDoc = exportingFormat !== null;
 
   // Custom Notification Modal State
   const [notification, setNotification] = useState<{
@@ -1684,21 +1697,18 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             background-color: #0f172a;
             width: 100%;
             min-height: 100%;
-            display: flex;
-            flex-direction: column;
-            justify-content: flex-start;
-            align-items: center;
             font-family: 'Bookman Old Style', 'Georgia', serif;
           }
           .page-wrapper {
             padding: 16px 8px;
-            display: flex;
-            justify-content: center;
             width: 100%;
+            overflow-x: auto;
+            text-align: center;
           }
           .page-card {
             width: 210mm;
             min-height: 297mm;
+            margin: 0 auto;
             background: #ffffff;
             padding: 6mm 15.5mm 10mm 20mm;
             box-shadow: 0 10px 25px rgba(0,0,0,0.5);
@@ -1908,52 +1918,222 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     });
   };
 
-  const handleSharePDF = async () => {
-    const sessionVersion = getSessionVersion();
-    try {
-      setIsGeneratingPdf(true);
+  const getCurrentNomorSuratLabel = (): string =>
+    nomorNumberingType === "naskah_auto"
+      ? customNomorNaskah.trim() || "${nomor_naskah}"
+      : `ST. ${nomorUrut || "001"}/K.18/TU/${klasifikasi || "KSA.0X.0X"}/B/${currentMonth}/${currentYear}`;
+
+  const buildWordMhtmlPayload = (nomorSurat: string): string =>
+    buildOfficialBksdaSuratTugasWordMhtml({
+      headerImageDataUrl: HEADER_NEW_BASE64,
+      nomorSurat,
+      kotaDokumen,
+      tanggalDokumen,
+      ttdNama: penandatanganName || DEFAULT_PENANDATANGAN_NAME,
+      ttdNip: formatNipIndo(penandatanganNip || DEFAULT_PENANDATANGAN_NIP),
+      selectedEmployees,
+      menimbangItems,
+      dasarItems,
+      untukItems: buildFullUntukArray(),
+      tembusanItems,
+      isBedaHariTemplate,
+      judulLampiranBedaHari,
+      employeeDates,
+      employeeDepartures,
+      showDepartureColumn,
+      defaultMulai: effectiveMulai,
+      defaultSelesai: effectiveSelesai,
+      defaultKotaAsal: kotaAsal || "Samarinda",
+    });
+
+  const deliverWebBlobFile = async (
+    blob: Blob,
+    filename: string,
+    mimeType: string,
+    action: "save" | "share",
+    formatLabel: string
+  ) => {
+    if (
+      action === "share" &&
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      typeof File !== "undefined"
+    ) {
+      const shareFileObj = new File([blob], filename, { type: mimeType });
+      const canShareFiles =
+        typeof navigator.canShare !== "function" ||
+        navigator.canShare({ files: [shareFileObj] });
+      if (canShareFiles) {
+        try {
+          await navigator.share({ title: filename, files: [shareFileObj] });
+          return;
+        } catch (shareErr: any) {
+          if (shareErr?.name === "AbortError") return;
+          // Fall back to direct browser download below when share API is disallowed
+        }
+      }
+    }
+
+    if (typeof document === "undefined" || typeof URL === "undefined") {
+      throw new Error("Lingkungan browser tidak mendukung pengunduhan berkas.");
+    }
+    const blobUrl = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = blobUrl;
+    anchor.download = filename;
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    const revokeCleanup = () => {
+      clearTimeout(revokeTimer);
+      URL.revokeObjectURL(blobUrl);
+    };
+    const revokeTimer = setTimeout(() => {
+      URL.revokeObjectURL(blobUrl);
+      webBlobCleanupRef.current = webBlobCleanupRef.current.filter((fn) => fn !== revokeCleanup);
+    }, 15_000);
+    webBlobCleanupRef.current.push(revokeCleanup);
+
+    if (action === "share") {
+      showNotif(
+        "Berkas Diunduh untuk Dibagikan",
+        `Browser ini tidak mendukung menu Share langsung untuk ${formatLabel}. File "${filename}" telah diunduh.`,
+        "info"
+      );
+    } else {
+      showNotif(
+        "Berhasil Disimpan!",
+        `Surat Tugas ${formatLabel} (${filename}) berhasil diunduh.`,
+        "success"
+      );
+    }
+  };
+
+  const prepareNativeExportFile = async (
+    format: "word" | "pdf",
+    nomorSurat: string,
+    filename: string
+  ) => {
+    if (format === "pdf") {
       const html = getSuratTugasHtmlContent();
       const { uri } = await Print.printToFileAsync({ html });
-      await shareFile({
-        sessionVersion,
+      return {
         localUri: uri,
-        dialogTitle: "Bagikan Surat Tugas BKSDA",
+        filename,
         mimeType: "application/pdf",
         uti: "com.adobe.pdf",
-      });
-    } catch (err: any) {
-      showNotif("Gagal Berbagi PDF", err?.message || "Terjadi kesalahan saat membagikan PDF.", "error");
-    } finally {
-      setIsGeneratingPdf(false);
+      };
     }
+
+    const baseCacheDir = FileSystem.cacheDirectory;
+    if (!baseCacheDir) {
+      throw new Error("Penyimpanan sementara perangkat tidak tersedia.");
+    }
+    const mhtml = buildWordMhtmlPayload(nomorSurat);
+    const exportDir = `${baseCacheDir}export/`;
+    await FileSystem.makeDirectoryAsync(exportDir, { intermediates: true });
+    const localUri = `${exportDir}${filename}`;
+    await FileSystem.writeAsStringAsync(localUri, mhtml, {
+      encoding: FileSystem.EncodingType?.UTF8 ?? "utf8",
+    });
+
+    return {
+      localUri,
+      filename,
+      mimeType: "application/msword",
+      uti: "com.microsoft.word.doc",
+    };
   };
 
-  const handleSavePDFToHP = async () => {
+  const handleExecuteExport = async (action: "save" | "share", format: "word" | "pdf") => {
+    setExportActionModal(null);
     const sessionVersion = getSessionVersion();
+    const formatLabel = format === "word" ? "Word (.doc)" : "PDF (.pdf)";
+    const nomorSurat = getCurrentNomorSuratLabel();
+    const ext = format === "word" ? "doc" : "pdf";
+    const filename = buildSuratTugasFilename(
+      nomorSurat,
+      namaKegiatanText || "Surat_Tugas",
+      ext
+    );
+
     try {
-      setIsGeneratingPdf(true);
-      const html = getSuratTugasHtmlContent();
-      const { uri } = await Print.printToFileAsync({ html });
+      setExportingFormat(format);
+
+      if (Platform.OS === "web") {
+        if (format === "pdf") {
+          const pdfBlob = await generateSuratTugasPdfBlobWeb(getSuratTugasHtmlContent());
+          if (!pdfBlob) {
+            throw new Error("Gagal menyiapkan berkas PDF di browser.");
+          }
+          await deliverWebBlobFile(pdfBlob, filename, "application/pdf", action, formatLabel);
+          return;
+        }
+        if (typeof Blob === "undefined") {
+          throw new Error("Browser tidak mendukung pembuatan dokumen Word.");
+        }
+        const mhtml = buildWordMhtmlPayload(nomorSurat);
+        const wordBlob = new Blob([mhtml], { type: "application/msword;charset=utf-8" });
+        await deliverWebBlobFile(wordBlob, filename, "application/msword", action, formatLabel);
+        return;
+      }
+
+      const prepared = await prepareNativeExportFile(format, nomorSurat, filename);
+
+      if (action === "save" && Platform.OS === "android") {
+        const saf = (FileSystem as any).StorageAccessFramework;
+        if (saf?.requestDirectoryPermissionsAsync) {
+          const perm = await saf.requestDirectoryPermissionsAsync();
+          if (!perm?.granted) return;
+          const base64Data = await FileSystem.readAsStringAsync(prepared.localUri, {
+            encoding: FileSystem.EncodingType?.Base64 ?? "base64",
+          });
+          const safBaseName = prepared.filename.replace(/\.(doc|pdf)$/i, "");
+          const destUri = await saf.createFileAsync(
+            perm.directoryUri,
+            safBaseName,
+            prepared.mimeType
+          );
+          await saf.writeAsStringAsync(destUri, base64Data, {
+            encoding: FileSystem.EncodingType?.Base64 ?? "base64",
+          });
+          showNotif(
+            "Berhasil Disimpan!",
+            `Surat Tugas ${formatLabel} berhasil disimpan ke perangkat.`,
+            "success"
+          );
+          return;
+        }
+      }
+
       await shareFile({
         sessionVersion,
-        localUri: uri,
-        dialogTitle: "Simpan Surat Tugas PDF ke HP",
-        mimeType: "application/pdf",
+        localUri: prepared.localUri,
+        filename: prepared.filename,
+        dialogTitle:
+          action === "save"
+            ? `Simpan Surat Tugas ${formatLabel}`
+            : `Bagikan Surat Tugas ${formatLabel}`,
+        mimeType: prepared.mimeType,
+        uti: prepared.uti,
       });
-      showNotif("Berhasil!", "Surat Tugas PDF siap disimpan ke perangkat HP Anda.", "success");
-    } catch (err: any) {
-      showNotif("Gagal Menyimpan PDF", err?.message || "Terjadi kesalahan.", "error");
-    } finally {
-      setIsGeneratingPdf(false);
-    }
-  };
 
-  const handleDirectPrint = async () => {
-    try {
-      const html = getSuratTugasHtmlContent();
-      await Print.printAsync({ html });
+      if (action === "save") {
+        showNotif(
+          "Berhasil!",
+          `Surat Tugas ${formatLabel} siap disimpan ke perangkat Anda.`,
+          "success"
+        );
+      }
     } catch (err: any) {
-      showNotif("Gagal Mencetak", err?.message || "Terjadi kesalahan saat mencetak.", "error");
+      showNotif(
+        action === "save" ? "Gagal Menyimpan Dokumen" : "Gagal Membagikan Dokumen",
+        err?.message || `Terjadi kesalahan saat memproses ${formatLabel}.`,
+        "error"
+      );
+    } finally {
+      setExportingFormat(null);
     }
   };
 
@@ -2223,6 +2403,93 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
           />
         </TouchableOpacity>
         {isOpen ? <View style={styles.accordionBody}>{children}</View> : null}
+      </View>
+    );
+  };
+
+  const renderExportFormatSheet = () => {
+    if (!exportActionModal) return null;
+    const isSaveMode = exportActionModal === "save";
+    return (
+      <View style={styles.exportOverlayBackdrop}>
+        <Pressable
+          style={StyleSheet.absoluteFill}
+          onPress={() => setExportActionModal(null)}
+        />
+        <View
+          style={[
+            styles.exportPickerModalCard,
+            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+          ]}
+        >
+          <View style={[styles.dropdownModalHeader, { borderBottomColor: colors.glassBorder }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.dropdownModalTitle, { color: colors.textDark }]}>
+                {isSaveMode ? "Save Dokumen Surat Tugas" : "Share Dokumen Surat Tugas"}
+              </Text>
+              <Text style={{ fontSize: 12, color: colors.textMuted, marginTop: 2 }}>
+                Pilih format berkas yang diinginkan
+              </Text>
+            </View>
+            <TouchableOpacity
+              testID="st-export-cancel-btn"
+              onPress={() => setExportActionModal(null)}
+              style={{ padding: 4 }}
+            >
+              <Ionicons name="close" size={20} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+
+          <View style={{ padding: 16, gap: 10 }}>
+            <TouchableOpacity
+              testID="st-export-word-btn"
+              style={[
+                styles.exportOptionBtn,
+                { backgroundColor: colors.bgSurface, borderColor: colors.glassBorder },
+              ]}
+              onPress={() => handleExecuteExport(exportActionModal, "word")}
+              disabled={isExportingDoc}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.exportOptionIcon, { backgroundColor: "#eff6ff" }]}>
+                <Ionicons name="document-text-outline" size={20} color="#2563eb" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.exportOptionTitle, { color: colors.textDark }]}>
+                  {isSaveMode ? "Save Word (.doc)" : "Share Word (.doc)"}
+                </Text>
+                <Text style={{ fontSize: 11.5, color: colors.textMuted }}>
+                  Dokumen Microsoft Word editable
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID="st-export-pdf-btn"
+              style={[
+                styles.exportOptionBtn,
+                { backgroundColor: colors.bgSurface, borderColor: colors.glassBorder },
+              ]}
+              onPress={() => handleExecuteExport(exportActionModal, "pdf")}
+              disabled={isExportingDoc}
+              activeOpacity={0.8}
+            >
+              <View style={[styles.exportOptionIcon, { backgroundColor: "#fef2f2" }]}>
+                <Ionicons name="document-attach-outline" size={20} color="#dc2626" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={[styles.exportOptionTitle, { color: colors.textDark }]}>
+                  {isSaveMode ? "Save PDF (.pdf)" : "Share PDF (.pdf)"}
+                </Text>
+                <Text style={{ fontSize: 11.5, color: colors.textMuted }}>
+                  Berkas fisik PDF siap cetak & kirim
+                </Text>
+              </View>
+              <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
+            </TouchableOpacity>
+          </View>
+        </View>
       </View>
     );
   };
@@ -3840,85 +4107,138 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
               </TouchableOpacity>
             )}
 
+            <View style={styles.actionSplitRow}>
+              <TouchableOpacity
+                testID="st-action-save-btn"
+                style={[
+                  styles.btnExportSplit,
+                  { backgroundColor: "#059669" },
+                  isExportingDoc && { opacity: 0.7 },
+                ]}
+                onPress={() => setExportActionModal("save")}
+                disabled={isExportingDoc}
+                activeOpacity={0.8}
+              >
+                {exportingFormat && !previewModalVisible ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons name="save-outline" size={17} color="#ffffff" style={{ marginRight: 6 }} />
+                    <Text style={styles.btnExportSplitText}>Save (Word / PDF)</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                testID="st-action-share-btn"
+                style={[
+                  styles.btnExportSplit,
+                  { backgroundColor: "#2563eb" },
+                  isExportingDoc && { opacity: 0.7 },
+                ]}
+                onPress={() => setExportActionModal("share")}
+                disabled={isExportingDoc}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="share-social-outline" size={17} color="#ffffff" style={{ marginRight: 6 }} />
+                <Text style={styles.btnExportSplitText}>Share (Word / PDF)</Text>
+              </TouchableOpacity>
+            </View>
+
             <TouchableOpacity
+              testID="st-action-preview-btn"
               style={[styles.btnPreviewCetakFull, { borderColor: colors.glassBorder, backgroundColor: colors.cardBg }]}
               onPress={() => setPreviewModalVisible(true)}
               activeOpacity={0.8}
             >
-              <Ionicons name="print-outline" size={18} color={colors.textDark} style={{ marginRight: 8 }} />
-              <Text style={[styles.btnPreviewCetakFullText, { color: colors.textDark }]}>Cetak / Download</Text>
+              <Ionicons name="eye-outline" size={18} color={colors.textDark} style={{ marginRight: 8 }} />
+              <Text style={[styles.btnPreviewCetakFullText, { color: colors.textDark }]}>
+                Pratinjau Dokumen
+              </Text>
             </TouchableOpacity>
           </View>
         </View>
       </ScrollView>
 
-      {/* Render Modal Cetak / Download Surat Tugas (Presisi Web Localhost Screenshots 3 & 4) */}
-      <Modal visible={previewModalVisible} animationType="slide" transparent>
-        <View style={styles.previewModalContainer}>
-          {/* Header Bar */}
-          <View style={styles.previewModalHeader}>
-            <View style={{ flexDirection: "row", alignItems: "center" }}>
-              <Ionicons name="print-outline" size={20} color="#2563eb" style={{ marginRight: 8 }} />
-              <Text style={styles.previewModalTitle}>Cetak / Download Surat Tugas</Text>
+      {/* Render Modal Pratinjau, Save & Share Surat Tugas (Word / PDF) */}
+      {previewModalVisible && (
+        <Modal
+          visible
+          animationType="slide"
+          transparent
+          onRequestClose={() => setPreviewModalVisible(false)}
+        >
+          <View style={styles.previewModalContainer}>
+            {/* Header Bar */}
+            <View style={styles.previewModalHeader}>
+              <View style={{ flexDirection: "row", alignItems: "center" }}>
+                <Ionicons name="document-text-outline" size={20} color="#2563eb" style={{ marginRight: 8 }} />
+                <Text style={styles.previewModalTitle}>Pratinjau Surat Tugas</Text>
+              </View>
+              <TouchableOpacity
+                testID="st-preview-close-btn"
+                onPress={() => setPreviewModalVisible(false)}
+                style={{ padding: 4 }}
+              >
+                <Ionicons name="close" size={22} color="#64748b" />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity onPress={() => setPreviewModalVisible(false)} style={{ padding: 4 }}>
-              <Ionicons name="close" size={22} color="#64748b" />
-            </TouchableOpacity>
+
+            {/* Printable Document Preview via DocumentHtmlView (iframe on Web, WebView on Native) */}
+            <View style={{ flex: 1, backgroundColor: "#0f172a" }}>
+              <DocumentHtmlView
+                html={getSuratTugasHtmlContent()}
+                style={{ flex: 1, backgroundColor: "#0f172a" }}
+              />
+            </View>
+
+            {/* Action Toolbar Bottom Bar (Save Word/PDF & Share Word/PDF) */}
+            <View style={styles.previewToolbarBottom}>
+              <TouchableOpacity
+                testID="st-preview-save-btn"
+                style={[styles.toolbarActionBtn, { backgroundColor: "#059669" }]}
+                onPress={() => setExportActionModal("save")}
+                disabled={isExportingDoc}
+                activeOpacity={0.8}
+              >
+                {isExportingDoc ? (
+                  <ActivityIndicator size="small" color="#ffffff" />
+                ) : (
+                  <>
+                    <Ionicons name="save-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
+                    <Text style={styles.toolbarActionText}>Save (Word / PDF)</Text>
+                  </>
+                )}
+              </TouchableOpacity>
+
+              <TouchableOpacity
+                testID="st-preview-share-btn"
+                style={[styles.toolbarActionBtn, { backgroundColor: "#2563eb" }]}
+                onPress={() => setExportActionModal("share")}
+                disabled={isExportingDoc}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="share-social-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
+                <Text style={styles.toolbarActionText}>Share (Word / PDF)</Text>
+              </TouchableOpacity>
+            </View>
+
+            {renderExportFormatSheet()}
           </View>
+        </Modal>
+      )}
 
-          {/* Printable Document Preview WebView (Presisi Web Localhost Screenshots 2, 3 & 4) */}
-          <View style={{ flex: 1, backgroundColor: "#0f172a" }}>
-            <WebView
-              originWhitelist={["*"]}
-              source={{
-                html: getSuratTugasHtmlContent(),
-              }}
-              style={{ flex: 1, backgroundColor: "#0f172a" }}
-              scalesPageToFit={true}
-              showsVerticalScrollIndicator={true}
-              showsHorizontalScrollIndicator={true}
-            />
-          </View>
-
-          {/* Action Toolbar Bottom Bar (Simpan ke HP & Share PDF & Print) */}
-          <View style={styles.previewToolbarBottom}>
-            <TouchableOpacity
-              style={[styles.toolbarActionBtn, { backgroundColor: "#059669" }]}
-              onPress={handleSavePDFToHP}
-              disabled={isGeneratingPdf}
-              activeOpacity={0.8}
-            >
-              {isGeneratingPdf ? (
-                <ActivityIndicator size="small" color="#ffffff" />
-              ) : (
-                <>
-                  <Ionicons name="download-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-                  <Text style={styles.toolbarActionText}>Simpan ke HP</Text>
-                </>
-              )}
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.toolbarActionBtn, { backgroundColor: "#2563eb" }]}
-              onPress={handleSharePDF}
-              disabled={isGeneratingPdf}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="share-social-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-              <Text style={styles.toolbarActionText}>Bagikan PDF</Text>
-            </TouchableOpacity>
-
-            <TouchableOpacity
-              style={[styles.toolbarActionBtn, { backgroundColor: "#475569" }]}
-              onPress={handleDirectPrint}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="print-outline" size={18} color="#ffffff" style={{ marginRight: 4 }} />
-              <Text style={styles.toolbarActionText}>Cetak</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-      </Modal>
+      {/* Render Format Picker Modal outside Preview Modal */}
+      {Boolean(exportActionModal) && !previewModalVisible && (
+        <Modal
+          visible
+          transparent
+          animationType="fade"
+          onRequestClose={() => setExportActionModal(null)}
+        >
+          {renderExportFormatSheet()}
+        </Modal>
+      )}
 
       {/* Render Modal DatePicker */}
       {Boolean(activeDatePicker) && (() => {
@@ -5797,5 +6117,61 @@ const styles = StyleSheet.create({
   modeSegmentText: {
     fontSize: 12,
     fontWeight: "700",
+  },
+  actionSplitRow: {
+    flexDirection: "row",
+    gap: 10,
+  },
+  btnExportSplit: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    borderRadius: RADIUS.input,
+    paddingVertical: 12,
+    paddingHorizontal: 10,
+  },
+  btnExportSplitText: {
+    fontSize: 12.5,
+    fontWeight: "800",
+    color: "#ffffff",
+  },
+  exportOverlayBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    justifyContent: "center",
+    alignItems: "center",
+    padding: 20,
+    zIndex: 50,
+  },
+  exportPickerModalCard: {
+    width: "100%",
+    maxWidth: 400,
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  exportOptionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+    padding: 13,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  exportOptionIcon: {
+    width: 38,
+    height: 38,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  exportOptionTitle: {
+    fontSize: 13.5,
+    fontWeight: "800",
   },
 });

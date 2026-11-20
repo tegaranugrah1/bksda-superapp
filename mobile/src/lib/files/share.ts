@@ -46,14 +46,27 @@ async function ensureLocalFile(localUri: string) {
   return info;
 }
 
-async function copyToShareableFile(localUri: string): Promise<string> {
+function sanitizeShareFilename(filename: string): string {
+  return filename
+    .trim()
+    .replace(/[\\/:*?"<>|]+/g, '-')
+    .replace(/\s+/g, '_') || `surat-tugas-${Date.now()}-${++shareId}.pdf`;
+}
+
+async function copyToShareableFile(localUri: string, filename?: string): Promise<string> {
   const directory = FileSystem.cacheDirectory;
   if (!directory) {
     throw new FileShareError('share_unavailable', 'Penyimpanan sementara perangkat tidak tersedia.');
   }
 
   const shareDirectory = `${directory}share/`;
-  const shareUri = `${shareDirectory}surat-tugas-${Date.now()}-${++shareId}.pdf`;
+  const targetName = filename
+    ? sanitizeShareFilename(filename)
+    : `surat-tugas-${Date.now()}-${++shareId}.pdf`;
+  const shareUri = `${shareDirectory}${targetName}`;
+  if (localUri === shareUri) {
+    return shareUri;
+  }
   await FileSystem.makeDirectoryAsync(shareDirectory, { intermediates: true });
   await FileSystem.copyAsync({ from: localUri, to: shareUri });
   return shareUri;
@@ -78,7 +91,7 @@ export async function shareFile({
   }
   await ensureLocalFile(localUri);
   assertFileSession(sessionVersion, localUri);
-  const shareUri = await copyToShareableFile(localUri);
+  const shareUri = await copyToShareableFile(localUri, filename);
 
   const isSharingAvailable = await Sharing.isAvailableAsync();
   assertFileSession(sessionVersion, localUri, shareUri);

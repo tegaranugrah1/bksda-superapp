@@ -1,13 +1,34 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React from "react";
 import renderer, { act } from "react-test-renderer";
+import { Platform } from "react-native";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Print from "expo-print";
 import { BuatSuratTugasScreen } from "../BuatSuratTugasScreen";
+import { DocumentHtmlView } from "@/components/DocumentHtmlView";
 import { ThemeProvider } from "@/theme/ThemeContext";
 import { apiClient } from "@/lib/api/client";
+import { shareFile } from "@/lib/files/share";
+import { generateSuratTugasPdfBlobWeb } from "../stPdfWebExport";
+import { buildA4PdfBytesFromJpegPages } from "../stPdfWebExport.web";
 
 jest.setTimeout(30000);
 
 let mockRouteParams: any = {};
+
+jest.mock("html2canvas-pro", () => jest.fn());
+
+jest.mock("../stPdfWebExport", () => ({
+  generateSuratTugasPdfBlobWeb: jest.fn(async () => new Blob(["%PDF-1.4"], { type: "application/pdf" })),
+}));
+
+jest.mock("expo-file-system/legacy", () => ({
+  cacheDirectory: "file:///cache/",
+  EncodingType: { UTF8: "utf8", Base64: "base64" },
+  makeDirectoryAsync: jest.fn().mockResolvedValue(undefined),
+  writeAsStringAsync: jest.fn().mockResolvedValue(undefined),
+  readAsStringAsync: jest.fn().mockResolvedValue("ZHVtbXk="),
+}));
 
 jest.mock("@react-navigation/native", () => {
   const React = require("react");
@@ -339,5 +360,228 @@ describe("BuatSuratTugasScreen", () => {
     act(() => {
       tree.unmount();
     });
+  });
+
+  it("replaces Cetak / Download with Save and Share supporting both Word (.doc) and PDF (.pdf)", async () => {
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <BuatSuratTugasScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} />
+        </ThemeProvider>
+      );
+    });
+
+    expect(flattenText(tree.root)).not.toContain("Cetak / Download");
+    expect(tree.root.findByProps({ testID: "st-action-save-btn" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "st-action-share-btn" })).toBeTruthy();
+
+    // 1. Save as Word (.doc)
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-action-save-btn" }).props.onPress();
+    });
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-export-word-btn" }).props.onPress();
+    });
+    expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(
+      expect.stringMatching(/\.doc$/),
+      expect.stringContaining("SURAT TUGAS"),
+      expect.objectContaining({ encoding: "utf8" })
+    );
+    expect(shareFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filename: expect.stringMatching(/\.doc$/),
+        mimeType: "application/msword",
+        uti: "com.microsoft.word.doc",
+      })
+    );
+
+    // 2. Save as PDF (.pdf)
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-action-save-btn" }).props.onPress();
+    });
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-export-pdf-btn" }).props.onPress();
+    });
+    expect(shareFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        filename: expect.stringMatching(/\.pdf$/),
+        mimeType: "application/pdf",
+        uti: "com.adobe.pdf",
+      })
+    );
+
+    // 3. Share as Word (.doc)
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-action-share-btn" }).props.onPress();
+    });
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-export-word-btn" }).props.onPress();
+    });
+    expect(shareFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dialogTitle: "Bagikan Surat Tugas Word (.doc)",
+        mimeType: "application/msword",
+      })
+    );
+
+    // 4. Preview Modal mounts DocumentHtmlView & exposes Save & Share (Word / PDF)
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-action-preview-btn" }).props.onPress();
+    });
+    expect(tree.root.findByType(DocumentHtmlView)).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "st-preview-save-btn" })).toBeTruthy();
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-preview-share-btn" }).props.onPress();
+    });
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-export-pdf-btn" }).props.onPress();
+    });
+    expect(shareFile).toHaveBeenCalledWith(
+      expect.objectContaining({
+        dialogTitle: "Bagikan Surat Tugas PDF (.pdf)",
+        mimeType: "application/pdf",
+      })
+    );
+
+    act(() => {
+      tree.unmount();
+    });
+  });
+
+  it("renders iframe preview and saves/shares Word and PDF blobs directly on web without calling Print.printAsync", async () => {
+    const platformDesc = Object.getOwnPropertyDescriptor(Platform, "OS")!;
+    const origCreateObjectUrl = URL.createObjectURL;
+    const origRevokeObjectUrl = URL.revokeObjectURL;
+    const origDocument = (globalThis as any).document;
+    const origNavigator = (globalThis as any).navigator;
+    const origFile = (globalThis as any).File;
+
+    const createdAnchors: { href: string; download: string; clicked: boolean }[] = [];
+    const mockShare = jest.fn().mockResolvedValue(undefined);
+    const mockCanShare = jest.fn().mockReturnValue(true);
+
+    Object.defineProperty(Platform, "OS", { configurable: true, value: "web" });
+    URL.createObjectURL = jest.fn(() => `blob:mock-${createdAnchors.length + 1}`);
+    URL.revokeObjectURL = jest.fn();
+    (globalThis as any).document = {
+      createElement: jest.fn(() => {
+        const entry = { href: "", download: "", rel: "", clicked: false, click: () => { entry.clicked = true; }, remove: jest.fn() };
+        createdAnchors.push(entry);
+        return entry;
+      }),
+      body: { appendChild: jest.fn() },
+    };
+    (globalThis as any).navigator = { share: mockShare, canShare: mockCanShare };
+    if (typeof origFile === "undefined") {
+      (globalThis as any).File = class MockFile {
+        name: string;
+        type: string;
+        parts: any[];
+        constructor(parts: any[], name: string, opts?: { type?: string }) {
+          this.parts = parts;
+          this.name = name;
+          this.type = opts?.type || "";
+        }
+      };
+    }
+
+    let tree: any;
+    try {
+      await act(async () => {
+        tree = renderer.create(
+          <ThemeProvider>
+            <BuatSuratTugasScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} />
+          </ThemeProvider>
+        );
+      });
+
+      // Preview renders iframe via DocumentHtmlView
+      await act(async () => {
+        tree.root.findByProps({ testID: "st-action-preview-btn" }).props.onPress();
+      });
+      const previewDocView = tree.root.findByType(DocumentHtmlView);
+      expect(previewDocView.props.html).toContain("SURAT TUGAS");
+      const iframeNode = tree.root.findByType("iframe" as any);
+      expect(iframeNode.props.srcDoc).toContain("SURAT TUGAS");
+
+      // Save PDF on web uses generateSuratTugasPdfBlobWeb, NEVER Print.printAsync
+      await act(async () => {
+        tree.root.findByProps({ testID: "st-preview-save-btn" }).props.onPress();
+      });
+      await act(async () => {
+        tree.root.findByProps({ testID: "st-export-pdf-btn" }).props.onPress();
+      });
+      expect(generateSuratTugasPdfBlobWeb).toHaveBeenCalledWith(expect.stringContaining("SURAT TUGAS"));
+      expect(Print.printAsync).not.toHaveBeenCalled();
+      expect(createdAnchors.some((a) => a.download.endsWith(".pdf") && a.clicked)).toBe(true);
+
+      // Save Word on web creates application/msword Blob download (.doc)
+      await act(async () => {
+        tree.root.findByProps({ testID: "st-preview-save-btn" }).props.onPress();
+      });
+      await act(async () => {
+        tree.root.findByProps({ testID: "st-export-word-btn" }).props.onPress();
+      });
+      expect(createdAnchors.some((a) => a.download.endsWith(".doc") && a.clicked)).toBe(true);
+
+      // Share Word & PDF on web use navigator.share with .doc and .pdf Files
+      await act(async () => {
+        tree.root.findByProps({ testID: "st-preview-share-btn" }).props.onPress();
+      });
+      await act(async () => {
+        tree.root.findByProps({ testID: "st-export-word-btn" }).props.onPress();
+      });
+      expect(mockShare).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          title: expect.stringMatching(/\.doc$/),
+          files: [expect.objectContaining({ name: expect.stringMatching(/\.doc$/), type: "application/msword" })],
+        })
+      );
+
+      await act(async () => {
+        tree.root.findByProps({ testID: "st-preview-share-btn" }).props.onPress();
+      });
+      await act(async () => {
+        tree.root.findByProps({ testID: "st-export-pdf-btn" }).props.onPress();
+      });
+      expect(mockShare).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          title: expect.stringMatching(/\.pdf$/),
+          files: [expect.objectContaining({ name: expect.stringMatching(/\.pdf$/), type: "application/pdf" })],
+        })
+      );
+      expect(Print.printAsync).not.toHaveBeenCalled();
+    } finally {
+      if (tree) {
+        act(() => {
+          tree.unmount();
+        });
+      }
+      Object.defineProperty(Platform, "OS", platformDesc);
+      URL.createObjectURL = origCreateObjectUrl;
+      URL.revokeObjectURL = origRevokeObjectUrl;
+      (globalThis as any).document = origDocument;
+      (globalThis as any).navigator = origNavigator;
+      (globalThis as any).File = origFile;
+    }
+  });
+
+  it("builds a multi-page A4 PDF 1.4 binary without external PDF dependencies", () => {
+    const fakeJpeg = new Uint8Array([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0xff, 0xd9]);
+    const pdfBytes = buildA4PdfBytesFromJpegPages([
+      { jpegBytes: fakeJpeg, widthPx: 1588, heightPx: 2246 },
+      { jpegBytes: fakeJpeg, widthPx: 1588, heightPx: 2246 },
+    ]);
+    const pdfAscii = Array.from(pdfBytes)
+      .map((b) => String.fromCharCode(b))
+      .join("");
+
+    expect(pdfAscii.startsWith("%PDF-1.4\n")).toBe(true);
+    expect(pdfAscii).toContain("/Count 2");
+    expect(pdfAscii).toContain("/Filter /DCTDecode");
+    expect(pdfAscii).toContain("/MediaBox [0 0 595.28 841.89]");
+    expect(pdfAscii).toContain("xref\n0 9\n");
+    expect(pdfAscii).toContain("%%EOF\n");
   });
 });
