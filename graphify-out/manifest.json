@@ -115,8 +115,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Controllers/ImportReviewController.php": {
-    "mtime": 1794850783.4923186,
-    "ast_hash": "5dff6b062e8f71ef5962a993133a9352",
+    "mtime": 1795151280.5560584,
+    "ast_hash": "71fb06610a406734a8fa719a1331864b",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Controllers/LoanController.php": {
@@ -1660,8 +1660,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/bmn/assets/[id]/page.tsx": {
-    "mtime": 1795142405.4254088,
-    "ast_hash": "dc65e84f956be3c594650066b36947df",
+    "mtime": 1795152803.0451517,
+    "ast_hash": "d9af0c5295fc12f24f40c8beb7d159f1",
     "semantic_hash": ""
   },
   "frontend/src/app/bmn/assets/loading.tsx": {
@@ -1840,8 +1840,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/bmn/import-review/[batchId]/page.tsx": {
-    "mtime": 1794836782.224579,
-    "ast_hash": "a508b8650eb122a227caab0b7f7eeebd",
+    "mtime": 1795151430.3003056,
+    "ast_hash": "1cd74c1138f2fe305f47ce39939bf10d",
     "semantic_hash": ""
   },
   "frontend/src/app/bmn/import-review/page.tsx": {
@@ -3380,8 +3380,8 @@
     "semantic_hash": ""
   },
   "docs/HANDOFF.md": {
-    "mtime": 1795143938.2340477,
-    "ast_hash": "4d335b45fac92b93c5de113a3c2ce681",
+    "mtime": 1795151079.6938286,
+    "ast_hash": "f7a0d4024fe937b97b5ef9901930eab2",
     "semantic_hash": ""
   },
   "docs/RUSTFS-GUIDE.md": {
@@ -4045,8 +4045,8 @@
     "semantic_hash": ""
   },
   "docs/progress.md": {
-    "mtime": 1795143940.468074,
-    "ast_hash": "42e864491b145856470ceb6397500a4c",
+    "mtime": 1795151077.6734672,
+    "ast_hash": "496a4835774d4b551559e9adc611c80f",
     "semantic_hash": ""
   },
   "docs/security-remediation-plan.md": {
@@ -5130,8 +5130,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/bmn/_lib/asset-utils.ts": {
-    "mtime": 1794836224.8569903,
-    "ast_hash": "6910d60c80b173db5cb973ad81b8b52e",
+    "mtime": 1795152799.2151167,
+    "ast_hash": "8846bcec3bb8fca2df01161bc6e58dc3",
     "semantic_hash": ""
   },
   "frontend/src/app/bmn/loans/_components/ReturnLoanModal.tsx": {
@@ -5795,8 +5795,8 @@
     "semantic_hash": ""
   },
   "progress.md": {
-    "mtime": 1795143942.8896537,
-    "ast_hash": "e6389ca1fdb1caf97e9589ba16a5ff94",
+    "mtime": 1795151075.8226247,
+    "ast_hash": "7c8c836a6904a246f018c812154776d5",
     "semantic_hash": ""
   },
   "frontend/public/assets/header-new.png": {
@@ -7180,8 +7180,8 @@
     "semantic_hash": ""
   },
   "backend/tests/Feature/BmnLayoutAndSecurityRegressionTest.php": {
-    "mtime": 1794790867.6204722,
-    "ast_hash": "318e9ec1dbf3b867a9643397acec44c2",
+    "mtime": 1795151443.1591682,
+    "ast_hash": "adc913076c1a09696c137ff6a32aa332",
     "semantic_hash": ""
   },
   "backend/tests/Feature/DriveDeepRootSecurityTest.php": {
@@ -8730,8 +8730,8 @@
     "semantic_hash": ""
   },
   "frontend/tests/bmn-detail-ui.cjs": {
-    "mtime": 1795142405.4454086,
-    "ast_hash": "7631dcb340b0898696881a2e68371573",
+    "mtime": 1795152912.7881298,
+    "ast_hash": "ce3b953868fd4f5a20fa15d58abd3d87",
     "semantic_hash": ""
   },
   "frontend/tests/bmn-sidebar-ui.cjs": {
