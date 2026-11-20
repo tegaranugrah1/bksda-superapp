@@ -3839,3 +3839,25 @@ Setelah semua command clean:
   - Menyatukan transisi **Opsi 1** (`beginListFilterTransition`, `handleListInnerLayout`, `renderAnimatedListWrap`) untuk tab **Penugasan** (`detail-st-list-wrap`) dan **Cuti** (`detail-cuti-list-wrap`) agar perpindahan filter tahun tetap halus tanpa ruang kosong permanen (`minHeight: 0` saat idle).
 - **Verifikasi (`mobile/`):** `npx tsc --noEmit` exit `0`; `npx eslint src/features/dashboard/PortalLeaveView.tsx src/features/dashboard/PortalLeaveCardActions.tsx src/features/dashboard/usePortalLeaveActions.ts src/features/kepegawaian/EmployeeDetailModal.tsx src/features/kepegawaian/__tests__/EmployeeDetailModal.test.tsx --max-warnings=0` exit `0`; Jest (`EmployeeDetailModal.test.tsx`, `KepegawaianScreen.test.tsx`, `KepegawaianTabs.test.tsx`, `usePortalLeaveActions.test.tsx`, `usePortalData.test.tsx`, `portalSecurityHardening.test.tsx` `--no-cache`) — **6 suite / 29 tes lulus** (bermock). Belum menjalankan build penuh, E2E browser, inspeksi piksel, atau perangkat fisik.
 - **Graphify & Status Git:** Graph kode diperbarui (`graphify update .`): **15.966 node, 30.271 edge, 1.048 komunitas**. Disimpan sebagai commit lokal pada `codex/portal-security-pentest`; belum push/merge/deploy.
+
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 197 Generalisasi Animasi Scroll-Hold & Fade ke Seluruh Tab Detail Pegawai Mobile
+
+- **Perubahan (`/ponytail`):** Menggeneralisasikan mekanisme transisi Opsi 1 pada [EmployeeDetailModal.tsx](mobile/src/features/kepegawaian/EmployeeDetailModal.tsx) (`beginTransition(scope: "tab" | "list", applyChange)`, `handleSectionInnerLayout`, `getAnimatedWrapStyle`) agar pembungkus utama seluruh tab (`detail-tab-body-wrap` / `detail-tab-inner-wrap`) memakai ulang `stFadeAnim` (`340 ms`), `stScrollAnim` (`460 ms` cubic), dan `stHoldMinHeight` saat berpindah tab (`Biodata` <-> `Penugasan` <-> `Cuti`) maupun sub-filter (`detail-st-list-wrap`, `detail-cuti-list-wrap`).
+- **Verifikasi (`mobile/`):** `npx tsc --noEmit` & `npx eslint ... --max-warnings=0` exit `0`; Jest (`EmployeeDetailModal.test.tsx`, `KepegawaianScreen.test.tsx`, `KepegawaianTabs.test.tsx` `--no-cache`) — **3 suite / 11 tes lulus** (bermock).
+- **Graphify:** `graphify update .` -> **15.968 node, 30.273 edge, 1.034 komunitas**.
+
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 198 Pengecualian Libur Nasional & Cuti Bersama pada Perhitungan Hari Kerja Cuti (Backend, Web, Mobile)
+
+- **Akar Masalah:** Sebelumnya `LeaveType::countDays()` (Backend), `calculateLeaveDays()` + inline loop `LeaveRequestDialog` (Web), dan `calcLeaveDurationDays()` (Mobile) hanya mengecualikan Sabtu–Minggu sehingga tanggal cuti bersama / libur nasional (seperti `2026-12-24` & `2026-12-25`) tetap terhitung (`2026-12-21` s/d `2026-12-31` menjadi `9` hari, bukan `7` hari).
+- **Backend (`backend/`):**
+  - [HolidayCalendarHelper.php](backend/app/Modules/Kepegawaian/Services/HolidayCalendarHelper.php): Menambah `getHolidayDateSet(int $startYear, int $endYear)` yang menghimpun tanggal libur nasional SKB, libur tetap tahunan, dan entri kustom DB (`kpg_holidays`).
+  - [LeaveType.php](backend/app/Modules/Kepegawaian/Models/LeaveType.php): Memperbarui `countDays(Carbon $start, Carbon $end)` untuk jenis `hari_kerja` agar melewati Sabtu/Minggu dan tanggal libur dari `HolidayCalendarHelper::getHolidayDateSet()`.
+  - [LeaveTypeController.php](backend/app/Modules/Kepegawaian/Controllers/LeaveTypeController.php) & [EmployeeLeaveRequestController.php](backend/app/Modules/Kepegawaian/Controllers/EmployeeLeaveRequestController.php): Menyertakan `holiday_dates` (`±1` tahun dari `year` atau tahun berjalan) pada respons `/kepegawaian/leave-types` & `/me/leave-types` tanpa mengubah RBAC `/settings/holidays`, serta memperjelas pesan validasi `0 hari kerja`.
+  - Menambah test fitur [LeaveHolidayDurationTest.php](backend/tests/Feature/LeaveHolidayDurationTest.php) (`2026-12-21..31` = `7` hari kerja, rentang murni libur = `422`, dan libur kustom DB `2026-12-30` menurunkan durasi menjadi `6`).
+- **Frontend Web (`frontend/`) & Mobile (`mobile/`):**
+  - Memperbarui [employee-helpers.ts](frontend/src/app/kepegawaian/_lib/employee-helpers.ts) (`calculateLeaveDays` + `normalizeHolidayDates`), [CatatSuratIzinModal.tsx](frontend/src/app/kepegawaian/cuti/_components/CatatSuratIzinModal.tsx), [EmployeeLeaveTab.tsx](frontend/src/app/kepegawaian/employees/_components/EmployeeLeaveTab.tsx), dan [LeaveRequestDialog.tsx](frontend/src/app/portal/_components/LeaveRequestDialog.tsx), serta [FormulirCutiModal.tsx](mobile/src/features/dashboard/FormulirCutiModal.tsx) + [FormulirCutiModal.test.ts](mobile/src/features/dashboard/__tests__/FormulirCutiModal.test.ts).
+- **Branch PR Production (`fix/cuti-holidays`):** Dipisah sebagai commit terpisah untuk perbaikan Cuti Backend + Web dan di-cherry-pick bersih di atas `origin/production-server` (`1a461f1d`) agar siap dibuat PR ke `production-server` tanpa membawa commit fitur lain di `codex/portal-security-pentest`.

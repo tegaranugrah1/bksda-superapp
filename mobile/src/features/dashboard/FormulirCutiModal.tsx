@@ -51,7 +51,8 @@ function formatTodayIso(): string {
 export function calcLeaveDurationDays(
   startStr: string,
   endStr: string,
-  isHariKerja: boolean
+  isHariKerja: boolean,
+  holidayDates?: ReadonlySet<string> | Iterable<string>
 ): number {
   if (!startStr || !endStr) return 0;
   const [sy, sm, sd] = startStr.split("-").map(Number);
@@ -64,11 +65,25 @@ export function calcLeaveDurationDays(
     return Math.round((end.getTime() - start.getTime()) / 86400000) + 1;
   }
 
+  const holidaySet =
+    holidayDates instanceof Set
+      ? holidayDates
+      : holidayDates
+      ? new Set(Array.from(holidayDates, (d) => String(d).slice(0, 10)))
+      : null;
+
   let workingDays = 0;
   const curr = new Date(start);
   while (curr <= end) {
     const day = curr.getDay();
-    if (day !== 0 && day !== 6) workingDays++;
+    if (day !== 0 && day !== 6) {
+      const y = curr.getFullYear();
+      const m = String(curr.getMonth() + 1).padStart(2, "0");
+      const d = String(curr.getDate()).padStart(2, "0");
+      if (!holidaySet || !holidaySet.has(`${y}-${m}-${d}`)) {
+        workingDays++;
+      }
+    }
     curr.setDate(curr.getDate() + 1);
   }
   return workingDays;
@@ -90,6 +105,8 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
 
   const [jenisCuti, setJenisCuti] = useState("");
   const [leaveTypes, setLeaveTypes] = useState<PortalLeaveType[]>([]);
+  const [holidayDates, setHolidayDates] = useState<Set<string>>(() => new Set());
+  const loadedHolidayRangeRef = React.useRef<{ min: number; max: number } | null>(null);
   const [typesStatus, setTypesStatus] = useState<"loading" | "ready" | "error">("loading");
   const [typesError, setTypesError] = useState<string | null>(null);
   const [typesRevision, setTypesRevision] = useState(0);
@@ -106,17 +123,30 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
   const submitLock = React.useRef(false);
 
   React.useEffect(() => {
-    if (!visible) return;
+    if (!visible) {
+      loadedHolidayRangeRef.current = null;
+      return;
+    }
     let current = true;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
     setTypesStatus("loading");
     setTypesError(null);
     setLeaveTypes([]);
     setJenisDropdownOpen(false);
-    void apiClient.get<ApiSuccess<PortalLeaveType[]>>("/me/leave-types").then(response => {
+    void apiClient.get<ApiSuccess<PortalLeaveType[]> & { holiday_dates?: string[] }>("/me/leave-types").then(response => {
       if (!current) return;
       if (!Array.isArray(response.data.data)) throw new Error("Daftar jenis cuti tidak valid. Silakan muat ulang.");
       const options = response.data.data;
       setLeaveTypes(options);
+      setHolidayDates(
+        Array.isArray(response.data.holiday_dates)
+          ? new Set(response.data.holiday_dates.map((d) => String(d).slice(0, 10)))
+          : new Set()
+      );
+      loadedHolidayRangeRef.current = {
+        min: Math.max(2000, currentYear - 1),
+        max: Math.min(2100, currentYear + 1),
+      };
       setJenisCuti(previous => options.some(option => option.nama === previous)
         ? previous : (options.find(option => option.kode === "CT") || options[0])?.nama || "");
       setTypesStatus("ready");
@@ -127,12 +157,40 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
       setTypesError(Object.values(failure.fieldErrors || {}).flat().join("\n") || failure.message || "Jenis cuti belum dapat dimuat. Ketuk pilihan jenis cuti untuk mencoba lagi.");
     });
     return () => { current = false; };
-  }, [visible, typesRevision]);
+  }, [visible, typesRevision, currentYear]);
+
+  const leaveYear = Number(tanggalMulai.slice(0, 4)) || currentYear;
+
+  React.useEffect(() => {
+    if (!visible || typesStatus !== "ready") return;
+    const range = loadedHolidayRangeRef.current;
+    if (range && leaveYear >= range.min && leaveYear <= range.max) return;
+    let current = true;
+    void apiClient
+      .get<ApiSuccess<PortalLeaveType[]> & { holiday_dates?: string[] }>("/me/leave-types", {
+        params: { year: leaveYear },
+      })
+      .then((response) => {
+        if (!current) return;
+        loadedHolidayRangeRef.current = {
+          min: Math.max(2000, leaveYear - 1),
+          max: Math.min(2100, leaveYear + 1),
+        };
+        if (Array.isArray(response.data.holiday_dates)) {
+          setHolidayDates(new Set(response.data.holiday_dates.map((d) => String(d).slice(0, 10))));
+        }
+      })
+      .catch(() => {});
+    return () => {
+      current = false;
+    };
+  }, [visible, typesStatus, leaveYear]);
 
   const selectedLeaveType = leaveTypes.find(option => option.nama === jenisCuti);
   const isHariKerja = selectedLeaveType?.hitung_hari === "hari_kerja";
   const usesAnnualQuota = selectedLeaveType?.potong_kuota_tahunan === true;
-  const calculatedDays = calcLeaveDurationDays(tanggalMulai, tanggalSelesai, isHariKerja);
+  const calculatedDays = calcLeaveDurationDays(tanggalMulai, tanggalSelesai, isHariKerja, holidayDates);
+  const hasInvalidDateRange = !tanggalMulai || !tanggalSelesai || tanggalMulai > tanggalSelesai;
 
   const handleClose = () => {
     if (submitLock.current) return;
@@ -149,8 +207,14 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
       return;
     }
     if (usesAnnualQuota && !balanceAvailable) {setErrorMsg("Saldo cuti belum tersedia. Perbarui data lalu coba lagi.");return;}
-    if (calculatedDays <= 0) {
+    if (hasInvalidDateRange) {
       setErrorMsg("Tanggal selesai tidak boleh sebelum tanggal mulai.");
+      return;
+    }
+    if (calculatedDays <= 0) {
+      setErrorMsg(
+        "Rentang tanggal yang dipilih jatuh pada hari libur akhir pekan atau hari libur nasional/cuti bersama (0 hari kerja)."
+      );
       return;
     }
     if (tanggalMulai.slice(0, 4) !== tanggalSelesai.slice(0, 4)) {
@@ -398,9 +462,9 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
                     { color: calculatedDays > 0 ? colors.infoFg : colors.dangerFg },
                   ]}
                 >
-                  {calculatedDays > 0
-                    ? `${calculatedDays} ${isHariKerja ? "Hari Kerja" : "Hari"}`
-                    : "Tanggal tidak valid"}
+                  {hasInvalidDateRange
+                    ? "Tanggal tidak valid"
+                    : `${calculatedDays} ${isHariKerja ? "Hari Kerja" : "Hari"}${isHariKerja && calculatedDays === 0 ? " (hari libur)" : ""}`}
                 </Text>
               </View>
 

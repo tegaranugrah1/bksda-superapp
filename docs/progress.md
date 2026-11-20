@@ -9908,3 +9908,18 @@ ightarrow$\rightarrow$ `PD`, status `draft`/`submitted` menampilkan warning advi
 - Hero kuota (`SISA KUOTA CUTI {tahun}`, strip `Hak Tahun N` / `Sisa N-1` / `Terpakai`) menampilkan badge `Tahun {tahun}` (`cuti-hero-year-badge`) tanpa `Ajukan Cuti` atau `Batalkan` (`allowCancel={false}`), filter tahun horizontal (`Semua` / per tahun) memakai transisi Opsi 1 bersama `Penugasan` (`renderAnimatedListWrap`, `detail-cuti-list-wrap`), serta mendukung pratinjau `Surat Izin (Fisik/TTE)` / `Formulir Scan` (`/kepegawaian/leave-requests` vs `/me/leave-requests`) dan `Cetak Formulir Cuti`.
 - Verifikasi (`mobile/`): `npx tsc --noEmit` exit `0`, `eslint --max-warnings=0` exit `0`, Jest **6 suite / 29 tes lulus** (`EmployeeDetailModal.test.tsx`, `KepegawaianScreen.test.tsx`, `KepegawaianTabs.test.tsx`, `usePortalLeaveActions.test.tsx`, `usePortalData.test.tsx`, `portalSecurityHardening.test.tsx`, bermock).
 - Graphify diperbarui: **15.966 node, 30.271 edge, 1.048 komunitas**. Disimpan sebagai commit lokal di `codex/portal-security-pentest` (belum push/merge/deploy).
+
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 197 Generalisasi Animasi Scroll-Hold & Fade ke Seluruh Tab Detail Pegawai Mobile
+
+- Menggeneralisasikan animasi transisi Opsi 1 di [EmployeeDetailModal.tsx](mobile/src/features/kepegawaian/EmployeeDetailModal.tsx) (`beginTransition`, `handleSectionInnerLayout`, `getAnimatedWrapStyle`) agar pembungkus utama seluruh tab (`detail-tab-body-wrap`) ikut memakai transisi scroll-hold `460 ms` + fade/slide `340 ms` saat berpindah `Biodata` <-> `Penugasan` <-> `Cuti`, dengan test tambahan di [EmployeeDetailModal.test.tsx](mobile/src/features/kepegawaian/__tests__/EmployeeDetailModal.test.tsx).
+- Verifikasi (`mobile/`): `npx tsc --noEmit`, `eslint --max-warnings=0`, Jest **3 suite / 11 tes lulus**; `graphify update .` -> **15.968 node, 30.273 edge, 1.034 komunitas**.
+
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 198 Pengecualian Libur Nasional & Cuti Bersama pada Perhitungan Hari Kerja Cuti (Backend, Web, Mobile)
+
+- Memperbarui [HolidayCalendarHelper.php](backend/app/Modules/Kepegawaian/Services/HolidayCalendarHelper.php), [LeaveType.php](backend/app/Modules/Kepegawaian/Models/LeaveType.php), [LeaveTypeController.php](backend/app/Modules/Kepegawaian/Controllers/LeaveTypeController.php), [EmployeeLeaveRequestController.php](backend/app/Modules/Kepegawaian/Controllers/EmployeeLeaveRequestController.php), [employee-helpers.ts](frontend/src/app/kepegawaian/_lib/employee-helpers.ts), [CatatSuratIzinModal.tsx](frontend/src/app/kepegawaian/cuti/_components/CatatSuratIzinModal.tsx), [EmployeeLeaveTab.tsx](frontend/src/app/kepegawaian/employees/_components/EmployeeLeaveTab.tsx), [LeaveRequestDialog.tsx](frontend/src/app/portal/_components/LeaveRequestDialog.tsx), dan [FormulirCutiModal.tsx](mobile/src/features/dashboard/FormulirCutiModal.tsx) agar perhitungan hari kerja cuti mengecualikan hari libur nasional, cuti bersama SKB, serta entri kustom DB `kpg_holidays` (`21–31 Des 2026` = `7` hari kerja).
+- Verifikasi: [LeaveHolidayDurationTest.php](backend/tests/Feature/LeaveHolidayDurationTest.php) (`1/1` tes, `9` asersi) + `PortalPersonalSecurityTest`/`MealAllowanceSecurityAndReconciliationTest`/`KepegawaianSecurityAuditTest` (`95/95` tes); Frontend `tsc --noEmit`, `eslint --max-warnings=0`, & runtime check `calculateLeaveDays` (`7`/`11`/`0`); Mobile `tsc --noEmit`, `eslint --max-warnings=0`, Jest **5 suite / 17 tes lulus**.
+- Dipisahkan menjadi commit tersendiri dan di-cherry-pick untuk perbaikan Cuti Backend + Web ke branch `fix/cuti-holidays` dari `origin/production-server` untuk PR ke `production-server`.

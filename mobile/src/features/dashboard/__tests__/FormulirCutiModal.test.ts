@@ -9,4 +9,11 @@ describe('calcLeaveDurationDays', () => {
     expect(calcLeaveDurationDays('2026-11-21', '2026-11-22', true)).toBe(0);
     expect(calcLeaveDurationDays('2026-11-23', '2026-11-20', true)).toBe(0);
   });
+
+  it('excludes national holidays and cuti bersama on working days while keeping calendar days', () => {
+    const decHolidays = ['2026-12-24', '2026-12-25'];
+    expect(calcLeaveDurationDays('2026-12-21', '2026-12-31', true, decHolidays)).toBe(7);
+    expect(calcLeaveDurationDays('2026-12-21', '2026-12-31', false, decHolidays)).toBe(11);
+    expect(calcLeaveDurationDays('2026-12-24', '2026-12-25', true, decHolidays)).toBe(0);
+  });
 });
