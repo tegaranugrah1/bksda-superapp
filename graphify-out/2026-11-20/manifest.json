@@ -1005,8 +1005,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Controllers/EmployeeController.php": {
-    "mtime": 1794920975.996619,
-    "ast_hash": "ce1c507a1b45126e7ba8bbf4155b239f",
+    "mtime": 1795136900.7515025,
+    "ast_hash": "ef0aff70727b79bd1e9585a792f67c4d",
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Controllers/EmployeeLeaveController.php": {
@@ -1055,8 +1055,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/SuratTugas/Controllers/AssignmentLetterController.php": {
-    "mtime": 1795059735.8804395,
-    "ast_hash": "79a3c7a5586ef876f95e26e8a97053ed",
+    "mtime": 1795136898.9974496,
+    "ast_hash": "0bae24253cfe8a5110c20ef376cf95b0",
     "semantic_hash": ""
   },
   "backend/app/Modules/SuratTugas/Migrations/2026_05_09_000001_create_st_assignment_letters_table.php": {
@@ -1110,8 +1110,8 @@
     "semantic_hash": "ef1cca231a7e138e45bb92c678384ebf"
   },
   "backend/app/Modules/SuratTugas/Models/AssignmentLetter.php": {
-    "mtime": 1794807728.20392,
-    "ast_hash": "cb00aaae66279efbf9a51e0d04d680ad",
+    "mtime": 1795136829.3282013,
+    "ast_hash": "b6b4867b1f2f9f83f5057463bb84b97d",
     "semantic_hash": ""
   },
   "backend/app/Modules/SuratTugas/Models/AssignmentLetterEmployee.php": {
@@ -2505,8 +2505,8 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/letter-utils.ts": {
-    "mtime": 1794984440.0704498,
-    "ast_hash": "efd5f86a95dafe1118f75f01d9012541",
+    "mtime": 1795137157.7457604,
+    "ast_hash": "4e34b04d91710d9021003098e37fe3b8",
     "semantic_hash": ""
   },
   "frontend/src/lib/utils.ts": {
@@ -3380,8 +3380,8 @@
     "semantic_hash": ""
   },
   "docs/HANDOFF.md": {
-    "mtime": 1795135330.3112922,
-    "ast_hash": "3e2999bc3b12f16f212bd4036fee000a",
+    "mtime": 1795137816.7949853,
+    "ast_hash": "a39febe3008b4d68b46df6cdc6be8073",
     "semantic_hash": ""
   },
   "docs/RUSTFS-GUIDE.md": {
@@ -4045,8 +4045,8 @@
     "semantic_hash": ""
   },
   "docs/progress.md": {
-    "mtime": 1795135328.4231691,
-    "ast_hash": "ad7e165f9c6347056edbbcca6cef1ebe",
+    "mtime": 1795137818.5198412,
+    "ast_hash": "2aba2e3557b88b5531a6bf815b1bc0d0",
     "semantic_hash": ""
   },
   "docs/security-remediation-plan.md": {
@@ -4930,23 +4930,23 @@
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/EmployeeAccessModal.tsx": {
-    "mtime": 1788919976.6106377,
-    "ast_hash": "6cae073160b987449c071517dad802b2",
+    "mtime": 1795137170.8157346,
+    "ast_hash": "7501433206f24da3c7ef9fa4eb66dc2b",
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/EmployeeDetailModal.tsx": {
-    "mtime": 1795136126.8371263,
-    "ast_hash": "4b934893b33a2939500dd4abb1e2c7f6",
+    "mtime": 1795138502.772427,
+    "ast_hash": "57d7a50065c98d82446763e5faa93727",
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/InboxSuratTugasScreen.tsx": {
-    "mtime": 1795100875.9349647,
-    "ast_hash": "7df4a7ac564c85ed06c1ce5958fd845a",
+    "mtime": 1795137154.742139,
+    "ast_hash": "8ab2bf27cff6a854fe9519102ae1fb45",
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/KepegawaianScreen.tsx": {
-    "mtime": 1795133167.0050068,
-    "ast_hash": "9ed957d76fcab08ea92e4016a56d6b6e",
+    "mtime": 1795137568.7385125,
+    "ast_hash": "d47f5e074a1287194203c17fda3baacb",
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/TambahPegawaiScreen.tsx": {
@@ -5080,8 +5080,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/KepegawaianDashboardScreen.tsx": {
-    "mtime": 1795099728.947053,
-    "ast_hash": "abd3d4cfd2ca6af4fedf035907137b7a",
+    "mtime": 1795137553.4849322,
+    "ast_hash": "4698417596f8b51e1622d41310c12b85",
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/employees/page.tsx": {
@@ -5125,8 +5125,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/SuratTugasTab.tsx": {
-    "mtime": 1794984463.676805,
-    "ast_hash": "ceb01aa30db56f6cecd92cea4e5c41f1",
+    "mtime": 1795137159.6098287,
+    "ast_hash": "b51f441efdb084e4385630a24f6ff4b9",
     "semantic_hash": ""
   },
   "frontend/src/app/bmn/_lib/asset-utils.ts": {
@@ -5795,8 +5795,8 @@
     "semantic_hash": ""
   },
   "progress.md": {
-    "mtime": 1795135326.6985896,
-    "ast_hash": "64420536af24ec705e97fec954888816",
+    "mtime": 1795137820.2158003,
+    "ast_hash": "f35ce1e59892f698f3677fbeaf63e465",
     "semantic_hash": ""
   },
   "frontend/public/assets/header-new.png": {
@@ -8405,8 +8405,8 @@
     "semantic_hash": ""
   },
   "backend/tests/Feature/StActorAcceptanceTest.php": {
-    "mtime": 1795059561.8354456,
-    "ast_hash": "3082cc64f913aa6c964fa363cf19c29b",
+    "mtime": 1795136923.7490337,
+    "ast_hash": "d3096f0a2ad2511ae7a6b6d769c584c7",
     "semantic_hash": ""
   },
   "backend/tests/Feature/StKepegawaianNotificationQueueTest.php": {
@@ -8415,8 +8415,8 @@
     "semantic_hash": ""
   },
   "backend/tests/Feature/StKepegawaianSecurityClosureTest.php": {
-    "mtime": 1794788974.4093275,
-    "ast_hash": "d8bf7d1950c1e8d438ae00db59a1c9d6",
+    "mtime": 1795136920.7944145,
+    "ast_hash": "47b61805ee0d0eb89eb49adfbdb32987",
     "semantic_hash": ""
   },
   "backend/tests/Feature/StLifecycleAcceptanceTest.php": {
@@ -9140,8 +9140,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalTasksTab.tsx": {
-    "mtime": 1795094139.4031715,
-    "ast_hash": "e7d70c048541ac110c9912d6071350b1",
+    "mtime": 1795137111.9402082,
+    "ast_hash": "749a57883af9fbe313ff8ff2458b7e3f",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/__tests__/usePortalData.test.tsx": {
@@ -9150,8 +9150,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/portalHelpers.ts": {
-    "mtime": 1795067223.7570808,
-    "ast_hash": "53868e0adbb0b4687b5373d5e9d63519",
+    "mtime": 1795137110.0891824,
+    "ast_hash": "a241342bdaedf4cc086f3b633fa27875",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/usePortalData.ts": {
@@ -9190,8 +9190,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalHomeTab.tsx": {
-    "mtime": 1795094216.5189793,
-    "ast_hash": "f91dd2a92995794d14ec7ebf24e43990",
+    "mtime": 1795137151.5226555,
+    "ast_hash": "07062045398041c8fb44a38dceedc8ba",
     "semantic_hash": ""
   },
   "mobile/src/features/dashboard/PortalLeaveModals.tsx": {
@@ -9305,13 +9305,13 @@
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/KepegawaianShell.tsx": {
-    "mtime": 1795133161.6373403,
-    "ast_hash": "8bdc44159ef485ecfa13f095cb13be58",
+    "mtime": 1795137115.2380023,
+    "ast_hash": "5bdf6768a06085326893e8f94b52cf83",
     "semantic_hash": ""
   },
   "mobile/src/navigation/__tests__/KepegawaianTabs.test.tsx": {
-    "mtime": 1795100523.816782,
-    "ast_hash": "60cf5603e03da16a38a661d3f941d38b",
+    "mtime": 1795137156.1541195,
+    "ast_hash": "d4520a4a63f4497541f23522a4204eee",
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/__tests__/KepegawaianScreen.test.tsx": {
@@ -9320,8 +9320,13 @@
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/__tests__/EmployeeDetailModal.test.tsx": {
-    "mtime": 1795136162.0542285,
-    "ast_hash": "55f854ddb2c0a62711e918164c3d312b",
+    "mtime": 1795138345.8559306,
+    "ast_hash": "e7596b0465552ab1def436fd51763b43",
+    "semantic_hash": ""
+  },
+  "mobile/src/features/dashboard/__tests__/PortalTasksTab.test.tsx": {
+    "mtime": 1795137366.8842359,
+    "ast_hash": "4f8c01518bebde92f7e81b26409c367c",
     "semantic_hash": ""
   }
 }

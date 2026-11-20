@@ -397,6 +397,9 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
     expect(pendingText).toContain("ST.10/PENGAJUAN/2026");
     expect(pendingText).not.toContain("ST.99/TEST/2026");
     expect(pendingText).not.toContain("ST.42/SELESAI/2026");
+    // No permanent excess whitespace below 1 card when not mid-scroll
+    const listWrapStyle = tree.root.findByProps({ testID: "detail-st-list-wrap" }).props.style;
+    expect(Number(listWrapStyle?.minHeight ?? 0)).toBe(0);
 
     // Filter to Berjalan -> hides completed and pending STs
     act(() => {

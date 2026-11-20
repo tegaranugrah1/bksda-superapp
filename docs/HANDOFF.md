@@ -3812,3 +3812,15 @@ Setelah semua command clean:
   - **Backend (`backend/`):** `php -l` (3 berkas PHP) bersih; `php artisan test` 5 suite (`StKepegawaianSecurityClosureTest`, `StActorAcceptanceTest`, `PortalPersonalSecurityTest`, `SuratTugasMobileListApiTest`, `SuratTugasPublicationRegressionTest`) — **123/123 tes lulus (2.125 asersi)**. *(Catatan: pada run sebelumnya `PortalNotificationLifecycleTest::test_kn_02_cancel_and_delete_keep_historical_notice_but_revoke_the_reference` baris 380 sempat gagal di modul Cuti yang tidak diubah dan tidak ikut di run ulang terakhir `123/123`.)*
   - **Batas cakupan:** Belum menjalankan build aplikasi penuh, Playwright E2E live, inspeksi piksel visual, atau pengujian perangkat fisik.
 - **Graphify & Status Git:** Graph kode diperbarui (`graphify update .`): **15.959 node, 30.253 edge, 1.042 komunitas**. Disimpan sebagai commit lokal pada `codex/portal-security-pentest`; belum push/merge/deploy.
+
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 195 Penghalusan Transisi & Scroll Filter Penugasan Detail Pegawai Mobile
+
+- **Konteks & Pendekatan:** Menghilangkan lonjakan scroll mendadak maupun ruang kosong berlebih ketika berpindah antar-filter Penugasan (`Semua` -> `Pengajuan`/`Berjalan`/`Selesai`) di [EmployeeDetailModal.tsx](mobile/src/features/kepegawaian/EmployeeDetailModal.tsx) ([EmployeeDetailModal.test.tsx](mobile/src/features/kepegawaian/__tests__/EmployeeDetailModal.test.tsx)) pada basis `0dcfbd69`.
+- **Mekanisme Transisi (`Opsi 1`):**
+  - Menghapus `minHeight` permanen sehingga filter dengan 1 atau 0 kartu tidak meninggalkan ruang kosong lebar di bagian bawah layar (`detail-st-list-wrap` ber-`minHeight: 0` saat idle).
+  - Saat pengguna sedang ter-scroll (`scrollOffsetRef > 0`) dan berpindah ke filter berdaftar lebih pendek, container sementara menahan tinggi alami sebelumnya (`stHoldMinHeight`) lalu `stScrollAnim` menjalankan `Animated.timing` **`460 ms`** (`Easing.inOut(Easing.cubic)`) yang menggerakkan `detailScrollRef.scrollTo({ y: nextY, animated: false })` tiap frame ke `targetMaxScroll`, bersamaan dengan fade + slide daftar **`340 ms`** (`opacity: 0.35 -> 1`, `translateY: 8 -> 0`, `Easing.out(Easing.cubic)`).
+  - `clearStHold()` melepaskan `minHeight` ke `0` hanya setelah easing 460 ms selesai (`finished`) atau saat pengguna menyentuh scroll (`onScrollBeginDrag`), disertai timer pengaman (`650 ms`) & cleanup unmount agar bebas memory leak maupun open handle.
+- **Verifikasi (`mobile/`):** `npx tsc --noEmit` exit `0`, `npx eslint src/features/kepegawaian/EmployeeDetailModal.tsx src/features/kepegawaian/__tests__/EmployeeDetailModal.test.tsx --max-warnings=0` exit `0`, Jest (`EmployeeDetailModal.test.tsx`, `KepegawaianScreen.test.tsx`, `KepegawaianTabs.test.tsx` `--no-cache`) — **3 suite / 9 tes lulus** (bermock; transisi visual dikonfirmasi langsung oleh pengguna).
+- **Graphify & Status Git:** Graph kode diperbarui (`graphify update .`): **15.961 node, 30.255 edge, 1.037 komunitas**. Disimpan sebagai commit lokal pada `codex/portal-security-pentest`; belum push/merge/deploy.

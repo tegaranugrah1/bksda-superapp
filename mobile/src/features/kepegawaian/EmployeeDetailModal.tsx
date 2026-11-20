@@ -10,6 +10,10 @@ import {
   TextInput,
   Image,
   ActivityIndicator,
+  Animated,
+  Easing,
+  Platform,
+  useWindowDimensions,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
@@ -298,10 +302,32 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
 }) => {
   const { colors, shadowXs } = useKepegawaianTheme();
   const { user } = useAuth();
+  const { height: windowHeight } = useWindowDimensions();
+  const [stFadeAnim] = useState(() => new Animated.Value(1));
+  const [stScrollAnim] = useState(() => new Animated.Value(0));
+  const [stHoldMinHeight, setStHoldMinHeight] = useState(0);
 
   const currentEmpId = employee?.id != null ? String(employee.id) : null;
   const fetchSeqRef = useRef(0);
   const previewSeqRef = useRef(0);
+  const detailScrollRef = useRef<ScrollView>(null);
+  const scrollOffsetRef = useRef(0);
+  const scrollViewportHeightRef = useRef(0);
+  const stSectionTopYRef = useRef(0);
+  const stListOffsetYRef = useRef(0);
+  const stNaturalHeightRef = useRef(0);
+  const stHoldPendingRef = useRef(false);
+  const stReleaseTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+
+  useEffect(
+    () => () => {
+      if (stReleaseTimerRef.current) clearTimeout(stReleaseTimerRef.current);
+      stScrollAnim.removeAllListeners();
+      stScrollAnim.stopAnimation();
+      stFadeAnim.stopAnimation();
+    },
+    [stFadeAnim, stScrollAnim]
+  );
 
   const [tabState, setTabState] = useState<{ forId: string | null; tab: DetailTab }>({
     forId: null,
@@ -452,14 +478,50 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       ? "biodata"
       : requestedTab;
 
+  const clearStHold = () => {
+    if (stReleaseTimerRef.current) {
+      clearTimeout(stReleaseTimerRef.current);
+      stReleaseTimerRef.current = null;
+    }
+    stScrollAnim.removeAllListeners();
+    stScrollAnim.stopAnimation();
+    stHoldPendingRef.current = false;
+    setStHoldMinHeight(0);
+  };
+
   const setActiveTab = (nextTab: DetailTab) => {
-    if (currentEmpId) setTabState({ forId: currentEmpId, tab: nextTab });
+    if (!currentEmpId) return;
+    clearStHold();
+    setTabState({ forId: currentEmpId, tab: nextTab });
   };
 
   const activeStFilter: StFilter =
     stFilterState.forId === currentEmpId ? stFilterState.filter : "all";
   const setActiveStFilter = (nextFilter: StFilter) => {
-    if (currentEmpId) setStFilterState({ forId: currentEmpId, filter: nextFilter });
+    if (!currentEmpId || nextFilter === activeStFilter) return;
+    if (stReleaseTimerRef.current) {
+      clearTimeout(stReleaseTimerRef.current);
+      stReleaseTimerRef.current = null;
+    }
+    stScrollAnim.removeAllListeners();
+    stScrollAnim.stopAnimation();
+    if (scrollOffsetRef.current > 0 && stNaturalHeightRef.current > 0) {
+      stHoldPendingRef.current = true;
+      setStHoldMinHeight(stNaturalHeightRef.current);
+      stReleaseTimerRef.current = setTimeout(clearStHold, 650);
+    } else {
+      stHoldPendingRef.current = false;
+      setStHoldMinHeight(0);
+    }
+    stFadeAnim.stopAnimation();
+    stFadeAnim.setValue(0);
+    Animated.timing(stFadeAnim, {
+      toValue: 1,
+      duration: 340,
+      easing: Easing.out(Easing.cubic),
+      useNativeDriver: Platform.OS !== "web",
+    }).start();
+    setStFilterState({ forId: currentEmpId, filter: nextFilter });
   };
   const activePreviewSt: PratinjauSuratTugasItem | null =
     previewState.forId === currentEmpId ? previewState.item : null;
@@ -625,6 +687,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   };
 
   const handleCloseDetail = () => {
+    clearStHold();
     previewSeqRef.current += 1;
     setPreviewState({ forId: null, item: null });
     onClose();
@@ -796,6 +859,15 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={handleCloseDetail}>
       <KepegawaianShell title="Detail Pegawai" onBackPress={handleCloseDetail}>
         <ScrollView
+          ref={detailScrollRef}
+          onLayout={(e) => {
+            scrollViewportHeightRef.current = e.nativeEvent.layout.height;
+          }}
+          onScroll={(e) => {
+            scrollOffsetRef.current = e.nativeEvent.contentOffset.y;
+          }}
+          onScrollBeginDrag={clearStHold}
+          scrollEventThrottle={16}
           contentContainerStyle={[
             styles.scrollContent,
             {
@@ -1083,7 +1155,12 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           ) : null}
 
           {activeTab === "penugasan" && canViewSensitive ? (
-            <View style={styles.stSectionWrap}>
+            <View
+              style={styles.stSectionWrap}
+              onLayout={(e) => {
+                stSectionTopYRef.current = e.nativeEvent.layout.y;
+              }}
+            >
               {isLoadingTabs ? (
                 <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
                   <View style={styles.panelStateBox}>
@@ -1143,6 +1220,57 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                     })}
                   </View>
 
+                  <Animated.View
+                    testID="detail-st-list-wrap"
+                    onLayout={(e) => {
+                      stListOffsetYRef.current = e.nativeEvent.layout.y;
+                    }}
+                    style={{
+                      minHeight: stHoldMinHeight,
+                      opacity: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [0.35, 1] }),
+                      transform: [
+                        { translateY: stFadeAnim.interpolate({ inputRange: [0, 1], outputRange: [8, 0] }) },
+                      ],
+                    }}
+                  >
+                    <View
+                      testID="detail-st-inner-wrap"
+                      onLayout={(e) => {
+                        const naturalH = e.nativeEvent.layout.height;
+                        stNaturalHeightRef.current = naturalH;
+                        if (!stHoldPendingRef.current) return;
+                        stHoldPendingRef.current = false;
+                        const viewportH = scrollViewportHeightRef.current || windowHeight;
+                        const contentBottom =
+                          stSectionTopYRef.current + stListOffsetYRef.current + naturalH + 40;
+                        const targetMaxScroll = Math.max(0, contentBottom - viewportH);
+                        const startY = scrollOffsetRef.current;
+                        if (startY > targetMaxScroll + 4) {
+                          if (stReleaseTimerRef.current) {
+                            clearTimeout(stReleaseTimerRef.current);
+                            stReleaseTimerRef.current = null;
+                          }
+                          stScrollAnim.removeAllListeners();
+                          stScrollAnim.stopAnimation();
+                          stScrollAnim.setValue(0);
+                          stScrollAnim.addListener(({ value }) => {
+                            const nextY = startY + (targetMaxScroll - startY) * value;
+                            detailScrollRef.current?.scrollTo({ y: nextY, animated: false });
+                          });
+                          stReleaseTimerRef.current = setTimeout(clearStHold, 650);
+                          Animated.timing(stScrollAnim, {
+                            toValue: 1,
+                            duration: 460,
+                            easing: Easing.inOut(Easing.cubic),
+                            useNativeDriver: false,
+                          }).start(({ finished }) => {
+                            if (finished) clearStHold();
+                          });
+                        } else {
+                          clearStHold();
+                        }
+                      }}
+                    >
                   {filteredAssignments.length === 0 ? (
                     <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
                       <View style={styles.panelStateBox}>
@@ -1244,6 +1372,8 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                       })}
                     </View>
                   )}
+                    </View>
+                  </Animated.View>
                 </>
               )}
             </View>
