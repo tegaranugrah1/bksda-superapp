@@ -3911,3 +3911,16 @@ Setelah semua command clean:
   - `applyIdentityFilters()` + `jsonLikeSql()` memperluas pencarian `nama_barang` ke `nama_barang`, `merk`, `tipe`, `merk_tipe`, dan `nama`, disertai subteks `merkTipePreview` di bawah kolom `Nama Barang`.
 - **Verifikasi & Status Git ([BmnLayoutAndSecurityRegressionTest.php](backend/tests/Feature/BmnLayoutAndSecurityRegressionTest.php)):**
   - `php -l` bersih; PHPUnit (`BmnLayoutAndSecurityRegressionTest`, `BmnMasterDataTest`, `BmnTagTest`, `NotificationBmnLifecycleTest`) **65/65 tes lolos (383 asersi)**; uji rolled-back PostgreSQL pada batch `01a1f74c-ef50-736a-8048-ed547abab822` (`umur_aset` `1606`, `sbsk` `1`, `select_updated` `249.6 ms` -> `1622` update + `28` baru, `clear_updated` `224.5 ms` -> `0` update + `28` baru); Frontend `node tests/bmn-assets-ui.cjs`, `node tests/bmn-detail-ui.cjs`, `npx tsc --noEmit`, `eslint --max-warnings=0` lulus; `graphify update .` -> **16.001 node, 30.375 edge, 1.031 komunitas**. Disimpan pada branch `fix/bmn-import-review-checkbox-perf`.
+
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 203 Optimasi Eksekusi `approve()` Import Review BMN & Reklasifikasi Lokal Kamera Udara → Drone (`c69c6c03`)
+
+- **Optimasi `approve()` Import Review BMN ([ImportReviewController.php](backend/app/Modules/Bmn/Controllers/ImportReviewController.php)):**
+  - Mengatasi fatal `Maximum execution time of 30 seconds exceeded` yang muncul sebagai error CORS di browser (`laravel.log` menunjukkan request terhenti di `Connection.php:608` sebelum middleware `HandleCors` sempat merespons).
+  - Mem-preload seluruh `Asset::withTrashed()` dengan `whereIn` (`$assetsById` dan `$existingByKodeNup`), mengganti ribuan `AssetUpdate::create()` satuan menjadi batch `AssetUpdate::insert($chunk)` (`100` baris/chunk), menghapus panggilan `$asset->fresh()` yang redundan sesudah `update()`, dan menambahkan `@set_time_limit(180)`.
+  - Verifikasi: uji rolled-back PostgreSQL langsung pada batch `01a1f7d1-6761-732f-ab9f-5b642ea73bf9` lulus (`status=200`, `updated=1617`, `12.390,3 ms`, `1.675` query); `php -l` bersih; PHPUnit **65/65 tes lolos (383 asersi)**; `graphify update .` -> **16.003 node, 30.377 edge, 1.063 komunitas**.
+- **Pembaruan Database BMN Lokal (`bksda-db` / `bksda_superapp`):**
+  - Menyimpan full snapshot pra-update di [backups/bmn-pre-approve-20261120-1553](backups/bmn-pre-approve-20261120-1553) (`bksda_superapp_pre_update.dump` & `.sql`).
+  - Batch `01a1f7d1-6761-732f-ab9f-5b642ea73bf9` selesai di-`approved` dari UI (`updated_at: 2026-11-20 16:00:58`).
+  - Menggabungkan `11` aset reklasifikasi **Kamera Udara** (`3060105047`, NUP `1`–`11`) ke kode **Drone** (`3060102167`, NUP `1`–`11`) dalam 1 transaksi atomik: memindahkan referensi `bmn_import_staging`, menghapus `11` duplikat sementara, memperbarui metadata November 2026 pada record kanonik (`2026-06-12`) sambil mempertahankan UUID, `#drone` tag, `foto_geotag_url`, `nup_lama`, serta mencatat `22` riwayat reklasifikasi di `bmn_asset_updates`. Hasil: `1.650` aset aktif (`3060105047 = 0`, `3060102167 = 16`).
