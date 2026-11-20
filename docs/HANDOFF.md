@@ -3939,3 +3939,22 @@ Setelah semua command clean:
   - Menambah dropdown `Tahun Perolehan`, `Date Modified`, `Urutkan`, serta panel collapsible `Filter Lanjutan` (rentang `Tahun Dari–Sampai`, rentang `Diubah Dari–Sampai`, `Kelengkapan Foto`, `Status Peminjaman`) dengan helper `buildFilterParams()`, sinkronisasi `searchParams`, `Reset Filter`, serta label `Diubah: ...` (`updated_at`) pada baris tabel & kartu grid.
 - **Verifikasi ([BmnLayoutAndSecurityRegressionTest.php](backend/tests/Feature/BmnLayoutAndSecurityRegressionTest.php)):**
   - `php -l` bersih; PHPUnit **66/66 tes lolos (416 asersi)**; uji Postgres lokal (`years=30`, `tahun_2026=41`, `2020–2026=818`, `with_photo=1607`, `without_photo=43`, `borrowed=2`, `code_asc=2010101002#1`); Frontend `node tests/bmn-assets-ui.cjs`, `node tests/bmn-detail-ui.cjs`, `npx tsc --noEmit`, dan `eslint --max-warnings=0` lulus; `graphify update .` -> **16.009 node, 30.390 edge, 1.034 komunitas**.
+
+
+
+
+## Pembaruan Sesi 20 November 2026 — Bagian 205 Paritas Penuh Inbox Cuti Mobile & Web, Aksi Minimalis 1 Baris, & Pratinjau Formulir/Surat Izin A4 Responsif (`a27e930d`)
+
+- **Mobile & Web Inbox Cuti ([InboxSuratCutiScreen.tsx](mobile/src/features/kepegawaian/screens/InboxSuratCutiScreen.tsx), [EditCutiModal.tsx](mobile/src/features/kepegawaian/components/EditCutiModal.tsx), [page.tsx](frontend/src/app/kepegawaian/cuti/page.tsx)):**
+  - Menyeragamkan format tanggal pelaksanaan cuti menjadi `"11 Nov 2026 s/d 13 Nov 2026"` (`formatDateIndo`) di Mobile dan tabel Web.
+  - Memindahkan filter tahun Mobile ke dropdown inline `[Semua Tahun ⌄]` di sebelah kolom pencarian agar tidak terpotong di bawah tab status.
+  - Menyeragamkan aksi per status di Mobile & Web (1 baris minimalis):
+    - **`PENGAJUAN`**: menampilkan 3 tombol seimbang + 1 tombol aksi (`[Setujui]`, `[Tolak]`, `[Form Cuti]`, `[•••]`) tanpa tombol `[Berkas ⌄]`.
+    - **`DISETUJUI`**: menampilkan `[Surat Izin (TTE) / Berkas (n) / + Berkas ⌄]`, `[Form Cuti]`, dan `[•••]`.
+    - **`DITOLAK`**: menampilkan `[Form Cuti]` dan `[•••]`.
+  - Melengkapi paritas fitur Inbox Cuti Mobile dengan Web: modal `Setujui & Terbitkan Surat Izin` (preview nomor `SI.{urut}/K.18/TU/PEG.11.01/B/{bln}/{thn}`, tanggal surat, catatan sisa cuti, lampiran scan opsional), modal `+ Catat SI`, modal `Naskah & Berkas Cuti` (lihat/upload/hapus scan formulir & surat izin), guard `canWrite`, dan field `nomor_pengajuan` + `calculateMasaKerja` pada [EditCutiModal.tsx](mobile/src/features/kepegawaian/components/EditCutiModal.tsx).
+- **Pratinjau Formulir Cuti & Surat Izin TTE A4 Proporsional ([FormulirCutiPrintModal.tsx](mobile/src/components/FormulirCutiPrintModal.tsx), [PratinjauSuratTugasModal.tsx](mobile/src/components/PratinjauSuratTugasModal.tsx)):**
+  - Menyelaraskan template `buildFormulirCutiHtml` dengan [FormulirCutiPrint.tsx](frontend/src/app/portal/_components/FormulirCutiPrint.tsx) Web terbaru (tabel V 5 kolom rata tanpa nested border, label dinamis `NIP`/`NIPPPK`, `Catatan Atasan` di bagian VII, tahun saldo cuti dari `tanggal_mulai`), menambahkan mode `surat_izin` (`buildSuratIzinCutiHtml` berkop resmi BKSDA & catatan BSrE), memperbaiki `<meta name="viewport">` (menghilangkan warning `"210mm"`), serta menambahkan skala kertas A4 proporsional (`794px` + CSS `zoom` berbasis lebar kontainer di `@media screen` dan skala `1` penuh di `@media print`).
+- **Verifikasi ([InboxSuratCutiScreen.test.tsx](mobile/src/features/kepegawaian/__tests__/InboxSuratCutiScreen.test.tsx)):**
+  - Mobile: `npx tsc --noEmit` (`0` error), `npx eslint --max-warnings=0` (`0` error/warning), `npx jest` (`InboxSuratCutiScreen.test.tsx`, `EmployeeDetailModal.test.tsx`, `KepegawaianTabs.test.tsx`) **3 suite / 13 tes lulus**.
+  - Web: `npx tsc --noEmit` (`0` error), `npx eslint src/app/kepegawaian/cuti/page.tsx --max-warnings=0` (`0` error/warning). Disimpan lokal di `codex/portal-security-pentest`.
