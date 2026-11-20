@@ -7,7 +7,15 @@ import { hasModule } from "@/lib/permissions";
 import type { User, Employee } from "@/types/auth";
 import type { PratinjauSuratTugasItem } from "@/components/PratinjauSuratTugasModal";
 import type { PortalViewProps, PortalServiceScreen } from "./portalViewTypes";
-import { getTonePalette, extractSuratTugasDalamRangka, formatDateIndo, formatSumberDanaLabel, isRunningSt, type ToneKey } from "./portalHelpers";
+import {
+  getTonePalette,
+  getPortalStStatusMeta,
+  extractSuratTugasDalamRangka,
+  formatDateIndo,
+  formatSumberDanaLabel,
+  isRunningSt,
+  type ToneKey,
+} from "./portalHelpers";
 import { formatAssetMerkTipe } from "./portalAssetHelpers";
 
 interface PortalHomeTabProps extends PortalViewProps {
@@ -377,11 +385,13 @@ export function PortalHomeTab({
 
             <View style={[styles.activeDutyHeader]}>
               {(() => {
-                const badge = getTonePalette(colors, isActiveDutyRunning ? "accent" : "neutral");
+                const stMeta = getPortalStStatusMeta(activeDutyItem, colors);
                 return (
-                  <View style={[styles.activeDutyBadge, { backgroundColor: badge.bg, borderColor: badge.border }]}>
-                    <Text style={[styles.activeDutyBadgeText, { color: badge.fg }]}>
-                      {isActiveDutyRunning ? "SEDANG DINAS" : "PENUGASAN"}
+                  <View style={[styles.activeDutyBadge, { backgroundColor: stMeta.tone.bg, borderColor: stMeta.tone.border }]}>
+                    <Text style={[styles.activeDutyBadgeText, { color: stMeta.tone.fg }]}>
+                      {stMeta.kind === "running" || stMeta.kind === "pending" || stMeta.kind === "completed"
+                        ? stMeta.label
+                        : "PENUGASAN"}
                     </Text>
                   </View>
                 );
@@ -420,7 +430,7 @@ export function PortalHomeTab({
 
             <View style={[styles.activeDutyFooterDivider, { borderTopColor: colors.glassBorder }]}>
               <Text style={[styles.activeDutyFooterCaption, { color: colors.textMuted }]} numberOfLines={1}>
-                Surat Tugas Resmi Diterbitkan
+                {isActiveDutyRunning ? "Surat Tugas Resmi Diterbitkan" : getPortalStStatusMeta(activeDutyItem, colors).caption}
               </Text>
               <View style={[styles.activeDutyFooterAction]}>
                 <Text style={[styles.seeAllText, { color: colors.accentFg }]}>Detail Penugasan</Text>

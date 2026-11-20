@@ -210,7 +210,19 @@ class StActorAcceptanceTest extends TestCase
             $this->asBearer($actor);
             $this->deniedRepresentations($letter, 403, 404);
         }
-        foreach (['draft', 'pending', 'rejected'] as $status) {
+        $letter->update(['status' => 'pending']);
+        foreach ([$creator, $participant] as $actor) {
+            $this->asBearer($actor);
+            $this->getJson('/api/surat-tugas/my')->assertOk()->assertJsonCount(1, 'data');
+            $this->getJson('/api/surat-tugas/my/'.$letter->id)->assertOk();
+            $this->fallback($letter);
+        }
+        foreach ([$stranger, $a7] as $actor) {
+            $this->asBearer($actor);
+            $this->getJson('/api/surat-tugas/my')->assertOk()->assertJsonCount(0, 'data');
+            $this->deniedRepresentations($letter, 403, 404);
+        }
+        foreach (['draft', 'rejected'] as $status) {
             $letter->update(['status' => $status]);
             $this->asBearer($creator);
             $this->getJson('/api/surat-tugas/my')->assertOk()->assertJsonCount(0, 'data');

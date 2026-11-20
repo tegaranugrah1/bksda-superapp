@@ -5,6 +5,7 @@ namespace App\Modules\SuratTugas\Models;
 use App\Jobs\ArchiveOfficialDocument;
 use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
+use App\Modules\Kepegawaian\Models\StExpenseTemplate;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -13,6 +14,7 @@ use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Http\UploadedFile;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class AssignmentLetter extends Model
@@ -20,6 +22,8 @@ class AssignmentLetter extends Model
     use HasUuids, SoftDeletes;
 
     public const OFFICIAL_STATUSES = ['approved', 'completed', 'published', 'diterbitkan'];
+
+    public const PORTAL_VISIBLE_STATUSES = ['approved', 'completed', 'published', 'diterbitkan', 'pending'];
 
     protected $table = 'st_assignment_letters';
 
@@ -115,6 +119,68 @@ class AssignmentLetter extends Model
     public function approver(): BelongsTo
     {
         return $this->belongsTo(User::class, 'approved_by');
+    }
+
+    public static function loadExpenseNamesByCode(): array
+    {
+        if (! Schema::hasTable('st_expense_templates')) {
+            return [];
+        }
+
+        $map = [];
+        foreach (StExpenseTemplate::withTrashed()->get(['code', 'name']) as $tpl) {
+            $code = strtolower(trim((string) $tpl->code));
+            $name = trim((string) $tpl->name);
+            if ($code !== '' && $name !== '') {
+                $map[$code] = $name;
+            }
+        }
+
+        return $map;
+    }
+
+    public function resolveSumberDanaLabel(?array $expenseNamesByCode = null): ?string
+    {
+        $raw = trim((string) ($this->sumber_dana ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+
+        $lower = strtolower($raw);
+        if ($lower === 'other') {
+            $other = trim((string) ($this->sumber_dana_other ?? ''));
+
+            return $other !== '' ? $other : 'Lainnya';
+        }
+
+        $expenseNamesByCode ??= static::loadExpenseNamesByCode();
+        if (isset($expenseNamesByCode[$lower])) {
+            return $expenseNamesByCode[$lower];
+        }
+
+        return match ($lower) {
+            'dipa' => 'DIPA Balai KSDA Kalimantan Timur (693614)',
+            'folu_nc23', 'folu' => 'Dana Hibah FOLU Net Sink 2030 (NC 2&3)',
+            'kideco', 'kja' => 'RKT Kerjasama PT Kideco Jaya Agung',
+            'multi_jayantara', 'mja' => 'RKT Kerjasama PT Multi Jayantara Abadi',
+            'cop' => 'Biaya Kerjasama COP (Centre for Orangutan Protection)',
+            'tjiwi_kimia' => 'Anggaran PKS PT Pabrik Kertas Tjiwi Kimia Tbk',
+            'bosf' => 'RKT Kerjasama Yayasan BOSF',
+            'can' => 'Biaya Kerjasama CAN (Conservation Action Network)',
+            'alert' => 'RKT Kerjasama ALeRT (Aliansi Lestari Rimba Terpadu)',
+            'dl1' => 'DL 1 / Tanpa Biaya',
+            default => $raw,
+        };
+    }
+
+    public static function attachSumberDanaLabels(array $letters, ?array $expenseNamesByCode = null): array
+    {
+        $expenseNamesByCode ??= static::loadExpenseNamesByCode();
+
+        return collect($letters)
+            ->each(fn (self $letter) => $letter->setAttribute('sumber_dana_label', $letter->resolveSumberDanaLabel($expenseNamesByCode)))
+            ->values()
+            ->all();
     }
 
     public function employees(): BelongsToMany

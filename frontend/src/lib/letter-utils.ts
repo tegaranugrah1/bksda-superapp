@@ -457,6 +457,22 @@ export function extractSuratTugasDalamRangka(text?: string | null, tempatTujuan?
   return result.charAt(0).toUpperCase() + result.slice(1);
 }
 
+const SUMBER_DANA_FULL_NAMES: Record<string, string> = {
+  dipa: "DIPA Balai KSDA Kalimantan Timur (693614)",
+  folu_nc23: "Dana Hibah FOLU Net Sink 2030 (NC 2&3)",
+  folu: "Dana Hibah FOLU Net Sink 2030 (NC 2&3)",
+  kideco: "RKT Kerjasama PT Kideco Jaya Agung",
+  kja: "Dana Kerjasama KJA",
+  multi_jayantara: "RKT Kerjasama PT Multi Jayantara Abadi",
+  mja: "Dana Kerjasama MJA",
+  cop: "Biaya Kerjasama COP (Centre for Orangutan Protection)",
+  tjiwi_kimia: "Anggaran PKS PT Pabrik Kertas Tjiwi Kimia Tbk",
+  bosf: "RKT Kerjasama Yayasan BOSF",
+  can: "Biaya Kerjasama CAN (Conservation Action Network)",
+  alert: "RKT Kerjasama ALeRT (Aliansi Lestari Rimba Terpadu)",
+  dl1: "DL 1 / Tanpa Biaya",
+};
+
 /**
  * Format label sumber dana Surat Tugas untuk tampilan Portal Web.
  */
@@ -468,8 +484,8 @@ export function formatSumberDanaLabel(
   if (sumberDanaLabel?.trim()) return sumberDanaLabel.trim();
   const raw = (sumberDana || "").trim();
   if (!raw) return "";
-  if (raw.toLowerCase() === "other") return (sumberDanaOther || "").trim() || "Lainnya";
-  if (raw.toLowerCase() === "dipa") return "DIPA";
-  if (raw.toLowerCase() === "dl1") return "DL 1 / Tidak ada biaya";
+  const lower = raw.toLowerCase();
+  if (lower === "other") return (sumberDanaOther || "").trim() || "Lainnya";
+  if (SUMBER_DANA_FULL_NAMES[lower]) return SUMBER_DANA_FULL_NAMES[lower];
   return raw;
 }

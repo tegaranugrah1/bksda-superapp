@@ -84,20 +84,32 @@ class StKepegawaianSecurityClosureTest extends TestCase
     {
         [$participant, $employee] = $this->actor();
         [$creator, $foreignEmployee] = $this->actor();
-        $pending = $this->letter($employee, ['created_by' => $creator->id, 'keterangan' => 'DUMMY_PENDING_PRIVATE']);
-        $published = $this->letter($employee, ['status' => 'approved', 'created_by' => $creator->id]);
+        $draft = $this->letter($employee, ['status' => 'draft', 'created_by' => $creator->id, 'keterangan' => 'DUMMY_DRAFT_PRIVATE']);
+        $pending = $this->letter($employee, ['status' => 'pending', 'sumber_dana' => 'folu_nc23', 'created_by' => $creator->id, 'keterangan' => 'DUMMY_PENDING_PRIVATE']);
+        $published = $this->letter($employee, ['status' => 'approved', 'sumber_dana' => 'dipa', 'created_by' => $creator->id]);
         Sanctum::actingAs($participant);
-        $this->getJson('/api/surat-tugas/my/'.$pending->id)->assertForbidden();
+        $this->getJson('/api/surat-tugas/my/'.$draft->id)->assertForbidden();
+        $myList = $this->getJson('/api/surat-tugas/my')->assertOk();
+        $this->assertEqualsCanonicalizing([$pending->id, $published->id], array_column($myList->json('data'), 'id'));
+        $this->assertStringNotContainsString('DUMMY_DRAFT_PRIVATE', $myList->getContent());
+        $this->assertStringNotContainsString('DUMMY_PENDING_PRIVATE', $myList->getContent());
+        $pendingShow = $this->getJson('/api/surat-tugas/my/'.$pending->id)->assertOk();
+        $this->assertStringNotContainsString('DUMMY_PENDING_PRIVATE', $pendingShow->getContent());
         $history = $this->getJson('/api/kepegawaian/employees/'.$employee->id.'/assignment-letters')->assertOk();
+        $this->assertStringNotContainsString('DUMMY_DRAFT_PRIVATE', $history->getContent());
         $this->assertStringNotContainsString('DUMMY_PENDING_PRIVATE', $history->getContent());
-        $this->assertSame([$published->id], array_column($history->json('data'), 'id'));
+        $this->assertEqualsCanonicalizing([$pending->id, $published->id], array_column($history->json('data'), 'id'));
+        $labels = array_column($history->json('data'), 'sumber_dana_label');
+        $this->assertContains('DIPA Balai KSDA Kalimantan Timur (693614)', $labels);
+        $this->assertContains('Dana Hibah FOLU Net Sink 2030 (NC 2&3)', $labels);
         $this->getJson('/api/kepegawaian/employees/'.$foreignEmployee->id.'/assignment-letters')->assertForbidden();
         Sanctum::actingAs($creator);
+        $this->getJson('/api/surat-tugas/my/'.$draft->id)->assertOk();
         $this->getJson('/api/surat-tugas/my/'.$pending->id)->assertOk();
         [$admin] = $this->actor('admin', ['kepegawaian']);
         Sanctum::actingAs($admin);
         $this->getJson('/api/kepegawaian/employees/'.$employee->id.'/assignment-letters')
-            ->assertOk()->assertJsonCount(2, 'data');
+            ->assertOk()->assertJsonCount(3, 'data');
     }
 
     public static function sharedPhotoCases(): array

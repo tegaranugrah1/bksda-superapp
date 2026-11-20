@@ -45,14 +45,29 @@ export function extractSuratTugasDalamRangka(text?: string | null, tempatTujuan?
   return result.charAt(0).toUpperCase() + result.slice(1);
 }
 
+const SUMBER_DANA_FULL_NAMES: Record<string, string> = {
+  dipa: "DIPA Balai KSDA Kalimantan Timur (693614)",
+  folu_nc23: "Dana Hibah FOLU Net Sink 2030 (NC 2&3)",
+  folu: "Dana Hibah FOLU Net Sink 2030 (NC 2&3)",
+  kideco: "RKT Kerjasama PT Kideco Jaya Agung",
+  kja: "Dana Kerjasama KJA",
+  multi_jayantara: "RKT Kerjasama PT Multi Jayantara Abadi",
+  mja: "Dana Kerjasama MJA",
+  cop: "Biaya Kerjasama COP (Centre for Orangutan Protection)",
+  tjiwi_kimia: "Anggaran PKS PT Pabrik Kertas Tjiwi Kimia Tbk",
+  bosf: "RKT Kerjasama Yayasan BOSF",
+  can: "Biaya Kerjasama CAN (Conservation Action Network)",
+  alert: "RKT Kerjasama ALeRT (Aliansi Lestari Rimba Terpadu)",
+  dl1: "DL 1 / Tanpa Biaya",
+};
+
 export function formatSumberDanaLabel(item: any): string {
   if (item?.sumber_dana_label) return String(item.sumber_dana_label).trim();
   const raw = String(item?.sumber_dana || "").trim();
   if (!raw) return "";
   const lower = raw.toLowerCase();
   if (lower === "other") return String(item?.sumber_dana_other || "Lainnya").trim();
-  if (lower === "dipa") return "DIPA";
-  if (lower === "dl1") return "DL 1 / Tidak ada biaya";
+  if (SUMBER_DANA_FULL_NAMES[lower]) return SUMBER_DANA_FULL_NAMES[lower];
   return raw;
 }
 
@@ -72,11 +87,96 @@ export function formatDateIndo(dateStr?: string | null): string {
   return dateStr;
 }
 
-export const isRunningSt = (item?: { status?: string | null; kategori?: string | null } | null) =>
-  item?.status === "approved" || item?.status === "SEDANG DINAS" || item?.kategori === "running";
+export const isCompletedSt = (item?: { status?: string | null; kategori?: string | null } | null) => {
+  if (item?.kategori === "completed") return true;
+  const status = String(item?.status || "").toLowerCase();
+  return status === "completed" || status.includes("selesai");
+};
 
-export const isCompletedSt = (item?: { status?: string | null; kategori?: string | null } | null) =>
-  item?.status === "completed" || item?.kategori === "completed";
+export const isRunningSt = (item?: { status?: string | null; kategori?: string | null } | null) => {
+  if (isCompletedSt(item)) return false;
+  if (item?.kategori === "running") return true;
+  const status = String(item?.status || "").toLowerCase();
+  return (
+    status === "approved" ||
+    status === "published" ||
+    status === "diterbitkan" ||
+    status.includes("berjalan") ||
+    status.includes("dinas") ||
+    status.includes("terbit")
+  );
+};
+
+export const isPendingSt = (item?: { status?: string | null } | null) => {
+  const status = String(item?.status || "").toLowerCase();
+  return status === "pending" || status.includes("pengajuan") || status.includes("menunggu");
+};
+
+export function getPortalStStatusMeta(
+  item: any,
+  colors: ThemeColors
+): {
+  kind: "completed" | "running" | "pending" | "rejected" | "draft" | "other";
+  label: string;
+  caption: string;
+  tone: ReturnType<typeof getTonePalette>;
+  showDot: boolean;
+} {
+  if (isCompletedSt(item)) {
+    const noReport = item?.has_laporan === false || item?.sertakan_laporan === false;
+    return {
+      kind: "completed",
+      label: noReport ? "SELESAI" : "SELESAI & LAPOR",
+      caption: noReport ? "Penugasan Selesai" : "Laporan Pelaksanaan Terunggah ✓",
+      tone: getTonePalette(colors, "success"),
+      showDot: false,
+    };
+  }
+  if (isRunningSt(item)) {
+    return {
+      kind: "running",
+      label: "SEDANG DINAS",
+      caption: "SPPD Aktif",
+      tone: getTonePalette(colors, "accent"),
+      showDot: true,
+    };
+  }
+  if (isPendingSt(item)) {
+    return {
+      kind: "pending",
+      label: "PENGAJUAN",
+      caption: "Menunggu Persetujuan",
+      tone: getTonePalette(colors, "warning"),
+      showDot: false,
+    };
+  }
+  const status = String(item?.status || "").toLowerCase();
+  if (status === "rejected" || status === "ditolak") {
+    return {
+      kind: "rejected",
+      label: "DITOLAK",
+      caption: "Pengajuan Ditolak",
+      tone: getTonePalette(colors, "danger"),
+      showDot: false,
+    };
+  }
+  if (status === "draft") {
+    return {
+      kind: "draft",
+      label: "DRAF",
+      caption: "Belum Diajukan",
+      tone: getTonePalette(colors, "neutral"),
+      showDot: false,
+    };
+  }
+  return {
+    kind: "other",
+    label: String(item?.status || "PENUGASAN").toUpperCase(),
+    caption: "Surat Tugas",
+    tone: getTonePalette(colors, "neutral"),
+    showDot: false,
+  };
+}
 
 export function getLeaveStatusMeta(req: any): {
   kind: "rejected" | "approved" | "verified" | "pending";

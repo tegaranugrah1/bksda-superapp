@@ -25,10 +25,113 @@ import {
 } from "./KepegawaianShell";
 import { useAuth } from "../auth/AuthProvider";
 import { apiClient } from "../../lib/api/client";
-import { formatDateIndo, getLeaveStatusMeta, getTonePalette } from "../dashboard/portalHelpers";
+import {
+  extractSuratTugasDalamRangka,
+  formatDateIndo,
+  formatSumberDanaLabel,
+  getLeaveStatusMeta,
+  getPortalStStatusMeta,
+  getTonePalette,
+  isCompletedSt,
+  isPendingSt,
+  isRunningSt,
+} from "../dashboard/portalHelpers";
 import { resolveMobilePhotoUrl } from "../dashboard/portalAssetHelpers";
+import {
+  PratinjauSuratTugasModal,
+  type PratinjauSuratTugasItem,
+} from "../../components/PratinjauSuratTugasModal";
 
 type DetailTab = "biodata" | "penugasan" | "cuti";
+type StFilter = "all" | "pending" | "running" | "completed";
+type PickerMode = "pangkat" | "unit" | "sub" | null;
+
+const JENIS_OPTIONS: { value: EmployeeCategory; label: string }[] = [
+  { value: "PNS", label: "PNS" },
+  { value: "PPPK", label: "PPPK" },
+  { value: "MMP", label: "MMP" },
+];
+
+const PANGKAT_PNS_OPTIONS = [
+  "Juru Muda (I/a)",
+  "Juru Muda Tingkat I (I/b)",
+  "Juru (I/c)",
+  "Juru Tingkat I (I/d)",
+  "Pengatur Muda (II/a)",
+  "Pengatur Muda Tingkat I (II/b)",
+  "Pengatur (II/c)",
+  "Pengatur Tingkat I (II/d)",
+  "Penata Muda (III/a)",
+  "Penata Muda Tingkat I (III/b)",
+  "Penata (III/c)",
+  "Penata Tingkat I (III/d)",
+  "Pembina (IV/a)",
+  "Pembina Tingkat I (IV/b)",
+  "Pembina Utama Muda (IV/c)",
+  "Pembina Utama Madya (IV/d)",
+  "Pembina Utama (IV/e)",
+];
+
+const PANGKAT_PPPK_OPTIONS = Array.from({ length: 17 }, (_, i) => {
+  const numerals = ["I", "II", "III", "IV", "V", "VI", "VII", "VIII", "IX", "X", "XI", "XII", "XIII", "XIV", "XV", "XVI", "XVII"];
+  return `PPPK Golongan ${numerals[i]}`;
+});
+
+interface MasterLocation {
+  id: string;
+  name: string;
+  code?: string | null;
+  parent_id?: string | null;
+  location_type?: string | null;
+  unit_kerja?: string | null;
+  parent?: { id: string; name: string } | null;
+}
+
+function isParentLocation(loc: MasterLocation): boolean {
+  return loc.location_type === "balai" || loc.location_type === "seksi" || (!loc.parent_id && loc.location_type !== "room" && loc.location_type !== "resor");
+}
+
+function resolveLocationIds(
+  locations: MasterLocation[],
+  locationId: string | null | undefined,
+  unitName: string,
+  resorName?: string
+): { parentId: string | null; childId: string | null; unitLabel: string; resorLabel: string } {
+  const matched =
+    (locationId ? locations.find((l) => l.id === locationId) : undefined) ||
+    (resorName
+      ? locations.find(
+          (l) =>
+            l.name.toLowerCase() === resorName.toLowerCase() ||
+            (l.code && l.code.toLowerCase() === resorName.toLowerCase())
+        )
+      : undefined) ||
+    locations.find(
+      (l) =>
+        isParentLocation(l) &&
+        (l.name.toLowerCase() === unitName.toLowerCase() ||
+          String(l.unit_kerja || "").toLowerCase() === unitName.toLowerCase())
+    );
+
+  if (!matched) {
+    return { parentId: null, childId: null, unitLabel: unitName, resorLabel: resorName || "" };
+  }
+  if (matched.parent_id) {
+    const parent = locations.find((l) => l.id === matched.parent_id);
+    return {
+      parentId: matched.parent_id,
+      childId: matched.id,
+      unitLabel: parent?.name || matched.parent?.name || unitName,
+      resorLabel: matched.name,
+    };
+  }
+  return {
+    parentId: matched.id,
+    childId: null,
+    unitLabel: matched.name,
+    resorLabel: resorName || "",
+  };
+}
 
 interface EmployeeDetailModalProps {
   visible: boolean;
@@ -49,12 +152,6 @@ interface EmployeeDetailModalProps {
     isActive?: boolean;
   } | null;
   onEmployeeUpdated?: () => void;
-}
-
-interface MasterLocation {
-  id: string;
-  name: string;
-  parent?: { id: string; name: string } | null;
 }
 
 interface DetailSnapshot {
@@ -204,10 +301,22 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
 
   const currentEmpId = employee?.id != null ? String(employee.id) : null;
   const fetchSeqRef = useRef(0);
+  const previewSeqRef = useRef(0);
 
   const [tabState, setTabState] = useState<{ forId: string | null; tab: DetailTab }>({
     forId: null,
     tab: "biodata",
+  });
+  const [stFilterState, setStFilterState] = useState<{ forId: string | null; filter: StFilter }>({
+    forId: null,
+    filter: "all",
+  });
+  const [previewState, setPreviewState] = useState<{
+    forId: string | null;
+    item: PratinjauSuratTugasItem | null;
+  }>({
+    forId: null,
+    item: null,
   });
   const [detailState, setDetailState] = useState<DetailSnapshot>({
     forId: null,
@@ -223,14 +332,19 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const [isResettingPassword, setIsResettingPassword] = useState(false);
 
   // Edit form states
+  const [editJenis, setEditJenis] = useState<EmployeeCategory>("PNS");
   const [editNama, setEditNama] = useState("");
   const [editNip, setEditNip] = useState("");
   const [editJabatan, setEditJabatan] = useState("");
   const [editWorkUnit, setEditWorkUnit] = useState("");
-  const [editLocationId, setEditLocationId] = useState<string | null>(null);
+  const [editResor, setEditResor] = useState("");
+  const [editParentId, setEditParentId] = useState<string | null>(null);
+  const [editChildId, setEditChildId] = useState<string | null>(null);
   const [editRankGrade, setEditRankGrade] = useState("");
   const [editEmail, setEditEmail] = useState("");
   const [editTelepon, setEditTelepon] = useState("");
+  const [activePicker, setActivePicker] = useState<PickerMode>(null);
+  const [pickerSearch, setPickerSearch] = useState("");
   const [masterLocations, setMasterLocations] = useState<MasterLocation[]>([]);
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
 
@@ -268,14 +382,30 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     };
   }, [visible, currentEmpId, canWrite, actorUsername, employee]);
 
+  const editLocationSeedRef = useRef<{
+    locationId: string | null;
+    unitName: string;
+    resorName?: string;
+  }>({ locationId: null, unitName: "" });
+
   useEffect(() => {
     if (!editModalVisible) return;
     let cancelled = false;
     apiClient
       .get<any>("/locations?active_only=1")
       .then((res) => {
-        if (!cancelled) {
-          setMasterLocations(Array.isArray(res.data?.data) ? res.data.data : []);
+        if (cancelled) return;
+        const rows: MasterLocation[] = Array.isArray(res.data?.data) ? res.data.data : [];
+        setMasterLocations(rows);
+        const seed = editLocationSeedRef.current;
+        if (rows.length > 0 && seed.unitName) {
+          const resolved = resolveLocationIds(rows, seed.locationId, seed.unitName, seed.resorName);
+          if (resolved.parentId) {
+            setEditParentId((prev) => prev || resolved.parentId);
+            setEditChildId((prev) => prev || resolved.childId);
+            setEditWorkUnit((prev) => prev || resolved.unitLabel);
+            setEditResor((prev) => prev || resolved.resorLabel);
+          }
         }
       })
       .catch(() => {});
@@ -326,6 +456,27 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     if (currentEmpId) setTabState({ forId: currentEmpId, tab: nextTab });
   };
 
+  const activeStFilter: StFilter =
+    stFilterState.forId === currentEmpId ? stFilterState.filter : "all";
+  const setActiveStFilter = (nextFilter: StFilter) => {
+    if (currentEmpId) setStFilterState({ forId: currentEmpId, filter: nextFilter });
+  };
+  const activePreviewSt: PratinjauSuratTugasItem | null =
+    previewState.forId === currentEmpId ? previewState.item : null;
+
+  const assignments = currentTabData.assignments;
+  const pendingAssignments = assignments.filter(isPendingSt);
+  const runningAssignments = assignments.filter(isRunningSt);
+  const completedAssignments = assignments.filter(isCompletedSt);
+  const filteredAssignments =
+    activeStFilter === "pending"
+      ? pendingAssignments
+      : activeStFilter === "running"
+      ? runningAssignments
+      : activeStFilter === "completed"
+      ? completedAssignments
+      : assignments;
+
   const photoUrl = photoFailedForId === currentEmpId ? null : resolveMobilePhotoUrl(freshDetail?.foto_url);
   const avatarInitial = (displayName.charAt(0) || "P").toUpperCase();
 
@@ -345,17 +496,62 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       ? getTonePalette(colors, "danger")
       : getTonePalette(colors, "neutral");
 
+  const parentLocations = masterLocations
+    .filter(isParentLocation)
+    .sort((a, b) => {
+      if (a.location_type === "balai" && b.location_type !== "balai") return -1;
+      if (a.location_type !== "balai" && b.location_type === "balai") return 1;
+      return a.name.localeCompare(b.name, "id");
+    });
+
+  const childLocations = editParentId
+    ? masterLocations
+        .filter((l) => !isParentLocation(l) && l.parent_id === editParentId)
+        .sort((a, b) => a.name.localeCompare(b.name, "id"))
+    : [];
+
+  const handleSelectJenis = (nextJenis: EmployeeCategory) => {
+    setEditJenis(nextJenis);
+    if (nextJenis === "MMP") {
+      setEditRankGrade("");
+      return;
+    }
+    const validList = nextJenis === "PPPK" ? PANGKAT_PPPK_OPTIONS : PANGKAT_PNS_OPTIONS;
+    if (!validList.includes(editRankGrade)) {
+      setEditRankGrade("");
+    }
+  };
+
   const handleOpenEdit = () => {
+    const locId = freshDetail?.location_id ?? employee.locationId ?? null;
+    editLocationSeedRef.current = {
+      locationId: locId,
+      unitName: placement.unitName,
+      resorName: placement.resorName,
+    };
+    const resolved =
+      masterLocations.length > 0
+        ? resolveLocationIds(masterLocations, locId, placement.unitName, placement.resorName)
+        : {
+            parentId: null,
+            childId: null,
+            unitLabel: placement.unitName,
+            resorLabel: placement.resorName || "",
+          };
+
+    setEditJenis(category);
     setEditNama(displayName);
     setEditNip(displayNip === "-" ? "" : displayNip);
     setEditJabatan(displayPosition === "-" ? "" : displayPosition);
-    setEditWorkUnit(
-      placement.resorName ? `${placement.unitName} • ${placement.resorName}` : placement.unitName
-    );
-    setEditLocationId(freshDetail?.location_id ?? employee.locationId ?? null);
-    setEditRankGrade(displayRank === "-" ? "" : displayRank);
+    setEditParentId(resolved.parentId);
+    setEditChildId(resolved.childId);
+    setEditWorkUnit(resolved.unitLabel);
+    setEditResor(resolved.resorLabel);
+    setEditRankGrade(category === "MMP" || displayRank === "-" ? "" : displayRank);
     setEditEmail(displayEmail);
     setEditTelepon(displayTelepon);
+    setActivePicker(null);
+    setPickerSearch("");
     setEditModalVisible(true);
   };
 
@@ -364,16 +560,30 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       Alert.alert("Perhatian", "Silakan masukkan Nama Lengkap Pegawai.");
       return;
     }
+    if (editJenis !== "MMP" && !editNip.trim()) {
+      Alert.alert("Perhatian", `Silakan masukkan ${editJenis === "PPPK" ? "NIPPPK" : "NIP"} pegawai.`);
+      return;
+    }
 
     setIsSubmittingEdit(true);
     try {
+      const targetNip =
+        editJenis === "MMP"
+          ? editNip.trim().toUpperCase().startsWith("MMP-")
+            ? editNip.trim()
+            : ""
+          : editNip.trim();
+      const targetLocationId = editChildId || editParentId || null;
+
       await apiClient.put(`/kepegawaian/employees/${employee.id}`, {
+        jenis_pegawai: editJenis,
         nama_lengkap: editNama.trim(),
-        nip: editNip.trim(),
-        jabatan: editJabatan.trim(),
-        satuan_kerja: editWorkUnit.trim(),
-        ...(editLocationId ? { location_id: editLocationId } : {}),
-        ...(!isMmp ? { pangkat_golongan: editRankGrade.trim() } : {}),
+        nip: targetNip,
+        jabatan: editJabatan.trim() || null,
+        satuan_kerja: editWorkUnit.trim() || null,
+        resor: editResor.trim() || null,
+        location_id: targetLocationId,
+        pangkat_golongan: editJenis === "MMP" ? null : editRankGrade.trim() || null,
         email: editEmail.trim() || null,
         telepon: editTelepon.trim() || null,
       });
@@ -411,6 +621,30 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
       );
     } finally {
       setIsResettingPassword(false);
+    }
+  };
+
+  const handleCloseDetail = () => {
+    previewSeqRef.current += 1;
+    setPreviewState({ forId: null, item: null });
+    onClose();
+  };
+
+  const handleOpenStPreview = async (st: any) => {
+    if (!st || !currentEmpId) return;
+    const reqEmpId = currentEmpId;
+    const seq = ++previewSeqRef.current;
+    setPreviewState({ forId: reqEmpId, item: st as PratinjauSuratTugasItem });
+    if (!st.id) return;
+    try {
+      const response = await apiClient.get<{ data?: PratinjauSuratTugasItem }>(
+        `/surat-tugas/${encodeURIComponent(String(st.id))}`
+      );
+      if (seq === previewSeqRef.current && response.data?.data) {
+        setPreviewState({ forId: reqEmpId, item: response.data.data });
+      }
+    } catch {
+      // Tetap tampilkan ringkasan ST saat detail lengkap gagal diambil
     }
   };
 
@@ -559,8 +793,8 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   ];
 
   return (
-    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={onClose}>
-      <KepegawaianShell title="Detail Pegawai" onBackPress={onClose}>
+    <Modal visible={visible} animationType="slide" transparent={false} onRequestClose={handleCloseDetail}>
+      <KepegawaianShell title="Detail Pegawai" onBackPress={handleCloseDetail}>
         <ScrollView
           contentContainerStyle={[
             styles.scrollContent,
@@ -849,78 +1083,170 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           ) : null}
 
           {activeTab === "penugasan" && canViewSensitive ? (
-            <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-              <View style={[styles.panelHeader, { borderBottomColor: colors.glassBorder }]}>
-                <Text style={[styles.panelTitle, { color: colors.textDark }]}>Riwayat Penugasan (Surat Tugas)</Text>
-              </View>
-
+            <View style={styles.stSectionWrap}>
               {isLoadingTabs ? (
-                <View style={styles.panelStateBox}>
-                  <ActivityIndicator size="small" color={colors.accentFg} />
-                </View>
+                <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+                  <View style={styles.panelStateBox}>
+                    <ActivityIndicator size="small" color={colors.accentFg} />
+                  </View>
+                </GlassCard>
               ) : currentTabData.assignmentsError ? (
-                <Text style={[styles.errorMessageText, { color: colors.dangerFg }]}>
-                  {currentTabData.assignmentsError}
-                </Text>
-              ) : currentTabData.assignments.length === 0 ? (
-                <View style={styles.panelStateBox}>
-                  <Ionicons name="document-text-outline" size={26} color={colors.textMuted} />
-                  <Text style={[styles.emptyStateText, { color: colors.textMuted }]}>
-                    Belum ada riwayat surat tugas tercatat.
+                <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+                  <Text style={[styles.errorMessageText, { color: colors.dangerFg }]}>
+                    {currentTabData.assignmentsError}
                   </Text>
-                </View>
+                </GlassCard>
               ) : (
-                <View style={styles.itemList}>
-                  {currentTabData.assignments.map((st: any, idx: number) => {
-                    const stStatus = String(st.status || "DITERBITKAN").toUpperCase();
-                    const stTone = getTonePalette(
-                      colors,
-                      stStatus === "DITOLAK" || stStatus === "REJECTED"
-                        ? "danger"
-                        : stStatus === "SELESAI" || stStatus === "COMPLETED"
-                        ? "success"
-                        : "accent"
-                    );
-                    return (
-                      <View
-                        key={st.id ?? idx}
-                        style={[styles.subItemCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
-                      >
-                        <View style={styles.subItemTop}>
-                          <View style={[styles.codePill, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
-                            <Text style={[styles.codePillText, { color: colors.accentFg }]} numberOfLines={1}>
-                              {st.nomor_surat || st.nomor || "Belum bernomor"}
-                            </Text>
-                          </View>
-                          <View style={[styles.miniStatusPill, { backgroundColor: stTone.bg, borderColor: stTone.border }]}>
-                            <Text style={[styles.miniStatusText, { color: stTone.fg }]}>{stStatus}</Text>
-                          </View>
-                        </View>
-                        <Text style={[styles.subItemTitle, { color: colors.textDark }]} numberOfLines={3}>
-                          {st.maksud_tujuan || st.nama_kegiatan || st.kegiatan || "Penugasan kedinasan"}
-                        </Text>
-                        <View style={styles.subItemMetaRow}>
-                          <Ionicons name="calendar-outline" size={13} color={colors.textMuted} />
-                          <Text style={[styles.subItemMetaText, { color: colors.textMuted }]}>
-                            {st.tanggal_mulai
-                              ? `${formatDateIndo(st.tanggal_mulai)} – ${formatDateIndo(st.tanggal_selesai || st.tanggal_mulai)}`
-                              : "-"}
+                <>
+                  <View
+                    style={[
+                      styles.stFilterBar,
+                      { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                      shadowXs,
+                    ]}
+                  >
+                    {(
+                      [
+                        { key: "all", label: `Semua (${assignments.length})` },
+                        { key: "pending", label: `Pengajuan (${pendingAssignments.length})` },
+                        { key: "running", label: `Berjalan (${runningAssignments.length})` },
+                        { key: "completed", label: `Selesai (${completedAssignments.length})` },
+                      ] as { key: StFilter; label: string }[]
+                    ).map((seg) => {
+                      const isSegActive = activeStFilter === seg.key;
+                      return (
+                        <TouchableOpacity
+                          key={seg.key}
+                          testID={`detail-st-filter-${seg.key}`}
+                          style={[
+                            styles.stFilterBtn,
+                            isSegActive && { backgroundColor: colors.accentSolid },
+                          ]}
+                          onPress={() => setActiveStFilter(seg.key)}
+                          activeOpacity={0.75}
+                          accessibilityRole="button"
+                          accessibilityState={{ selected: isSegActive }}
+                        >
+                          <Text
+                            style={[
+                              styles.stFilterText,
+                              { color: isSegActive ? colors.accentOnSolid : colors.textSecondary },
+                            ]}
+                            numberOfLines={1}
+                            adjustsFontSizeToFit
+                            minimumFontScale={0.78}
+                          >
+                            {seg.label}
                           </Text>
-                        </View>
-                        {st.tempat_tujuan ? (
-                          <View style={styles.subItemMetaRow}>
-                            <Ionicons name="location-outline" size={13} color={colors.textMuted} />
-                            <Text style={[styles.subItemMetaText, { color: colors.textMuted }]} numberOfLines={1}>
-                              {st.tempat_tujuan}
-                            </Text>
-                          </View>
-                        ) : null}
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+
+                  {filteredAssignments.length === 0 ? (
+                    <GlassCard style={[styles.tabPanel, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+                      <View style={styles.panelStateBox}>
+                        <Ionicons name="document-text-outline" size={26} color={colors.textMuted} />
+                        <Text style={[styles.emptyStateText, { color: colors.textMuted }]}>
+                          {assignments.length === 0
+                            ? "Belum ada riwayat surat tugas tercatat."
+                            : activeStFilter === "pending"
+                            ? "Tidak ada surat tugas berstatus pengajuan."
+                            : activeStFilter === "running"
+                            ? "Tidak ada surat tugas yang sedang berjalan."
+                            : "Belum ada riwayat surat tugas selesai."}
+                        </Text>
                       </View>
-                    );
-                  })}
-                </View>
+                    </GlassCard>
+                  ) : (
+                    <View style={styles.itemList}>
+                      {filteredAssignments.map((st: any, idx: number) => {
+                        const meta = getPortalStStatusMeta(st, colors);
+                        const rawMaksud = st.maksud_tujuan || st.nama_kegiatan || st.kegiatan;
+                        const dalamRangka = extractSuratTugasDalamRangka(rawMaksud, st.tempat_tujuan);
+                        const sumberDana = formatSumberDanaLabel(st);
+                        return (
+                          <TouchableOpacity
+                            key={st.id ?? idx}
+                            testID={`detail-st-card-${st.id ?? idx}`}
+                            activeOpacity={0.8}
+                            onPress={() => void handleOpenStPreview(st)}
+                            accessibilityRole="button"
+                            style={[
+                              styles.stCard,
+                              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                              shadowXs,
+                            ]}
+                          >
+                            <View style={styles.stCardHeader}>
+                              <View
+                                style={[
+                                  styles.stStatusBadge,
+                                  { backgroundColor: meta.tone.bg, borderColor: meta.tone.border },
+                                ]}
+                              >
+                                {meta.showDot ? (
+                                  <View style={[styles.stStatusDot, { backgroundColor: meta.tone.fg }]} />
+                                ) : null}
+                                <Text style={[styles.stStatusText, { color: meta.tone.fg }]}>
+                                  {meta.label}
+                                </Text>
+                              </View>
+                              <Text style={[styles.stNomorText, { color: colors.textMuted }]} numberOfLines={1}>
+                                {st.nomor_surat || st.nomor || "Belum bernomor"}
+                              </Text>
+                            </View>
+
+                            <Text style={[styles.stTitle, { color: colors.textDark }]} numberOfLines={3}>
+                              {dalamRangka || rawMaksud || "Penugasan kedinasan"}
+                            </Text>
+
+                            <View style={styles.stMetaStack}>
+                              <View style={styles.subItemMetaRow}>
+                                <Ionicons name="calendar-outline" size={14} color={colors.textMuted} />
+                                <Text style={[styles.stMetaText, { color: colors.textSecondary }]}>
+                                  {st.tanggal_mulai
+                                    ? `${formatDateIndo(st.tanggal_mulai)} – ${formatDateIndo(st.tanggal_selesai || st.tanggal_mulai)}`
+                                    : "-"}
+                                </Text>
+                              </View>
+                              {st.tempat_tujuan ? (
+                                <View style={styles.subItemMetaRow}>
+                                  <Ionicons name="location-outline" size={14} color={colors.textMuted} />
+                                  <Text style={[styles.stMetaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                                    {st.tempat_tujuan}
+                                  </Text>
+                                </View>
+                              ) : null}
+                              {sumberDana ? (
+                                <View style={styles.subItemMetaRow}>
+                                  <Ionicons name="wallet-outline" size={14} color={colors.textMuted} />
+                                  <Text style={[styles.stMetaText, { color: colors.textSecondary }]} numberOfLines={1}>
+                                    {sumberDana}
+                                  </Text>
+                                </View>
+                              ) : null}
+                            </View>
+
+                            <View style={[styles.stFooter, { borderTopColor: colors.glassBorder }]}>
+                              <Text style={[styles.stFooterCaption, { color: colors.textMuted }]} numberOfLines={1}>
+                                {meta.caption}
+                              </Text>
+                              <View style={styles.stFooterAction}>
+                                <Text style={[styles.stFooterActionText, { color: colors.accentFg }]}>
+                                  Lihat Surat
+                                </Text>
+                                <Ionicons name="chevron-forward" size={14} color={colors.accentFg} />
+                              </View>
+                            </View>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
+                </>
               )}
-            </GlassCard>
+            </View>
           ) : null}
 
           {activeTab === "cuti" && !isMmp && canViewSensitive ? (
@@ -1050,161 +1376,396 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           />
         ) : null}
 
-        {/* Modal Edit Data Pegawai */}
+        <PratinjauSuratTugasModal
+          visible={Boolean(activePreviewSt)}
+          data={activePreviewSt}
+          onClose={() => {
+            previewSeqRef.current += 1;
+            setPreviewState({ forId: null, item: null });
+          }}
+        />
+
+        {/* Modal Edit Data Pegawai (+ Built-in Scrollable Pickers without Nested Modals) */}
         <Modal
           visible={editModalVisible}
           animationType="slide"
           transparent
-          onRequestClose={() => setEditModalVisible(false)}
+          onRequestClose={() => (activePicker ? setActivePicker(null) : setEditModalVisible(false))}
         >
           <View style={styles.modalOverlay}>
             <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-              <View style={styles.modalHeader}>
-                <Text style={[styles.modalTitle, { color: colors.textDark }]}>Edit Identitas Pegawai</Text>
-                <TouchableOpacity
-                  onPress={() => setEditModalVisible(false)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Tutup form edit"
-                  hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
-                >
-                  <Ionicons name="close" size={20} color={colors.textMuted} />
-                </TouchableOpacity>
-              </View>
-
-              <ScrollView style={{ maxHeight: 400 }} showsVerticalScrollIndicator={false}>
-                {[
-                  { label: "Nama Lengkap & Gelar", value: editNama, onChange: setEditNama, placeholder: "Nama pegawai" },
-                  {
-                    label: isMmp ? "Kode / Username MMP" : "NIP / NIPPPK",
-                    value: editNip,
-                    onChange: setEditNip,
-                    placeholder: isMmp ? "MMP-001" : "18 digit NIP",
-                  },
-                  { label: "Jabatan", value: editJabatan, onChange: setEditJabatan, placeholder: "Jabatan resmi" },
-                ].map((item) => (
-                  <View key={item.label} style={styles.inputGroup}>
-                    <Text style={[styles.label, { color: colors.textSecondary }]}>{item.label}</Text>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
-                      ]}
-                      placeholder={item.placeholder}
-                      placeholderTextColor={colors.textMuted}
-                      value={item.value}
-                      onChangeText={item.onChange}
-                    />
-                  </View>
-                ))}
-
-                <View style={styles.inputGroup}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Unit Kerja / Seksi</Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
-                    ]}
-                    value={editWorkUnit}
-                    onChangeText={(txt) => {
-                      setEditWorkUnit(txt);
-                      setEditLocationId(null);
-                    }}
-                  />
-                  {masterLocations.length > 0 ? (
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 8 }}>
-                      {masterLocations.map((loc) => {
-                        const label = loc.parent ? `${loc.parent.name} • ${loc.name}` : loc.name;
-                        const selected = editLocationId === loc.id;
-                        return (
-                          <TouchableOpacity
-                            key={loc.id}
-                            onPress={() => {
-                              setEditLocationId(loc.id);
-                              setEditWorkUnit(label);
-                            }}
-                            style={[
-                              styles.locationChip,
-                              {
-                                borderColor: selected ? colors.accentSolid : colors.glassBorder,
-                                backgroundColor: selected ? colors.accentSoft : colors.surfaceMuted,
+              {activePicker ? (
+                (() => {
+                  const pickerMeta =
+                    activePicker === "pangkat"
+                      ? {
+                          title: `Pilih Pangkat (${editJenis})`,
+                          emptyText: "Pangkat tidak ditemukan.",
+                          items: [
+                            {
+                              key: "__none__",
+                              label: "— Kosongkan Pangkat —",
+                              selected: !editRankGrade,
+                              onSelect: () => {
+                                setEditRankGrade("");
+                                setActivePicker(null);
                               },
-                            ]}
-                          >
-                            <Text
+                            },
+                            ...(editJenis === "PPPK" ? PANGKAT_PPPK_OPTIONS : PANGKAT_PNS_OPTIONS).map((opt) => ({
+                              key: opt,
+                              label: opt,
+                              selected: editRankGrade === opt,
+                              onSelect: () => {
+                                setEditRankGrade(opt);
+                                setActivePicker(null);
+                              },
+                            })),
+                          ],
+                        }
+                      : activePicker === "unit"
+                      ? {
+                          title: "Pilih Unit Kerja / Seksi",
+                          emptyText: "Data unit kerja belum tersedia.",
+                          items: parentLocations.map((loc) => ({
+                            key: loc.id,
+                            label: loc.name,
+                            selected: editParentId === loc.id,
+                            onSelect: () => {
+                              setEditParentId(loc.id);
+                              setEditChildId(null);
+                              setEditWorkUnit(loc.name);
+                              setEditResor("");
+                              setActivePicker(null);
+                            },
+                          })),
+                        }
+                      : {
+                          title: "Pilih Sub Bagian / Resor",
+                          emptyText: "Tidak ada sub bagian / resor untuk unit ini.",
+                          items: [
+                            {
+                              key: "__main__",
+                              label: "— Kantor Utama / Tanpa Sub Bagian —",
+                              selected: !editChildId && !editResor,
+                              onSelect: () => {
+                                setEditChildId(null);
+                                setEditResor("");
+                                setActivePicker(null);
+                              },
+                            },
+                            ...childLocations.map((child) => ({
+                              key: child.id,
+                              label: child.name,
+                              selected: editChildId === child.id,
+                              onSelect: () => {
+                                setEditChildId(child.id);
+                                setEditResor(child.name);
+                                setActivePicker(null);
+                              },
+                            })),
+                          ],
+                        };
+
+                  const filteredItems = pickerMeta.items.filter((it) =>
+                    it.label.toLowerCase().includes(pickerSearch.trim().toLowerCase())
+                  );
+
+                  return (
+                    <>
+                      <View style={styles.modalHeader}>
+                        <TouchableOpacity
+                          testID="edit-picker-back-btn"
+                          style={styles.pickerBackBtn}
+                          onPress={() => setActivePicker(null)}
+                          accessibilityRole="button"
+                          accessibilityLabel="Kembali ke form edit"
+                        >
+                          <Ionicons name="arrow-back" size={18} color={colors.textDark} />
+                          <Text style={[styles.modalTitle, { color: colors.textDark }]} numberOfLines={1}>
+                            {pickerMeta.title}
+                          </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          onPress={() => {
+                            setActivePicker(null);
+                            setEditModalVisible(false);
+                          }}
+                          accessibilityRole="button"
+                          accessibilityLabel="Tutup form edit"
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                        >
+                          <Ionicons name="close" size={20} color={colors.textMuted} />
+                        </TouchableOpacity>
+                      </View>
+
+                      <View
+                        style={[
+                          styles.pickerSearchBox,
+                          { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                        ]}
+                      >
+                        <Ionicons name="search-outline" size={15} color={colors.textMuted} />
+                        <TextInput
+                          style={[styles.pickerSearchInput, { color: colors.textDark }]}
+                          placeholder="Cari pilihan..."
+                          placeholderTextColor={colors.textMuted}
+                          value={pickerSearch}
+                          onChangeText={setPickerSearch}
+                        />
+                      </View>
+
+                      <ScrollView style={styles.pickerScroll} showsVerticalScrollIndicator>
+                        {filteredItems.length === 0 ? (
+                          <Text style={[styles.emptyStateText, { color: colors.textMuted, paddingVertical: 20 }]}>
+                            {pickerMeta.emptyText}
+                          </Text>
+                        ) : (
+                          filteredItems.map((item) => (
+                            <TouchableOpacity
+                              key={item.key}
+                              testID={`edit-picker-item-${item.key}`}
                               style={[
-                                styles.locationChipText,
-                                { color: selected ? colors.accentFg : colors.textSecondary },
+                                styles.pickerRow,
+                                {
+                                  borderColor: item.selected ? colors.accentSoftBorder : colors.glassBorder,
+                                  backgroundColor: item.selected ? colors.accentSoft : colors.surfaceMuted,
+                                },
                               ]}
+                              onPress={item.onSelect}
+                              activeOpacity={0.75}
                             >
-                              {label}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
-                  ) : null}
-                </View>
-
-                {!isMmp ? (
-                  <View style={styles.inputGroup}>
-                    <Text style={[styles.label, { color: colors.textSecondary }]}>Pangkat / Golongan</Text>
-                    <TextInput
-                      style={[
-                        styles.input,
-                        { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
-                      ]}
-                      value={editRankGrade}
-                      onChangeText={setEditRankGrade}
-                    />
+                              <Text
+                                style={[
+                                  styles.pickerRowText,
+                                  { color: item.selected ? colors.accentFg : colors.textDark },
+                                ]}
+                              >
+                                {item.label}
+                              </Text>
+                              {item.selected ? (
+                                <Ionicons name="checkmark-circle" size={18} color={colors.accentFg} />
+                              ) : null}
+                            </TouchableOpacity>
+                          ))
+                        )}
+                      </ScrollView>
+                    </>
+                  );
+                })()
+              ) : (
+                <>
+                  <View style={styles.modalHeader}>
+                    <Text style={[styles.modalTitle, { color: colors.textDark }]}>Edit Identitas Pegawai</Text>
+                    <TouchableOpacity
+                      onPress={() => setEditModalVisible(false)}
+                      accessibilityRole="button"
+                      accessibilityLabel="Tutup form edit"
+                      hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                    >
+                      <Ionicons name="close" size={20} color={colors.textMuted} />
+                    </TouchableOpacity>
                   </View>
-                ) : null}
 
-                <View style={styles.inputGroup}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Email</Text>
-                  <TextInput
+                  <ScrollView style={{ maxHeight: 420 }} showsVerticalScrollIndicator={false}>
+                    {/* Kategori Pegawai (PNS / PPPK / MMP) */}
+                    <View style={styles.inputGroup}>
+                      <Text style={[styles.label, { color: colors.textSecondary }]}>Kategori Pegawai</Text>
+                      <View style={styles.jenisRow}>
+                        {JENIS_OPTIONS.map((opt) => {
+                          const selected = editJenis === opt.value;
+                          return (
+                            <TouchableOpacity
+                              key={opt.value}
+                              testID={`edit-jenis-${opt.value}`}
+                              style={[
+                                styles.jenisChip,
+                                {
+                                  backgroundColor: selected ? colors.accentSolid : colors.surfaceMuted,
+                                  borderColor: selected ? colors.accentSolid : colors.glassBorder,
+                                },
+                              ]}
+                              onPress={() => handleSelectJenis(opt.value)}
+                              activeOpacity={0.8}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected }}
+                            >
+                              <Text
+                                style={[
+                                  styles.jenisChipText,
+                                  { color: selected ? colors.accentOnSolid : colors.textSecondary },
+                                ]}
+                              >
+                                {opt.label}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    </View>
+
+                    {[
+                      { label: "Nama Lengkap & Gelar", value: editNama, onChange: setEditNama, placeholder: "Nama pegawai" },
+                      {
+                        label: editJenis === "MMP" ? "Kode / Username MMP" : editJenis === "PPPK" ? "NIPPPK" : "NIP",
+                        value: editNip,
+                        onChange: setEditNip,
+                        placeholder: editJenis === "MMP" ? "Kosongkan untuk generate MMP-xxx" : "18 digit angka",
+                      },
+                      { label: "Jabatan", value: editJabatan, onChange: setEditJabatan, placeholder: "Jabatan resmi" },
+                    ].map((item) => (
+                      <View key={item.label} style={styles.inputGroup}>
+                        <Text style={[styles.label, { color: colors.textSecondary }]}>{item.label}</Text>
+                        <TextInput
+                          style={[
+                            styles.input,
+                            { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                          ]}
+                          placeholder={item.placeholder}
+                          placeholderTextColor={colors.textMuted}
+                          value={item.value}
+                          onChangeText={item.onChange}
+                        />
+                      </View>
+                    ))}
+
+                    {editJenis !== "MMP" ? (
+                      <View style={styles.inputGroup}>
+                        <Text style={[styles.label, { color: colors.textSecondary }]}>Pangkat / Golongan</Text>
+                        <TouchableOpacity
+                          testID="edit-open-pangkat-picker"
+                          style={[
+                            styles.pickerTrigger,
+                            { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                          ]}
+                          onPress={() => {
+                            setPickerSearch("");
+                            setActivePicker("pangkat");
+                          }}
+                          activeOpacity={0.75}
+                          accessibilityRole="button"
+                        >
+                          <Text
+                            style={[
+                              styles.pickerTriggerText,
+                              { color: editRankGrade ? colors.textDark : colors.textMuted },
+                            ]}
+                            numberOfLines={1}
+                          >
+                            {editRankGrade || "Pilih Pangkat / Golongan..."}
+                          </Text>
+                          <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+                        </TouchableOpacity>
+                      </View>
+                    ) : null}
+
+                    <View style={styles.inputGroup}>
+                      <Text style={[styles.label, { color: colors.textSecondary }]}>Unit Kerja / Seksi</Text>
+                      <TouchableOpacity
+                        testID="edit-open-unit-picker"
+                        style={[
+                          styles.pickerTrigger,
+                          { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                        ]}
+                        onPress={() => {
+                          setPickerSearch("");
+                          setActivePicker("unit");
+                        }}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                      >
+                        <Text
+                          style={[
+                            styles.pickerTriggerText,
+                            { color: editWorkUnit ? colors.textDark : colors.textMuted },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {editWorkUnit || "Pilih Unit Kerja / Seksi..."}
+                        </Text>
+                        <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.inputGroup}>
+                      <Text style={[styles.label, { color: colors.textSecondary }]}>Sub Bagian / Resor</Text>
+                      <TouchableOpacity
+                        testID="edit-open-sub-picker"
+                        disabled={!editParentId}
+                        style={[
+                          styles.pickerTrigger,
+                          { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                          !editParentId && { opacity: 0.55 },
+                        ]}
+                        onPress={() => {
+                          setPickerSearch("");
+                          setActivePicker("sub");
+                        }}
+                        activeOpacity={0.75}
+                        accessibilityRole="button"
+                      >
+                        <Text
+                          style={[
+                            styles.pickerTriggerText,
+                            { color: editResor ? colors.textDark : colors.textMuted },
+                          ]}
+                          numberOfLines={1}
+                        >
+                          {!editParentId
+                            ? "Pilih Unit Kerja terlebih dahulu"
+                            : editResor || "Utama / Tanpa Sub Bagian"}
+                        </Text>
+                        <Ionicons name="chevron-down" size={16} color={colors.textMuted} />
+                      </TouchableOpacity>
+                    </View>
+
+                    <View style={styles.inputGroup}>
+                      <Text style={[styles.label, { color: colors.textSecondary }]}>Email</Text>
+                      <TextInput
+                        style={[
+                          styles.input,
+                          { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                        ]}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        value={editEmail}
+                        onChangeText={setEditEmail}
+                      />
+                    </View>
+
+                    <View style={styles.inputGroup}>
+                      <Text style={[styles.label, { color: colors.textSecondary }]}>Telepon / WhatsApp</Text>
+                      <TextInput
+                        style={[
+                          styles.input,
+                          { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                        ]}
+                        keyboardType="phone-pad"
+                        value={editTelepon}
+                        onChangeText={setEditTelepon}
+                      />
+                    </View>
+                  </ScrollView>
+
+                  <TouchableOpacity
+                    testID="detail-save-edit-btn"
+                    disabled={isSubmittingEdit}
                     style={[
-                      styles.input,
-                      { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                      styles.saveEditBtn,
+                      { backgroundColor: colors.accentSolid },
+                      isSubmittingEdit && { opacity: 0.6 },
                     ]}
-                    keyboardType="email-address"
-                    autoCapitalize="none"
-                    value={editEmail}
-                    onChangeText={setEditEmail}
-                  />
-                </View>
-
-                <View style={styles.inputGroup}>
-                  <Text style={[styles.label, { color: colors.textSecondary }]}>Telepon / WhatsApp</Text>
-                  <TextInput
-                    style={[
-                      styles.input,
-                      { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
-                    ]}
-                    keyboardType="phone-pad"
-                    value={editTelepon}
-                    onChangeText={setEditTelepon}
-                  />
-                </View>
-              </ScrollView>
-
-              <TouchableOpacity
-                testID="detail-save-edit-btn"
-                disabled={isSubmittingEdit}
-                style={[
-                  styles.saveEditBtn,
-                  { backgroundColor: colors.accentSolid },
-                  isSubmittingEdit && { opacity: 0.6 },
-                ]}
-                onPress={() => void handleSaveEdit()}
-                activeOpacity={0.85}
-                accessibilityRole="button"
-              >
-                {isSubmittingEdit ? (
-                  <ActivityIndicator color={colors.accentOnSolid} size="small" />
-                ) : (
-                  <Text style={[styles.saveEditText, { color: colors.accentOnSolid }]}>Simpan Perubahan</Text>
-                )}
-              </TouchableOpacity>
+                    onPress={() => void handleSaveEdit()}
+                    activeOpacity={0.85}
+                    accessibilityRole="button"
+                  >
+                    {isSubmittingEdit ? (
+                      <ActivityIndicator color={colors.accentOnSolid} size="small" />
+                    ) : (
+                      <Text style={[styles.saveEditText, { color: colors.accentOnSolid }]}>Simpan Perubahan</Text>
+                    )}
+                  </TouchableOpacity>
+                </>
+              )}
             </GlassCard>
           </View>
         </Modal>
@@ -1259,7 +1820,7 @@ const styles = StyleSheet.create({
   },
   avatarInitial: {
     fontSize: 26,
-    fontWeight: "800",
+    fontWeight: "700",
   },
   statusDot: {
     position: "absolute",
@@ -1272,7 +1833,7 @@ const styles = StyleSheet.create({
   },
   profileName: {
     fontSize: 17,
-    fontWeight: "800",
+    fontWeight: "700",
     lineHeight: 22,
     textAlign: "center",
     marginBottom: 8,
@@ -1295,7 +1856,7 @@ const styles = StyleSheet.create({
   },
   pillBadgeText: {
     fontSize: 11,
-    fontWeight: "800",
+    fontWeight: "600",
     letterSpacing: 0.3,
   },
   nipChip: {
@@ -1306,7 +1867,7 @@ const styles = StyleSheet.create({
   },
   nipChipText: {
     fontSize: 12.5,
-    fontWeight: "700",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
   infoList: {
@@ -1339,7 +1900,7 @@ const styles = StyleSheet.create({
   },
   infoLabel: {
     fontSize: 10.5,
-    fontWeight: "700",
+    fontWeight: "600",
     textTransform: "uppercase",
     letterSpacing: 0.4,
   },
@@ -1351,12 +1912,12 @@ const styles = StyleSheet.create({
   },
   bankBadgeText: {
     fontSize: 10,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   infoValue: {
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: "700",
+    fontWeight: "500",
   },
   infoMutedItalic: {
     fontStyle: "italic",
@@ -1389,7 +1950,7 @@ const styles = StyleSheet.create({
   },
   adminActionText: {
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   metricGrid: {
     flexDirection: "row",
@@ -1413,7 +1974,7 @@ const styles = StyleSheet.create({
   },
   metricLabel: {
     fontSize: 10,
-    fontWeight: "800",
+    fontWeight: "600",
     letterSpacing: 0.4,
   },
   metricIconBox: {
@@ -1426,7 +1987,7 @@ const styles = StyleSheet.create({
   },
   metricValue: {
     fontSize: 16,
-    fontWeight: "800",
+    fontWeight: "700",
     marginBottom: 2,
     fontVariant: ["tabular-nums"],
   },
@@ -1455,7 +2016,7 @@ const styles = StyleSheet.create({
   },
   tabBtnText: {
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   tabBadge: {
     borderRadius: RADIUS.pill,
@@ -1464,7 +2025,7 @@ const styles = StyleSheet.create({
   },
   tabBadgeText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
   tabPanel: {
@@ -1481,8 +2042,8 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   panelTitle: {
-    fontSize: 14.5,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "600",
   },
   inlineEditBtn: {
     flexDirection: "row",
@@ -1495,7 +2056,7 @@ const styles = StyleSheet.create({
   },
   inlineEditText: {
     fontSize: 11.5,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   fieldStack: {
     gap: 8,
@@ -1508,13 +2069,13 @@ const styles = StyleSheet.create({
   },
   fieldLabel: {
     fontSize: 10,
-    fontWeight: "800",
+    fontWeight: "600",
     letterSpacing: 0.4,
     marginBottom: 2,
   },
   fieldValue: {
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "500",
   },
   panelStateBox: {
     paddingVertical: 24,
@@ -1545,18 +2106,6 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     gap: 8,
   },
-  codePill: {
-    flexShrink: 1,
-    borderWidth: 1,
-    borderRadius: 6,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
-  },
-  codePillText: {
-    fontSize: 11,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
-  },
   miniStatusPill: {
     borderWidth: 1,
     borderRadius: RADIUS.pill,
@@ -1565,12 +2114,12 @@ const styles = StyleSheet.create({
   },
   miniStatusText: {
     fontSize: 10,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   subItemTitle: {
     fontSize: 13,
     lineHeight: 18,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   subItemMetaRow: {
     flexDirection: "row",
@@ -1580,6 +2129,103 @@ const styles = StyleSheet.create({
   subItemMetaText: {
     flex: 1,
     fontSize: 11.5,
+  },
+  stSectionWrap: {
+    marginBottom: 4,
+  },
+  stFilterBar: {
+    flexDirection: "row",
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 4,
+    gap: 4,
+    marginBottom: 12,
+  },
+  stFilterBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 6,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stFilterText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  stCard: {
+    borderWidth: 1,
+    borderRadius: 16,
+    padding: 15,
+    gap: 10,
+  },
+  stCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  stStatusBadge: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingVertical: 3,
+    paddingHorizontal: 9,
+  },
+  stStatusDot: {
+    width: 6,
+    height: 6,
+    borderRadius: 3,
+  },
+  stStatusText: {
+    fontSize: 10,
+    fontWeight: "600",
+    letterSpacing: 0.3,
+  },
+  stNomorText: {
+    flexShrink: 1,
+    fontSize: 11,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+    textAlign: "right",
+  },
+  stTitle: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  stMetaStack: {
+    gap: 5,
+  },
+  stMetaText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: "500",
+  },
+  stFooter: {
+    borderTopWidth: 1,
+    paddingTop: 10,
+    marginTop: 2,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  stFooterCaption: {
+    flex: 1,
+    fontSize: 11.5,
+    fontWeight: "500",
+  },
+  stFooterAction: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 3,
+  },
+  stFooterActionText: {
+    fontSize: 12,
+    fontWeight: "600",
   },
   leaveQuotaGrid: {
     flexDirection: "row",
@@ -1594,12 +2240,12 @@ const styles = StyleSheet.create({
   },
   leaveQuotaValue: {
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "700",
     fontVariant: ["tabular-nums"],
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
     justifyContent: "center",
     paddingHorizontal: 16,
   },
@@ -1615,15 +2261,15 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   modalTitle: {
-    fontSize: 16.5,
-    fontWeight: "800",
+    fontSize: 16,
+    fontWeight: "600",
   },
   inputGroup: {
     marginBottom: 12,
   },
   label: {
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "600",
     marginBottom: 5,
   },
   input: {
@@ -1633,16 +2279,76 @@ const styles = StyleSheet.create({
     height: 44,
     fontSize: 13.5,
   },
-  locationChip: {
-    borderWidth: 1,
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    marginRight: 6,
+  jenisRow: {
+    flexDirection: "row",
+    gap: 8,
   },
-  locationChipText: {
-    fontSize: 11.5,
-    fontWeight: "700",
+  jenisChip: {
+    flex: 1,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingVertical: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  jenisChipText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+  },
+  pickerTrigger: {
+    borderWidth: 1,
+    borderRadius: RADIUS.input,
+    paddingHorizontal: 12,
+    height: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  pickerTriggerText: {
+    flex: 1,
+    fontSize: 13.5,
+    fontWeight: "500",
+  },
+  pickerBackBtn: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    marginRight: 8,
+  },
+  pickerSearchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: RADIUS.input,
+    paddingHorizontal: 12,
+    height: 40,
+    marginBottom: 10,
+  },
+  pickerSearchInput: {
+    flex: 1,
+    fontSize: 13,
+  },
+  pickerScroll: {
+    maxHeight: 340,
+  },
+  pickerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 11,
+    marginBottom: 8,
+    gap: 8,
+  },
+  pickerRowText: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "500",
   },
   saveEditBtn: {
     marginTop: 8,
@@ -1653,6 +2359,6 @@ const styles = StyleSheet.create({
   },
   saveEditText: {
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "600",
   },
 });

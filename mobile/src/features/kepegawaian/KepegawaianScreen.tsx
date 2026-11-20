@@ -689,8 +689,8 @@ const styles = StyleSheet.create({
     marginBottom: 14,
   },
   mainTitle: {
-    fontWeight: "800",
-    letterSpacing: -0.4,
+    fontWeight: "700",
+    letterSpacing: -0.3,
     marginBottom: 4,
   },
   mainSub: {
@@ -801,7 +801,7 @@ const styles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontSize: 15,
-    fontWeight: "800",
+    fontWeight: "600",
     lineHeight: 20,
   },
   categoryBadge: {
@@ -813,12 +813,12 @@ const styles = StyleSheet.create({
   },
   categoryBadgeText: {
     fontSize: 10.5,
-    fontWeight: "800",
+    fontWeight: "600",
     letterSpacing: 0.4,
   },
   empNip: {
     fontSize: 13.5,
-    fontWeight: "700",
+    fontWeight: "600",
     fontVariant: ["tabular-nums"],
   },
   employeeCardFooter: {

@@ -33,6 +33,23 @@ jest.mock("@/features/kepegawaian/EmployeeAccessModal", () => ({
   EmployeeAccessModal: () => null,
 }));
 
+const mockPratinjauModalSpy = jest.fn();
+jest.mock("@/components/PratinjauSuratTugasModal", () => {
+  const React = require("react");
+  const { View, Text } = require("react-native");
+  return {
+    PratinjauSuratTugasModal: (props: any) => {
+      mockPratinjauModalSpy(props);
+      if (!props.visible) return null;
+      return React.createElement(
+        View,
+        { testID: "mock-pratinjau-st-modal" },
+        React.createElement(Text, null, props.data?.nomor_surat || "")
+      );
+    },
+  };
+});
+
 jest.mock("@/components/ui/GlassCard", () => {
   const React = require("react");
   const { View } = require("react-native");
@@ -91,9 +108,47 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
                 tanggal_mulai: "2026-08-01",
                 tanggal_selesai: "2026-08-03",
                 tempat_tujuan: "Kutai Timur",
+                sumber_dana: "dipa",
+              },
+              {
+                id: 2,
+                nomor_surat: "ST.42/SELESAI/2026",
+                status: "completed",
+                maksud_tujuan: "Dalam rangka patroli pengamanan hutan",
+                tanggal_mulai: "2026-05-10",
+                tanggal_selesai: "2026-05-12",
+                tempat_tujuan: "Berau",
+                sumber_dana: "non_dipa",
+              },
+              {
+                id: 3,
+                nomor_surat: "ST.10/PENGAJUAN/2026",
+                status: "pending",
+                maksud_tujuan: "Survei kawasan penyangga",
+                tanggal_mulai: "2026-09-01",
+                tanggal_selesai: "2026-09-02",
+                tempat_tujuan: "Samarinda",
+                sumber_dana: "folu_nc23",
               },
             ],
-            meta: { total: 1 },
+            meta: { total: 3 },
+          },
+        });
+      }
+      if (url === "/surat-tugas/1") {
+        return Promise.resolve({
+          data: {
+            data: {
+              id: 1,
+              nomor_surat: "ST.99/TEST/2026",
+              maksud_tujuan: "Monitoring satwa liar resmi",
+              tempat_tujuan: "Kutai Timur",
+              tanggal_mulai: "2026-08-01",
+              tanggal_selesai: "2026-08-03",
+              sumber_dana: "dipa",
+              status: "approved",
+              dasar: ["Permen LHK No. 1"],
+            },
           },
         });
       }
@@ -110,6 +165,16 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
                 tanggal_selesai: "2026-06-12",
                 jumlah_hari: 3,
               },
+            ],
+          },
+        });
+      }
+      if (url.includes("/locations")) {
+        return Promise.resolve({
+          data: {
+            data: [
+              { id: "loc-skw1", name: "SKW I Berau", location_type: "seksi", parent_id: null },
+              { id: "loc-resor1", name: "Resor 01. Berau", location_type: "resor", parent_id: "loc-skw1", code: "resor_01" },
             ],
           },
         });
@@ -214,6 +279,43 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
       "NIP sudah terdaftar pada pegawai lain."
     );
 
+    // Category switch + Pangkat, Unit Kerja, and Sub Bagian scroll pickers send expected payload
+    (apiClient.put as jest.Mock).mockResolvedValueOnce({ data: { message: "OK" } });
+    act(() => {
+      tree.root.findByProps({ testID: "edit-jenis-PPPK" }).props.onPress();
+    });
+    act(() => {
+      tree.root.findByProps({ testID: "edit-open-pangkat-picker" }).props.onPress();
+    });
+    act(() => {
+      tree.root.findByProps({ testID: "edit-picker-item-PPPK Golongan IX" }).props.onPress();
+    });
+    act(() => {
+      tree.root.findByProps({ testID: "edit-open-unit-picker" }).props.onPress();
+    });
+    act(() => {
+      tree.root.findByProps({ testID: "edit-picker-item-loc-skw1" }).props.onPress();
+    });
+    act(() => {
+      tree.root.findByProps({ testID: "edit-open-sub-picker" }).props.onPress();
+    });
+    act(() => {
+      tree.root.findByProps({ testID: "edit-picker-item-loc-resor1" }).props.onPress();
+    });
+    await act(async () => {
+      await tree.root.findByProps({ testID: "detail-save-edit-btn" }).props.onPress();
+    });
+    expect(apiClient.put).toHaveBeenLastCalledWith(
+      "/kepegawaian/employees/201",
+      expect.objectContaining({
+        jenis_pegawai: "PPPK",
+        pangkat_golongan: "PPPK Golongan IX",
+        location_id: "loc-resor1",
+        satuan_kerja: "SKW I Berau",
+        resor: "Resor 01. Berau",
+      })
+    );
+
     alertSpy.mockRestore();
     act(() => tree.unmount());
   });
@@ -251,6 +353,89 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
     expect(text).toContain("Username: MMP-007");
     expect(tree.root.findAllByProps({ testID: "detail-tab-cuti" })).toHaveLength(0);
     expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringContaining("/leaves"));
+
+    act(() => tree.unmount());
+  });
+
+  it("renders Portal-style Penugasan tab with segmented filters and opens PratinjauSuratTugasModal", async () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 9, role: "super_admin", username: "superadmin", access_modules: ["kepegawaian"] },
+    });
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <EmployeeDetailModal visible onClose={jest.fn()} employee={SAMPLE_PNS} />
+        </ThemeProvider>
+      );
+    });
+
+    act(() => {
+      tree.root.findByProps({ testID: "detail-tab-penugasan" }).props.onPress();
+    });
+
+    const allText = flattenText(tree.toJSON());
+    expect(allText).toContain("Semua (3)");
+    expect(allText).toContain("Pengajuan (1)");
+    expect(allText).toContain("Berjalan (1)");
+    expect(allText).toContain("Selesai (1)");
+    expect(allText).toContain("PENGAJUAN");
+    expect(allText).toContain("Menunggu Persetujuan");
+    expect(allText).toContain("SEDANG DINAS");
+    expect(allText).toContain("SELESAI & LAPOR");
+    expect(allText).toContain("SPPD Aktif");
+    expect(allText).toContain("DIPA Balai KSDA Kalimantan Timur (693614)");
+    expect(allText).toContain("Dana Hibah FOLU Net Sink 2030 (NC 2&3)");
+    expect(allText).toContain("Lihat Surat");
+
+    // Filter to Pengajuan -> shows only pending ST
+    act(() => {
+      tree.root.findByProps({ testID: "detail-st-filter-pending" }).props.onPress();
+    });
+    const pendingText = flattenText(tree.toJSON());
+    expect(pendingText).toContain("ST.10/PENGAJUAN/2026");
+    expect(pendingText).not.toContain("ST.99/TEST/2026");
+    expect(pendingText).not.toContain("ST.42/SELESAI/2026");
+
+    // Filter to Berjalan -> hides completed and pending STs
+    act(() => {
+      tree.root.findByProps({ testID: "detail-st-filter-running" }).props.onPress();
+    });
+    const runningText = flattenText(tree.toJSON());
+    expect(runningText).toContain("ST.99/TEST/2026");
+    expect(runningText).not.toContain("ST.42/SELESAI/2026");
+    expect(runningText).not.toContain("ST.10/PENGAJUAN/2026");
+
+    // Filter to Selesai -> hides running and pending STs
+    act(() => {
+      tree.root.findByProps({ testID: "detail-st-filter-completed" }).props.onPress();
+    });
+    const completedText = flattenText(tree.toJSON());
+    expect(completedText).toContain("ST.42/SELESAI/2026");
+    expect(completedText).toContain("Laporan Pelaksanaan Terunggah");
+    expect(completedText).not.toContain("ST.99/TEST/2026");
+    expect(completedText).not.toContain("ST.10/PENGAJUAN/2026");
+
+    // Switch back to All and tap card 1 -> fetches /surat-tugas/1 and opens PratinjauSuratTugasModal
+    act(() => {
+      tree.root.findByProps({ testID: "detail-st-filter-all" }).props.onPress();
+    });
+    await act(async () => {
+      await tree.root.findByProps({ testID: "detail-st-card-1" }).props.onPress();
+    });
+
+    expect(apiClient.get).toHaveBeenCalledWith("/surat-tugas/1");
+    expect(mockPratinjauModalSpy).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        visible: true,
+        data: expect.objectContaining({
+          id: 1,
+          nomor_surat: "ST.99/TEST/2026",
+          dasar: ["Permen LHK No. 1"],
+        }),
+      })
+    );
 
     act(() => tree.unmount());
   });

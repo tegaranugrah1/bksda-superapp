@@ -18,7 +18,6 @@ use Illuminate\Support\Facades\DB;
 use App\Modules\SuratTugas\Services\AssignmentLetterConflictService;
 use App\Services\PortalNotificationService;
 use Illuminate\Support\Facades\Log;
-use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -52,7 +51,7 @@ class AssignmentLetterController extends Controller
                     $sub->where('kpg_employees.id', $employee->id);
                 })->orWhere('created_by', $user->id);
             })
-            ->whereIn('status', ['approved', 'completed', 'published', 'diterbitkan', 'APPROVED', 'COMPLETED', 'PUBLISHED', 'DITERBITKAN']);
+            ->whereIn(DB::raw('LOWER(status)'), AssignmentLetter::PORTAL_VISIBLE_STATUSES);
 
         if ($search = ($request->query('search') ?? $request->query('q'))) {
             $s = addcslashes((string) $search, '%_');
@@ -70,10 +69,20 @@ class AssignmentLetterController extends Controller
         $letters = $query->latest()->paginate($perPage);
         $expenseNamesByCode = $this->loadExpenseNamesByCode();
 
+        $webItems = ! $isMobile
+            ? collect($this->attachSumberDanaLabels($letters->items(), $expenseNamesByCode))
+                ->each(function (AssignmentLetter $letter) use ($user) {
+                    if ((int) $letter->created_by !== (int) $user->id) {
+                        $letter->makeHidden(['keterangan']);
+                    }
+                })
+                ->all()
+            : [];
+
         return response()->json([
             'data' => $isMobile
                 ? collect($letters->items())->map(fn (AssignmentLetter $letter) => $this->toMobileListItem($letter, personal: true, expenseNamesByCode: $expenseNamesByCode))->values()
-                : $this->attachSumberDanaLabels($letters->items(), $expenseNamesByCode),
+                : $webItems,
             'meta' => $this->paginationMeta($letters),
         ]);
     }
@@ -105,13 +114,16 @@ class AssignmentLetterController extends Controller
             ], 403);
         }
 
-        if (! $isAdmin && ! $isCreator && ! in_array(strtolower((string) $surat->status), ['approved', 'completed', 'published', 'diterbitkan'])) {
+        if (! $isAdmin && ! $isCreator && ! in_array(strtolower((string) $surat->status), AssignmentLetter::PORTAL_VISIBLE_STATUSES, true)) {
             return response()->json([
                 'message' => 'Dokumen Surat Tugas belum diterbitkan secara resmi.',
             ], 403);
         }
 
         if (! $this->isMobileRequest($request)) {
+            if (! $isAdmin && ! $isCreator) {
+                $surat->makeHidden(['keterangan']);
+            }
             $surat->setAttribute('sumber_dana_label', $this->resolveSumberDanaLabel($surat));
         }
 
@@ -149,7 +161,7 @@ class AssignmentLetterController extends Controller
         $surat = $query->findOrFail($cleanId);
 
         $isCreator = (int) $surat->created_by === (int) $user->id;
-        if (! $isAdmin && ! $isCreator && ! in_array(strtolower((string) $surat->status), ['approved', 'completed', 'published', 'diterbitkan'])) {
+        if (! $isAdmin && ! $isCreator && ! in_array(strtolower((string) $surat->status), AssignmentLetter::PORTAL_VISIBLE_STATUSES, true)) {
             return response()->json([
                 'message' => 'Dokumen Surat Tugas belum diterbitkan secara resmi.',
             ], 403);
@@ -291,62 +303,17 @@ class AssignmentLetterController extends Controller
 
     private function loadExpenseNamesByCode(): array
     {
-        if (! Schema::hasTable('st_expense_templates')) {
-            return [];
-        }
-
-        $map = [];
-        foreach (StExpenseTemplate::withTrashed()->get(['code', 'name']) as $tpl) {
-            $code = strtolower(trim((string) $tpl->code));
-            $name = trim((string) $tpl->name);
-            if ($code !== '' && $name !== '') {
-                $map[$code] = $name;
-            }
-        }
-
-        return $map;
+        return AssignmentLetter::loadExpenseNamesByCode();
     }
 
     private function resolveSumberDanaLabel(AssignmentLetter $letter, ?array $expenseNamesByCode = null): ?string
     {
-        $raw = trim((string) ($letter->sumber_dana ?? ''));
-        if ($raw === '') {
-            return null;
-        }
-
-        $lower = strtolower($raw);
-        if ($lower === 'other') {
-            $other = trim((string) ($letter->sumber_dana_other ?? ''));
-
-            return $other !== '' ? $other : 'Lainnya';
-        }
-
-        $expenseNamesByCode ??= $this->loadExpenseNamesByCode();
-        if (isset($expenseNamesByCode[$lower])) {
-            return $expenseNamesByCode[$lower];
-        }
-
-        return match ($lower) {
-            'dipa' => 'DIPA',
-            'kja' => 'Dana Kerjasama KJA',
-            'mja' => 'Dana Kerjasama MJA',
-            'cop' => 'Dana Kerjasama COP',
-            'tjiwi_kimia' => 'Dana Kerjasama PT. Tjiwi Kimia Tbk.',
-            'bosf' => 'Dana Kerjasama BOSF',
-            'can' => 'Dana Kerjasama CAN',
-            'alert' => 'Dana Kerjasama ALeRT',
-            'folu' => 'Dana Kerjasama FOLU NC 2&3',
-            'dl1' => 'DL 1 / Tidak ada biaya',
-            default => $raw,
-        };
+        return $letter->resolveSumberDanaLabel($expenseNamesByCode);
     }
 
     private function attachSumberDanaLabels(array $letters, array $expenseNamesByCode): array
     {
-        return collect($letters)
-            ->each(fn (AssignmentLetter $letter) => $letter->setAttribute('sumber_dana_label', $this->resolveSumberDanaLabel($letter, $expenseNamesByCode)))
-            ->values()
-            ->all();
+        return AssignmentLetter::attachSumberDanaLabels($letters, $expenseNamesByCode);
     }
 
     private function baseMobileItem(AssignmentLetter $letter, $mappedEmployees, string $downloadUrl, ?array $expenseNamesByCode = null): array
@@ -650,6 +617,10 @@ class AssignmentLetterController extends Controller
 
         if (! $this->authorizeAccess($surat, $request)) {
             return response()->json(['message' => 'Anda tidak memiliki otorisasi untuk melihat Surat Tugas ini.'], 403);
+        }
+
+        if (! $this->isMobileRequest($request)) {
+            $surat->setAttribute('sumber_dana_label', $this->resolveSumberDanaLabel($surat));
         }
 
         return response()->json([

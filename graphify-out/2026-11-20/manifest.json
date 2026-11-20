@@ -3380,8 +3380,8 @@
     "semantic_hash": ""
   },
   "docs/HANDOFF.md": {
-    "mtime": 1795129295.860046,
-    "ast_hash": "523d5d5cbc7da83448fb3898b9661565",
+    "mtime": 1795135330.3112922,
+    "ast_hash": "3e2999bc3b12f16f212bd4036fee000a",
     "semantic_hash": ""
   },
   "docs/RUSTFS-GUIDE.md": {
@@ -4045,8 +4045,8 @@
     "semantic_hash": ""
   },
   "docs/progress.md": {
-    "mtime": 1795129294.7089741,
-    "ast_hash": "803b7892c18fe0402e4f5bb316748fa6",
+    "mtime": 1795135328.4231691,
+    "ast_hash": "ad7e165f9c6347056edbbcca6cef1ebe",
     "semantic_hash": ""
   },
   "docs/security-remediation-plan.md": {
@@ -4935,8 +4935,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/EmployeeDetailModal.tsx": {
-    "mtime": 1794782276.3444836,
-    "ast_hash": "e03178105caf0d2d225d73c6ca365e43",
+    "mtime": 1795136126.8371263,
+    "ast_hash": "4b934893b33a2939500dd4abb1e2c7f6",
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/InboxSuratTugasScreen.tsx": {
@@ -4945,8 +4945,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/KepegawaianScreen.tsx": {
-    "mtime": 1795129017.9448917,
-    "ast_hash": "7689ed326dbedf74b516f197917a0c7e",
+    "mtime": 1795133167.0050068,
+    "ast_hash": "9ed957d76fcab08ea92e4016a56d6b6e",
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/TambahPegawaiScreen.tsx": {
@@ -5795,8 +5795,8 @@
     "semantic_hash": ""
   },
   "progress.md": {
-    "mtime": 1795129293.199641,
-    "ast_hash": "319308abd635b3af5ecb9ca89db449b7",
+    "mtime": 1795135326.6985896,
+    "ast_hash": "64420536af24ec705e97fec954888816",
     "semantic_hash": ""
   },
   "frontend/public/assets/header-new.png": {
@@ -9305,8 +9305,8 @@
     "semantic_hash": ""
   },
   "mobile/src/features/kepegawaian/KepegawaianShell.tsx": {
-    "mtime": 1795100870.826435,
-    "ast_hash": "e7d9772f59478ee95532e9ecac7c72f3",
+    "mtime": 1795133161.6373403,
+    "ast_hash": "8bdc44159ef485ecfa13f095cb13be58",
     "semantic_hash": ""
   },
   "mobile/src/navigation/__tests__/KepegawaianTabs.test.tsx": {
@@ -9317,6 +9317,11 @@
   "mobile/src/features/kepegawaian/__tests__/KepegawaianScreen.test.tsx": {
     "mtime": 1795129019.8987172,
     "ast_hash": "bf68b367e04728f3af65f22ee8363201",
+    "semantic_hash": ""
+  },
+  "mobile/src/features/kepegawaian/__tests__/EmployeeDetailModal.test.tsx": {
+    "mtime": 1795136162.0542285,
+    "ast_hash": "55f854ddb2c0a62711e918164c3d312b",
     "semantic_hash": ""
   }
 }

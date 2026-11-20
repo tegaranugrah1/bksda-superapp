@@ -146,7 +146,7 @@ export function SuratTugasTab({
                         ? "bg-[var(--ds-status-danger-bg)] text-[var(--ds-status-danger-fg)]"
                         : "bg-[var(--ds-status-neutral-bg)] text-[var(--ds-status-neutral-fg)]"
                     )}>
-                      {st.status}
+                      {st.status.toLowerCase() === "pending" ? "PENGAJUAN" : st.status}
                     </span>
                   )}
                   <span className="text-xs text-[var(--ds-fg-muted)] tabular-nums">

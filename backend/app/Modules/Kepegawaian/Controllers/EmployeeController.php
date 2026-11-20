@@ -909,15 +909,23 @@ class EmployeeController extends Controller
         $query = $employee->assignmentLetters();
         if (! $isAdmin) {
             $query->where(function ($q) use ($user) {
-                $q->whereIn(DB::raw('LOWER(status)'), \App\Modules\SuratTugas\Models\AssignmentLetter::OFFICIAL_STATUSES)
+                $q->whereIn(DB::raw('LOWER(status)'), AssignmentLetter::PORTAL_VISIBLE_STATUSES)
                     ->orWhere('created_by', $user->id);
             });
         }
         $letters = $query->latest()->paginate($perPage);
+        $items = AssignmentLetter::attachSumberDanaLabels($letters->items());
+        if (! $isAdmin) {
+            foreach ($items as $letter) {
+                if ((int) $letter->created_by !== (int) $user->id) {
+                    $letter->makeHidden(['keterangan']);
+                }
+            }
+        }
 
         return response()->json([
             'message' => 'Riwayat penugasan berhasil diambil.',
-            'data' => $letters->items(),
+            'data' => $items,
             'meta' => [
                 'current_page' => $letters->currentPage(),
                 'last_page' => $letters->lastPage(),

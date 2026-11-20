@@ -5,9 +5,17 @@ import { GlassCard } from "@/components/ui/GlassCard";
 import type { PratinjauSuratTugasItem } from "@/components/PratinjauSuratTugasModal";
 import type { ThemeColors, ResponsivePortalMetrics } from "@/theme/ThemeContext";
 import type { createPortalStyles } from "./portalStyles";
-import { getTonePalette, extractSuratTugasDalamRangka, formatDateIndo, formatSumberDanaLabel, isRunningSt, isCompletedSt } from "./portalHelpers";
+import {
+  extractSuratTugasDalamRangka,
+  formatDateIndo,
+  formatSumberDanaLabel,
+  getPortalStStatusMeta,
+  isCompletedSt,
+  isPendingSt,
+  isRunningSt,
+} from "./portalHelpers";
 
-export type PortalTaskFilter = "all" | "running" | "completed";
+export type PortalTaskFilter = "all" | "pending" | "running" | "completed";
 interface PortalTasksTabProps {
   styles: ReturnType<typeof createPortalStyles>;
   colors: ThemeColors;
@@ -20,10 +28,14 @@ interface PortalTasksTabProps {
 }
 
 export function PortalTasksTab({ styles, colors, r, shadowXs, displayStList, stFilter, setStFilter, handleOpenStPreview }: PortalTasksTabProps) {
+  const pendingStCount = displayStList.filter(isPendingSt).length;
   const runningStCount = displayStList.filter(isRunningSt).length;
   const completedStCount = displayStList.filter(isCompletedSt).length;
 
   const filteredStList = displayStList.filter((item) => {
+    if (stFilter === "pending") {
+      return isPendingSt(item);
+    }
     if (stFilter === "running") {
       return isRunningSt(item);
     }
@@ -38,36 +50,39 @@ export function PortalTasksTab({ styles, colors, r, shadowXs, displayStList, stF
       <View style={styles.pageHeaderCol}>
         <Text style={[styles.pageMainTitle, { color: colors.textDark }]}>Surat Tugas Saya</Text>
         <Text style={[styles.pageMainSubtitle, { color: colors.textMuted }]}>
-          Daftar penugasan dinas resmi, jadwal & visum perjalanan
+          Daftar penugasan dinas, status pengajuan & visum perjalanan
         </Text>
       </View>
 
       {/* Segmented Filter Bar */}
       <View style={[styles.filterSegmentContainer, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
-        <TouchableOpacity
-          style={[styles.filterSegmentBtn, stFilter === "all" && [{ backgroundColor: colors.surfaceRaised }, shadowXs]]}
-          onPress={() => setStFilter("all")}
-        >
-          <Text style={[styles.filterSegmentText, { color: stFilter === "all" ? colors.accentFg : colors.textMuted }, stFilter === "all" && styles.filterSegmentTextActive]}>
-            Semua ({displayStList.length})
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.filterSegmentBtn, stFilter === "running" && [{ backgroundColor: colors.surfaceRaised }, shadowXs]]}
-          onPress={() => setStFilter("running")}
-        >
-          <Text style={[styles.filterSegmentText, { color: stFilter === "running" ? colors.accentFg : colors.textMuted }, stFilter === "running" && styles.filterSegmentTextActive]}>
-            Berjalan ({runningStCount})
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.filterSegmentBtn, stFilter === "completed" && [{ backgroundColor: colors.surfaceRaised }, shadowXs]]}
-          onPress={() => setStFilter("completed")}
-        >
-          <Text style={[styles.filterSegmentText, { color: stFilter === "completed" ? colors.accentFg : colors.textMuted }, stFilter === "completed" && styles.filterSegmentTextActive]}>
-            Selesai ({completedStCount})
-          </Text>
-        </TouchableOpacity>
+        {(
+          [
+            { key: "all", label: `Semua (${displayStList.length})` },
+            { key: "pending", label: `Pengajuan (${pendingStCount})` },
+            { key: "running", label: `Berjalan (${runningStCount})` },
+            { key: "completed", label: `Selesai (${completedStCount})` },
+          ] as { key: PortalTaskFilter; label: string }[]
+        ).map((seg) => {
+          const isActive = stFilter === seg.key;
+          return (
+            <TouchableOpacity
+              key={seg.key}
+              testID={`portal-st-filter-${seg.key}`}
+              style={[styles.filterSegmentBtn, isActive && [{ backgroundColor: colors.surfaceRaised }, shadowXs]]}
+              onPress={() => setStFilter(seg.key)}
+            >
+              <Text
+                style={[styles.filterSegmentText, { color: isActive ? colors.accentFg : colors.textMuted }, isActive && styles.filterSegmentTextActive]}
+                numberOfLines={1}
+                adjustsFontSizeToFit
+                minimumFontScale={0.78}
+              >
+                {seg.label}
+              </Text>
+            </TouchableOpacity>
+          );
+        })}
       </View>
 
       {/* List of ST Cards (selaras dengan card Beranda) */}
@@ -82,8 +97,8 @@ export function PortalTasksTab({ styles, colors, r, shadowXs, displayStList, stF
           </View>
         ) : (
           filteredStList.map((stItem: any, idx: number) => {
-            const isRunning = isRunningSt(stItem);
-            const stBadge = getTonePalette(colors, isRunning ? "accent" : "neutral");
+            const stMeta = getPortalStStatusMeta(stItem, colors);
+            const isRunning = stMeta.kind === "running";
             const iconColor = isRunning ? colors.accentFg : colors.textMuted;
             return (
               <TouchableOpacity
@@ -102,13 +117,13 @@ export function PortalTasksTab({ styles, colors, r, shadowXs, displayStList, stF
                   ]}
                 >
                   <View style={styles.activeDutyHeader}>
-                    <View style={[styles.activeDutyBadge, { backgroundColor: stBadge.bg, borderColor: stBadge.border }]}>
-                      <Text style={[styles.activeDutyBadgeText, { color: stBadge.fg }]}>
-                        {isRunning ? "SEDANG DINAS" : "SELESAI & LAPOR"}
+                    <View style={[styles.activeDutyBadge, { backgroundColor: stMeta.tone.bg, borderColor: stMeta.tone.border }]}>
+                      <Text style={[styles.activeDutyBadgeText, { color: stMeta.tone.fg }]}>
+                        {stMeta.label}
                       </Text>
                     </View>
                     <Text style={[styles.activeDutyNumber, { color: colors.textMuted }]} numberOfLines={1}>
-                      {stItem.nomor_surat || stItem.nomor || "-"}
+                      {stItem.nomor_surat || stItem.nomor || "Belum bernomor"}
                     </Text>
                   </View>
 
@@ -141,7 +156,7 @@ export function PortalTasksTab({ styles, colors, r, shadowXs, displayStList, stF
 
                   <View style={[styles.activeDutyFooterDivider, { borderTopColor: colors.glassBorder }]}>
                     <Text style={[styles.activeDutyFooterCaption, { color: colors.textMuted }]} numberOfLines={1}>
-                      {isRunning ? "SPPD Aktif" : "Laporan Pelaksanaan Terunggah ✓"}
+                      {stMeta.caption}
                     </Text>
                     <View style={styles.activeDutyFooterAction}>
                       <Text style={[styles.seeAllText, { color: colors.accentFg }]}>Lihat Surat</Text>

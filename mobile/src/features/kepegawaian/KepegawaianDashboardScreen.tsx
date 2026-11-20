@@ -556,7 +556,7 @@ const styles = StyleSheet.create({
   },
   bentoBadgeText: {
     fontSize: 8.5,
-    fontWeight: "900",
+    fontWeight: "700",
     letterSpacing: 0.4,
   },
   bentoValueRow: {
@@ -567,8 +567,8 @@ const styles = StyleSheet.create({
   },
   bentoValueText: {
     fontSize: 24,
-    fontWeight: "900",
-    letterSpacing: -0.5,
+    fontWeight: "700",
+    letterSpacing: -0.4,
   },
   pillBadge: {
     paddingHorizontal: 6,
@@ -577,11 +577,11 @@ const styles = StyleSheet.create({
   },
   pillBadgeText: {
     fontSize: 9.5,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   bentoSubText: {
     fontSize: 10.5,
-    fontWeight: "600",
+    fontWeight: "500",
   },
   /* Section Card General */
   sectionCard: {
@@ -609,8 +609,8 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   sectionTitleText: {
-    fontSize: 13.5,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "600",
     letterSpacing: -0.2,
   },
   sectionSubText: {
@@ -625,7 +625,7 @@ const styles = StyleSheet.create({
   },
   wilayahBadgeText: {
     fontSize: 10.5,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   satkerListContainer: {
     gap: 10,

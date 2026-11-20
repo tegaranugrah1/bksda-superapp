@@ -10,7 +10,7 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
-import { useTheme } from "../../theme/ThemeContext";
+import { useKepegawaianTheme } from "./KepegawaianShell";
 
 import { EmeraldButton } from "../../components/ui/EmeraldButton";
 import { apiClient } from "../../lib/api/client";
@@ -34,7 +34,7 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
   employee,
   onSuccess,
 }) => {
-  const { isDark, colors } = useTheme();
+  const { isDark, colors } = useKepegawaianTheme();
   const [selectedRole, setSelectedRole] = useState<string>("user");
   const [selectedModules, setSelectedModules] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -139,7 +139,7 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
           style={[
             styles.modalContent,
             {
-              backgroundColor: isDark ? "#092318" : "#ffffff",
+              backgroundColor: colors.cardBg,
               borderColor: colors.glassBorder,
             },
           ]}

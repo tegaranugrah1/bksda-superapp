@@ -16,6 +16,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
+import { formatSumberDanaLabel } from "../dashboard/portalHelpers";
 import { apiClient } from "../../lib/api/client";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useReverbRefresh } from "../../hooks/useReverbRefresh";
@@ -188,7 +189,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
             periode: periodeStr,
             title: titleStr,
             location: st.tempat_tujuan || st.tujuan || st.location || "Kalimantan Timur",
-            dana: (st.sumber_dana || "DIPA").toUpperCase(),
+            dana: formatSumberDanaLabel(st) || "DIPA Balai KSDA Kalimantan Timur (693614)",
             personil: personilArr,
             rawItem: st,
           };

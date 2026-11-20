@@ -207,7 +207,7 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     act(() => {
       dashTree.root.findByProps({ testID: "kepegawaian-theme-btn" }).props.onPress();
     });
-    expect(JSON.stringify(dashTree.root.findByProps({ testID: "kepegawaian-body" }).props.style)).toContain("#0b1322");
+    expect(JSON.stringify(dashTree.root.findByProps({ testID: "kepegawaian-body" }).props.style)).toContain("#11161d");
 
     const text = flattenText(dashTree.toJSON());
     expect(text).toContain("Kepegawaian • BKSDA Kaltim");
