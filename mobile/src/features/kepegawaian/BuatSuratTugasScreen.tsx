@@ -8,6 +8,9 @@ import {
   StyleSheet,
   ActivityIndicator,
   Modal,
+  Image,
+  Platform,
+  Switch,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { useRoute } from "@react-navigation/native";
@@ -16,19 +19,103 @@ import * as Print from "expo-print";
 import { WebView } from "react-native-webview";
 import { HEADER_NEW_BASE64 } from "../../assets/headerNewBase64";
 import { RADIUS } from "../../theme";
-import { GlassCard } from "../../components/ui/GlassCard";
 import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
 import { apiClient } from "../../lib/api/client";
-import { shareFile } from "../../lib/files/share";
+import { downloadAssignmentFile } from "../../lib/files/download";
+import { openFile, shareFile } from "../../lib/files/share";
 import { getSessionVersion } from "../../lib/auth/tokenStorage";
+import {
+  DEFAULT_PLH_PRINSIP_TEXT,
+  DEFAULT_TASK_TYPES,
+  PLH_TARGET_OPTIONS,
+  buildKegiatanDiktumText,
+  buildLampiranBedaHariHtml,
+  calculateDaysBetween,
+  detectPlhTargetRole,
+  extractBuruhCount,
+  formatDateIndoFull,
+  formatNipIndo,
+  getEmployeeCity,
+  getPlhTargetOption,
+  isBuruhEmployee,
+  isDalamKawasanTask,
+  isJenisKegiatanTask,
+  isSingleDayActivityPrefix,
+  normalizeTaskTypeName,
+  numberToWordsIndo,
+  parseActivityFromMaksudTujuan,
+  replacePlhAllPlaceholders,
+  syncEmployeesWithBuruhCount,
+  type BuilderEmployee,
+  type BuilderExpenseTemplate,
+  type BuilderStTemplate,
+  type BuilderTaskType,
+  type PlhTargetRole,
+} from "./stBuilderHelpers";
 
-interface Employee {
-  id: string;
-  name: string;
-  nip: string;
-  position?: string;
-  department?: string;
+const DEFAULT_LAPORAN_TEXT =
+  "Membuat laporan tertulis paling lambat 7 (tujuh) hari kerja setelah selesainya kegiatan tersebut.";
+const isLaporanItemText = (text: string) => /^Membuat laporan tertulis paling lambat/i.test(text.trim());
+const isBiayaItemText = (text: string) =>
+  /^(?:Segala biaya yang timbul|Sumber dana dibebankan)/i.test(text.trim());
+const DEFAULT_PENANDATANGAN_NAME = "M. Ari Wibawanto, S.Hut., M.Sc.";
+const DEFAULT_PENANDATANGAN_NIP = "19740514 199903 1 001";
+const TEMBUSAN_PRESETS = [
+  { label: "+ Kepala SKW I (Berau)", value: "Kepala Seksi Konservasi Wilayah I di Berau" },
+  { label: "+ Kepala SKW II (Tenggarong)", value: "Kepala Seksi Konservasi Wilayah II di Tenggarong" },
+  { label: "+ Kepala SKW III (Balikpapan)", value: "Kepala Seksi Konservasi Wilayah III di Balikpapan" },
+  { label: "+ PPK Balai KSDA Kaltim", value: "Pejabat Pembuat Komitmen Balai KSDA Kalimantan Timur" },
+  { label: "+ Bendahara Pengeluaran", value: "Bendahara Pengeluaran Balai KSDA Kalimantan Timur" },
+  { label: "+ Arsip", value: "Arsip" },
+] as const;
+
+type BuilderSectionKey = "nomor" | "menimbang" | "dasar" | "kegiatan" | "untuk" | "tembusan_ttd";
+
+function base64DataUrlToBlob(dataUrl: string): Blob | null {
+  try {
+    const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/i);
+    if (!match || typeof atob !== "function" || typeof Blob === "undefined") return null;
+    const mimeType = match[1] || "application/pdf";
+    const binary = atob(match[2].replace(/\s+/g, ""));
+    const bytes = new Uint8Array(binary.length);
+    for (let i = 0; i < binary.length; i += 1) {
+      bytes[i] = binary.charCodeAt(i);
+    }
+    return new Blob([bytes], { type: mimeType });
+  } catch {
+    return null;
+  }
 }
+
+function parseStoredUntukState(rawUntuk: any[]): {
+  customItems: { id: string; text: string }[];
+  hasLaporan: boolean;
+} {
+  const items = rawUntuk
+    .map((u: any, i: number) => ({
+      id: typeof u === "object" && u?.id ? String(u.id) : `u-custom-${i}`,
+      text: (typeof u === "string" ? u : u?.text || "").trim(),
+    }))
+    .filter((u) => u.text.length > 0);
+  const firstText = items[0]?.text || "";
+  const rest = /^(?:Melaksanakan\s+(?:Perjalanan\s+Dinas|Kegiatan)|Menugaskan\s+Staf)/i.test(firstText)
+    ? items.slice(1)
+    : items;
+  const hasLaporan = rest.some((i) => isLaporanItemText(i.text));
+  const customItems = rest.filter((i) => !isBiayaItemText(i.text) && !isLaporanItemText(i.text));
+  return { customItems, hasLaporan };
+}
+
+function toggleItalicInText(text: string): string {
+  const trimmed = text.trim();
+  if (!trimmed) return "*teks miring*";
+  if (trimmed.startsWith("*") && trimmed.endsWith("*") && trimmed.length > 2) {
+    return trimmed.slice(1, -1);
+  }
+  return `*${trimmed}*`;
+}
+
+type Employee = BuilderEmployee;
 
 interface BuatSuratTugasScreenProps {
   navigation?: any;
@@ -36,80 +123,42 @@ interface BuatSuratTugasScreenProps {
   onNavigateToModule?: (moduleKey: string) => void;
 }
 
-function formatDateIndo(dateStr: string | null | undefined): string {
-  if (!dateStr) return "...";
-  try {
-    const months = [
-      "Januari", "Februari", "Maret", "April", "Mei", "Juni",
-      "Juli", "Agustus", "September", "Oktober", "November", "Desember"
-    ];
-    const d = new Date(dateStr);
-    if (isNaN(d.getTime())) return dateStr;
-    return `${d.getDate()} ${months[d.getMonth()]} ${d.getFullYear()}`;
-  } catch {
-    return dateStr || "...";
-  }
-}
-
-function formatNipIndo(nip: string | null | undefined): string {
-  if (!nip) return "-";
-  const cleaned = nip.replace(/\s/g, "");
-  if (!cleaned) return "-";
-  if (cleaned.length !== 18) return nip;
-  return `${cleaned.substring(0, 8)} ${cleaned.substring(8, 14)} ${cleaned.substring(14, 15)} ${cleaned.substring(15)}`;
-}
-
-function numberToWordsIndo(n: number): string {
-  const words = ["nol", "satu", "dua", "tiga", "empat", "lima", "enam", "tujuh", "delapan", "sembilan", "sepuluh", "sebelas"];
-  if (n >= 0 && n <= 11) return words[n];
-  if (n < 20) return `${words[n - 10]} belas`;
-  if (n < 100) {
-    const tens = Math.floor(n / 10);
-    const rem = n % 10;
-    return `${words[tens]} puluh${rem > 0 ? " " + words[rem] : ""}`;
-  }
-  return String(n);
-}
-
-function calculateDaysBetween(startStr: string, endStr: string): number {
-  try {
-    const d1 = new Date(startStr);
-    const d2 = new Date(endStr);
-    const diffTime = Math.abs(d2.getTime() - d1.getTime());
-    return Math.ceil(diffTime / (1000 * 60 * 60 * 24)) + 1;
-  } catch {
-    return 1;
-  }
-}
-
 function parsePersonnelData(raw: any, availableEmployees: Employee[]): Employee[] {
   if (!raw) return [];
 
-  // Case 1: Array of objects or strings
   if (Array.isArray(raw)) {
     const result: Employee[] = [];
     raw.forEach((p: any, idx: number) => {
       if (typeof p === "object" && p !== null) {
         const pName = p.nama_lengkap || p.name || "";
-        const matched = availableEmployees.filter(emp => 
-          emp.name && pName.toLowerCase().includes(emp.name.toLowerCase())
+        const matched = availableEmployees.filter(
+          (emp) => (p.id && String(emp.id) === String(p.id)) || (emp.name && pName.toLowerCase().includes(emp.name.toLowerCase()))
         );
-        if (matched.length > 1) {
-          result.push(...matched);
-        } else if (matched.length === 1) {
-          result.push(matched[0]);
+        if (matched.length === 1) {
+          result.push({
+            ...matched[0],
+            tanggal_mulai: p.tanggal_mulai || p.pivot?.tanggal_mulai,
+            tanggal_selesai: p.tanggal_selesai || p.pivot?.tanggal_selesai,
+          });
         } else {
           result.push({
             id: p.id ? String(p.id) : `edit-p-${idx}`,
             name: pName || "Pegawai",
+            nama_lengkap: pName || "Pegawai",
             nip: p.nip || "",
             position: p.position || p.jabatan || "",
-            department: p.department || p.satker || "",
+            jabatan: p.jabatan || p.position || "",
+            department: p.department || p.satker || p.satuan_kerja || "",
+            satuan_kerja: p.satuan_kerja || p.department || "",
+            pangkat_golongan: p.pangkat_golongan,
+            is_pppk: p.is_pppk,
+            tanggal_mulai: p.tanggal_mulai || p.pivot?.tanggal_mulai,
+            tanggal_selesai: p.tanggal_selesai || p.pivot?.tanggal_selesai,
           });
         }
       } else if (typeof p === "string") {
-        const matched = availableEmployees.filter(emp => 
-          emp.name && p.toLowerCase().includes(emp.name.toLowerCase())
+        const matched = availableEmployees.filter(
+          (emp) => emp.name && p.toLowerCase().includes(emp.name.toLowerCase())
         );
         if (matched.length > 0) {
           result.push(...matched);
@@ -124,149 +173,28 @@ function parsePersonnelData(raw: any, availableEmployees: Employee[]): Employee[
       }
     });
     const uniqueMap = new Map<string, Employee>();
-    result.forEach(emp => uniqueMap.set(emp.id || emp.name, emp));
+    result.forEach((emp) => uniqueMap.set(emp.id || emp.name, emp));
     return Array.from(uniqueMap.values());
   }
 
-  // Case 2: Delimited list of employee names
   if (typeof raw === "string") {
-    const matched = availableEmployees.filter(emp => 
-      emp.name && raw.toLowerCase().includes(emp.name.toLowerCase())
+    const matched = availableEmployees.filter(
+      (emp) => emp.name && raw.toLowerCase().includes(emp.name.toLowerCase())
     );
-    if (matched.length > 0) {
-      return matched;
-    }
-    const parts = raw.split(/;|\n/).map(s => s.trim()).filter(Boolean);
-    return parts.map((nameStr, idx) => ({
-      id: `edit-p-str-${idx}`,
-      name: nameStr,
-      nip: "",
-      position: "Staf Balai KSDA",
-    }));
+    if (matched.length > 0) return matched;
+    return raw
+      .split(/;|\n/)
+      .map((s) => s.trim())
+      .filter(Boolean)
+      .map((nameStr, idx) => ({
+        id: `edit-p-str-${idx}`,
+        name: nameStr,
+        nip: "",
+        position: "Staf Balai KSDA",
+      }));
   }
 
   return [];
-}
-
-function parseMaksudTujuanData(maksudTujuanRaw: string) {
-  if (!maksudTujuanRaw) {
-    return {
-      line1: "",
-      additionalLines: [],
-      namaKegiatan: "",
-      kotaAsal: "Samarinda",
-      kotaTujuan: "",
-      tempatSpesifik: "",
-      jenisTugas: "Melaksanakan Perjalanan Dinas ( Lebih dari 1 Hari )" as const,
-    };
-  }
-
-  const lines = maksudTujuanRaw.split("\n").map((l) => l.trim()).filter(Boolean);
-  const line1 = lines[0] || "";
-  const additionalLines = lines.slice(1);
-
-  const cleanedActivity = line1.replace(/,?\s*selama\s+.*$/i, "").replace(/[;,.]$/, "").trim();
-
-  // Pattern 1: Perjalanan Dinas dari X ke Y dalam rangka Z [di W]
-  const pdRegex = /^(?:Melaksanakan[.\s]+)?(Perjalanan\s+[Dd]inas)\s+dari\s+(.*?)\s+ke\s+(.*?)\s+dalam\s+rangka\s+(.*)/i;
-  const pdMatch = cleanedActivity.match(pdRegex);
-
-  if (pdMatch) {
-    const kotaAsal = pdMatch[2].trim();
-    const kotaTujuan = pdMatch[3].trim();
-    const rest = pdMatch[4].trim();
-    const diRegex = /(.*)\s+di\s+([^,;]+)$/i;
-    const diMatch = rest.match(diRegex);
-
-    let namaKegiatan = rest.replace(/[;,.]$/, "").trim();
-    let tempatSpesifik = "";
-    if (diMatch) {
-      namaKegiatan = diMatch[1].trim();
-      tempatSpesifik = diMatch[2].trim();
-    }
-
-    return {
-      line1,
-      additionalLines,
-      namaKegiatan,
-      kotaAsal,
-      kotaTujuan,
-      tempatSpesifik,
-      jenisTugas: "Melaksanakan Perjalanan Dinas ( Lebih dari 1 Hari )" as const,
-    };
-  }
-
-  // Pattern 2: Melaksanakan Kegiatan Z [pada W] [di Y]
-  const mkRegex = /^Melaksanakan\s+Kegiatan\s+(.*)/i;
-  const mkMatch = cleanedActivity.match(mkRegex);
-  if (mkMatch) {
-    let rest = mkMatch[1].trim();
-    let kotaTujuan = "";
-    let tempatSpesifik = "";
-
-    const diMatch = rest.match(/(.*)\s+di\s+([^,;]+)$/i);
-    if (diMatch) {
-      rest = diMatch[1].trim();
-      kotaTujuan = diMatch[2].trim();
-    }
-
-    const padaMatch = rest.match(/(.*)\s+pada\s+([^,;]+)$/i);
-    if (padaMatch) {
-      rest = padaMatch[1].trim();
-      tempatSpesifik = padaMatch[2].trim();
-    }
-
-    return {
-      line1,
-      additionalLines,
-      namaKegiatan: rest.replace(/[;,.]$/, "").trim(),
-      kotaAsal: "Samarinda",
-      kotaTujuan,
-      tempatSpesifik,
-      jenisTugas: "Melaksanakan Kegiatan ( 1 Hari )" as const,
-    };
-  }
-
-  // Pattern 3: Menugaskan Staf untuk Z [pada W] [di Y]
-  const msRegex = /^Menugaskan\s+Staf\s+(?:untuk\s+)?(.*)/i;
-  const msMatch = cleanedActivity.match(msRegex);
-  if (msMatch) {
-    let rest = msMatch[1].trim();
-    let kotaTujuan = "";
-    let tempatSpesifik = "";
-
-    const diMatch = rest.match(/(.*)\s+di\s+([^,;]+)$/i);
-    if (diMatch) {
-      rest = diMatch[1].trim();
-      kotaTujuan = diMatch[2].trim();
-    }
-
-    const padaMatch = rest.match(/(.*)\s+pada\s+([^,;]+)$/i);
-    if (padaMatch) {
-      rest = padaMatch[1].trim();
-      tempatSpesifik = padaMatch[2].trim();
-    }
-
-    return {
-      line1,
-      additionalLines,
-      namaKegiatan: rest.replace(/[;,.]$/, "").trim(),
-      kotaAsal: "Samarinda",
-      kotaTujuan,
-      tempatSpesifik,
-      jenisTugas: "Menugaskan Staf" as const,
-    };
-  }
-
-  return {
-    line1,
-    additionalLines,
-    namaKegiatan: cleanedActivity,
-    kotaAsal: "Samarinda",
-    kotaTujuan: "",
-    tempatSpesifik: "",
-    jenisTugas: "Melaksanakan Perjalanan Dinas ( Lebih dari 1 Hari )" as const,
-  };
 }
 
 function parseNomorSuratParts(numStr?: string) {
@@ -399,7 +327,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   onBack,
   onNavigateToModule,
 }) => {
-  const { colors, r } = useKepegawaianTheme();
+  const { colors, r, shadowXs } = useKepegawaianTheme();
 
   // STEP 1: PILIH PEGAWAI
   const [searchQuery, setSearchQuery] = useState("");
@@ -414,15 +342,91 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   const [_maksudKegiatan, _setMaksudKegiatan] = useState("");
   const [tanggalMulai, setTanggalMulai] = useState(new Date().toISOString().substring(0, 10));
   const [tanggalSelesai, setTanggalSelesai] = useState(new Date().toISOString().substring(0, 10));
-  const [keterangan] = useState("");
+  const [keterangan, setKeterangan] = useState("");
   const [sumberDana, setSumberDana] = useState("dipa");
-  const [sumberDanaOther] = useState("");
-  const [namaPlh] = useState("");
+  const [sumberDanaOther, setSumberDanaOther] = useState("");
+  const [namaPlh, setNamaPlh] = useState("");
   // eslint-disable-next-line @typescript-eslint/no-unused-vars
   const [_selectedFileName, _setSelectedFileName] = useState("");
-  const [activeDatePicker, setActiveDatePicker] = useState<"mulai" | "selesai" | "single" | null>(null);
+  const [activeDatePicker, setActiveDatePicker] = useState<{
+    kind: "mulai" | "selesai" | "single" | "dokumen" | "emp_mulai" | "emp_selesai";
+    empId?: string;
+  } | null>(null);
   const [currentPickerMonth, setCurrentPickerMonth] = useState(new Date());
-  const [dropdownModalType, setDropdownModalType] = useState<"jenisTugas" | "sumberDana" | "templateST" | null>(null);
+  const [dropdownModalType, setDropdownModalType] = useState<
+    "jenisTugas" | "sumberDana" | "templateST" | "plhRole" | null
+  >(null);
+
+  // ACCORDION NAVIGATION & HELPER STATE
+  const [expandedSections, setExpandedSections] = useState<Record<BuilderSectionKey, boolean>>({
+    nomor: true,
+    menimbang: true,
+    dasar: true,
+    kegiatan: true,
+    untuk: true,
+    tembusan_ttd: true,
+  });
+  const toggleSection = (key: BuilderSectionKey) =>
+    setExpandedSections((prev) => ({ ...prev, [key]: !prev[key] }));
+  const allSectionsExpanded = Object.values(expandedSections).every(Boolean);
+  const toggleAllSections = () => {
+    const nextVal = !allSectionsExpanded;
+    setExpandedSections({
+      nomor: nextVal,
+      menimbang: nextVal,
+      dasar: nextVal,
+      kegiatan: nextVal,
+      untuk: nextVal,
+      tembusan_ttd: nextVal,
+    });
+  };
+  const [activeMenimbangId, setActiveMenimbangId] = useState<string>("m-1");
+  const [activeDasarId, setActiveDasarId] = useState<string>("d-1");
+  const [sertakanLaporan, setSertakanLaporan] = useState(true);
+  const [hasAttachment, setHasAttachment] = useState(false);
+  const [ttdSearchQuery, setTtdSearchQuery] = useState("");
+
+  // BASE DOCUMENT PREVIEW MODAL (DASAR PENGUATAN)
+  const baseDocBlobUrlRef = React.useRef<string | null>(null);
+  const [baseDocModal, setBaseDocModal] = useState<{
+    visible: boolean;
+    loading: boolean;
+    fileName: string;
+    mimeType: string;
+    dataUrl: string | null;
+    blobUrl: string | null;
+    error: string | null;
+  }>({
+    visible: false,
+    loading: false,
+    fileName: "",
+    mimeType: "application/pdf",
+    dataUrl: null,
+    blobUrl: null,
+    error: null,
+  });
+
+  const revokeBaseDocBlob = React.useCallback(() => {
+    if (baseDocBlobUrlRef.current && typeof URL !== "undefined") {
+      URL.revokeObjectURL(baseDocBlobUrlRef.current);
+    }
+    baseDocBlobUrlRef.current = null;
+  }, []);
+
+  useEffect(() => revokeBaseDocBlob, [revokeBaseDocBlob]);
+
+  const closeBaseDocModal = React.useCallback(() => {
+    revokeBaseDocBlob();
+    setBaseDocModal({
+      visible: false,
+      loading: false,
+      fileName: "",
+      mimeType: "application/pdf",
+      dataUrl: null,
+      blobUrl: null,
+      error: null,
+    });
+  }, [revokeBaseDocBlob]);
 
   // PREVIEW CETAK & PRINT STATE
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
@@ -458,13 +462,64 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   const [suratStatus, setSuratStatus] = useState<string>("draft");
   const isPublished = ["diterbitkan", "approved", "completed", "published"].includes(suratStatus.toLowerCase());
 
-  const [selectedTemplate, setSelectedTemplate] = useState("DEFAULT (MANUAL)");
+  const [selectedTemplate, setSelectedTemplate] = useState<string>("");
+  const [templateType, setTemplateType] = useState<string>("");
+  const [selectedTemplateId, setSelectedTemplateId] = useState<number | null>(null);
+  const [dynamicTemplates, setDynamicTemplates] = useState<BuilderStTemplate[]>([]);
+  const [taskTypes, setTaskTypes] = useState<BuilderTaskType[]>(DEFAULT_TASK_TYPES);
+  const [taskTypeId, setTaskTypeId] = useState<number>(1);
+  const [expenseTemplates, setExpenseTemplates] = useState<BuilderExpenseTemplate[]>([]);
+
+  const [nomorNumberingType, setNomorNumberingType] = useState<"st_pattern" | "naskah_auto">("st_pattern");
+  const [customNomorNaskah, setCustomNomorNaskah] = useState("${nomor_naskah}");
   const [nomorUrut, setNomorUrut] = useState("");
   const [klasifikasi, setKlasifikasi] = useState("KSA.0X.0X");
   const currentMonth = (new Date().getMonth() + 1).toString().padStart(2, "0");
   const currentYear = new Date().getFullYear().toString();
   const [kotaDokumen, setKotaDokumen] = useState("Samarinda");
-  const [tanggalDokumen] = useState(new Date().toISOString().substring(0, 10));
+  const [tanggalDokumen, setTanggalDokumen] = useState(new Date().toISOString().substring(0, 10));
+
+  // Web-parity PM (Buruh), Beda Hari, PLH states
+  const [hasBuruh, setHasBuruh] = useState(false);
+  const [jumlahBuruh, setJumlahBuruh] = useState(0);
+  const [employeeDates, setEmployeeDates] = useState<Record<string, { mulai: string; selesai: string }>>({});
+  const [employeeDepartures, setEmployeeDepartures] = useState<Record<string, string>>({});
+  const [showDepartureColumn, setShowDepartureColumn] = useState(false);
+  const [judulLampiranBedaHari, setJudulLampiranBedaHari] = useState("DAFTAR PEGAWAI MENGIKUTI PATROLI");
+
+  const [plhTargetRole, setPlhTargetRole] = useState<PlhTargetRole>("seksi_1");
+  const [plhWilayah, setPlhWilayah] = useState("I");
+  const [plhKegiatanKasi, setPlhKegiatanKasi] = useState("");
+  const [parentStInfo, setParentStInfo] = useState({
+    nomor: "",
+    tanggal: "",
+    pada: "Balai KSDA Kalimantan Timur",
+    di: "Wilayah I Berau",
+  });
+
+  const applyStoredNomorSurat = React.useCallback(
+    (rawNomor?: string | null, snapshotConfig?: any) => {
+      const cleanRaw = typeof rawNomor === "string" ? rawNomor.trim() : "";
+      const snapType = snapshotConfig?.nomor_numbering_type;
+      const snapCustom =
+        typeof snapshotConfig?.custom_nomor_naskah === "string"
+          ? snapshotConfig.custom_nomor_naskah.trim()
+          : "";
+      const parsed = cleanRaw ? parseNomorSuratParts(cleanRaw) : null;
+
+      if (snapType === "naskah_auto" || (cleanRaw && !parsed)) {
+        setNomorNumberingType("naskah_auto");
+        setCustomNomorNaskah(cleanRaw || snapCustom || "${nomor_naskah}");
+        setNomorUrut("");
+        setKlasifikasi("KSA.0X.0X");
+      } else {
+        setNomorNumberingType("st_pattern");
+        setNomorUrut(parsed?.nomorUrut || "");
+        setKlasifikasi(parsed?.klasifikasi || "KSA.0X.0X");
+      }
+    },
+    []
+  );
 
   const [menimbangItems, setMenimbangItems] = useState<{ id: string; text: string }[]>([
     { id: "m-1", text: "bahwa dalam rangka , perlu ;" },
@@ -476,24 +531,384 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     { id: "d-2", text: `Surat Pengesahan DIPA Tahun Anggaran ${currentYear} Balai Konservasi Sumber Daya Alam Kalimantan Timur Nomor: SP DIPA143.04.2.693614/${currentYear} tanggal 24 April 2026.` },
   ]);
 
-  const [untukItems, setUntukItems] = useState<{ id: string; text: string }[]>([
-    { id: "u-2", text: "Membuat laporan tertulis paling lambat 7 (tujuh) hari kerja setelah selesainya kegiatan tersebut." },
-    { id: "u-3", text: `Segala biaya yang timbul akibat Surat Tugas ini dibebankan pada DIPA Balai KSDA Kalimantan Timur Ditjen KSDAE (693614) Tahun Anggaran ${currentYear};` },
-  ]);
+  const [untukItems, setUntukItems] = useState<{ id: string; text: string }[]>([]);
 
   const [tembusanItems, setTembusanItems] = useState<{ id: string; text: string }[]>([]);
 
-  const [penandatanganName, setPenandatanganName] = useState("M. Ari Wibawanto, S.Hut., M.Sc.");
-  const [penandatanganNip, setPenandatanganNip] = useState("19740514 199903 1 001");
+  const [penandatanganName, setPenandatanganName] = useState(DEFAULT_PENANDATANGAN_NAME);
+  const [penandatanganNip, setPenandatanganNip] = useState(DEFAULT_PENANDATANGAN_NIP);
 
   // BUILDER STATE UNTUK DETAIL KEGIATAN
-  const [jenisTugas, setJenisTugas] = useState<"Melaksanakan Perjalanan Dinas ( Lebih dari 1 Hari )" | "Melaksanakan Kegiatan ( 1 Hari )" | "Menugaskan Staf">("Melaksanakan Perjalanan Dinas ( Lebih dari 1 Hari )");
+  const [jenisTugas, setJenisTugas] = useState<string>("Perjalanan Dinas Luar Wilayah");
+  const [inputModeKegiatan, setInputModeKegiatan] = useState<"structured" | "manual">("structured");
+  const [untukKegiatanText, setUntukKegiatanText] = useState<string>("Pengawasan Pekerjaan Konstruksi");
   const [kotaAsal, setKotaAsal] = useState("Samarinda");
   const [kotaTujuan, setKotaTujuan] = useState("");
   const [namaKegiatanText, setNamaKegiatanText] = useState("");
   const [tempatSpesifik, setTempatSpesifik] = useState("");
 
-  // Sync state if opening in Edit Mode from InboxSuratTugasScreen or reset if Create Mode
+  // Derived Web-parity builder flags & options
+  const selectedDynamicTemplate =
+    dynamicTemplates.find((t) => t.id === selectedTemplateId) || null;
+  const isBmnTemplate =
+    selectedTemplate === "bmn-pemeriksaan" ||
+    templateType === "bmn-pemeriksaan" ||
+    selectedDynamicTemplate?.type === "bmn";
+  const isBedaHariTemplate =
+    selectedTemplate === "beda-hari" ||
+    templateType === "beda-hari" ||
+    selectedDynamicTemplate?.type === "beda_hari" ||
+    selectedDynamicTemplate?.type === "beda-hari";
+  const isPlhTemplate =
+    selectedTemplate === "plh" ||
+    templateType === "plh" ||
+    selectedDynamicTemplate?.type === "plh";
+
+  const activeBuilderTaskType =
+    taskTypes.find((t) => t.id === taskTypeId) ||
+    taskTypes.find((t) => normalizeTaskTypeName(t.nama) === normalizeTaskTypeName(jenisTugas)) ||
+    taskTypes[0];
+
+  const effectiveMulai = React.useMemo(() => {
+    if (!isBedaHariTemplate || selectedEmployees.length === 0) return tanggalMulai;
+    const dates = selectedEmployees
+      .map((emp) => employeeDates[String(emp.id)]?.mulai || emp.tanggal_mulai || tanggalMulai)
+      .filter((d): d is string => Boolean(d))
+      .sort();
+    return dates[0] || tanggalMulai;
+  }, [isBedaHariTemplate, selectedEmployees, employeeDates, tanggalMulai]);
+
+  const effectiveSelesai = React.useMemo(() => {
+    if (!isBedaHariTemplate || selectedEmployees.length === 0) return tanggalSelesai;
+    const dates = selectedEmployees
+      .map(
+        (emp) =>
+          employeeDates[String(emp.id)]?.selesai ||
+          emp.tanggal_selesai ||
+          employeeDates[String(emp.id)]?.mulai ||
+          tanggalSelesai
+      )
+      .filter((d): d is string => Boolean(d))
+      .sort();
+    return dates[dates.length - 1] || tanggalSelesai;
+  }, [isBedaHariTemplate, selectedEmployees, employeeDates, tanggalSelesai]);
+
+  const availableSumberDanaOptions = React.useMemo(() => {
+    if (expenseTemplates.length === 0) return SUMBER_DANA_OPTIONS;
+    const mapped = expenseTemplates.map((t) => ({
+      id: t.code,
+      label: t.name,
+      dasarText: t.dasar_text || "",
+      biayaText: t.biaya_text || "",
+    }));
+    if (!mapped.some((o) => o.id === "other")) {
+      mapped.push({ id: "other", label: "Lainnya", dasarText: "", biayaText: "" });
+    }
+    return mapped;
+  }, [expenseTemplates]);
+
+  const selectedTemplateLabel = React.useMemo(() => {
+    if (selectedTemplateId && selectedDynamicTemplate) return selectedDynamicTemplate.name;
+    if (selectedTemplate === "bmn-pemeriksaan") return "Penghapusan BMN";
+    if (selectedTemplate === "beda-hari") return "Beda Hari (Daftar Lampiran)";
+    if (selectedTemplate === "plh") return "PLH (Pelaksana Harian Kepala Seksi / Kasubbag TU)";
+    return "Kosong / Manual";
+  }, [selectedTemplate, selectedTemplateId, selectedDynamicTemplate]);
+
+  // Fetch Web-parity master data (task types, ST templates, expense templates)
+  useEffect(() => {
+    let active = true;
+    const loadMasterData = async () => {
+      const [taskRes, tplRes, expRes] = await Promise.allSettled([
+        apiClient.get<any>("/kepegawaian/st-task-types/public"),
+        apiClient.get<any>("/kepegawaian/st-templates"),
+        apiClient.get<any>("/kepegawaian/st-expense-templates?active_only=true&per_page=100"),
+      ]);
+      if (!active) return;
+      if (taskRes.status === "fulfilled") {
+        const list = taskRes.value?.data?.data ?? taskRes.value?.data;
+        if (Array.isArray(list) && list.length > 0) setTaskTypes(list);
+      }
+      if (tplRes.status === "fulfilled") {
+        const list = tplRes.value?.data?.data ?? tplRes.value?.data;
+        if (Array.isArray(list)) setDynamicTemplates(list);
+      }
+      if (expRes.status === "fulfilled") {
+        const list = expRes.value?.data?.data ?? expRes.value?.data;
+        if (Array.isArray(list) && list.length > 0) setExpenseTemplates(list);
+      }
+    };
+    loadMasterData();
+    return () => {
+      active = false;
+    };
+  }, []);
+
+  // PM / Buruh helpers
+  const handleToggleBuruh = (nextVal: boolean) => {
+    setHasBuruh(nextVal);
+    const nextCount = nextVal ? Math.max(1, jumlahBuruh || 1) : 0;
+    setJumlahBuruh(nextCount);
+    setSelectedEmployees((prev) => syncEmployeesWithBuruhCount(prev, nextCount));
+  };
+
+  const handleBuruhCountChange = (rawCount: number) => {
+    const clamped = Math.max(0, Math.min(100, Number.isFinite(rawCount) ? Math.floor(rawCount) : 0));
+    setJumlahBuruh(clamped);
+    setHasBuruh(clamped > 0);
+    setSelectedEmployees((prev) => syncEmployeesWithBuruhCount(prev, clamped));
+  };
+
+  const seedBedaHariForEmployees = React.useCallback(
+    (emps: Employee[], baseMulai: string, baseSelesai: string, fallbackAsal: string) => {
+      setEmployeeDates((prev) => {
+        const next = { ...prev };
+        emps.forEach((emp) => {
+          const id = String(emp.id);
+          if (!next[id]) {
+            next[id] = {
+              mulai: emp.tanggal_mulai || baseMulai,
+              selesai: emp.tanggal_selesai || baseSelesai,
+            };
+          }
+        });
+        return next;
+      });
+      setEmployeeDepartures((prev) => {
+        const next = { ...prev };
+        emps.forEach((emp) => {
+          const id = String(emp.id);
+          if (!next[id]) {
+            next[id] = getEmployeeCity(emp, fallbackAsal || "Samarinda");
+          }
+        });
+        return next;
+      });
+    },
+    []
+  );
+
+  // PLH live placeholder updater
+  const rebuildPlhDraftTexts = React.useCallback(
+    (
+      role: PlhTargetRole,
+      wilayah: string,
+      kegiatan: string,
+      pInfo: { nomor: string; tanggal: string; pada: string; di: string }
+    ) => {
+      const opt = getPlhTargetOption(role);
+      const ctx = {
+        targetRole: role,
+        pejabatTitle: opt.pejabatTitle,
+        wilayah,
+        kegiatanKasi: kegiatan,
+        nomorInduk: pInfo.nomor,
+        tanggalInduk: pInfo.tanggal,
+      };
+      setMenimbangItems([
+        {
+          id: "m-1",
+          text: replacePlhAllPlaceholders(
+            "bahwa {pejabat_struktural} sedang melaksanakan {kegiatan_pejabat} berdasarkan Surat Tugas Kepala Balai Nomor: {nomor_st_induk} tanggal {tanggal_st_induk};",
+            ctx
+          ),
+        },
+        {
+          id: "m-2",
+          text: replacePlhAllPlaceholders(
+            "bahwa untuk kelancaran pelaksanaan tugas kedinasan sehari-hari selama {pejabat_struktural} melaksanakan tugas tersebut, perlu menunjuk Pelaksana Harian (Plh) {pejabat_struktural};",
+            ctx
+          ),
+        },
+      ]);
+      setDasarItems([
+        {
+          id: "d-1",
+          text: "Peraturan Menteri Kehutanan Nomor 4 Tahun 2025 tentang Organisasi dan Tata Kerja Unit Pelaksana Teknis Direktorat Jenderal Konservasi Sumber Daya Alam dan Ekosistem;",
+        },
+        {
+          id: "d-2",
+          text: replacePlhAllPlaceholders(
+            "Surat Tugas Kepala Balai Konservasi Sumber Daya Alam Kalimantan Timur Nomor: {nomor_st_induk} tanggal {tanggal_st_induk} tentang {kegiatan_pejabat};",
+            ctx
+          ),
+        },
+      ]);
+      setNamaKegiatanText(
+        replacePlhAllPlaceholders(
+          `Melaksanakan tugas sebagai Pelaksana Harian (Plh) {pejabat_struktural} pada ${pInfo.pada || "Balai KSDA Kalimantan Timur"} di ${pInfo.di || opt.defaultLocation}`,
+          ctx
+        )
+      );
+      setUntukItems([{ id: "u-plh-prinsip", text: DEFAULT_PLH_PRINSIP_TEXT }]);
+    },
+    []
+  );
+
+  const handlePlhTargetRoleChange = (role: PlhTargetRole) => {
+    const opt = getPlhTargetOption(role);
+    const nextParent = { ...parentStInfo, di: opt.defaultLocation };
+    setPlhTargetRole(role);
+    setPlhWilayah(opt.wilayah);
+    setParentStInfo(nextParent);
+    if (isPlhTemplate) {
+      rebuildPlhDraftTexts(role, opt.wilayah, plhKegiatanKasi, nextParent);
+    }
+  };
+
+  const handlePlhKegiatanChange = (text: string) => {
+    setPlhKegiatanKasi(text);
+    if (isPlhTemplate) {
+      rebuildPlhDraftTexts(plhTargetRole, plhWilayah, text, parentStInfo);
+    }
+  };
+
+  const handleParentStInfoChange = (patch: Partial<typeof parentStInfo>) => {
+    const nextParent = { ...parentStInfo, ...patch };
+    setParentStInfo(nextParent);
+    if (isPlhTemplate) {
+      rebuildPlhDraftTexts(plhTargetRole, plhWilayah, plhKegiatanKasi, nextParent);
+    }
+  };
+
+  const applyTemplateSelection = (val: string) => {
+    if (!val) {
+      setSelectedTemplate("");
+      setTemplateType("");
+      setSelectedTemplateId(null);
+      setInputModeKegiatan("structured");
+      return;
+    }
+
+    if (val === "bmn-pemeriksaan") {
+      setSelectedTemplate("bmn-pemeriksaan");
+      setTemplateType("bmn-pemeriksaan");
+      setSelectedTemplateId(null);
+      setKlasifikasi("KUM.02.04");
+      setSumberDana("dl1");
+      setSertakanLaporan(true);
+      setInputModeKegiatan("manual");
+      setMenimbangItems([
+        {
+          id: "m-1",
+          text: "bahwa dalam rangka tertib administrasi pengelolaan Barang Milik Negara pada Balai Konservasi Sumber Daya Alam Kalimantan Timur, perlu dilakukan pemeriksaan fisik dan administrasi barang milik negara yang diusulkan penghapusan;",
+        },
+        {
+          id: "m-2",
+          text: "bahwa sehubungan dengan butir a di atas perlu menugaskan Tim Pemeriksa Barang Milik Negara Balai Konservasi Sumber Daya Alam Kalimantan Timur;",
+        },
+      ]);
+      setDasarItems([
+        {
+          id: "d-1",
+          text: "Peraturan Pemerintah Nomor 28 Tahun 2020 tentang Perubahan atas Peraturan Pemerintah Nomor 27 Tahun 2014 tentang Pengelolaan Barang Milik Negara/Daerah;",
+        },
+        {
+          id: "d-2",
+          text: "Peraturan Menteri Keuangan Nomor 83/PMK.06/2016 tentang Tata Cara Pelaksanaan Pemusnahan dan Penghapusan Barang Milik Negara;",
+        },
+        {
+          id: "d-3",
+          text: "Keputusan Kepala Balai KSDA Kalimantan Timur tentang Pembentukan Tim Pemeriksa dan Penghapusan Barang Milik Negara;",
+        },
+      ]);
+      setNamaKegiatanText(
+        "Melaksanakan pemeriksaan kondisi fisik dan administrasi terhadap Barang Milik Negara (BMN) yang diusulkan penghapusan"
+      );
+      return;
+    }
+
+    if (val === "beda-hari") {
+      setSelectedTemplate("beda-hari");
+      setTemplateType("beda-hari");
+      setSelectedTemplateId(null);
+      setInputModeKegiatan("structured");
+      setJudulLampiranBedaHari((prev) => prev || "DAFTAR PEGAWAI MENGIKUTI PATROLI");
+      seedBedaHariForEmployees(selectedEmployees, tanggalMulai, tanggalSelesai, kotaAsal);
+      return;
+    }
+
+    if (val === "plh") {
+      setSelectedTemplate("plh");
+      setTemplateType("plh");
+      setSelectedTemplateId(null);
+      setSumberDana("dl1");
+      setSertakanLaporan(false);
+      setInputModeKegiatan("manual");
+      const firstEmp = selectedEmployees.find((e) => !isBuruhEmployee(e));
+      const detectedRole = firstEmp
+        ? detectPlhTargetRole(`${firstEmp.position || ""} ${firstEmp.department || ""}`)
+        : plhTargetRole;
+      const opt = getPlhTargetOption(detectedRole);
+      const nextParent = { ...parentStInfo, di: opt.defaultLocation };
+      setPlhTargetRole(detectedRole);
+      setPlhWilayah(opt.wilayah);
+      setParentStInfo(nextParent);
+      rebuildPlhDraftTexts(detectedRole, opt.wilayah, plhKegiatanKasi, nextParent);
+      return;
+    }
+
+    if (val.startsWith("db_")) {
+      const idNum = Number(val.replace("db_", ""));
+      const tpl = dynamicTemplates.find((t) => t.id === idNum);
+      if (!tpl) return;
+      setSelectedTemplateId(tpl.id);
+      setSelectedTemplate(val);
+      setTemplateType(tpl.type || "");
+
+      const cfg = tpl.configuration || {};
+      if (cfg.klasifikasi) setKlasifikasi(cfg.klasifikasi);
+      if (cfg.sumber_dana) setSumberDana(cfg.sumber_dana);
+      if (cfg.nomor_numbering_type === "naskah_auto") {
+        setNomorNumberingType("naskah_auto");
+        setCustomNomorNaskah("${nomor_naskah}");
+      } else if (cfg.nomor_numbering_type === "st_pattern") {
+        setNomorNumberingType("st_pattern");
+      }
+      if (typeof cfg.default_sertakan_laporan === "boolean") {
+        setSertakanLaporan(cfg.default_sertakan_laporan);
+      }
+      if (cfg.default_mode_kegiatan) setInputModeKegiatan(cfg.default_mode_kegiatan);
+      if (cfg.default_task_type_id) {
+        const matchedType = taskTypes.find((tt) => tt.id === cfg.default_task_type_id);
+        if (matchedType) {
+          setTaskTypeId(matchedType.id);
+          setJenisTugas(matchedType.nama);
+        }
+      } else if (cfg.default_jenis_tugas) {
+        const normName = normalizeTaskTypeName(cfg.default_jenis_tugas);
+        const matchedType = taskTypes.find((tt) => normalizeTaskTypeName(tt.nama) === normName);
+        if (matchedType) setTaskTypeId(matchedType.id);
+        setJenisTugas(matchedType?.nama || normName);
+      }
+      if (cfg.default_kegiatan) setNamaKegiatanText(cfg.default_kegiatan);
+      if (tpl.default_signer_name) setPenandatanganName(tpl.default_signer_name);
+      if (tpl.default_signer_nip) setPenandatanganNip(tpl.default_signer_nip);
+      if (Array.isArray(tpl.menimbang) && tpl.menimbang.length > 0) {
+        setMenimbangItems(tpl.menimbang.map((m, i) => ({ id: m.id || `m-${i}`, text: m.text })));
+      }
+      if (Array.isArray(tpl.dasar) && tpl.dasar.length > 0) {
+        setDasarItems(tpl.dasar.map((d, i) => ({ id: d.id || `d-${i}`, text: d.text })));
+      }
+      if (Array.isArray(cfg.tembusan_items) && cfg.tembusan_items.length > 0) {
+        setTembusanItems(
+          cfg.tembusan_items.map((t, i) => ({
+            id: `t-${i}`,
+            text: typeof t === "string" ? t : t.text || "",
+          }))
+        );
+      }
+      if (Array.isArray(cfg.untuk) && cfg.untuk.length > 0) {
+        const stored = parseStoredUntukState(cfg.untuk);
+        setUntukItems(stored.customItems);
+      }
+      if (tpl.type === "beda_hari" || tpl.type === "beda-hari") {
+        seedBedaHariForEmployees(selectedEmployees, tanggalMulai, tanggalSelesai, kotaAsal);
+      }
+    }
+  };
+
+  // Sync state if opening in Edit Mode from InboxSuratTugasScreen
   useEffect(() => {
     const defaultMenimbang = [
       { id: "m-1", text: "bahwa dalam rangka , perlu ;" },
@@ -503,157 +918,223 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       { id: "d-1", text: "Peraturan Menteri Kehutanan Nomor 4 Tahun 2025 tentang Organisasi dan Tata Kerja Unit Pelaksana Teknis Direktorat Jenderal Konservasi Sumber Daya Alam dan Ekosistem;" },
       { id: "d-2", text: `Surat Pengesahan DIPA Tahun Anggaran ${currentYear} Balai Konservasi Sumber Daya Alam Kalimantan Timur Nomor: SP DIPA143.04.2.693614/${currentYear} tanggal 24 April 2026.` },
     ];
-    const defaultUntuk = [
-      { id: "u-2", text: "Membuat laporan tertulis paling lambat 7 (tujuh) hari kerja setelah selesainya kegiatan tersebut." },
-      { id: "u-3", text: `Segala biaya yang timbul akibat Surat Tugas ini dibebankan pada DIPA Balai KSDA Kalimantan Timur Ditjen KSDAE (693614) Tahun Anggaran ${currentYear};` },
-    ];
 
     if (!editData) {
       return;
     }
 
+    const hydrateFromLetterData = (letterData: any, allowDefaultReset: boolean) => {
+      if (!letterData) return;
+      if (letterData.status) setSuratStatus(String(letterData.status).toLowerCase());
+      if (
+        letterData.file_surat_path ||
+        letterData.has_file ||
+        letterData.file?.available ||
+        letterData.rawItem?.file_surat_path ||
+        letterData.rawItem?.has_file ||
+        letterData.rawItem?.file?.available
+      ) {
+        setHasAttachment(true);
+      }
+
+      const snapCfg = letterData.template_snapshot?.configuration || {};
+      applyStoredNomorSurat(letterData.nomor_surat || letterData.st_number, snapCfg);
+
+      if (
+        letterData.kode_surat &&
+        snapCfg.nomor_numbering_type !== "naskah_auto"
+      ) {
+        const codeMatch = String(letterData.kode_surat).match(/K\.18\/TU\/(.+?)\/B/i);
+        if (codeMatch) setKlasifikasi(codeMatch[1]);
+      }
+
+      if (letterData.template_id) setSelectedTemplateId(Number(letterData.template_id));
+      const tplType = letterData.template_type || snapCfg.template_type || "";
+      if (tplType) {
+        setTemplateType(String(tplType));
+        setSelectedTemplate(
+          letterData.template_id ? `db_${letterData.template_id}` : String(tplType)
+        );
+      }
+      if (snapCfg.input_mode_kegiatan === "manual" || snapCfg.input_mode_kegiatan === "structured") {
+        setInputModeKegiatan(snapCfg.input_mode_kegiatan);
+      }
+      if (snapCfg.judul_lampiran_beda_hari) {
+        setJudulLampiranBedaHari(String(snapCfg.judul_lampiran_beda_hari));
+      }
+      if (typeof snapCfg.show_departure_column === "boolean") {
+        setShowDepartureColumn(snapCfg.show_departure_column);
+      }
+      if (snapCfg.employee_dates && typeof snapCfg.employee_dates === "object") {
+        setEmployeeDates(snapCfg.employee_dates);
+      }
+      if (snapCfg.employee_departures && typeof snapCfg.employee_departures === "object") {
+        setEmployeeDepartures(snapCfg.employee_departures);
+      }
+      if (letterData.keterangan) setKeterangan(String(letterData.keterangan));
+      if (letterData.nama_plh) setNamaPlh(String(letterData.nama_plh));
+
+      if (Array.isArray(letterData.menimbang) && letterData.menimbang.length > 0) {
+        setMenimbangItems(
+          letterData.menimbang.map((m: any, i: number) => ({
+            id: `m-${i}`,
+            text: typeof m === "string" ? m : m?.text || "",
+          }))
+        );
+      } else if (allowDefaultReset) {
+        setMenimbangItems(defaultMenimbang);
+      }
+
+      if (Array.isArray(letterData.dasar) && letterData.dasar.length > 0) {
+        setDasarItems(
+          letterData.dasar.map((d: any, i: number) => ({
+            id: `d-${i}`,
+            text: typeof d === "string" ? d : d?.text || "",
+          }))
+        );
+      } else if (allowDefaultReset) {
+        setDasarItems(defaultDasar);
+      }
+
+      if (Array.isArray(letterData.tembusan) && letterData.tembusan.length > 0) {
+        setTembusanItems(
+          letterData.tembusan.map((t: any, i: number) => ({
+            id: `t-${i}`,
+            text: typeof t === "string" ? t : t?.text || "",
+          }))
+        );
+      } else if (allowDefaultReset) {
+        setTembusanItems([]);
+      }
+
+      const mtSource = letterData.maksud_tujuan || letterData.title || "";
+      if (Array.isArray(letterData.untuk) && letterData.untuk.length > 0) {
+        const stored = parseStoredUntukState(letterData.untuk);
+        setUntukItems(stored.customItems);
+        setSertakanLaporan(
+          letterData.sertakan_laporan === false ? false : stored.hasLaporan
+        );
+      } else if (mtSource) {
+        const parsedMT = parseActivityFromMaksudTujuan(mtSource);
+        if (parsedMT.additionalLines.length > 0) {
+          const stored = parseStoredUntukState(parsedMT.additionalLines);
+          setUntukItems(stored.customItems);
+          setSertakanLaporan(
+            letterData.sertakan_laporan === false ? false : stored.hasLaporan
+          );
+        } else if (!allowDefaultReset) {
+          setUntukItems([]);
+          setSertakanLaporan(true);
+        }
+      } else if (!allowDefaultReset) {
+        setUntukItems([]);
+        setSertakanLaporan(true);
+      }
+
+      if (mtSource) {
+        const parsedMT = parseActivityFromMaksudTujuan(mtSource);
+        if (parsedMT.namaKegiatan) setNamaKegiatanText(parsedMT.namaKegiatan);
+        if (parsedMT.untukKegiatan) setUntukKegiatanText(parsedMT.untukKegiatan);
+        if (parsedMT.kotaAsal) setKotaAsal(parsedMT.kotaAsal);
+        if (parsedMT.kotaTujuan) setKotaTujuan(parsedMT.kotaTujuan);
+        if (parsedMT.tempatSpesifik) setTempatSpesifik(parsedMT.tempatSpesifik);
+        const normPrefix = normalizeTaskTypeName(parsedMT.activityPrefix);
+        setJenisTugas(normPrefix);
+        const matchedTask = taskTypes.find(
+          (tt) =>
+            (letterData.task_type_id && tt.id === Number(letterData.task_type_id)) ||
+            normalizeTaskTypeName(tt.nama) === normPrefix
+        );
+        if (matchedTask) {
+          setTaskTypeId(matchedTask.id);
+          setJenisTugas(matchedTask.nama);
+        }
+      } else if (letterData.task_type_id) {
+        const matchedTask = taskTypes.find((tt) => tt.id === Number(letterData.task_type_id));
+        if (matchedTask) {
+          setTaskTypeId(matchedTask.id);
+          setJenisTugas(matchedTask.nama);
+        }
+      }
+
+      if (letterData.kota_asal) setKotaAsal(String(letterData.kota_asal));
+      if (letterData.tempat_spesifik) setTempatSpesifik(String(letterData.tempat_spesifik));
+      if (letterData.location || letterData.tempat_tujuan) {
+        setKotaTujuan(String(letterData.location || letterData.tempat_tujuan || ""));
+      }
+      if (letterData.dana || letterData.sumber_dana) {
+        setSumberDana(String(letterData.dana || letterData.sumber_dana || "dipa").toLowerCase());
+      }
+      if (letterData.sumber_dana_other) setSumberDanaOther(String(letterData.sumber_dana_other));
+      if (letterData.tanggal_surat) setTanggalDokumen(String(letterData.tanggal_surat).split("T")[0]);
+      if (letterData.tanggal_mulai) setTanggalMulai(String(letterData.tanggal_mulai).split("T")[0]);
+      if (letterData.tanggal_selesai) setTanggalSelesai(String(letterData.tanggal_selesai).split("T")[0]);
+      if (letterData.periode) {
+        const parts = String(letterData.periode).split("s.d");
+        if (parts.length === 2) {
+          setTanggalMulai(parts[0].trim());
+          setTanggalSelesai(parts[1].trim());
+        }
+      }
+      if (letterData.penandatangan_nama) setPenandatanganName(String(letterData.penandatangan_nama));
+      if (letterData.penandatangan_nip) setPenandatanganNip(String(letterData.penandatangan_nip));
+
+      const rawPersonel = letterData.personil || letterData.personel || letterData.employees;
+      const buruhCount = Number(
+        letterData.jumlah_buruh ?? snapCfg.jumlah_buruh ?? 0
+      );
+      if (rawPersonel) {
+        const parsedPersonel = parsePersonnelData(rawPersonel, allEmployees);
+        const finalCount = buruhCount > 0 ? buruhCount : extractBuruhCount(parsedPersonel);
+        setHasBuruh(finalCount > 0);
+        setJumlahBuruh(finalCount);
+        const synced = syncEmployeesWithBuruhCount(parsedPersonel, finalCount);
+        setSelectedEmployees(synced);
+        if (!snapCfg.employee_dates) {
+          const derivedDates: Record<string, { mulai: string; selesai: string }> = {};
+          synced.forEach((emp) => {
+            if (emp.tanggal_mulai || emp.tanggal_selesai) {
+              derivedDates[String(emp.id)] = {
+                mulai:
+                  emp.tanggal_mulai ||
+                  (letterData.tanggal_mulai ? String(letterData.tanggal_mulai).split("T")[0] : ""),
+                selesai:
+                  emp.tanggal_selesai ||
+                  (letterData.tanggal_selesai ? String(letterData.tanggal_selesai).split("T")[0] : ""),
+              };
+            }
+          });
+          if (Object.keys(derivedDates).length > 0) setEmployeeDates(derivedDates);
+        }
+      } else if (!allowDefaultReset) {
+        setSelectedEmployees(syncEmployeesWithBuruhCount([], buruhCount));
+        setHasBuruh(buruhCount > 0);
+        setJumlahBuruh(buruhCount);
+      }
+    };
+
     // eslint-disable-next-line react-hooks/set-state-in-effect
     setEditId(String(editData.id));
-    if (editData.status) {
-      setSuratStatus(String(editData.status).toLowerCase());
-    } else {
-      setSuratStatus("draft");
-    }
-
-    if (editData.nomor_surat || editData.st_number) {
-      const parsedNomorEdit = parseNomorSuratParts(editData.nomor_surat || editData.st_number);
-      if (parsedNomorEdit) {
-        if (parsedNomorEdit.nomorUrut) setNomorUrut(parsedNomorEdit.nomorUrut);
-        if (parsedNomorEdit.klasifikasi) setKlasifikasi(parsedNomorEdit.klasifikasi);
-      } else {
-        setNomorUrut("");
-        setKlasifikasi("KSA.0X.0X");
-      }
-    } else {
-      setNomorUrut("");
-      setKlasifikasi("KSA.0X.0X");
-    }
-
-    if (editData.maksud_tujuan || editData.title) {
-      const parsedMT = parseMaksudTujuanData(editData.maksud_tujuan || editData.title);
-      if (parsedMT.namaKegiatan) setNamaKegiatanText(parsedMT.namaKegiatan);
-      if (parsedMT.kotaAsal) setKotaAsal(parsedMT.kotaAsal);
-      if (parsedMT.kotaTujuan) setKotaTujuan(parsedMT.kotaTujuan);
-      if (parsedMT.tempatSpesifik) setTempatSpesifik(parsedMT.tempatSpesifik);
-      if (parsedMT.jenisTugas) setJenisTugas(parsedMT.jenisTugas);
-      if (parsedMT.additionalLines.length > 0) {
-        setUntukItems(parsedMT.additionalLines.map((l, i) => ({ id: `u-${i + 2}`, text: l })));
-      } else {
-        setUntukItems(defaultUntuk);
-      }
-    } else {
-      setUntukItems(defaultUntuk);
-    }
-    if (editData.location || editData.tempat_tujuan) {
-      setKotaTujuan(editData.location || editData.tempat_tujuan || "");
-    }
-    if (editData.dana || editData.sumber_dana) {
-      const d = String(editData.dana || editData.sumber_dana || "dipa").toLowerCase();
-      setSumberDana(d);
-    }
-    if (editData.periode) {
-      const parts = String(editData.periode).split("s.d");
-      if (parts.length === 2) {
-        setTanggalMulai(parts[0].trim());
-        setTanggalSelesai(parts[1].trim());
-      }
-    }
-
-    const rawPersonel = editData.personil || editData.personel || editData.employees;
-    if (rawPersonel) {
-      const parsedEmps = parsePersonnelData(rawPersonel, allEmployees);
-      setSelectedEmployees(parsedEmps);
-    } else {
-      setSelectedEmployees([]);
-    }
+    hydrateFromLetterData(editData, false);
 
     const fetchFullSt = async () => {
       try {
         const res = await apiClient.get(`/surat-tugas/${editData.id}`);
         const full = res.data?.data || res.data;
-        if (full) {
-          if (full.status) {
-            setSuratStatus(String(full.status).toLowerCase());
-          }
-          if (full.maksud_tujuan) {
-            const parsedMT = parseMaksudTujuanData(full.maksud_tujuan);
-            if (parsedMT.namaKegiatan) setNamaKegiatanText(parsedMT.namaKegiatan);
-            if (parsedMT.kotaAsal) setKotaAsal(parsedMT.kotaAsal);
-            if (parsedMT.kotaTujuan) setKotaTujuan(parsedMT.kotaTujuan);
-            if (parsedMT.tempatSpesifik) setTempatSpesifik(parsedMT.tempatSpesifik);
-            if (parsedMT.jenisTugas) setJenisTugas(parsedMT.jenisTugas);
-            if (parsedMT.additionalLines.length > 0 && (!full.untuk || !Array.isArray(full.untuk))) {
-              setUntukItems(parsedMT.additionalLines.map((l, i) => ({ id: `u-${i + 2}`, text: l })));
-            }
-          }
-          if (full.nomor_surat || full.st_number) {
-            const parsedNomor = parseNomorSuratParts(full.nomor_surat || full.st_number);
-            if (parsedNomor) {
-              if (parsedNomor.nomorUrut) setNomorUrut(parsedNomor.nomorUrut);
-              if (parsedNomor.klasifikasi) setKlasifikasi(parsedNomor.klasifikasi);
-            }
-          }
-          if (full.kode_surat) {
-            const codeMatch = full.kode_surat.match(/K\.18\/TU\/(.+?)\/B/i);
-            if (codeMatch) {
-              setKlasifikasi(codeMatch[1]);
-            }
-          }
-          if (full.sumber_dana) {
-            setSumberDana(full.sumber_dana.toLowerCase());
-          }
-          if (full.tanggal_mulai) setTanggalMulai(full.tanggal_mulai);
-          if (full.tanggal_selesai) setTanggalSelesai(full.tanggal_selesai);
-          if (full.kota_asal) setKotaAsal(full.kota_asal);
-          if (full.tempat_spesifik) setTempatSpesifik(full.tempat_spesifik);
-          if (full.menimbang && Array.isArray(full.menimbang) && full.menimbang.length > 0) {
-            setMenimbangItems(full.menimbang.map((m: any, i: number) => ({ id: `m-${i}`, text: typeof m === "string" ? m : m.text })));
-          } else {
-            setMenimbangItems(defaultMenimbang);
-          }
-          if (full.dasar && Array.isArray(full.dasar) && full.dasar.length > 0) {
-            setDasarItems(full.dasar.map((d: any, i: number) => ({ id: `d-${i}`, text: typeof d === "string" ? d : d.text })));
-          } else {
-            setDasarItems(defaultDasar);
-          }
-          if (full.untuk && Array.isArray(full.untuk) && full.untuk.length > 0) {
-            const parsedUntuk = full.untuk.map((u: any, i: number) => ({ id: `u-${i}`, text: typeof u === "string" ? u : u.text }));
-            if (parsedUntuk.length > 1 && (parsedUntuk[0].text.includes("Melaksanakan Perjalanan Dinas") || parsedUntuk[0].text.includes("Melaksanakan Kegiatan") || parsedUntuk[0].text.includes("Menugaskan Staf"))) {
-              setUntukItems(parsedUntuk.slice(1));
-            } else {
-              setUntukItems(parsedUntuk);
-            }
-          }
-          if (full.tembusan && Array.isArray(full.tembusan) && full.tembusan.length > 0) {
-            setTembusanItems(full.tembusan.map((t: any, i: number) => ({ id: `t-${i}`, text: typeof t === "string" ? t : t.text })));
-          } else {
-            setTembusanItems([]);
-          }
-          if (full.penandatangan_nama) setPenandatanganName(full.penandatangan_nama);
-          if (full.penandatangan_nip) setPenandatanganNip(full.penandatangan_nip);
-
-          const fullPersonel = full.personil || full.personel || full.employees;
-          if (fullPersonel) {
-            const parsedEmps = parsePersonnelData(fullPersonel, allEmployees);
-            setSelectedEmployees(parsedEmps);
-          }
-        }
+        if (full) hydrateFromLetterData(full, true);
       } catch {
         // use local editData state fallback
       }
     };
 
     fetchFullSt();
-  }, [editData, allEmployees, currentYear]);
+  }, [editData, allEmployees, currentYear, applyStoredNomorSurat, taskTypes]);
 
   // Dynamic List Handlers
   const handleAddMenimbangItem = () => {
-    setMenimbangItems((prev) => [...prev, { id: `m-${Date.now()}`, text: "bahwa..." }]);
+    const newId = `m-${Date.now()}`;
+    setMenimbangItems((prev) => [...prev, { id: newId, text: "bahwa " }]);
+    setActiveMenimbangId(newId);
   };
   const handleDeleteMenimbangItem = (id: string) => {
     setMenimbangItems((prev) => prev.filter((i) => i.id !== id));
@@ -663,7 +1144,9 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   };
 
   const handleAddDasarItem = () => {
-    setDasarItems((prev) => [...prev, { id: `d-${Date.now()}`, text: "" }]);
+    const newId = `d-${Date.now()}`;
+    setDasarItems((prev) => [...prev, { id: newId, text: "" }]);
+    setActiveDasarId(newId);
   };
   const handleDeleteDasarItem = (id: string) => {
     setDasarItems((prev) => prev.filter((i) => i.id !== id));
@@ -692,16 +1175,165 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     setTembusanItems((prev) => prev.map((i) => (i.id === id ? { ...i, text } : i)));
   };
 
+  // Shared 1-Tap Quick-Input Helpers (Menimbang, Dasar, Tembusan, Base Document)
+  const insertTokenIntoListItem = (
+    setter: React.Dispatch<React.SetStateAction<{ id: string; text: string }[]>>,
+    targetId: string,
+    token: string
+  ) => {
+    setter((prev) => {
+      if (prev.length === 0) return prev;
+      const idx = Math.max(0, prev.findIndex((i) => i.id === targetId));
+      return prev.map((item, i) => {
+        if (i !== idx) return item;
+        const cur = item.text || "";
+        const needsSpace = cur.length > 0 && !/\s$/.test(cur);
+        return { ...item, text: `${cur}${needsSpace ? " " : ""}${token}` };
+      });
+    });
+  };
+
+  const toggleItalicOnListItem = (
+    setter: React.Dispatch<React.SetStateAction<{ id: string; text: string }[]>>,
+    targetId: string
+  ) => {
+    setter((prev) => {
+      if (prev.length === 0) return prev;
+      const idx = Math.max(0, prev.findIndex((i) => i.id === targetId));
+      return prev.map((item, i) => (i === idx ? { ...item, text: toggleItalicInText(item.text || "") } : item));
+    });
+  };
+
+  const handleAutoFillMenimbangFromKegiatan = () => {
+    const kegiatanLabel = namaKegiatanText.trim() || "{nama kegiatan}";
+    const filled = `bahwa dalam rangka ${kegiatanLabel}, perlu menugaskan pegawai Balai Konservasi Sumber Daya Alam Kalimantan Timur;`;
+    setMenimbangItems((prev) => {
+      if (prev.length === 0) return [{ id: "m-1", text: filled }];
+      return [{ ...prev[0], text: filled }, ...prev.slice(1)];
+    });
+    setActiveMenimbangId("m-1");
+  };
+
+  const handleAddSuratRujukanTemplate = () => {
+    const newId = `d-rujukan-${Date.now()}`;
+    const templateText = "Surat ... Nomor: ... tanggal ... perihal ...;";
+    setDasarItems((prev) => {
+      const fundingIdx = prev.findIndex((item) => /DIPA|Perjanjian [Kk]erja ?sama|FOLU/i.test(item.text));
+      if (fundingIdx > 0) {
+        return [...prev.slice(0, fundingIdx), { id: newId, text: templateText }, ...prev.slice(fundingIdx)];
+      }
+      return [...prev, { id: newId, text: templateText }];
+    });
+    setActiveDasarId(newId);
+  };
+
+  const handleEnsurePermenhutDasar = () => {
+    const permenhutText =
+      "Peraturan Menteri Kehutanan Nomor 4 Tahun 2025 tentang Organisasi dan Tata Kerja Unit Pelaksana Teknis Direktorat Jenderal Konservasi Sumber Daya Alam dan Ekosistem;";
+    setDasarItems((prev) => {
+      if (prev.some((i) => i.text.includes("Peraturan Menteri Kehutanan Nomor 4 Tahun 2025"))) return prev;
+      return [{ id: `d-otk-${Date.now()}`, text: permenhutText }, ...prev];
+    });
+  };
+
+  const handleToggleTembusanPreset = (value: string) => {
+    setTembusanItems((prev) => {
+      const exists = prev.some((i) => i.text.trim().toLowerCase() === value.toLowerCase());
+      if (exists) {
+        return prev.filter((i) => i.text.trim().toLowerCase() !== value.toLowerCase());
+      }
+      return [...prev, { id: `t-${Date.now()}-${prev.length}`, text: value }];
+    });
+  };
+
+  const handleViewBaseDoc = async () => {
+    const targetId = editId || (editData?.id ? String(editData.id) : "");
+    if (!targetId) return;
+    const fallbackName = `Dokumen-Dasar-ST-${targetId}.pdf`;
+    revokeBaseDocBlob();
+    setBaseDocModal({
+      visible: true,
+      loading: true,
+      fileName: fallbackName,
+      mimeType: "application/pdf",
+      dataUrl: null,
+      blobUrl: null,
+      error: null,
+    });
+    try {
+      const res = await apiClient.get<any>(`/surat-tugas/${encodeURIComponent(targetId)}/download`, {
+        params: { preview: 1 },
+      });
+      const dataUrl = res.data?.data_url || res.data?.data?.data_url;
+      if (
+        typeof dataUrl !== "string" ||
+        !/^data:(application\/pdf|image\/(png|jpeg|webp));base64,[A-Za-z0-9+/=\r\n]+$/i.test(dataUrl)
+      ) {
+        throw new Error("Format dokumen dasar tidak didukung.");
+      }
+      const fileName = res.data?.file_name || res.data?.data?.file_name || fallbackName;
+      const mimeType = String(res.data?.mime_type || res.data?.data?.mime_type || "application/pdf");
+      let blobUrl: string | null = null;
+      if (Platform.OS === "web" && typeof URL !== "undefined") {
+        const blob = base64DataUrlToBlob(dataUrl);
+        if (blob) {
+          blobUrl = URL.createObjectURL(blob);
+          baseDocBlobUrlRef.current = blobUrl;
+        }
+      }
+      setBaseDocModal({
+        visible: true,
+        loading: false,
+        fileName,
+        mimeType,
+        dataUrl,
+        blobUrl,
+        error: null,
+      });
+    } catch (err: any) {
+      setBaseDocModal({
+        visible: true,
+        loading: false,
+        fileName: fallbackName,
+        mimeType: "application/pdf",
+        dataUrl: null,
+        blobUrl: null,
+        error: err?.message || "Gagal memuat dokumen dasar surat.",
+      });
+    }
+  };
+
+  const handleOpenBaseDocNative = async () => {
+    const targetId = editId || (editData?.id ? String(editData.id) : "");
+    if (!targetId) return;
+    try {
+      const downloaded = await downloadAssignmentFile({
+        assignmentId: targetId,
+        mode: "management",
+        filename: baseDocModal.fileName || `Dokumen-Dasar-ST-${targetId}.pdf`,
+      });
+      await openFile({
+        localUri: downloaded.localUri,
+        sessionVersion: downloaded.sessionVersion,
+        filename: downloaded.filename,
+        mimeType: downloaded.mimeType || baseDocModal.mimeType,
+        dialogTitle: baseDocModal.fileName || "Dokumen Dasar Surat",
+      });
+    } catch (err: any) {
+      showNotif("Gagal Membuka Dokumen", err?.message || "Tidak dapat membuka dokumen pada perangkat.", "error");
+    }
+  };
+
   const updateDasarFromFunding = (fundingId: string, date: string) => {
-    const opt = SUMBER_DANA_OPTIONS.find((o) => o.id === fundingId);
+    const opt = availableSumberDanaOptions.find((o) => o.id === fundingId);
     if (opt && opt.dasarText) {
       const tahun = date ? new Date(date).getFullYear().toString() : currentYear;
-      const text = opt.dasarText.replace(/{tahun}/g, tahun);
+      const text = opt.dasarText.replace(/\{tahun\}/g, tahun);
 
       setDasarItems((prev) => {
         const newItems = [...prev];
         if (newItems.length >= 2) {
-          newItems[1] = { ...newItems[1], text };
+          newItems[newItems.length - 1] = { ...newItems[newItems.length - 1], text };
         } else if (newItems.length === 1) {
           newItems.push({ id: `d-${Date.now()}`, text });
         }
@@ -713,66 +1345,76 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   const handleSumberDanaChange = (newFunding: string) => {
     setSumberDana(newFunding);
     updateDasarFromFunding(newFunding, tanggalDokumen || currentYear);
-
-    const opt = SUMBER_DANA_OPTIONS.find((o) => o.id === newFunding);
-    let newBiayaText = opt?.biayaText || "";
-    if (newBiayaText) {
-      newBiayaText = newBiayaText.replace(/{tahun}/g, currentYear);
-      setUntukItems((prev) => {
-        if (prev.length >= 2) {
-          const next = [...prev];
-          next[1] = { ...next[1], text: newBiayaText };
-          return next;
-        }
-        if (prev.length === 1) {
-          return [...prev, { id: `u-${Date.now()}`, text: newBiayaText }];
-        }
-        return prev;
-      });
-    }
   };
 
+  const buildBiayaText = (): string => {
+    if (sumberDana === "other") {
+      return sumberDanaOther.trim()
+        ? `Segala biaya yang timbul akibat Surat Tugas ini dibebankan pada ${sumberDanaOther.trim()};`
+        : "";
+    }
+    const opt = availableSumberDanaOptions.find((o) => o.id === sumberDana);
+    if (opt?.biayaText) return opt.biayaText.replace(/\{tahun\}/g, currentYear);
+    if (sumberDana === "dl1" || isBmnTemplate || isPlhTemplate) {
+      return "Segala biaya yang timbul akibat Surat Tugas ini tidak dibebankan pada anggaran manapun (DL 1 / tanpa biaya).";
+    }
+    return "";
+  };
+
+  const buildFullUntukArray = (): { id: string; text: string }[] => {
+    const custom = untukItems.filter((i) => i.text.trim().length > 0);
+    const biayaText = isPlhTemplate ? "" : buildBiayaText();
+    return [
+      { id: "u-1", text: buildUntukText() },
+      ...custom,
+      ...(biayaText ? [{ id: "u-biaya", text: biayaText }] : []),
+      ...(sertakanLaporan ? [{ id: "u-laporan", text: DEFAULT_LAPORAN_TEXT }] : []),
+    ];
+  };
 
   // Helper to build Untuk item 1 from Detail Kegiatan
   const buildUntukText = (): string => {
-    const days = calculateDaysBetween(tanggalMulai, tanggalSelesai);
+    const days = calculateDaysBetween(effectiveMulai, effectiveSelesai);
     const daysWord = numberToWordsIndo(days);
-    const tglMulaiFormatted = formatDateIndo(tanggalMulai);
-    const tglSelesaiFormatted = formatDateIndo(tanggalSelesai);
+    const tglMulaiFormatted = formatDateIndoFull(effectiveMulai);
+    const tglSelesaiFormatted = formatDateIndoFull(effectiveSelesai);
 
-    let text = "";
-    if (jenisTugas.includes("Perjalanan Dinas")) {
-      text = `Melaksanakan Perjalanan Dinas dari ${kotaAsal || "Samarinda"} ke ${kotaTujuan || "Balikpapan"}`;
-      if (namaKegiatanText) text += ` dalam rangka ${namaKegiatanText}`;
-      if (tempatSpesifik) text += ` di ${tempatSpesifik}`;
-    } else if (jenisTugas.includes("Kegiatan")) {
-      text = `Melaksanakan Kegiatan ${namaKegiatanText || "..."}`;
-      if (tempatSpesifik) text += ` pada ${tempatSpesifik}`;
-      if (kotaTujuan) text += ` di ${kotaTujuan}`;
-    } else {
-      text = `Menugaskan Staf untuk ${namaKegiatanText || "..."}`;
-      if (tempatSpesifik) text += ` pada ${tempatSpesifik}`;
-      if (kotaTujuan) text += ` di ${kotaTujuan}`;
+    const durationSuffix =
+      days === 1 || effectiveMulai === effectiveSelesai
+        ? `, selama 1 (satu) hari pada tanggal ${tglMulaiFormatted};`
+        : days > 1
+        ? `, selama ${days} (${daysWord}) hari terhitung mulai tanggal ${tglMulaiFormatted} sampai dengan ${tglSelesaiFormatted};`
+        : ";";
+
+    if (isBmnTemplate || isPlhTemplate || inputModeKegiatan === "manual") {
+      const manualBase = namaKegiatanText.trim().replace(/;$/, "") || "Melaksanakan tugas kedinasan";
+      if (/\b(?:selama|pada tanggal|terhitung mulai tanggal)\b/i.test(manualBase)) {
+        return manualBase.endsWith(";") ? manualBase : `${manualBase};`;
+      }
+      return `${manualBase}${durationSuffix}`;
     }
 
-    if (days === 1 || tanggalMulai === tanggalSelesai) {
-      text += `, selama 1 (satu) hari pada tanggal ${tglMulaiFormatted};`;
-    } else if (days > 1) {
-      text += `, selama ${days} (${daysWord}) hari terhitung mulai tanggal ${tglMulaiFormatted} sampai dengan ${tglSelesaiFormatted};`;
-    } else {
-      text += ";";
-    }
-    return text;
+    const baseText = buildKegiatanDiktumText({
+      modeLokasi: activeBuilderTaskType?.mode_lokasi,
+      jenisTugas: activeBuilderTaskType?.nama || jenisTugas,
+      kotaAsal: kotaAsal || "Samarinda",
+      kotaTujuan: kotaTujuan || "",
+      tempatSpesifik: tempatSpesifik || "",
+      namaKegiatanText,
+      untukKegiatanText,
+      contohFormat: activeBuilderTaskType?.contoh_format,
+    });
+
+    return `${baseText}${durationSuffix}`;
   };
-
-
 
   const [isSubmitting, setIsSubmitting] = useState(false);
 
-  // Deteksi otomatis Kota Asal berdasarkan Penempatan Satker Pegawai
+  // Deteksi otomatis Kota Asal berdasarkan Penempatan Satker Pegawai (abaikan virtual PM)
   useEffect(() => {
-    if (!selectedEmployees || selectedEmployees.length === 0) return;
-    const depts = selectedEmployees.map((e) => ((e as any).department || (e as any).satuan_kerja || "").toLowerCase());
+    const realEmployees = selectedEmployees.filter((e) => !isBuruhEmployee(e));
+    if (realEmployees.length === 0) return;
+    const depts = realEmployees.map((e) => (e.department || e.satuan_kerja || "").toLowerCase());
 
     let target = "Samarinda";
     if (depts.every((d) => d.includes("seksi i") || d.includes("seksi 1") || d.includes("wilayah i") || d.includes("berau") || d.includes("skw i"))) {
@@ -837,11 +1479,41 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       (emp.position && emp.position.toLowerCase().includes(searchQuery.toLowerCase()))
   );
 
+  const ttdQuery = ttdSearchQuery.trim().toLowerCase();
+  const ttdSearchResults = ttdQuery
+    ? allEmployees
+        .filter(
+          (emp) =>
+            emp.name.toLowerCase().includes(ttdQuery) ||
+            emp.nip.toLowerCase().includes(ttdQuery) ||
+            (emp.position && emp.position.toLowerCase().includes(ttdQuery))
+        )
+        .slice(0, 6)
+    : [];
+
   const toggleEmployee = (emp: Employee) => {
-    if (selectedEmployees.some((e) => e.id === emp.id)) {
-      setSelectedEmployees((prev) => prev.filter((e) => e.id !== emp.id));
+    const empIdStr = String(emp.id);
+    if (selectedEmployees.some((e) => String(e.id) === empIdStr)) {
+      setSelectedEmployees((prev) => {
+        const next = prev.filter((e) => String(e.id) !== empIdStr);
+        if (isBuruhEmployee(emp)) {
+          const remainingBuruh = extractBuruhCount(next);
+          setJumlahBuruh(remainingBuruh);
+          setHasBuruh(remainingBuruh > 0);
+        }
+        return next;
+      });
     } else {
-      setSelectedEmployees((prev) => [...prev, emp]);
+      setSelectedEmployees((prev) => {
+        const next = [...prev, emp];
+        if (hasBuruh && jumlahBuruh > 0) {
+          return syncEmployeesWithBuruhCount(next, jumlahBuruh);
+        }
+        return next;
+      });
+      if (isBedaHariTemplate) {
+        seedBedaHariForEmployees([emp], tanggalMulai, tanggalSelesai, kotaAsal);
+      }
       setSearchQuery("");
     }
   };
@@ -889,13 +1561,24 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     untukItems?: { id: string; text: string }[];
     tembusanItems?: { id: string; text: string }[] | string[];
   }): string => {
-    const nomorSurat = `ST. ${params.nomorUrut || nomorUrut || "001"}/K.18/TU/${klasifikasi || "KSA.0X.0X"}/B/${currentMonth}/${currentYear}`;
+    const nomorSurat =
+      nomorNumberingType === "naskah_auto"
+        ? customNomorNaskah.trim() || "${nomor_naskah}"
+        : `ST. ${params.nomorUrut || nomorUrut || "001"}/K.18/TU/${klasifikasi || "KSA.0X.0X"}/B/${currentMonth}/${currentYear}`;
     const ttdNama = params.penandatanganName || "M. Ari Wibawanto, S.Hut., M.Sc.";
     const ttdNip = formatNipIndo(params.penandatanganNip || "19740514 199903 1 001");
 
     const listEmp = params.selectedEmployees ?? [];
 
-    const personnelRowsHtml = listEmp.map((p, idx) => `
+    const personnelRowsHtml = isBedaHariTemplate
+      ? `<tr><td style="padding: 1px 0;">Daftar nama terlampir.</td></tr>`
+      : listEmp
+          .map((p, idx) => {
+            const isBuruh = isBuruhEmployee(p);
+            const namaVal = isBuruh ? "PM" : p.nama_lengkap || p.name;
+            const nipVal = isBuruh ? "-" : formatNipIndo(p.nip);
+            const jabVal = isBuruh ? "-" : p.jabatan || p.position || "Pranata Komputer";
+            return `
       <tr>
         <td style="width: 24px; vertical-align: top; padding: 2px 0;">${idx + 1}.</td>
         <td style="vertical-align: top; padding: 2px 0;">
@@ -903,22 +1586,24 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             <tr>
               <td style="width: 75px; padding: 1px 0;">Nama</td>
               <td style="width: 12px; padding: 1px 0;">:</td>
-              <td style="font-weight: bold; padding: 1px 0;">${p.name}</td>
+              <td style="font-weight: bold; padding: 1px 0;">${namaVal}</td>
             </tr>
             <tr>
               <td style="padding: 1px 0;">NIP</td>
               <td style="padding: 1px 0;">:</td>
-              <td style="padding: 1px 0;">${formatNipIndo(p.nip)}</td>
+              <td style="padding: 1px 0;">${nipVal}</td>
             </tr>
             <tr>
               <td style="padding: 1px 0;">Jabatan</td>
               <td style="padding: 1px 0;">:</td>
-              <td style="padding: 1px 0;">${p.position || 'Pranata Komputer'}</td>
+              <td style="padding: 1px 0;">${jabVal}</td>
             </tr>
           </table>
         </td>
       </tr>
-    `).join('');
+    `;
+          })
+          .join("");
 
     const listMenimbang = (params.menimbangItems && params.menimbangItems.length > 0)
       ? params.menimbangItems
@@ -942,15 +1627,8 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       </tr>
     `).join('');
 
-    const item1Text = buildUntukText();
-    const listUntuk = (params.untukItems && params.untukItems.length > 0)
-      ? params.untukItems
-      : untukItems;
-
-    const fullUntukList = [
-      { id: "u-1", text: item1Text },
-      ...listUntuk,
-    ];
+    const fullUntukList =
+      params.untukItems && params.untukItems.length > 0 ? params.untukItems : buildFullUntukArray();
 
     const untukRowsHtml = fullUntukList.map((u, idx) => `
       <tr>
@@ -996,7 +1674,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       <html>
       <head>
         <meta charset="utf-8">
-        <meta name="viewport" content="width=210mm, initial-scale=0.42, minimum-scale=0.2, maximum-scale=3.0, user-scalable=yes">
+        <meta name="viewport" content="width=device-width, initial-scale=1.0">
         <style>
           @page { size: A4 portrait; margin: 0; }
           * { box-sizing: border-box; }
@@ -1178,7 +1856,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             <!-- TANDA TANGAN -->
             <div class="sig-box">
               <div class="sig-inner">
-                <div class="sig-text">${params.kotaAsal || "Samarinda"}, 4 Agustus 2026</div>
+                <div class="sig-text">${kotaDokumen || params.kotaAsal || "Samarinda"}, ${formatDateIndoFull(tanggalDokumen)}</div>
                 <div class="sig-text">Kepala Balai,</div>
                 <div class="ttd-placeholder">
                   \${ttd_pengirim}
@@ -1190,6 +1868,20 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
 
             <!-- TEMBUSAN -->
             ${tembusanHtml}
+            ${isBedaHariTemplate ? buildLampiranBedaHariHtml({
+              nomorSurat,
+              tanggalDokumen,
+              judulLampiran: judulLampiranBedaHari,
+              selectedEmployees: listEmp,
+              employeeDates,
+              employeeDepartures,
+              showDepartureColumn,
+              defaultMulai: effectiveMulai,
+              defaultSelesai: effectiveSelesai,
+              defaultKotaAsal: params.kotaAsal || kotaAsal || "Samarinda",
+              ttdNama,
+              ttdNip,
+            }) : ""}
           </div>
         </div>
       </body>
@@ -1204,14 +1896,14 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       kotaTujuan,
       namaKegiatanText,
       tempatSpesifik,
-      tanggalMulai,
-      tanggalSelesai,
+      tanggalMulai: effectiveMulai,
+      tanggalSelesai: effectiveSelesai,
       penandatanganName,
       penandatanganNip,
       selectedEmployees,
       menimbangItems,
       dasarItems,
-      untukItems,
+      untukItems: buildFullUntukArray(),
       tembusanItems,
     });
   };
@@ -1265,104 +1957,162 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     }
   };
 
+  const navigateBackToInbox = () => {
+    setNotification((prev) => ({ ...prev, visible: false }));
+    if (navigation && typeof navigation.navigate === "function") {
+      navigation.navigate("InboxSuratTugas");
+    } else if (onNavigateToModule) {
+      onNavigateToModule("inbox-surat-tugas");
+    } else if (onBack) {
+      onBack();
+    }
+  };
+
+  const resolveNomorFields = (requirePatternFallback = false) => {
+    if (nomorNumberingType === "naskah_auto") {
+      return {
+        fullNomorSurat: customNomorNaskah.trim() || "${nomor_naskah}",
+        stCode: null as string | null,
+      };
+    }
+    const cleanUrut = nomorUrut.trim();
+    const stCode = `K.18/TU/${klasifikasi}/B`;
+    const fullNomorSurat = cleanUrut
+      ? `ST.${cleanUrut}/K.18/TU/${klasifikasi}/B/${currentMonth}/${currentYear}`
+      : requirePatternFallback
+      ? `ST.${nomorUrut}/K.18/TU/${klasifikasi}/B/${currentMonth}/${currentYear}`
+      : undefined;
+    return { fullNomorSurat, stCode };
+  };
+
+  const buildSavePayload = (targetStatus: "pending" | "draft") => {
+    const builtDiktum = buildUntukText().replace(/;$/, "");
+    const calculatedTempatTujuan =
+      tempatSpesifik.trim() ||
+      kotaTujuan.trim() ||
+      (isDalamKawasanTask(jenisTugas) || jenisTugas.toLowerCase().includes("perjalanan dinas")
+        ? kotaAsal.trim()
+        : "");
+    const { fullNomorSurat, stCode } = resolveNomorFields(false);
+
+    const fullUntukArray = buildFullUntukArray();
+    const fullMaksudTujuan = fullUntukArray.map((u) => u.text).filter(Boolean).join("\n");
+    const cleanTembusanArray = tembusanItems
+      .map((t) => (typeof t === "string" ? t : t.text || "").trim())
+      .filter(Boolean);
+
+    const realEmployees = selectedEmployees.filter((e) => !isBuruhEmployee(e));
+    const activeBuruhCount = hasBuruh ? jumlahBuruh : 0;
+
+    const scheduleBlock = isBedaHariTemplate
+      ? `[Jadwal Personel Berbeda Hari]\n${selectedEmployees
+          .map((e) => {
+            const r = employeeDates[String(e.id)] || {
+              mulai: effectiveMulai,
+              selesai: effectiveSelesai,
+            };
+            const dep =
+              employeeDepartures[String(e.id)] ||
+              getEmployeeCity(e, kotaAsal || "Samarinda");
+            return `- ${e.name}${showDepartureColumn ? ` (${dep})` : ""}: ${r.mulai || "-"} s.d. ${r.selesai || "-"}`;
+          })
+          .join("\n")}`
+      : "";
+    const baseKet = keterangan
+      .replace(/\[Jadwal Personel Berbeda Hari\][\s\S]*$/m, "")
+      .trim();
+    const finalKeterangan = scheduleBlock
+      ? [baseKet, scheduleBlock].filter(Boolean).join("\n\n")
+      : baseKet || undefined;
+
+    return {
+      status: targetStatus,
+      nomor_surat: fullNomorSurat,
+      kode_surat: stCode,
+      tanggal_surat: tanggalDokumen || undefined,
+      maksud_tujuan: fullMaksudTujuan,
+      nama_kegiatan: namaKegiatanText.trim() || builtDiktum,
+      tempat_tujuan: calculatedTempatTujuan,
+      kota_asal: kotaAsal.trim() || undefined,
+      tempat_spesifik: tempatSpesifik.trim() || undefined,
+      tanggal_mulai: effectiveMulai || undefined,
+      tanggal_selesai: effectiveSelesai || undefined,
+      sumber_dana: sumberDana,
+      sumber_dana_other: sumberDana === "other" ? sumberDanaOther : undefined,
+      menimbang: menimbangItems,
+      dasar: dasarItems,
+      untuk: fullUntukArray,
+      sertakan_laporan: sertakanLaporan,
+      tembusan: cleanTembusanArray.length > 0 ? cleanTembusanArray : null,
+      penandatangan_nama: penandatanganName,
+      penandatangan_nip: penandatanganNip,
+      keterangan: finalKeterangan,
+      nama_plh: namaPlh || undefined,
+      jumlah_buruh: activeBuruhCount,
+      task_type_id:
+        !isPlhTemplate && !isBmnTemplate && inputModeKegiatan === "structured"
+          ? activeBuilderTaskType?.id
+          : undefined,
+      template_type: templateType || selectedTemplate || undefined,
+      template_id: selectedTemplateId ?? undefined,
+      template_snapshot: {
+        configuration: {
+          template_type: templateType || selectedTemplate || undefined,
+          input_mode_kegiatan: inputModeKegiatan,
+          nomor_numbering_type: nomorNumberingType,
+          custom_nomor_naskah:
+            nomorNumberingType === "naskah_auto" ? customNomorNaskah : undefined,
+          jumlah_buruh: activeBuruhCount,
+          judul_lampiran_beda_hari: isBedaHariTemplate ? judulLampiranBedaHari : undefined,
+          show_departure_column: isBedaHariTemplate ? showDepartureColumn : undefined,
+          employee_dates: isBedaHariTemplate ? employeeDates : undefined,
+          employee_departures: isBedaHariTemplate ? employeeDepartures : undefined,
+          untuk: fullUntukArray,
+        },
+      },
+      employees: realEmployees.map((e) => ({
+        id: isNaN(Number(e.id)) ? e.id : Number(e.id),
+        peran: undefined,
+        ...(isBedaHariTemplate
+          ? {
+              tanggal_mulai: employeeDates[String(e.id)]?.mulai || effectiveMulai || undefined,
+              tanggal_selesai:
+                employeeDates[String(e.id)]?.selesai || effectiveSelesai || undefined,
+            }
+          : {}),
+      })),
+      employee_ids: realEmployees.map((e) => (isNaN(Number(e.id)) ? e.id : Number(e.id))),
+    };
+  };
+
   const handleSubmitSuratTugas = async () => {
     if (selectedEmployees.length === 0) {
       showNotif("Personil Diperlukan", "Silakan pilih minimal 1 pegawai personil.");
       return;
     }
-    if (!tanggalMulai || !tanggalSelesai) {
+    if (!effectiveMulai || !effectiveSelesai) {
       showNotif("Tanggal Diperlukan", "Silakan tentukan tanggal pelaksanaan kegiatan.");
       return;
     }
 
-    let finalNamaKegiatan = `${jenisTugas}`;
-    if (jenisTugas.includes("Perjalanan Dinas")) {
-      finalNamaKegiatan = `Melaksanakan Perjalanan Dinas dari ${kotaAsal.trim() || "..."} ke ${kotaTujuan.trim() || "..."}${namaKegiatanText.trim() ? ` dalam rangka ${namaKegiatanText.trim()}` : ""}${tempatSpesifik.trim() ? ` di ${tempatSpesifik.trim()}` : ""}`;
-    } else if (jenisTugas.includes("Melaksanakan Kegiatan")) {
-      finalNamaKegiatan = `Melaksanakan Kegiatan ${namaKegiatanText.trim() || "..."}${tempatSpesifik.trim() ? ` pada ${tempatSpesifik.trim()}` : ""}${kotaTujuan.trim() ? ` di ${kotaTujuan.trim()}` : ""}`;
-    } else {
-      finalNamaKegiatan = `Menugaskan Staf untuk ${namaKegiatanText.trim() || "..."}${tempatSpesifik.trim() ? ` pada ${tempatSpesifik.trim()}` : ""}${kotaTujuan.trim() ? ` di ${kotaTujuan.trim()}` : ""}`;
-    }
-
-    const calculatedTempatTujuan = tempatSpesifik.trim() || kotaTujuan.trim() || (jenisTugas.includes("Perjalanan Dinas") ? kotaAsal.trim() : "");
-
     setIsSubmitting(true);
     try {
-      const stCode = `K.18/TU/${klasifikasi}/B`;
-      const fullNomorSurat = nomorUrut && nomorUrut.trim()
-        ? `ST.${nomorUrut.trim()}/K.18/TU/${klasifikasi}/B/${currentMonth}/${currentYear}`
-        : undefined;
-
-      const item1Text = buildUntukText();
-      const fullUntukArray = [
-        { id: "u-1", text: item1Text },
-        ...untukItems
-      ];
-      const fullMaksudTujuan = fullUntukArray.map((u) => u.text).filter(Boolean).join("\n");
-      const cleanTembusanArray = tembusanItems
-        .map((t) => (typeof t === "string" ? t : t.text || "").trim())
-        .filter(Boolean);
-
-      const payload: any = {
-        status: "pending",
-        nomor_surat: fullNomorSurat,
-        kode_surat: stCode,
-        maksud_tujuan: fullMaksudTujuan,
-        nama_kegiatan: namaKegiatanText.trim() || finalNamaKegiatan,
-        tempat_tujuan: calculatedTempatTujuan,
-        tanggal_mulai: tanggalMulai,
-        tanggal_selesai: tanggalSelesai,
-        sumber_dana: sumberDana,
-        sumber_dana_other: sumberDana === "other" ? sumberDanaOther : undefined,
-        menimbang: menimbangItems,
-        dasar: dasarItems,
-        untuk: fullUntukArray,
-        tembusan: cleanTembusanArray.length > 0 ? cleanTembusanArray : null,
-        penandatangan_nama: penandatanganName,
-        penandatangan_nip: penandatanganNip,
-        keterangan: keterangan || undefined,
-        nama_plh: namaPlh || undefined,
-        employees: selectedEmployees.map((e) => ({
-          id: isNaN(Number(e.id)) ? e.id : Number(e.id),
-          peran: undefined,
-        })),
-      };
-
+      const payload = buildSavePayload("pending");
       if (editId) {
         await apiClient.put(`/surat-tugas/${editId}`, payload);
-
         showNotif(
           "Surat Tugas Berhasil Diajukan!",
           `Surat Tugas telah diajukan. Menunggu persetujuan Kasubag.`,
           "success",
-          () => {
-            setNotification((prev) => ({ ...prev, visible: false }));
-            if (navigation && typeof navigation.navigate === "function") {
-              navigation.navigate("InboxSuratTugas");
-            } else if (onNavigateToModule) {
-              onNavigateToModule("inbox-surat-tugas");
-            } else if (onBack) {
-              onBack();
-            }
-          }
+          navigateBackToInbox
         );
       } else {
         await apiClient.post("/surat-tugas", payload);
-
         showNotif(
           "Pengajuan Surat Tugas Berhasil!",
           `Surat Tugas untuk ${selectedEmployees.length} pegawai telah berhasil diterbitkan.`,
           "success",
-          () => {
-            setNotification((prev) => ({ ...prev, visible: false }));
-            if (navigation && typeof navigation.navigate === "function") {
-              navigation.navigate("InboxSuratTugas");
-            } else if (onNavigateToModule) {
-              onNavigateToModule("inbox-surat-tugas");
-            } else if (onBack) {
-              onBack();
-            }
-          }
+          navigateBackToInbox
         );
       }
     } catch (err: any) {
@@ -1376,80 +2126,15 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   };
 
   const handleSaveDraftMobile = async () => {
-    let finalNamaKegiatan = `${jenisTugas}`;
-    if (jenisTugas.includes("Perjalanan Dinas")) {
-      finalNamaKegiatan = `Melaksanakan Perjalanan Dinas dari ${kotaAsal.trim() || "..."} ke ${kotaTujuan.trim() || "..."}${namaKegiatanText.trim() ? ` dalam rangka ${namaKegiatanText.trim()}` : ""}${tempatSpesifik.trim() ? ` di ${tempatSpesifik.trim()}` : ""}`;
-    } else if (jenisTugas.includes("Melaksanakan Kegiatan")) {
-      finalNamaKegiatan = `Melaksanakan Kegiatan ${namaKegiatanText.trim() || "..."}${tempatSpesifik.trim() ? ` pada ${tempatSpesifik.trim()}` : ""}${kotaTujuan.trim() ? ` di ${kotaTujuan.trim()}` : ""}`;
-    } else {
-      finalNamaKegiatan = `Menugaskan Staf untuk ${namaKegiatanText.trim() || "..."}${tempatSpesifik.trim() ? ` pada ${tempatSpesifik.trim()}` : ""}${kotaTujuan.trim() ? ` di ${kotaTujuan.trim()}` : ""}`;
-    }
-
-    const calculatedTempatTujuan = tempatSpesifik.trim() || kotaTujuan.trim() || (jenisTugas.includes("Perjalanan Dinas") ? kotaAsal.trim() : "");
-
     setIsSubmitting(true);
     try {
-      const stCode = `K.18/TU/${klasifikasi}/B`;
-      const fullNomorSurat = nomorUrut && nomorUrut.trim()
-        ? `ST.${nomorUrut.trim()}/K.18/TU/${klasifikasi}/B/${currentMonth}/${currentYear}`
-        : undefined;
-
-      const item1Text = buildUntukText();
-      const fullUntukArray = [
-        { id: "u-1", text: item1Text },
-        ...untukItems
-      ];
-      const fullMaksudTujuan = fullUntukArray.map((u) => u.text).filter(Boolean).join("\n");
-      const cleanTembusanArray = tembusanItems
-        .map((t) => (typeof t === "string" ? t : t.text || "").trim())
-        .filter(Boolean);
-
-      const payload: any = {
-        status: "draft",
-        nomor_surat: fullNomorSurat,
-        kode_surat: stCode,
-        maksud_tujuan: fullMaksudTujuan,
-        nama_kegiatan: namaKegiatanText.trim() || finalNamaKegiatan,
-        tempat_tujuan: calculatedTempatTujuan,
-        tanggal_mulai: tanggalMulai || undefined,
-        tanggal_selesai: tanggalSelesai || undefined,
-        sumber_dana: sumberDana,
-        sumber_dana_other: sumberDana === "other" ? sumberDanaOther : undefined,
-        menimbang: menimbangItems,
-        dasar: dasarItems,
-        untuk: fullUntukArray,
-        tembusan: cleanTembusanArray.length > 0 ? cleanTembusanArray : null,
-        penandatangan_nama: penandatanganName,
-        penandatangan_nip: penandatanganNip,
-        keterangan: keterangan || undefined,
-        nama_plh: namaPlh || undefined,
-        employees: selectedEmployees.map((e) => ({
-          id: isNaN(Number(e.id)) ? e.id : Number(e.id),
-          peran: undefined,
-        })),
-      };
-
+      const payload = buildSavePayload("draft");
       if (editId) {
         await apiClient.put(`/surat-tugas/${editId}`, payload);
       } else {
         await apiClient.post("/surat-tugas", payload);
       }
-
-      showNotif(
-        "Draft Disimpan!",
-        "Draft Surat Tugas berhasil disimpan.",
-        "success",
-        () => {
-          setNotification((prev) => ({ ...prev, visible: false }));
-          if (navigation && typeof navigation.navigate === "function") {
-            navigation.navigate("InboxSuratTugas");
-          } else if (onNavigateToModule) {
-            onNavigateToModule("inbox-surat-tugas");
-          } else if (onBack) {
-            onBack();
-          }
-        }
-      );
+      showNotif("Draft Disimpan!", "Draft Surat Tugas berhasil disimpan.", "success", navigateBackToInbox);
     } catch (err: any) {
       console.error("Save draft error:", err);
       const errMsg = err?.response?.data?.message || err?.message || "Gagal menyimpan draft Surat Tugas.";
@@ -1463,8 +2148,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     if (!editId) return;
     try {
       setIsSubmitting(true);
-      const stCode = `K.18/TU/${klasifikasi}/B`;
-      const fullNomorSurat = `ST.${nomorUrut}/K.18/TU/${klasifikasi}/B/${currentMonth}/${currentYear}`;
+      const { fullNomorSurat, stCode } = resolveNomorFields(true);
       await apiClient.put(`/surat-tugas/${editId}`, {
         nomor_surat: fullNomorSurat,
         kode_surat: stCode,
@@ -1477,6 +2161,77 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     }
   };
 
+  const renderAccordionCard = (
+    sectionKey: BuilderSectionKey,
+    stepLabel: string,
+    title: string,
+    summary: string,
+    icon: keyof typeof Ionicons.glyphMap,
+    children: React.ReactNode
+  ) => {
+    const isOpen = expandedSections[sectionKey];
+    return (
+      <View
+        key={sectionKey}
+        testID={`st-builder-card-${sectionKey}`}
+        style={[
+          styles.accordionCard,
+          { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+          shadowXs,
+        ]}
+      >
+        <TouchableOpacity
+          testID={`st-builder-accordion-${sectionKey}`}
+          style={[
+            styles.accordionHeader,
+            isOpen && { borderBottomWidth: 1, borderBottomColor: colors.glassBorder },
+          ]}
+          onPress={() => toggleSection(sectionKey)}
+          activeOpacity={0.75}
+          accessibilityRole="button"
+          accessibilityState={{ expanded: isOpen }}
+        >
+          <View
+            style={[
+              styles.accordionIconBox,
+              { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+            ]}
+          >
+            <Ionicons name={icon} size={18} color={colors.accentFg} />
+          </View>
+          <View style={styles.accordionHeaderText}>
+            <Text style={[styles.accordionStepLabel, { color: colors.accentFg }]}>{stepLabel}</Text>
+            <Text style={[styles.accordionTitle, { color: colors.textDark }]} numberOfLines={1}>
+              {title}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.accordionBadge,
+              { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+            ]}
+          >
+            <Text style={[styles.accordionBadgeText, { color: colors.textSecondary }]} numberOfLines={1}>
+              {summary}
+            </Text>
+          </View>
+          <Ionicons
+            name={isOpen ? "chevron-up" : "chevron-down"}
+            size={18}
+            color={colors.textMuted}
+            style={{ marginLeft: 4 }}
+          />
+        </TouchableOpacity>
+        {isOpen ? <View style={styles.accordionBody}>{children}</View> : null}
+      </View>
+    );
+  };
+
+  const fullUntukPreview = buildFullUntukArray();
+  const biayaTextPreview = buildBiayaText();
+  const selectedSumberDanaLabel =
+    availableSumberDanaOptions.find((o) => o.id === sumberDana)?.label || sumberDana.toUpperCase();
+
   return (
     <KepegawaianShell title={editId ? "Edit Surat Tugas" : "Buat Surat Tugas"} onBackPress={handleGoBack}>
       <ScrollView
@@ -1486,468 +2241,1582 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <GlassCard style={[styles.stepCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-          {/* Header Banner ST Builder */}
-          <View style={[styles.stBuilderHeaderCard, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
-            <View style={[styles.builderIconBox, { backgroundColor: colors.cardBg }]}>
-              <Ionicons name="document-text" size={24} color={colors.accentFg} />
+        <View style={styles.builderStack}>
+          {/* Top Banner + Expand/Collapse All */}
+          <View
+            style={[
+              styles.stBuilderHeaderCard,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            <View
+              style={[
+                styles.builderIconBox,
+                { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+              ]}
+            >
+              <Ionicons name="document-text" size={22} color={colors.accentFg} />
             </View>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.builderTitleText, { color: colors.textDark }]}>
-                ST Builder <Text style={{ color: colors.accentFg }}>Kepegawaian</Text>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text style={[styles.builderTitleText, { color: colors.textDark }]} numberOfLines={1}>
+                ST Builder Kepegawaian
               </Text>
-              <Text style={[styles.builderSubtitleText, { color: colors.accentFg }]}>
-                {editId ? `EDITING SURAT TUGAS #${editId}` : "MODE PENERBITAN LANGSUNG"}
+              <Text style={[styles.builderSubtitleText, { color: colors.accentFg }]} numberOfLines={1}>
+                {editId ? `EDIT SURAT TUGAS #${editId}` : "MODE PENERBITAN LANGSUNG"}
               </Text>
-            </View>
-          </View>
-
-          {/* TEMPLATE ST (Presisi Screenshot 1) */}
-          <View style={styles.templateCardContainer}>
-            <View style={styles.templateBadgeRow}>
-              <View style={styles.templateBadge}>
-                <Text style={styles.templateBadgeText}>TEMPLATE</Text>
-              </View>
-              <Text style={styles.templateLabelText}>PILIH TEMPLATE ST</Text>
             </View>
             <TouchableOpacity
-              style={styles.templateSelectTrigger}
-              onPress={() => !isPublished && setDropdownModalType("templateST")}
-              disabled={isPublished}
-              activeOpacity={0.8}
+              testID="st-builder-toggle-all-btn"
+              onPress={toggleAllSections}
+              style={[
+                styles.toggleAllChip,
+                { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+              ]}
+              activeOpacity={0.75}
             >
-              <Text style={styles.templateSelectText}>{selectedTemplate}</Text>
-              <Ionicons name="chevron-down" size={18} color="#ea580c" />
+              <Text style={[styles.toggleAllChipText, { color: colors.accentFg }]}>
+                {allSectionsExpanded ? "Ringkas Semua" : "Buka Semua"}
+              </Text>
             </TouchableOpacity>
           </View>
 
-          {/* NOMOR SURAT (Presisi Screenshot 1 - Always Editable) */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>NOMOR SURAT</Text>
-            <View style={styles.nomorSuratRow}>
-              <View style={styles.nomorSuratPrefix}><Text style={styles.nomorSuratPrefixText}>ST.</Text></View>
-              <TextInput style={styles.nomorSuratInput} value={nomorUrut} onChangeText={setNomorUrut} keyboardType="numeric" placeholder="001" />
-              <View style={styles.nomorSuratFixed}><Text style={styles.nomorSuratFixedText}>/K.18/TU/</Text></View>
-              <TextInput style={[styles.nomorSuratInput, { flex: 1.5 }]} value={klasifikasi} onChangeText={setKlasifikasi} placeholder="KSA.0X.0X" />
-              <View style={styles.nomorSuratFixed}><Text style={styles.nomorSuratFixedText}>/B/{currentMonth}/{currentYear}</Text></View>
-            </View>
-          </View>
-
-          {/* PENGATURAN DOKUMEN (KOTA & TANGGAL - Presisi Screenshot 1) */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>PENGATURAN DOKUMEN</Text>
-            <View style={styles.rowTwoInputs}>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.subLabel}>KOTA</Text>
-                <TextInput style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]} value={kotaDokumen} onChangeText={setKotaDokumen} editable={!isPublished} placeholder="Samarinda" />
-              </View>
-              <View style={{ flex: 1 }}>
-                <Text style={styles.subLabel}>TANGGAL</Text>
-                <TouchableOpacity style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder }]} onPress={() => !isPublished && setActiveDatePicker("mulai")} disabled={isPublished}>
-                  <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>{tanggalDokumen}</Text>
-                  <Ionicons name="calendar-outline" size={16} color="#2563eb" style={{ marginLeft: "auto" }} />
-                </TouchableOpacity>
-              </View>
-            </View>
-          </View>
-
-          {/* SUMBER DANA (Presisi Screenshot 1) */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>SUMBER DANA</Text>
-            <TouchableOpacity
-              style={[styles.dropdownTrigger, { borderColor: colors.glassBorder }]}
-              onPress={() => !isPublished && setDropdownModalType("sumberDana")}
-              disabled={isPublished}
-              activeOpacity={0.8}
+          {isPublished && (
+            <View
+              style={[
+                styles.readOnlyNotice,
+                { backgroundColor: colors.infoBg, borderColor: colors.infoBorder },
+              ]}
             >
-              <Ionicons name="wallet-outline" size={18} color="#2563eb" style={{ marginRight: 8 }} />
-              <Text style={[styles.dropdownTriggerText, { color: colors.textDark }]}>
-                {SUMBER_DANA_OPTIONS.find((o) => o.id === sumberDana)?.label || sumberDana.toUpperCase()}
+              <Ionicons name="shield-checkmark-outline" size={16} color={colors.infoFg} />
+              <Text style={[styles.readOnlyNoticeText, { color: colors.infoFg }]}>
+                Surat Tugas berstatus Read-Only. Admin hanya dapat memperbarui Nomor Surat.
               </Text>
-              <Ionicons name="chevron-down" size={18} color="#94a3b8" />
-            </TouchableOpacity>
-          </View>
+            </View>
+          )}
 
-          {/* MENIMBANG (Presisi Screenshot 1 with + TAMBAH) */}
-          <View style={styles.inputGroup}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.label}>MENIMBANG</Text>
-              {!isPublished && (
-                <TouchableOpacity style={styles.addBtnSmall} onPress={handleAddMenimbangItem}>
-                  <Ionicons name="add" size={14} color="#2563eb" />
-                  <Text style={styles.addBtnTextSmall}>TAMBAH</Text>
+          {/* CARD 1: NOMOR, TEMPLATE, TANGGAL & SUMBER DANA */}
+          {renderAccordionCard(
+            "nomor",
+            "BAGIAN 1",
+            "Nomor, Template & Anggaran",
+            `${
+              nomorNumberingType === "naskah_auto"
+                ? customNomorNaskah.trim() || "${nomor_naskah}"
+                : nomorUrut
+                ? `ST.${nomorUrut}`
+                : "Belum bernomor"
+            } • ${selectedSumberDanaLabel}`,
+            "document-outline",
+            <>
+              <View style={styles.inputGroup}>
+                <Text style={[styles.label, { color: colors.textMuted }]}>TEMPLATE ST</Text>
+                <TouchableOpacity
+                  testID="st-builder-template-btn"
+                  style={[styles.dropdownTrigger, { backgroundColor: colors.bgSurface, borderColor: colors.glassBorder }]}
+                  onPress={() => !isPublished && setDropdownModalType("templateST")}
+                  disabled={isPublished}
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.dropdownTriggerText, { color: colors.textDark }]} numberOfLines={1}>
+                    {selectedTemplateLabel}
+                  </Text>
+                  <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
                 </TouchableOpacity>
-              )}
-            </View>
-            {menimbangItems.map((item, idx) => (
-              <View key={item.id} style={styles.dynamicItemRow}>
-                <Text style={styles.itemIndexText}>{String.fromCharCode(97 + idx)}.</Text>
-                <TextInput
-                  style={[styles.dynamicItemInput, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                  value={item.text}
-                  editable={!isPublished}
-                  onChangeText={(text) => handleUpdateMenimbangItem(item.id, text)}
-                  multiline
-                />
-                {!isPublished && (
-                  <TouchableOpacity onPress={() => handleDeleteMenimbangItem(item.id)} style={styles.deleteItemBtn}>
-                    <Ionicons name="trash-outline" size={16} color="#94a3b8" />
-                  </TouchableOpacity>
-                )}
               </View>
-            ))}
-          </View>
 
-          {/* DASAR (Presisi Screenshot 2 with + TAMBAH) */}
-          <View style={styles.inputGroup}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.label}>DASAR</Text>
-              {!isPublished && (
-                <TouchableOpacity style={styles.addBtnSmall} onPress={handleAddDasarItem}>
-                  <Ionicons name="add" size={14} color="#2563eb" />
-                  <Text style={styles.addBtnTextSmall}>TAMBAH</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-            {dasarItems.map((item, idx) => (
-              <View key={item.id} style={styles.dynamicItemRow}>
-                <Text style={styles.itemIndexText}>{idx + 1}.</Text>
-                <TextInput
-                  style={[styles.dynamicItemInput, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                  value={item.text}
-                  editable={!isPublished}
-                  onChangeText={(text) => handleUpdateDasarItem(item.id, text)}
-                  multiline
-                />
-                {!isPublished && (
-                  <TouchableOpacity onPress={() => handleDeleteDasarItem(item.id)} style={styles.deleteItemBtn}>
-                    <Ionicons name="trash-outline" size={16} color="#94a3b8" />
-                  </TouchableOpacity>
-                )}
-              </View>
-            ))}
-          </View>
-
-          {/* KEPADA (PERSONIL) (Presisi Screenshot 2) */}
-          <View style={styles.inputGroup}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.label}>KEPADA (PERSONIL)</Text>
-              {selectedEmployees.length > 0 && (
-                <View style={styles.countBadge}>
-                  <Text style={styles.countBadgeText}>{selectedEmployees.length}</Text>
-                </View>
-              )}
-            </View>
-
-            {!isPublished && (
-              <View style={[styles.searchBox, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}>
-                <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginRight: 8 }} />
-                <TextInput
-                  style={[styles.searchInput, { color: colors.textDark }]}
-                  placeholder="Cari nama atau NIP pegawai..."
-                  placeholderTextColor={colors.textMuted}
-                  value={searchQuery}
-                  onChangeText={setSearchQuery}
-                />
-              </View>
-            )}
-
-            {employeeLoadError ? (
-              <Text style={{ color: colors.dangerFg, fontSize: 12, marginTop: 6 }}>{employeeLoadError}</Text>
-            ) : null}
-
-            {!isPublished && searchQuery.trim().length > 0 && (
-              <ScrollView style={[styles.dropdownResults, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]} nestedScrollEnabled>
-                {searchResults.length === 0 ? (
-                  <View style={{ padding: 12 }}>
-                    <Text style={{ color: colors.textMuted, fontSize: 12 }}>Pegawai tidak ditemukan.</Text>
-                  </View>
-                ) : searchResults.map((emp) => (
+              <View style={styles.inputGroup}>
+                <Text style={[styles.label, { color: colors.textMuted }]}>NOMOR SURAT</Text>
+                <View
+                  style={[
+                    styles.nomorSegmentWrap,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                  ]}
+                >
                   <TouchableOpacity
-                    key={emp.id}
-                    style={[styles.searchResultRow, { borderBottomColor: colors.glassBorder }]}
-                    onPress={() => toggleEmployee(emp)}
+                    testID="st-nomor-mode-pattern"
+                    onPress={() => setNomorNumberingType("st_pattern")}
+                    style={[
+                      styles.nomorSegmentBtn,
+                      nomorNumberingType === "st_pattern" && {
+                        backgroundColor: colors.cardBg,
+                        borderColor: colors.accentSoftBorder,
+                        borderWidth: 1,
+                      },
+                    ]}
+                    activeOpacity={0.8}
                   >
-                    <Ionicons name="add-circle-outline" size={18} color={colors.accentFg} style={{ marginRight: 8 }} />
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.resultName, { color: colors.textDark }]}>{emp.name}</Text>
-                      <Text style={[styles.resultNip, { color: colors.textMuted }]}>NIP. {emp.nip}</Text>
+                    <Text
+                      style={[
+                        styles.nomorSegmentText,
+                        { color: nomorNumberingType === "st_pattern" ? colors.accentFg : colors.textMuted },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Pola ST (ST.01/...)
+                    </Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="st-nomor-mode-auto"
+                    onPress={() => setNomorNumberingType("naskah_auto")}
+                    style={[
+                      styles.nomorSegmentBtn,
+                      nomorNumberingType === "naskah_auto" && {
+                        backgroundColor: colors.cardBg,
+                        borderColor: colors.accentSoftBorder,
+                        borderWidth: 1,
+                      },
+                    ]}
+                    activeOpacity={0.8}
+                  >
+                    <Text
+                      style={[
+                        styles.nomorSegmentText,
+                        { color: nomorNumberingType === "naskah_auto" ? colors.accentFg : colors.textMuted },
+                      ]}
+                      numberOfLines={1}
+                    >
+                      Otomatis (${"{nomor_naskah}"})
+                    </Text>
+                  </TouchableOpacity>
+                </View>
+
+                {nomorNumberingType === "st_pattern" ? (
+                  <>
+                    <View style={styles.nomorTwoColRow}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text style={[styles.subLabel, { color: colors.textMuted }]}>NO. URUT</Text>
+                        <View
+                          style={[
+                            styles.nomorIntegratedBox,
+                            { backgroundColor: colors.bgSurface, borderColor: colors.glassBorder },
+                          ]}
+                        >
+                          <View
+                            style={[
+                              styles.nomorIntegratedPrefix,
+                              { backgroundColor: colors.surfaceMuted, borderRightColor: colors.glassBorder },
+                            ]}
+                          >
+                            <Text style={[styles.nomorSuratPrefixText, { color: colors.textSecondary }]}>ST.</Text>
+                          </View>
+                          <TextInput
+                            testID="st-nomor-urut-input"
+                            style={[styles.nomorIntegratedInput, { color: colors.textDark }]}
+                            value={nomorUrut}
+                            onChangeText={setNomorUrut}
+                            keyboardType="numeric"
+                            placeholder="01"
+                            placeholderTextColor={colors.textMuted}
+                          />
+                        </View>
+                      </View>
+
+                      <View style={{ flex: 1.35, minWidth: 0 }}>
+                        <Text style={[styles.subLabel, { color: colors.textMuted }]}>KODE KLASIFIKASI</Text>
+                        <TextInput
+                          testID="st-nomor-klasifikasi-input"
+                          style={[
+                            styles.nomorKlasifikasiInput,
+                            { color: colors.textDark, backgroundColor: colors.bgSurface, borderColor: colors.glassBorder },
+                          ]}
+                          value={klasifikasi}
+                          onChangeText={setKlasifikasi}
+                          placeholder="KSA.0X.0X"
+                          placeholderTextColor={colors.textMuted}
+                        />
+                      </View>
                     </View>
-                  </TouchableOpacity>
-                ))}
-              </ScrollView>
-            )}
 
-            <View style={{ gap: 8, marginTop: 8 }}>
-              {selectedEmployees.map((emp, idx) => (
-                <View key={emp.id} style={styles.personilChipCard}>
-                  <View style={styles.personilBadgeNum}><Text style={styles.personilNumText}>{idx + 1}</Text></View>
-                  <Text style={[styles.personilNameText, { color: colors.textDark }]} numberOfLines={1}>{emp.name}</Text>
-                  {!isPublished && (
-                    <TouchableOpacity onPress={() => toggleEmployee(emp)} style={{ marginLeft: "auto" }}>
-                      <Ionicons name="close" size={18} color="#94a3b8" />
-                    </TouchableOpacity>
-                  )}
-                </View>
-              ))}
-            </View>
-          </View>
-
-          {/* DETAIL KEGIATAN (Presisi Screenshot 2 & 3) */}
-          <Text style={styles.sectionTitleHeader}>DETAIL KEGIATAN</Text>
-
-          <View style={styles.inputGroup}>
-            <Text style={styles.subLabel}>JENIS TUGAS</Text>
-            <TouchableOpacity
-              style={[styles.dropdownTrigger, { borderColor: colors.glassBorder }]}
-              onPress={() => !isPublished && setDropdownModalType("jenisTugas")}
-              disabled={isPublished}
-              activeOpacity={0.8}
-            >
-              <Text style={[styles.dropdownTriggerText, { color: colors.textDark }]}>
-                {jenisTugas}
-              </Text>
-              <Ionicons name="chevron-down" size={18} color="#94a3b8" />
-            </TouchableOpacity>
-          </View>
-
-          {jenisTugas.includes("Perjalanan Dinas") ? (
-            <>
-              <View style={styles.rowTwoInputs}>
-                <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={styles.subLabel}>DARI ( KOTA / LOKASI ASAL ) *</Text>
-                  <TextInput style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]} value={kotaAsal} onChangeText={setKotaAsal} editable={!isPublished} placeholder="Samarinda" />
-                </View>
-                <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={styles.subLabel}>KE ( KOTA / KABUPATEN TUJUAN ) *</Text>
-                  <TextInput style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]} value={kotaTujuan} onChangeText={setKotaTujuan} editable={!isPublished} placeholder="Balikpapan" />
-                </View>
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.subLabel}>DALAM RANGKA *</Text>
-                <TextInput
-                  style={[styles.multilineInput, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                  value={namaKegiatanText}
-                  onChangeText={setNamaKegiatanText}
-                  editable={!isPublished}
-                  placeholder="Kegiatan Inventarisasi BMN"
-                  multiline
-                  numberOfLines={2}
-                />
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.subLabel}>DI ( TEMPAT SPESIFIK / OPSIONAL )</Text>
-                <TextInput style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]} value={tempatSpesifik} onChangeText={setTempatSpesifik} editable={!isPublished} placeholder="Balikpapan" />
-              </View>
-            </>
-          ) : (
-            <>
-              <View style={styles.inputGroup}>
-                <Text style={styles.subLabel}>
-                  {jenisTugas.includes("Melaksanakan Kegiatan")
-                    ? "MELAKSANAKAN KEGIATAN ( 1 HARI ) *"
-                    : "MENUGASKAN STAF *"}
-                </Text>
-                <TextInput
-                  style={[styles.multilineInput, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                  value={namaKegiatanText}
-                  onChangeText={setNamaKegiatanText}
-                  editable={!isPublished}
-                  placeholder={
-                    jenisTugas.includes("Melaksanakan Kegiatan")
-                      ? "opname fisik (stok opname) barang persediaan"
-                      : "verifikasi berkas administrasi persediaan"
-                  }
-                  multiline
-                  numberOfLines={2}
-                />
-              </View>
-
-              <View style={styles.rowTwoInputs}>
-                <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={styles.subLabel}>PADA ( TEMPAT / UNIT / LOKASI )</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                    value={tempatSpesifik}
-                    onChangeText={setTempatSpesifik}
-                    editable={!isPublished}
-                    placeholder="Paser"
-                  />
-                </View>
-                <View style={[styles.inputGroup, { flex: 1 }]}>
-                  <Text style={styles.subLabel}>DI ( KOTA / KABUPATEN ) *</Text>
-                  <TextInput
-                    style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                    value={kotaTujuan}
-                    onChangeText={setKotaTujuan}
-                    editable={!isPublished}
-                    placeholder="Balikpapan"
-                  />
-                </View>
-              </View>
-            </>
-          )}
-
-          {jenisTugas.includes("1 Hari") || jenisTugas.includes("Melaksanakan Kegiatan") ? (
-            <View style={styles.inputGroup}>
-              <Text style={styles.subLabel}>TANGGAL KEGIATAN ( 1 HARI ) *</Text>
-              <TouchableOpacity
-                style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder }]}
-                onPress={() => !isPublished && setActiveDatePicker("single")}
-                disabled={isPublished}
-              >
-                <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>{tanggalMulai}</Text>
-                <Ionicons name="calendar-outline" size={16} color="#2563eb" style={{ marginLeft: "auto" }} />
-              </TouchableOpacity>
-            </View>
-          ) : (
-            <View style={styles.rowTwoInputs}>
-              <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Text style={styles.subLabel}>TANGGAL MULAI</Text>
-                <TouchableOpacity style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder }]} onPress={() => !isPublished && setActiveDatePicker("mulai")} disabled={isPublished}>
-                  <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>{tanggalMulai}</Text>
-                  <Ionicons name="calendar-outline" size={16} color="#2563eb" style={{ marginLeft: "auto" }} />
-                </TouchableOpacity>
-              </View>
-
-              <View style={[styles.inputGroup, { flex: 1 }]}>
-                <Text style={styles.subLabel}>TANGGAL SELESAI</Text>
-                <TouchableOpacity style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder }]} onPress={() => !isPublished && setActiveDatePicker("selesai")} disabled={isPublished}>
-                  <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>{tanggalSelesai}</Text>
-                  <Ionicons name="calendar-outline" size={16} color="#2563eb" style={{ marginLeft: "auto" }} />
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* UNTUK (Presisi Screenshot 3 with + TAMBAH) */}
-          <View style={styles.inputGroup}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.label}>UNTUK</Text>
-              {!isPublished && (
-                <TouchableOpacity style={styles.addBtnSmall} onPress={handleAddUntukItem}>
-                  <Ionicons name="add" size={14} color="#2563eb" />
-                  <Text style={styles.addBtnTextSmall}>TAMBAH</Text>
-                </TouchableOpacity>
-              )}
-            </View>
-            {untukItems.map((item, idx) => (
-              <View key={item.id} style={styles.dynamicItemRow}>
-                <Text style={styles.itemIndexText}>{idx + 2}.</Text>
-                <TextInput
-                  style={[styles.dynamicItemInput, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                  value={item.text}
-                  editable={!isPublished}
-                  onChangeText={(text) => handleUpdateUntukItem(item.id, text)}
-                  multiline
-                />
-                {!isPublished && (
-                  <TouchableOpacity onPress={() => handleDeleteUntukItem(item.id)} style={styles.deleteItemBtn}>
-                    <Ionicons name="trash-outline" size={16} color="#94a3b8" />
-                  </TouchableOpacity>
+                    <View
+                      style={[
+                        styles.nomorPreviewStrip,
+                        { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                      ]}
+                    >
+                      <Text style={[styles.nomorPreviewText, { color: colors.textSecondary }]}>
+                        Nomor : ST.{nomorUrut || "01"}/K.18/TU/{klasifikasi || "KSA.0X.0X"}/B/{currentMonth}/
+                        {currentYear}
+                      </Text>
+                    </View>
+                  </>
+                ) : (
+                  <View style={{ gap: 8 }}>
+                    <View
+                      style={[
+                        styles.nomorIntegratedBox,
+                        { backgroundColor: colors.bgSurface, borderColor: colors.glassBorder },
+                      ]}
+                    >
+                      <View
+                        style={[
+                          styles.nomorIntegratedPrefix,
+                          { backgroundColor: colors.surfaceMuted, borderRightColor: colors.glassBorder },
+                        ]}
+                      >
+                        <Text style={[styles.nomorSuratPrefixText, { color: colors.textSecondary }]}>Nomor :</Text>
+                      </View>
+                      <TextInput
+                        testID="st-nomor-naskah-input"
+                        style={[styles.nomorIntegratedInput, { textAlign: "left", color: colors.textDark }]}
+                        value={customNomorNaskah}
+                        onChangeText={setCustomNomorNaskah}
+                        placeholder="${nomor_naskah}"
+                        placeholderTextColor={colors.textMuted}
+                      />
+                    </View>
+                    <View style={styles.nomorAutoFooterRow}>
+                      <Text style={[styles.nomorHelperText, { color: colors.textMuted }]}>
+                        Format pada naskah: Nomor : {customNomorNaskah.trim() || "${nomor_naskah}"}
+                      </Text>
+                      <TouchableOpacity
+                        testID="st-nomor-naskah-reset-btn"
+                        style={[styles.quickChip, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                        onPress={() => setCustomNomorNaskah("${nomor_naskah}")}
+                        activeOpacity={0.75}
+                      >
+                        <Text style={[styles.quickChipText, { color: colors.accentFg }]}>Reset ${"{nomor_naskah}"}</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
                 )}
               </View>
-            ))}
-          </View>
 
-          {/* TEMBUSAN (Presisi Screenshot 3 with +) */}
-          <View style={styles.inputGroup}>
-            <View style={styles.sectionHeaderRow}>
-              <Text style={styles.label}>TEMBUSAN</Text>
-              {!isPublished && (
-                <TouchableOpacity style={styles.addBtnIconOnly} onPress={handleAddTembusanItem}>
-                  <Ionicons name="add" size={18} color="#2563eb" />
+              <View style={styles.inputGroup}>
+                <Text style={[styles.label, { color: colors.textMuted }]}>PENGATURAN DOKUMEN</Text>
+                <View style={styles.rowTwoInputs}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.subLabel, { color: colors.textMuted }]}>KOTA</Text>
+                    <TextInput
+                      style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                      value={kotaDokumen}
+                      onChangeText={setKotaDokumen}
+                      editable={!isPublished}
+                      placeholder="Samarinda"
+                    />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={[styles.subLabel, { color: colors.textMuted }]}>TANGGAL</Text>
+                    <TouchableOpacity
+                      style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                      onPress={() => !isPublished && setActiveDatePicker({ kind: "dokumen" })}
+                      disabled={isPublished}
+                    >
+                      <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>{tanggalDokumen}</Text>
+                      <Ionicons name="calendar-outline" size={16} color={colors.accentFg} style={{ marginLeft: "auto" }} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+
+              <View style={styles.inputGroup}>
+                <Text style={[styles.label, { color: colors.textMuted }]}>SUMBER DANA</Text>
+                <TouchableOpacity
+                  style={[styles.dropdownTrigger, { backgroundColor: colors.bgSurface, borderColor: colors.glassBorder }]}
+                  onPress={() => !isPublished && setDropdownModalType("sumberDana")}
+                  disabled={isPublished}
+                  activeOpacity={0.8}
+                >
+                  <Ionicons name="wallet-outline" size={18} color={colors.accentFg} style={{ marginRight: 8 }} />
+                  <Text style={[styles.dropdownTriggerText, { color: colors.textDark }]}>{selectedSumberDanaLabel}</Text>
+                  <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
                 </TouchableOpacity>
-              )}
-            </View>
-            {tembusanItems.length === 0 ? (
-              <Text style={styles.emptyTembusanText}>Belum ada tembusan.</Text>
-            ) : (
-              tembusanItems.map((item, idx) => (
-                <View key={item.id} style={styles.dynamicItemRow}>
-                  <Text style={styles.itemIndexText}>{idx + 1}.</Text>
+                {sumberDana === "other" && (
                   <TextInput
-                    style={[styles.dynamicItemInput, { color: colors.textDark, borderColor: colors.glassBorder }]}
-                    value={item.text}
+                    style={[styles.input, { marginTop: 8, color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                    value={sumberDanaOther}
+                    onChangeText={setSumberDanaOther}
                     editable={!isPublished}
-                    onChangeText={(text) => handleUpdateTembusanItem(item.id, text)}
+                    placeholder="Sebutkan pembebanan anggaran lainnya..."
+                    placeholderTextColor={colors.textMuted}
                   />
+                )}
+              </View>
+            </>
+          )}
+
+          {/* CARD 2: MENIMBANG */}
+          {renderAccordionCard(
+            "menimbang",
+            "BAGIAN 2",
+            "Menimbang (Pertimbangan)",
+            `${menimbangItems.length} Poin`,
+            "list-outline",
+            <>
+              {!isPublished && (
+                <View style={styles.quickToolbarRow}>
+                  <TouchableOpacity
+                    testID="st-menimbang-autofill-btn"
+                    style={[styles.quickChip, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                    onPress={handleAutoFillMenimbangFromKegiatan}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="sparkles-outline" size={13} color={colors.accentFg} />
+                    <Text style={[styles.quickChipText, { color: colors.accentFg }]}>+ Isi dari Kegiatan</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="st-menimbang-chip-kegiatan"
+                    style={[styles.quickChip, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                    onPress={() => insertTokenIntoListItem(setMenimbangItems, activeMenimbangId, "{nama kegiatan}")}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.quickChipText, { color: colors.textSecondary }]}>+ {"{nama kegiatan}"}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="st-menimbang-chip-tahun"
+                    style={[styles.quickChip, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                    onPress={() => insertTokenIntoListItem(setMenimbangItems, activeMenimbangId, "{tahun}")}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.quickChipText, { color: colors.textSecondary }]}>+ {"{tahun}"}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="st-menimbang-add-btn"
+                    style={[styles.addBtnSmall, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                    onPress={handleAddMenimbangItem}
+                  >
+                    <Ionicons name="add" size={14} color={colors.accentFg} />
+                    <Text style={[styles.addBtnTextSmall, { color: colors.accentFg }]}>TAMBAH</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <View style={styles.pointCardStack}>
+                {menimbangItems.map((item, idx) => (
+                  <View
+                    key={item.id}
+                    style={[styles.pointCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                  >
+                    <View style={styles.pointCardHeader}>
+                      <View style={[styles.pointIndexPill, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+                        <Text style={[styles.pointIndexPillText, { color: colors.accentFg }]}>
+                          Huruf {String.fromCharCode(97 + idx)}
+                        </Text>
+                      </View>
+                      {!isPublished && (
+                        <View style={styles.pointCardActions}>
+                          <TouchableOpacity
+                            style={[styles.pointActionMiniBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                            onPress={() => toggleItalicOnListItem(setMenimbangItems, item.id)}
+                          >
+                            <Text style={[styles.pointActionMiniText, { color: colors.accentFg, fontStyle: "italic" }]}>
+                              *Miringkan*
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => handleDeleteMenimbangItem(item.id)} style={styles.deleteItemBtn}>
+                            <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
+                    <TextInput
+                      testID={`st-menimbang-input-${idx}`}
+                      style={[
+                        styles.pointCardInput,
+                        { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.cardBg },
+                      ]}
+                      value={item.text}
+                      editable={!isPublished}
+                      onFocus={() => setActiveMenimbangId(item.id)}
+                      onChangeText={(text) => handleUpdateMenimbangItem(item.id, text)}
+                      placeholder="Ketik poin pertimbangan..."
+                      placeholderTextColor={colors.textMuted}
+                      multiline
+                    />
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+
+          {/* CARD 3: DASAR HUKUM & DOKUMEN DASAR */}
+          {renderAccordionCard(
+            "dasar",
+            "BAGIAN 3",
+            "Dasar Hukum & Rujukan",
+            `${dasarItems.length} Poin`,
+            "book-outline",
+            <>
+              {hasAttachment && (
+                <View
+                  style={[
+                    styles.baseDocBanner,
+                    { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                  ]}
+                >
+                  <View style={{ flexDirection: "row", alignItems: "center", gap: 8, flex: 1, minWidth: 0 }}>
+                    <Ionicons name="attach-outline" size={16} color={colors.accentFg} />
+                    <Text style={[styles.baseDocBannerText, { color: colors.accentFg }]} numberOfLines={1}>
+                      Dokumen dasar pengajuan terlampir
+                    </Text>
+                  </View>
+                  <TouchableOpacity
+                    testID="st-builder-view-base-doc-btn"
+                    style={[styles.baseDocBtn, { backgroundColor: colors.cardBg, borderColor: colors.accentSoftBorder }]}
+                    onPress={handleViewBaseDoc}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="eye-outline" size={14} color={colors.accentFg} />
+                    <Text style={[styles.baseDocBtnText, { color: colors.accentFg }]}>Lihat Dokumen Dasar</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              {!isPublished && (
+                <View style={styles.quickToolbarRow}>
+                  <TouchableOpacity
+                    testID="st-dasar-add-rujukan-btn"
+                    style={[styles.quickChip, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                    onPress={handleAddSuratRujukanTemplate}
+                    activeOpacity={0.75}
+                  >
+                    <Ionicons name="mail-open-outline" size={13} color={colors.accentFg} />
+                    <Text style={[styles.quickChipText, { color: colors.accentFg }]}>+ Format Surat/Nota Dinas</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="st-dasar-add-otk-btn"
+                    style={[styles.quickChip, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                    onPress={handleEnsurePermenhutDasar}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.quickChipText, { color: colors.textSecondary }]}>+ Permenhut OTK</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="st-dasar-sync-dana-btn"
+                    style={[styles.quickChip, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                    onPress={() => updateDasarFromFunding(sumberDana, tanggalDokumen)}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.quickChipText, { color: colors.textSecondary }]}>+ Sinkron Dasar Dana</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="st-dasar-chip-tahun"
+                    style={[styles.quickChip, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                    onPress={() => insertTokenIntoListItem(setDasarItems, activeDasarId, "{tahun}")}
+                    activeOpacity={0.75}
+                  >
+                    <Text style={[styles.quickChipText, { color: colors.textSecondary }]}>+ {"{tahun}"}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    testID="st-dasar-add-btn"
+                    style={[styles.addBtnSmall, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                    onPress={handleAddDasarItem}
+                  >
+                    <Ionicons name="add" size={14} color={colors.accentFg} />
+                    <Text style={[styles.addBtnTextSmall, { color: colors.accentFg }]}>TAMBAH</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+
+              <View style={styles.pointCardStack}>
+                {dasarItems.map((item, idx) => (
+                  <View
+                    key={item.id}
+                    style={[styles.pointCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                  >
+                    <View style={styles.pointCardHeader}>
+                      <View style={[styles.pointIndexPill, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+                        <Text style={[styles.pointIndexPillText, { color: colors.accentFg }]}>Dasar {idx + 1}</Text>
+                      </View>
+                      {!isPublished && (
+                        <View style={styles.pointCardActions}>
+                          <TouchableOpacity
+                            style={[styles.pointActionMiniBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                            onPress={() => toggleItalicOnListItem(setDasarItems, item.id)}
+                          >
+                            <Text style={[styles.pointActionMiniText, { color: colors.accentFg, fontStyle: "italic" }]}>
+                              *Miringkan*
+                            </Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity onPress={() => handleDeleteDasarItem(item.id)} style={styles.deleteItemBtn}>
+                            <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
+                          </TouchableOpacity>
+                        </View>
+                      )}
+                    </View>
+                    <TextInput
+                      testID={`st-dasar-input-${idx}`}
+                      style={[
+                        styles.pointCardInput,
+                        { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.cardBg },
+                      ]}
+                      value={item.text}
+                      editable={!isPublished}
+                      onFocus={() => setActiveDasarId(item.id)}
+                      onChangeText={(text) => handleUpdateDasarItem(item.id, text)}
+                      placeholder="Ketik dasar hukum / surat rujukan..."
+                      placeholderTextColor={colors.textMuted}
+                      multiline
+                    />
+                  </View>
+                ))}
+              </View>
+            </>
+          )}
+
+          {/* CARD 4: KEPADA (PERSONIL) & DETAIL KEGIATAN */}
+          {renderAccordionCard(
+            "kegiatan",
+            "BAGIAN 4",
+            "Personil & Detail Kegiatan",
+            `${selectedEmployees.length} Personil • ${kotaTujuan || "Lokasi belum diisi"}`,
+            "people-outline",
+            <>
+              <View style={styles.inputGroup}>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={[styles.label, { color: colors.textMuted }]}>KEPADA (PERSONIL)</Text>
+                  {selectedEmployees.length > 0 && (
+                    <View style={[styles.countBadge, { backgroundColor: colors.accentSolid }]}>
+                      <Text style={styles.countBadgeText}>{selectedEmployees.length}</Text>
+                    </View>
+                  )}
+                </View>
+
+                {!isPublished && (
+                  <View style={[styles.searchBox, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}>
+                    <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginRight: 8 }} />
+                    <TextInput
+                      style={[styles.searchInput, { color: colors.textDark }]}
+                      placeholder="Cari nama atau NIP pegawai..."
+                      placeholderTextColor={colors.textMuted}
+                      value={searchQuery}
+                      onChangeText={setSearchQuery}
+                    />
+                  </View>
+                )}
+
+                {employeeLoadError ? (
+                  <Text style={{ color: colors.dangerFg, fontSize: 12, marginTop: 6 }}>{employeeLoadError}</Text>
+                ) : null}
+
+                {!isPublished && searchQuery.trim().length > 0 && (
+                  <ScrollView
+                    style={[styles.dropdownResults, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                    nestedScrollEnabled
+                  >
+                    {searchResults.length === 0 ? (
+                      <View style={{ padding: 12 }}>
+                        <Text style={{ color: colors.textMuted, fontSize: 12 }}>Pegawai tidak ditemukan.</Text>
+                      </View>
+                    ) : (
+                      searchResults.map((emp) => (
+                        <TouchableOpacity
+                          key={emp.id}
+                          style={[styles.searchResultRow, { borderBottomColor: colors.glassBorder }]}
+                          onPress={() => toggleEmployee(emp)}
+                        >
+                          <Ionicons name="add-circle-outline" size={18} color={colors.accentFg} style={{ marginRight: 8 }} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.resultName, { color: colors.textDark }]}>{emp.name}</Text>
+                            <Text style={[styles.resultNip, { color: colors.textMuted }]}>NIP. {emp.nip}</Text>
+                          </View>
+                        </TouchableOpacity>
+                      ))
+                    )}
+                  </ScrollView>
+                )}
+
+                <View style={{ gap: 8, marginTop: 8 }}>
+                  {selectedEmployees.map((emp, idx) => {
+                    const empIdStr = String(emp.id);
+                    const isBuruh = isBuruhEmployee(emp);
+                    const empRange = employeeDates[empIdStr] || {
+                      mulai: tanggalMulai,
+                      selesai: tanggalSelesai,
+                    };
+                    const empDeparture =
+                      employeeDepartures[empIdStr] ??
+                      getEmployeeCity(emp, kotaAsal || "Samarinda");
+                    return (
+                      <View
+                        key={emp.id}
+                        style={[
+                          styles.personilChipCard,
+                          {
+                            backgroundColor: colors.surfaceMuted,
+                            borderColor: colors.glassBorder,
+                            flexDirection: "column",
+                            alignItems: "stretch",
+                            gap: isBedaHariTemplate ? 8 : 0,
+                          },
+                        ]}
+                      >
+                        <View style={{ flexDirection: "row", alignItems: "center", gap: 10 }}>
+                          <View style={[styles.personilBadgeNum, { backgroundColor: colors.accentSolid }]}>
+                            <Text style={styles.personilNumText}>{idx + 1}</Text>
+                          </View>
+                          <Text style={[styles.personilNameText, { color: colors.textDark, flex: 1 }]}>
+                            {isBuruh ? "PM (Buruh Lapangan)" : emp.name}
+                          </Text>
+                          {!isPublished && (
+                            <TouchableOpacity
+                              testID={`st-emp-remove-${empIdStr}`}
+                              onPress={() => toggleEmployee(emp)}
+                              style={{ marginLeft: "auto" }}
+                            >
+                              <Ionicons name="close" size={18} color={colors.textMuted} />
+                            </TouchableOpacity>
+                          )}
+                        </View>
+
+                        {isBedaHariTemplate && (
+                          <View style={[styles.empBedaHariRow, { borderTopColor: colors.glassBorder }]}>
+                            <View style={styles.rowTwoInputs}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={[styles.subLabel, { color: colors.textMuted }]}>TGL MULAI</Text>
+                                <TouchableOpacity
+                                  testID={`st-emp-date-mulai-${empIdStr}`}
+                                  style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                                  onPress={() =>
+                                    !isPublished &&
+                                    setActiveDatePicker({ kind: "emp_mulai", empId: empIdStr })
+                                  }
+                                  disabled={isPublished}
+                                >
+                                  <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>
+                                    {empRange.mulai || tanggalMulai}
+                                  </Text>
+                                  <Ionicons name="calendar-outline" size={14} color={colors.accentFg} style={{ marginLeft: "auto" }} />
+                                </TouchableOpacity>
+                              </View>
+                              <View style={{ flex: 1 }}>
+                                <Text style={[styles.subLabel, { color: colors.textMuted }]}>TGL SELESAI</Text>
+                                <TouchableOpacity
+                                  testID={`st-emp-date-selesai-${empIdStr}`}
+                                  style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                                  onPress={() =>
+                                    !isPublished &&
+                                    setActiveDatePicker({ kind: "emp_selesai", empId: empIdStr })
+                                  }
+                                  disabled={isPublished}
+                                >
+                                  <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>
+                                    {empRange.selesai || tanggalSelesai}
+                                  </Text>
+                                  <Ionicons name="calendar-outline" size={14} color={colors.accentFg} style={{ marginLeft: "auto" }} />
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                            {showDepartureColumn && (
+                              <View style={{ marginTop: 6 }}>
+                                <Text style={[styles.subLabel, { color: colors.textMuted }]}>TEMPAT KEBERANGKATAN</Text>
+                                <TextInput
+                                  testID={`st-emp-departure-${empIdStr}`}
+                                  style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                                  value={empDeparture}
+                                  onChangeText={(val) =>
+                                    setEmployeeDepartures((prev) => ({ ...prev, [empIdStr]: val }))
+                                  }
+                                  editable={!isPublished}
+                                  placeholder="Kota / lokasi keberangkatan"
+                                />
+                              </View>
+                            )}
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+                </View>
+
+                {/* Buruh / Tenaga Lapangan (PM) */}
+                <View
+                  style={[
+                    styles.webFeatureCard,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                  ]}
+                >
+                  <View style={styles.webFeatureHeaderRow}>
+                    <View style={{ flex: 1, paddingRight: 8 }}>
+                      <Text style={[styles.webFeatureTitle, { color: colors.textDark }]}>
+                        Buruh / Tenaga Lapangan (PM)
+                      </Text>
+                      <Text style={[styles.webFeatureSub, { color: colors.textMuted }]}>
+                        Tambahkan baris personil PM pada Surat Tugas.
+                      </Text>
+                    </View>
+                    <Switch
+                      testID="st-builder-buruh-switch"
+                      value={hasBuruh}
+                      onValueChange={handleToggleBuruh}
+                      disabled={isPublished}
+                      trackColor={{ false: colors.glassBorder, true: colors.accentSolid }}
+                      thumbColor="#ffffff"
+                    />
+                  </View>
+
+                  {hasBuruh && (
+                    <View style={styles.buruhStepperRow}>
+                      <Text style={[styles.subLabel, { color: colors.textMuted, marginBottom: 0 }]}>
+                        JUMLAH PM
+                      </Text>
+                      <View style={styles.buruhControls}>
+                        <TouchableOpacity
+                          testID="st-builder-buruh-minus"
+                          onPress={() => !isPublished && handleBuruhCountChange(jumlahBuruh - 1)}
+                          disabled={isPublished || jumlahBuruh <= 0}
+                          style={[styles.stepperBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                        >
+                          <Ionicons name="remove" size={16} color={colors.textDark} />
+                        </TouchableOpacity>
+                        <TextInput
+                          testID="st-builder-buruh-input"
+                          style={[styles.stepperInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                          value={String(jumlahBuruh)}
+                          onChangeText={(txt) => {
+                            const num = parseInt(txt.replace(/[^0-9]/g, ""), 10);
+                            handleBuruhCountChange(isNaN(num) ? 0 : num);
+                          }}
+                          keyboardType="number-pad"
+                          editable={!isPublished}
+                        />
+                        <TouchableOpacity
+                          testID="st-builder-buruh-plus"
+                          onPress={() => !isPublished && handleBuruhCountChange(jumlahBuruh + 1)}
+                          disabled={isPublished}
+                          style={[styles.stepperBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                        >
+                          <Ionicons name="add" size={16} color={colors.textDark} />
+                        </TouchableOpacity>
+                      </View>
+                    </View>
+                  )}
+                </View>
+
+                {/* Konfigurasi Lampiran Beda Hari */}
+                {isBedaHariTemplate && (
+                  <View
+                    style={[
+                      styles.webFeatureCard,
+                      { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                    ]}
+                  >
+                    <Text style={[styles.webFeatureTitle, { color: colors.accentFg, marginBottom: 8 }]}>
+                      Konfigurasi Lampiran Beda Hari (Halaman 2)
+                    </Text>
+                    <View style={styles.inputGroup}>
+                      <Text style={[styles.subLabel, { color: colors.textMuted }]}>JUDUL TABEL LAMPIRAN</Text>
+                      <TextInput
+                        testID="st-beda-hari-judul-input"
+                        style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                        value={judulLampiranBedaHari}
+                        onChangeText={setJudulLampiranBedaHari}
+                        editable={!isPublished}
+                        placeholder="DAFTAR PEGAWAI MENGIKUTI PATROLI"
+                      />
+                    </View>
+                    <View style={styles.webFeatureHeaderRow}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={[styles.webFeatureTitle, { color: colors.textDark, fontSize: 12.5 }]}>
+                          Sertakan Kolom Tempat Keberangkatan?
+                        </Text>
+                      </View>
+                      <Switch
+                        testID="st-beda-hari-departure-switch"
+                        value={showDepartureColumn}
+                        onValueChange={setShowDepartureColumn}
+                        disabled={isPublished}
+                        trackColor={{ false: colors.glassBorder, true: colors.accentSolid }}
+                        thumbColor="#ffffff"
+                      />
+                    </View>
+                  </View>
+                )}
+              </View>
+
+              <Text style={[styles.sectionTitleHeader, { color: colors.textDark }]}>DETAIL KEGIATAN</Text>
+
+              {!isPlhTemplate && !isBmnTemplate && (
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.subLabel, { color: colors.textMuted }]}>MODE INPUT BUTIR 1</Text>
+                  <View style={[styles.modeSegmentWrap, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+                    <TouchableOpacity
+                      testID="st-kegiatan-mode-structured"
+                      onPress={() => !isPublished && setInputModeKegiatan("structured")}
+                      disabled={isPublished}
+                      style={[
+                        styles.modeSegmentBtn,
+                        inputModeKegiatan === "structured" && { backgroundColor: colors.accentSolid },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.modeSegmentText,
+                          { color: inputModeKegiatan === "structured" ? "#ffffff" : colors.textDark },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        Terstruktur (Jenis Tugas)
+                      </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      testID="st-kegiatan-mode-manual"
+                      onPress={() => !isPublished && setInputModeKegiatan("manual")}
+                      disabled={isPublished}
+                      style={[
+                        styles.modeSegmentBtn,
+                        inputModeKegiatan === "manual" && { backgroundColor: colors.accentSolid },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.modeSegmentText,
+                          { color: inputModeKegiatan === "manual" ? "#ffffff" : colors.textDark },
+                        ]}
+                        numberOfLines={1}
+                      >
+                        Tulis Manual
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+
+              {isPlhTemplate ? (
+                <View
+                  style={[
+                    styles.webFeatureCard,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder, marginBottom: 12 },
+                  ]}
+                >
+                  <Text style={[styles.webFeatureTitle, { color: colors.accentFg, marginBottom: 8 }]}>
+                    Konfigurasi Pelaksana Harian (PLH)
+                  </Text>
+                  <View style={styles.inputGroup}>
+                    <Text style={[styles.subLabel, { color: colors.textMuted }]}>JABATAN PEJABAT DIGANTIKAN</Text>
+                    <TouchableOpacity
+                      testID="st-plh-role-btn"
+                      style={[styles.dropdownTrigger, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                      onPress={() => !isPublished && setDropdownModalType("plhRole")}
+                      disabled={isPublished}
+                    >
+                      <Text style={[styles.dropdownTriggerText, { color: colors.textDark }]} numberOfLines={1}>
+                        {getPlhTargetOption(plhTargetRole).label}
+                      </Text>
+                      <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.inputGroup}>
+                    <Text style={[styles.subLabel, { color: colors.textMuted }]}>KEGIATAN PEJABAT</Text>
+                    <TextInput
+                      testID="st-plh-kegiatan-input"
+                      style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                      value={plhKegiatanKasi}
+                      onChangeText={handlePlhKegiatanChange}
+                      editable={!isPublished}
+                      placeholder="Rapat Koordinasi Teknis / Cuti"
+                    />
+                  </View>
+                  <View style={styles.rowTwoInputs}>
+                    <View style={[styles.inputGroup, { flex: 1 }]}>
+                      <Text style={[styles.subLabel, { color: colors.textMuted }]}>NOMOR ST INDUK</Text>
+                      <TextInput
+                        testID="st-plh-nomor-induk-input"
+                        style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                        value={parentStInfo.nomor}
+                        onChangeText={(val) => handleParentStInfoChange({ nomor: val })}
+                        editable={!isPublished}
+                        placeholder="ST.001/K.18/..."
+                      />
+                    </View>
+                    <View style={[styles.inputGroup, { flex: 1 }]}>
+                      <Text style={[styles.subLabel, { color: colors.textMuted }]}>TANGGAL ST INDUK</Text>
+                      <TextInput
+                        testID="st-plh-tgl-induk-input"
+                        style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                        value={parentStInfo.tanggal}
+                        onChangeText={(val) => handleParentStInfoChange({ tanggal: val })}
+                        editable={!isPublished}
+                        placeholder="10 November 2026"
+                      />
+                    </View>
+                  </View>
+                  <View style={styles.rowTwoInputs}>
+                    <View style={[styles.inputGroup, { flex: 1 }]}>
+                      <Text style={[styles.subLabel, { color: colors.textMuted }]}>PADA</Text>
+                      <TextInput
+                        style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                        value={parentStInfo.pada}
+                        onChangeText={(val) => handleParentStInfoChange({ pada: val })}
+                        editable={!isPublished}
+                      />
+                    </View>
+                    <View style={[styles.inputGroup, { flex: 1 }]}>
+                      <Text style={[styles.subLabel, { color: colors.textMuted }]}>DI</Text>
+                      <TextInput
+                        style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                        value={parentStInfo.di}
+                        onChangeText={(val) => handleParentStInfoChange({ di: val })}
+                        editable={!isPublished}
+                      />
+                    </View>
+                  </View>
+                  <View style={styles.inputGroup}>
+                    <Text style={[styles.subLabel, { color: colors.textMuted }]}>URAIAN BUTIR 1 (PLH) *</Text>
+                    <TextInput
+                      testID="st-builder-dalam-rangka-input"
+                      style={[styles.multilineInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                      value={namaKegiatanText}
+                      onChangeText={setNamaKegiatanText}
+                      editable={!isPublished}
+                      multiline
+                      numberOfLines={3}
+                    />
+                  </View>
+                </View>
+              ) : inputModeKegiatan === "manual" || isBmnTemplate ? (
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.subLabel, { color: colors.textMuted }]}>
+                    {isBmnTemplate ? "URAIAN PENUGASAN (BMN) *" : "URAIAN KEGIATAN (MANUAL) *"}
+                  </Text>
+                  <TextInput
+                    testID="st-builder-dalam-rangka-input"
+                    style={[styles.multilineInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                    value={namaKegiatanText}
+                    onChangeText={setNamaKegiatanText}
+                    editable={!isPublished}
+                    placeholder="Tulis kalimat lengkap penugasan butir 1 (tanpa perlu menulis durasi hari)"
+                    multiline
+                    numberOfLines={3}
+                  />
+                </View>
+              ) : (
+                <>
+                  <View style={styles.inputGroup}>
+                    <Text style={[styles.subLabel, { color: colors.textMuted }]}>JENIS TUGAS</Text>
+                    <TouchableOpacity
+                      testID="st-builder-jenis-tugas-btn"
+                      style={[styles.dropdownTrigger, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                      onPress={() => !isPublished && setDropdownModalType("jenisTugas")}
+                      disabled={isPublished}
+                      activeOpacity={0.8}
+                    >
+                      <Text style={[styles.dropdownTriggerText, { color: colors.textDark }]} numberOfLines={1}>
+                        {normalizeTaskTypeName(activeBuilderTaskType?.nama || jenisTugas)}
+                      </Text>
+                      <Ionicons name="chevron-down" size={18} color={colors.textMuted} />
+                    </TouchableOpacity>
+                  </View>
+
+                  {(() => {
+                    const curNama = activeBuilderTaskType?.nama || jenisTugas;
+                    const isJenisKegiatanMode = isJenisKegiatanTask(
+                      curNama,
+                      activeBuilderTaskType?.contoh_format
+                    );
+                    const isDalamKawasanMode =
+                      !isJenisKegiatanMode &&
+                      (activeBuilderTaskType?.mode_lokasi === "dalam_kawasan" ||
+                        isDalamKawasanTask(curNama));
+                    const isLuarWilayahMode =
+                      !isJenisKegiatanMode &&
+                      !isDalamKawasanMode &&
+                      (activeBuilderTaskType?.mode_lokasi === "luar_wilayah" ||
+                        curNama.toLowerCase().includes("perjalanan dinas") ||
+                        curNama.toLowerCase().includes("luar wilayah"));
+
+                    if (isJenisKegiatanMode) {
+                      return (
+                        <>
+                          <View style={styles.inputGroup}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>UNTUK KEGIATAN *</Text>
+                            <TextInput
+                              testID="st-untuk-kegiatan-input"
+                              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={untukKegiatanText}
+                              onChangeText={setUntukKegiatanText}
+                              editable={!isPublished}
+                              placeholder="Pengawasan Pekerjaan Konstruksi"
+                            />
+                          </View>
+                          <View style={styles.rowTwoInputs}>
+                            <View style={[styles.inputGroup, { flex: 1 }]}>
+                              <Text style={[styles.subLabel, { color: colors.textMuted }]}>DARI ( KOTA ASAL ) *</Text>
+                              <TextInput
+                                style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                                value={kotaAsal}
+                                onChangeText={setKotaAsal}
+                                editable={!isPublished}
+                                placeholder="Samarinda"
+                              />
+                            </View>
+                            <View style={[styles.inputGroup, { flex: 1 }]}>
+                              <Text style={[styles.subLabel, { color: colors.textMuted }]}>KE ( KOTA TUJUAN ) *</Text>
+                              <TextInput
+                                style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                                value={kotaTujuan}
+                                onChangeText={setKotaTujuan}
+                                editable={!isPublished}
+                                placeholder="Balikpapan"
+                              />
+                            </View>
+                          </View>
+                          <View style={styles.inputGroup}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>
+                              DALAM RANGKA (PAKET / OBJEK) *
+                            </Text>
+                            <TextInput
+                              testID="st-builder-dalam-rangka-input"
+                              style={[styles.multilineInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={namaKegiatanText}
+                              onChangeText={setNamaKegiatanText}
+                              editable={!isPublished}
+                              placeholder="Paket Pekerjaan Rehabilitasi Kantor"
+                              multiline
+                              numberOfLines={2}
+                            />
+                          </View>
+                          <View style={styles.inputGroup}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>
+                              DI ( TEMPAT SPESIFIK / OPSIONAL )
+                            </Text>
+                            <TextInput
+                              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={tempatSpesifik}
+                              onChangeText={setTempatSpesifik}
+                              editable={!isPublished}
+                              placeholder="Kantor SKW III Balikpapan"
+                            />
+                          </View>
+                        </>
+                      );
+                    }
+
+                    if (isDalamKawasanMode) {
+                      return (
+                        <>
+                          <View style={styles.inputGroup}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>DI ( WILAYAH / KOTA ) *</Text>
+                            <TextInput
+                              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={kotaTujuan}
+                              onChangeText={setKotaTujuan}
+                              editable={!isPublished}
+                              placeholder="Kawasan CA Padang Luway / Kutai Barat"
+                            />
+                          </View>
+                          <View style={styles.inputGroup}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>DALAM RANGKA *</Text>
+                            <TextInput
+                              testID="st-builder-dalam-rangka-input"
+                              style={[styles.multilineInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={namaKegiatanText}
+                              onChangeText={setNamaKegiatanText}
+                              editable={!isPublished}
+                              placeholder="Patroli Pengamanan Kawasan Konservasi"
+                              multiline
+                              numberOfLines={2}
+                            />
+                          </View>
+                          <View style={styles.inputGroup}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>
+                              DI ( TEMPAT / KAWASAN SPESIFIK )
+                            </Text>
+                            <TextInput
+                              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={tempatSpesifik}
+                              onChangeText={setTempatSpesifik}
+                              editable={!isPublished}
+                              placeholder="Resor Muara Kaman"
+                            />
+                          </View>
+                        </>
+                      );
+                    }
+
+                    if (isLuarWilayahMode) {
+                      return (
+                        <>
+                          <View style={styles.rowTwoInputs}>
+                            <View style={[styles.inputGroup, { flex: 1 }]}>
+                              <Text style={[styles.subLabel, { color: colors.textMuted }]}>DARI ( KOTA ASAL ) *</Text>
+                              <TextInput
+                                style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                                value={kotaAsal}
+                                onChangeText={setKotaAsal}
+                                editable={!isPublished}
+                                placeholder="Samarinda"
+                              />
+                            </View>
+                            <View style={[styles.inputGroup, { flex: 1 }]}>
+                              <Text style={[styles.subLabel, { color: colors.textMuted }]}>KE ( KOTA TUJUAN ) *</Text>
+                              <TextInput
+                                style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                                value={kotaTujuan}
+                                onChangeText={setKotaTujuan}
+                                editable={!isPublished}
+                                placeholder="Balikpapan"
+                              />
+                            </View>
+                          </View>
+
+                          <View style={styles.inputGroup}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>DALAM RANGKA *</Text>
+                            <TextInput
+                              testID="st-builder-dalam-rangka-input"
+                              style={[styles.multilineInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={namaKegiatanText}
+                              onChangeText={setNamaKegiatanText}
+                              editable={!isPublished}
+                              placeholder="Kegiatan Inventarisasi BMN"
+                              multiline
+                              numberOfLines={2}
+                            />
+                          </View>
+
+                          <View style={styles.inputGroup}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>
+                              DI ( TEMPAT SPESIFIK / OPSIONAL )
+                            </Text>
+                            <TextInput
+                              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={tempatSpesifik}
+                              onChangeText={setTempatSpesifik}
+                              editable={!isPublished}
+                              placeholder="Balikpapan"
+                            />
+                          </View>
+                        </>
+                      );
+                    }
+
+                    return (
+                      <>
+                        <View style={styles.inputGroup}>
+                          <Text style={[styles.subLabel, { color: colors.textMuted }]}>
+                            {isSingleDayActivityPrefix(curNama)
+                              ? "MELAKSANAKAN KEGIATAN (1 HARI) *"
+                              : "MENUGASKAN STAF *"}
+                          </Text>
+                          <TextInput
+                            testID="st-builder-dalam-rangka-input"
+                            style={[styles.multilineInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                            value={namaKegiatanText}
+                            onChangeText={setNamaKegiatanText}
+                            editable={!isPublished}
+                            placeholder={
+                              isSingleDayActivityPrefix(curNama)
+                                ? "opname fisik (stok opname) barang persediaan"
+                                : "verifikasi berkas administrasi persediaan"
+                            }
+                            multiline
+                            numberOfLines={2}
+                          />
+                        </View>
+
+                        <View style={styles.rowTwoInputs}>
+                          <View style={[styles.inputGroup, { flex: 1 }]}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>PADA ( TEMPAT / UNIT )</Text>
+                            <TextInput
+                              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={tempatSpesifik}
+                              onChangeText={setTempatSpesifik}
+                              editable={!isPublished}
+                              placeholder="Paser"
+                            />
+                          </View>
+                          <View style={[styles.inputGroup, { flex: 1 }]}>
+                            <Text style={[styles.subLabel, { color: colors.textMuted }]}>DI ( KOTA / KABUPATEN ) *</Text>
+                            <TextInput
+                              style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                              value={kotaTujuan}
+                              onChangeText={setKotaTujuan}
+                              editable={!isPublished}
+                              placeholder="Balikpapan"
+                            />
+                          </View>
+                        </View>
+                      </>
+                    );
+                  })()}
+                </>
+              )}
+
+              {isBedaHariTemplate ? (
+                <View
+                  style={[
+                    styles.webFeatureCard,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                  ]}
+                >
+                  <Text style={[styles.subLabel, { color: colors.textMuted }]}>RENTANG WAKTU EFEKTIF (DARI JADWAL PERSONIL)</Text>
+                  <Text style={{ fontSize: 12.5, fontWeight: "700", color: colors.textDark }}>
+                    {formatDateIndoFull(effectiveMulai)} s.d. {formatDateIndoFull(effectiveSelesai)}
+                  </Text>
+                </View>
+              ) : isSingleDayActivityPrefix(activeBuilderTaskType?.kode || jenisTugas) ||
+                activeBuilderTaskType?.aturan_durasi === "wajib_1_hari" ? (
+                <View style={styles.inputGroup}>
+                  <Text style={[styles.subLabel, { color: colors.textMuted }]}>TANGGAL KEGIATAN (1 HARI) *</Text>
+                  <TouchableOpacity
+                    style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                    onPress={() => !isPublished && setActiveDatePicker({ kind: "single" })}
+                    disabled={isPublished}
+                  >
+                    <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>{tanggalMulai}</Text>
+                    <Ionicons name="calendar-outline" size={16} color={colors.accentFg} style={{ marginLeft: "auto" }} />
+                  </TouchableOpacity>
+                </View>
+              ) : (
+                <View style={styles.rowTwoInputs}>
+                  <View style={[styles.inputGroup, { flex: 1 }]}>
+                    <Text style={[styles.subLabel, { color: colors.textMuted }]}>TANGGAL MULAI</Text>
+                    <TouchableOpacity
+                      style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                      onPress={() => !isPublished && setActiveDatePicker({ kind: "mulai" })}
+                      disabled={isPublished}
+                    >
+                      <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>{tanggalMulai}</Text>
+                      <Ionicons name="calendar-outline" size={16} color={colors.accentFg} style={{ marginLeft: "auto" }} />
+                    </TouchableOpacity>
+                  </View>
+
+                  <View style={[styles.inputGroup, { flex: 1 }]}>
+                    <Text style={[styles.subLabel, { color: colors.textMuted }]}>TANGGAL SELESAI</Text>
+                    <TouchableOpacity
+                      style={[styles.input, styles.datePickerBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                      onPress={() => !isPublished && setActiveDatePicker({ kind: "selesai" })}
+                      disabled={isPublished}
+                    >
+                      <Text style={[styles.datePickerBtnText, { color: colors.textDark }]}>{tanggalSelesai}</Text>
+                      <Ionicons name="calendar-outline" size={16} color={colors.accentFg} style={{ marginLeft: "auto" }} />
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              )}
+            </>
+          )}
+
+          {/* CARD 5: UNTUK (4 BLOK TERSTRUKTUR SELARAS WEB) */}
+          {renderAccordionCard(
+            "untuk",
+            "BAGIAN 5",
+            "Untuk (Diktum Penugasan & Biaya)",
+            `${fullUntukPreview.length} Butir`,
+            "checkmark-done-outline",
+            <>
+              {/* Blok 1: Pratinjau Langsung Butir 1 */}
+              <View
+                testID="st-untuk-butir1-preview"
+                style={[styles.previewHighlightBox, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+              >
+                <Text style={[styles.previewBoxLabel, { color: colors.accentFg }]}>
+                  1. BUTIR UTAMA (OTOMATIS DARI DETAIL KEGIATAN)
+                </Text>
+                <Text style={[styles.previewBoxBody, { color: colors.textDark }]}>1. {buildUntukText()}</Text>
+              </View>
+
+              {/* Blok 2: Butir Tambahan Manual */}
+              <View style={styles.inputGroup}>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={[styles.label, { color: colors.textMuted, marginBottom: 0 }]}>
+                    BUTIR TAMBAHAN MANUAL (OPSIONAL)
+                  </Text>
                   {!isPublished && (
-                    <TouchableOpacity onPress={() => handleDeleteTembusanItem(item.id)} style={styles.deleteItemBtn}>
-                      <Ionicons name="trash-outline" size={16} color="#94a3b8" />
+                    <TouchableOpacity
+                      testID="st-untuk-add-btn"
+                      style={[styles.addBtnSmall, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                      onPress={handleAddUntukItem}
+                    >
+                      <Ionicons name="add" size={14} color={colors.accentFg} />
+                      <Text style={[styles.addBtnTextSmall, { color: colors.accentFg }]}>TAMBAH</Text>
                     </TouchableOpacity>
                   )}
                 </View>
-              ))
-            )}
-          </View>
-
-          {/* PENANDATANGAN (Presisi Screenshot 3) */}
-          <View style={styles.inputGroup}>
-            <Text style={styles.label}>PENANDATANGAN</Text>
-            {!isPublished && (
-              <View style={[styles.searchBox, { borderColor: colors.glassBorder, marginBottom: 8 }]}>
-                <Ionicons name="search-outline" size={18} color="#94a3b8" style={{ marginRight: 8 }} />
-                <TextInput style={[styles.searchInput, { color: colors.textDark }]} placeholder="Cari pegawai penandatangan..." placeholderTextColor="#94a3b8" />
+                {untukItems.length === 0 ? (
+                  <Text style={[styles.emptyTembusanText, { color: colors.textMuted }]}>
+                    Belum ada butir tambahan manual (di atas biaya).
+                  </Text>
+                ) : (
+                  <View style={styles.pointCardStack}>
+                    {untukItems.map((item, idx) => (
+                      <View
+                        key={item.id}
+                        style={[styles.pointCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                      >
+                        <View style={styles.pointCardHeader}>
+                          <View style={[styles.pointIndexPill, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+                            <Text style={[styles.pointIndexPillText, { color: colors.accentFg }]}>
+                              Butir {idx + 2}
+                            </Text>
+                          </View>
+                          {!isPublished && (
+                            <TouchableOpacity onPress={() => handleDeleteUntukItem(item.id)} style={styles.deleteItemBtn}>
+                              <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                        <TextInput
+                          style={[styles.pointCardInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.cardBg }]}
+                          value={item.text}
+                          editable={!isPublished}
+                          onChangeText={(text) => handleUpdateUntukItem(item.id, text)}
+                          placeholder="Ketik butir tambahan..."
+                          placeholderTextColor={colors.textMuted}
+                          multiline
+                        />
+                      </View>
+                    ))}
+                  </View>
+                )}
               </View>
-            )}
-            <View style={{ gap: 8 }}>
-              <TextInput style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]} value={penandatanganName} onChangeText={setPenandatanganName} editable={!isPublished} />
-              <TextInput style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder }]} value={penandatanganNip} onChangeText={setPenandatanganNip} editable={!isPublished} />
-            </View>
-          </View>
 
-          {/* ACTION BUTTONS (Presisi Localhost Screenshots 1, 2, and 3) */}
-          <View style={{ gap: 10, marginTop: 20, marginBottom: 20 }}>
-            {/* 1. Simpan Draft / Simpan Nomor Surat */}
+              {/* Blok 3: Pratinjau Otomatis Butir Biaya */}
+              <View
+                testID="st-untuk-biaya-preview"
+                style={[styles.previewHighlightBox, { backgroundColor: colors.warningBg, borderColor: colors.warningBorder }]}
+              >
+                <Text style={[styles.previewBoxLabel, { color: colors.warningFg }]}>
+                  PEMBEBANAN BIAYA (OTOMATIS DARI SUMBER DANA: {selectedSumberDanaLabel})
+                </Text>
+                <Text style={[styles.previewBoxBody, { color: colors.textDark }]}>
+                  {biayaTextPreview
+                    ? `${2 + untukItems.filter((i) => i.text.trim()).length}. ${biayaTextPreview}`
+                    : "Tanpa butir biaya (ubah Sumber Dana di Bagian 1 bila diperlukan)."}
+                </Text>
+              </View>
+
+              {/* Blok 4: Switch Laporan Tertulis 7 Hari Kerja (Selalu Paling Akhir) */}
+              <View
+                style={[
+                  styles.laporanToggleCard,
+                  { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                ]}
+              >
+                <View style={{ flex: 1, minWidth: 0, gap: 3 }}>
+                  <Text style={[styles.laporanToggleTitle, { color: colors.textDark }]}>
+                    Sertakan Kewajiban Membuat Laporan Tertulis
+                  </Text>
+                  <Text style={[styles.laporanToggleSub, { color: colors.textMuted }]}>
+                    {DEFAULT_LAPORAN_TEXT}
+                  </Text>
+                </View>
+                <Switch
+                  testID="st-untuk-laporan-switch"
+                  value={sertakanLaporan}
+                  onValueChange={setSertakanLaporan}
+                  disabled={isPublished}
+                  trackColor={{ false: colors.glassBorder, true: colors.accentSolid }}
+                />
+              </View>
+            </>
+          )}
+
+          {/* CARD 6: TEMBUSAN & PENANDATANGAN */}
+          {renderAccordionCard(
+            "tembusan_ttd",
+            "BAGIAN 6",
+            "Tembusan & Penandatangan",
+            `${tembusanItems.length} Tembusan • ${penandatanganName.split(",")[0]}`,
+            "create-outline",
+            <>
+              <View style={styles.inputGroup}>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={[styles.label, { color: colors.textMuted, marginBottom: 0 }]}>TEMBUSAN</Text>
+                  {!isPublished && (
+                    <TouchableOpacity
+                      style={[styles.addBtnSmall, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                      onPress={handleAddTembusanItem}
+                    >
+                      <Ionicons name="add" size={14} color={colors.accentFg} />
+                      <Text style={[styles.addBtnTextSmall, { color: colors.accentFg }]}>TAMBAH</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {!isPublished && (
+                  <View style={[styles.quickToolbarRow, { marginTop: 8 }]}>
+                    {TEMBUSAN_PRESETS.map((preset, idx) => {
+                      const active = tembusanItems.some(
+                        (i) => i.text.trim().toLowerCase() === preset.value.toLowerCase()
+                      );
+                      return (
+                        <TouchableOpacity
+                          key={preset.value}
+                          testID={`st-tembusan-preset-${idx}`}
+                          style={[
+                            styles.quickChip,
+                            {
+                              backgroundColor: active ? colors.accentSoft : colors.surfaceMuted,
+                              borderColor: active ? colors.accentSoftBorder : colors.glassBorder,
+                            },
+                          ]}
+                          onPress={() => handleToggleTembusanPreset(preset.value)}
+                          activeOpacity={0.75}
+                        >
+                          <Text style={[styles.quickChipText, { color: active ? colors.accentFg : colors.textSecondary }]}>
+                            {preset.label}
+                          </Text>
+                        </TouchableOpacity>
+                      );
+                    })}
+                  </View>
+                )}
+
+                {tembusanItems.length === 0 ? (
+                  <Text style={[styles.emptyTembusanText, { color: colors.textMuted }]}>
+                    Belum ada tembusan. Pilih chip cepat di atas atau tekan + Tambah.
+                  </Text>
+                ) : (
+                  tembusanItems.map((item, idx) => (
+                    <View key={item.id} style={styles.dynamicItemRow}>
+                      <Text style={[styles.itemIndexText, { color: colors.textMuted }]}>{idx + 1}.</Text>
+                      <TextInput
+                        style={[styles.dynamicItemInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                        value={item.text}
+                        editable={!isPublished}
+                        onChangeText={(text) => handleUpdateTembusanItem(item.id, text)}
+                        placeholder="Nama penerima tembusan..."
+                        placeholderTextColor={colors.textMuted}
+                      />
+                      {!isPublished && (
+                        <TouchableOpacity onPress={() => handleDeleteTembusanItem(item.id)} style={styles.deleteItemBtn}>
+                          <Ionicons name="trash-outline" size={16} color={colors.dangerFg} />
+                        </TouchableOpacity>
+                      )}
+                    </View>
+                  ))
+                )}
+              </View>
+
+              <View style={[styles.inputGroup, { marginBottom: 0 }]}>
+                <View style={styles.sectionHeaderRow}>
+                  <Text style={[styles.label, { color: colors.textMuted, marginBottom: 0 }]}>PENANDATANGAN</Text>
+                  {!isPublished && (
+                    <TouchableOpacity
+                      testID="st-ttd-reset-btn"
+                      style={[styles.quickChip, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                      onPress={() => {
+                        setPenandatanganName(DEFAULT_PENANDATANGAN_NAME);
+                        setPenandatanganNip(DEFAULT_PENANDATANGAN_NIP);
+                        setTtdSearchQuery("");
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons name="refresh-outline" size={13} color={colors.accentFg} />
+                      <Text style={[styles.quickChipText, { color: colors.accentFg }]}>Reset Kepala Balai Definitif</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+
+                {!isPublished && (
+                  <View style={[styles.searchBox, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface, marginTop: 8, marginBottom: 8 }]}>
+                    <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginRight: 8 }} />
+                    <TextInput
+                      testID="st-ttd-search-input"
+                      style={[styles.searchInput, { color: colors.textDark }]}
+                      value={ttdSearchQuery}
+                      onChangeText={setTtdSearchQuery}
+                      placeholder="Cari nama, NIP, atau jabatan penandatangan..."
+                      placeholderTextColor={colors.textMuted}
+                    />
+                    {ttdSearchQuery.length > 0 && (
+                      <TouchableOpacity onPress={() => setTtdSearchQuery("")}>
+                        <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                )}
+
+                {!isPublished && ttdQuery.length > 0 && (
+                  <ScrollView
+                    style={[styles.dropdownResults, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, marginBottom: 8 }]}
+                    nestedScrollEnabled
+                  >
+                    {ttdSearchResults.length === 0 ? (
+                      <View style={{ padding: 12 }}>
+                        <Text style={{ color: colors.textMuted, fontSize: 12 }}>Pegawai tidak ditemukan.</Text>
+                      </View>
+                    ) : (
+                      ttdSearchResults.map((emp) => (
+                        <TouchableOpacity
+                          key={emp.id}
+                          testID={`st-ttd-option-${emp.id}`}
+                          style={[styles.searchResultRow, { borderBottomColor: colors.glassBorder }]}
+                          onPress={() => {
+                            setPenandatanganName(emp.name);
+                            setPenandatanganNip(emp.nip || "-");
+                            setTtdSearchQuery("");
+                          }}
+                        >
+                          <Ionicons name="person-circle-outline" size={18} color={colors.accentFg} style={{ marginRight: 8 }} />
+                          <View style={{ flex: 1 }}>
+                            <Text style={[styles.resultName, { color: colors.textDark }]}>{emp.name}</Text>
+                            <Text style={[styles.resultNip, { color: colors.textMuted }]}>
+                              NIP. {emp.nip} {emp.position ? `• ${emp.position}` : ""}
+                            </Text>
+                          </View>
+                        </TouchableOpacity>
+                      ))
+                    )}
+                  </ScrollView>
+                )}
+
+                <View style={{ gap: 8 }}>
+                  <TextInput
+                    testID="st-ttd-name-input"
+                    style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                    value={penandatanganName}
+                    onChangeText={setPenandatanganName}
+                    editable={!isPublished}
+                    placeholder="Nama Penandatangan"
+                  />
+                  <TextInput
+                    testID="st-ttd-nip-input"
+                    style={[styles.input, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                    value={penandatanganNip}
+                    onChangeText={setPenandatanganNip}
+                    editable={!isPublished}
+                    placeholder="NIP Penandatangan"
+                  />
+                </View>
+              </View>
+            </>
+          )}
+
+          {/* ACTION BUTTONS */}
+          <View
+            style={[
+              styles.accordionCard,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, padding: 14, gap: 10 },
+              shadowXs,
+            ]}
+          >
             {!isPublished ? (
               <TouchableOpacity
-                style={styles.btnSimpanDraft}
+                style={[styles.btnSimpanDraft, { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted }]}
                 onPress={handleSaveDraftMobile}
                 disabled={isSubmitting}
                 activeOpacity={0.8}
               >
-                <Ionicons name="document-text-outline" size={18} color="#334155" style={{ marginRight: 8 }} />
-                <Text style={styles.btnSimpanDraftText}>
+                <Ionicons name="document-text-outline" size={18} color={colors.textDark} style={{ marginRight: 8 }} />
+                <Text style={[styles.btnSimpanDraftText, { color: colors.textDark }]}>
                   {isSubmitting ? "Memproses..." : "Simpan Draft"}
                 </Text>
               </TouchableOpacity>
             ) : (
               <TouchableOpacity
-                style={[styles.btnSimpanDraft, { borderColor: "#2563eb" }]}
+                style={[styles.btnSimpanDraft, { borderColor: colors.accentFg, backgroundColor: colors.accentSoft }]}
                 onPress={handleUpdateNomorSuratMobile}
                 disabled={isSubmitting}
                 activeOpacity={0.8}
               >
-                <Ionicons name="key-outline" size={18} color="#2563eb" style={{ marginRight: 8 }} />
-                <Text style={[styles.btnSimpanDraftText, { color: "#2563eb" }]}>
+                <Ionicons name="key-outline" size={18} color={colors.accentFg} style={{ marginRight: 8 }} />
+                <Text style={[styles.btnSimpanDraftText, { color: colors.accentFg }]}>
                   {isSubmitting ? "Memproses..." : "Simpan Nomor Surat"}
                 </Text>
               </TouchableOpacity>
             )}
 
-            {/* 2. Main Middle Button (Ajukan Persetujuan / Perbarui & Ajukan / Sudah Disetujui / Sudah Diterbitkan) */}
             {isPublished ? (
-              <View
-                style={[
-                  styles.btnTerbitkanCetak,
-                  { backgroundColor: "#10b981", opacity: 0.95 },
-                ]}
-              >
+              <View style={[styles.btnTerbitkanCetak, { backgroundColor: "#10b981", opacity: 0.95 }]}>
                 <Ionicons name="checkmark-circle-outline" size={20} color="#ffffff" style={{ marginRight: 8 }} />
                 <Text style={[styles.btnTerbitkanCetakText, { fontSize: 15, fontWeight: "700" }]}>
                   Sudah Diterbitkan
                 </Text>
               </View>
             ) : ["approved", "completed"].includes(suratStatus.toLowerCase()) ? (
-              <View
-                style={[
-                  styles.btnTerbitkanCetak,
-                  { backgroundColor: "#10b981", opacity: 0.85 },
-                ]}
-              >
+              <View style={[styles.btnTerbitkanCetak, { backgroundColor: "#10b981", opacity: 0.85 }]}>
                 <Ionicons name="checkmark-circle-outline" size={20} color="#ffffff" style={{ marginRight: 8 }} />
                 <Text style={[styles.btnTerbitkanCetakText, { fontSize: 15, fontWeight: "700" }]}>
                   Sudah Disetujui
@@ -1955,20 +3824,12 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
               </View>
             ) : (
               <TouchableOpacity
-                style={[
-                  styles.btnTerbitkanCetak,
-                  { backgroundColor: "#ea580c" },
-                ]}
+                style={[styles.btnTerbitkanCetak, { backgroundColor: "#ea580c" }]}
                 onPress={handleSubmitSuratTugas}
                 disabled={isSubmitting}
                 activeOpacity={0.8}
               >
-                <Ionicons
-                  name="paper-plane-outline"
-                  size={18}
-                  color="#ffffff"
-                  style={{ marginRight: 8 }}
-                />
+                <Ionicons name="paper-plane-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
                 <Text style={styles.btnTerbitkanCetakText}>
                   {isSubmitting
                     ? "Memproses..."
@@ -1979,17 +3840,16 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
               </TouchableOpacity>
             )}
 
-            {/* 3. Cetak / Download */}
             <TouchableOpacity
-              style={styles.btnPreviewCetakFull}
+              style={[styles.btnPreviewCetakFull, { borderColor: colors.glassBorder, backgroundColor: colors.cardBg }]}
               onPress={() => setPreviewModalVisible(true)}
               activeOpacity={0.8}
             >
-              <Ionicons name="print-outline" size={18} color="#334155" style={{ marginRight: 8 }} />
-              <Text style={styles.btnPreviewCetakFullText}>Cetak / Download</Text>
+              <Ionicons name="print-outline" size={18} color={colors.textDark} style={{ marginRight: 8 }} />
+              <Text style={[styles.btnPreviewCetakFullText, { color: colors.textDark }]}>Cetak / Download</Text>
             </TouchableOpacity>
           </View>
-        </GlassCard>
+        </View>
       </ScrollView>
 
       {/* Render Modal Cetak / Download Surat Tugas (Presisi Web Localhost Screenshots 3 & 4) */}
@@ -2061,116 +3921,145 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       </Modal>
 
       {/* Render Modal DatePicker */}
-      {Boolean(activeDatePicker) && (
-        <Modal visible transparent animationType="fade">
-          <TouchableOpacity 
-            style={styles.modalOverlay} 
-            activeOpacity={1} 
-            onPress={() => setActiveDatePicker(null)}
-          >
-            <TouchableOpacity activeOpacity={1} style={styles.datePickerCard}>
-              <View style={styles.datePickerHeader}>
-                <TouchableOpacity 
-                  onPress={() => setCurrentPickerMonth(new Date(currentPickerMonth.getFullYear(), currentPickerMonth.getMonth() - 1, 1))} 
-                  style={styles.monthNavBtn}
-                >
-                  <Ionicons name="chevron-back" size={20} color="#2563eb" />
-                </TouchableOpacity>
-                <Text style={styles.datePickerMonthTitle}>
-                  {["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"][currentPickerMonth.getMonth()]} {currentPickerMonth.getFullYear()}
-                </Text>
-                <TouchableOpacity 
-                  onPress={() => setCurrentPickerMonth(new Date(currentPickerMonth.getFullYear(), currentPickerMonth.getMonth() + 1, 1))} 
-                  style={styles.monthNavBtn}
-                >
-                  <Ionicons name="chevron-forward" size={20} color="#2563eb" />
-                </TouchableOpacity>
-              </View>
+      {Boolean(activeDatePicker) && (() => {
+        const pickerTarget = activeDatePicker!;
+        const currentTargetDate =
+          pickerTarget.kind === "dokumen"
+            ? tanggalDokumen
+            : pickerTarget.kind === "mulai" || pickerTarget.kind === "single"
+            ? tanggalMulai
+            : pickerTarget.kind === "selesai"
+            ? tanggalSelesai
+            : pickerTarget.empId
+            ? pickerTarget.kind === "emp_mulai"
+              ? employeeDates[pickerTarget.empId]?.mulai || tanggalMulai
+              : employeeDates[pickerTarget.empId]?.selesai || tanggalSelesai
+            : tanggalMulai;
 
-              {/* Weekday headers */}
-              <View style={styles.weekDaysRow}>
-                {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((d) => (
-                  <Text key={d} style={styles.weekDayText}>{d}</Text>
-                ))}
-              </View>
+        const applyPickedDate = (dateStr: string) => {
+          const { kind, empId } = pickerTarget;
+          if (kind === "dokumen") {
+            setTanggalDokumen(dateStr);
+          } else if (kind === "single") {
+            setTanggalMulai(dateStr);
+            setTanggalSelesai(dateStr);
+          } else if (kind === "mulai") {
+            setTanggalMulai(dateStr);
+            if (!tanggalSelesai || tanggalSelesai < dateStr) setTanggalSelesai(dateStr);
+          } else if (kind === "selesai") {
+            setTanggalSelesai(dateStr);
+          } else if (kind === "emp_mulai" && empId) {
+            setEmployeeDates((prev) => {
+              const existing = prev[empId] || { mulai: tanggalMulai, selesai: tanggalSelesai };
+              const nextSelesai =
+                !existing.selesai || existing.selesai < dateStr ? dateStr : existing.selesai;
+              return { ...prev, [empId]: { mulai: dateStr, selesai: nextSelesai } };
+            });
+          } else if (kind === "emp_selesai" && empId) {
+            setEmployeeDates((prev) => {
+              const existing = prev[empId] || { mulai: tanggalMulai, selesai: tanggalSelesai };
+              const nextMulai =
+                !existing.mulai || dateStr < existing.mulai ? dateStr : existing.mulai;
+              return { ...prev, [empId]: { mulai: nextMulai, selesai: dateStr } };
+            });
+          }
+          setActiveDatePicker(null);
+        };
 
-              {/* Grid of days */}
-              <View style={styles.daysGrid}>
-                {(() => {
-                  const y = currentPickerMonth.getFullYear();
-                  const m = currentPickerMonth.getMonth();
-                  const totalDays = new Date(y, m + 1, 0).getDate();
-                  const firstDay = new Date(y, m, 1).getDay();
-                  const grid = [];
-                  for (let i = 0; i < firstDay; i++) grid.push(null);
-                  for (let d = 1; d <= totalDays; d++) grid.push(d);
+        const y = currentPickerMonth.getFullYear();
+        const m = currentPickerMonth.getMonth();
+        const totalDays = new Date(y, m + 1, 0).getDate();
+        const firstDay = new Date(y, m, 1).getDay();
+        const grid: (number | null)[] = [];
+        for (let i = 0; i < firstDay; i++) grid.push(null);
+        for (let d = 1; d <= totalDays; d++) grid.push(d);
 
-                    return grid.map((day, idx) => {
-                      if (day === null) return <View key={`empty-${idx}`} style={styles.dayCell} />;
-                      const formattedM = String(m + 1).padStart(2, "0");
-                      const formattedD = String(day).padStart(2, "0");
-                      const dateStr = `${y}-${formattedM}-${formattedD}`;
-                      const isSelected = activeDatePicker === "mulai" ? tanggalMulai === dateStr : tanggalSelesai === dateStr;
-
-                      return (
-                        <TouchableOpacity
-                          key={`day-${day}`}
-                          style={styles.dayCell}
-                          onPress={() => {
-                            if (activeDatePicker === "single" || jenisTugas.includes("1 Hari") || jenisTugas.includes("Melaksanakan Kegiatan")) {
-                              setTanggalMulai(dateStr);
-                              setTanggalSelesai(dateStr);
-                            } else if (activeDatePicker === "mulai") {
-                              setTanggalMulai(dateStr);
-                              if (!tanggalSelesai || tanggalSelesai < dateStr) setTanggalSelesai(dateStr);
-                            } else {
-                              setTanggalSelesai(dateStr);
-                            }
-                            setActiveDatePicker(null);
-                          }}
-                        >
-                          <View style={[styles.dayCellInner, isSelected && styles.dayCellSelected]}>
-                            <Text style={[styles.dayText, isSelected && styles.dayTextSelected]}>
-                              {day}
-                            </Text>
-                          </View>
-                        </TouchableOpacity>
-                      );
-                    });
-                })()}
-              </View>
-
-              {/* Quick Actions Footer */}
-              <View style={styles.datePickerFooter}>
-                <TouchableOpacity 
-                  style={styles.quickDateBtn}
-                  onPress={() => {
-                    const todayStr = new Date().toISOString().substring(0, 10);
-                    if (activeDatePicker === "single" || jenisTugas.includes("1 Hari") || jenisTugas.includes("Melaksanakan Kegiatan")) {
-                      setTanggalMulai(todayStr);
-                      setTanggalSelesai(todayStr);
-                    } else if (activeDatePicker === "mulai") {
-                      setTanggalMulai(todayStr);
-                      if (!tanggalSelesai || tanggalSelesai < todayStr) setTanggalSelesai(todayStr);
-                    } else {
-                      setTanggalSelesai(todayStr);
+        return (
+          <Modal visible transparent animationType="fade">
+            <TouchableOpacity
+              style={styles.modalOverlay}
+              activeOpacity={1}
+              onPress={() => setActiveDatePicker(null)}
+            >
+              <TouchableOpacity activeOpacity={1} style={styles.datePickerCard}>
+                <View style={styles.datePickerHeader}>
+                  <TouchableOpacity
+                    onPress={() =>
+                      setCurrentPickerMonth(
+                        new Date(currentPickerMonth.getFullYear(), currentPickerMonth.getMonth() - 1, 1)
+                      )
                     }
-                    setActiveDatePicker(null);
-                  }}
-                >
-                  <Text style={styles.quickDateText}>Hari Ini</Text>
-                </TouchableOpacity>
-                <TouchableOpacity 
-                  style={[styles.quickDateBtn, { backgroundColor: "#2563eb" }]}
-                  onPress={() => setActiveDatePicker(null)}
-                >
-                  <Text style={[styles.quickDateText, { color: "#ffffff" }]}>Tutup</Text>
-                </TouchableOpacity>
-              </View>
+                    style={styles.monthNavBtn}
+                  >
+                    <Ionicons name="chevron-back" size={20} color="#2563eb" />
+                  </TouchableOpacity>
+                  <Text style={styles.datePickerMonthTitle}>
+                    {["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"][currentPickerMonth.getMonth()]} {currentPickerMonth.getFullYear()}
+                  </Text>
+                  <TouchableOpacity
+                    onPress={() =>
+                      setCurrentPickerMonth(
+                        new Date(currentPickerMonth.getFullYear(), currentPickerMonth.getMonth() + 1, 1)
+                      )
+                    }
+                    style={styles.monthNavBtn}
+                  >
+                    <Ionicons name="chevron-forward" size={20} color="#2563eb" />
+                  </TouchableOpacity>
+                </View>
+
+                {/* Weekday headers */}
+                <View style={styles.weekDaysRow}>
+                  {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((d) => (
+                    <Text key={d} style={styles.weekDayText}>{d}</Text>
+                  ))}
+                </View>
+
+                {/* Grid of days */}
+                <View style={styles.daysGrid}>
+                  {grid.map((day, idx) => {
+                    if (day === null) return <View key={`empty-${idx}`} style={styles.dayCell} />;
+                    const formattedM = String(m + 1).padStart(2, "0");
+                    const formattedD = String(day).padStart(2, "0");
+                    const dateStr = `${y}-${formattedM}-${formattedD}`;
+                    const isSelected = currentTargetDate === dateStr;
+
+                    return (
+                      <TouchableOpacity
+                        key={`day-${day}`}
+                        style={styles.dayCell}
+                        onPress={() => applyPickedDate(dateStr)}
+                      >
+                        <View style={[styles.dayCellInner, isSelected && styles.dayCellSelected]}>
+                          <Text style={[styles.dayText, isSelected && styles.dayTextSelected]}>
+                            {day}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                {/* Quick Actions Footer */}
+                <View style={styles.datePickerFooter}>
+                  <TouchableOpacity
+                    style={styles.quickDateBtn}
+                    onPress={() => applyPickedDate(new Date().toISOString().substring(0, 10))}
+                  >
+                    <Text style={styles.quickDateText}>Hari Ini</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.quickDateBtn, { backgroundColor: "#2563eb" }]}
+                    onPress={() => setActiveDatePicker(null)}
+                  >
+                    <Text style={[styles.quickDateText, { color: "#ffffff" }]}>Tutup</Text>
+                  </TouchableOpacity>
+                </View>
+              </TouchableOpacity>
             </TouchableOpacity>
-          </TouchableOpacity>
-        </Modal>
-      )}
+          </Modal>
+        );
+      })()}
 
       {/* Render Dropdown Select Modal */}
       {Boolean(dropdownModalType) && (
@@ -2183,7 +4072,13 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             <TouchableOpacity activeOpacity={1} style={styles.dropdownModalCard}>
               <View style={styles.dropdownModalHeader}>
                 <Text style={styles.dropdownModalTitle}>
-                  {dropdownModalType === "jenisTugas" ? "Pilih Jenis Tugas" : "Pilih Sumber Dana"}
+                  {dropdownModalType === "templateST"
+                    ? "Pilih Template ST"
+                    : dropdownModalType === "jenisTugas"
+                    ? "Pilih Jenis Tugas"
+                    : dropdownModalType === "plhRole"
+                    ? "Pilih Pejabat Digantikan (PLH)"
+                    : "Pilih Sumber Dana"}
                 </Text>
                 <TouchableOpacity onPress={() => setDropdownModalType(null)} style={{ padding: 4 }}>
                   <Ionicons name="close" size={20} color="#64748b" />
@@ -2193,51 +4088,60 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
               <ScrollView style={{ maxHeight: 380 }} showsVerticalScrollIndicator={false}>
                 {(dropdownModalType === "templateST"
                   ? [
-                      { id: "DEFAULT (MANUAL)", label: "DEFAULT (MANUAL)" },
-                      { id: "BEDA HARI PATROLI", label: "BEDA HARI PATROLI" },
-                      { id: "PATROLI FOLU NET SINK", label: "PATROLI FOLU NET SINK" },
-                      { id: "PENDAMPINGAN FOLU NET SINK", label: "PENDAMPINGAN FOLU NET SINK" },
+                      { id: "", label: "Kosong / Manual" },
+                      { id: "bmn-pemeriksaan", label: "Penghapusan BMN" },
+                      { id: "beda-hari", label: "Beda Hari (Daftar Lampiran)" },
+                      { id: "plh", label: "PLH (Pelaksana Harian Kepala Seksi / Kasubbag TU)" },
+                      ...dynamicTemplates.map((t) => ({ id: `db_${t.id}`, label: t.name })),
                     ]
                   : dropdownModalType === "jenisTugas"
-                  ? [
-                      { id: "Melaksanakan Perjalanan Dinas ( Lebih dari 1 Hari )", label: "Melaksanakan Perjalanan Dinas ( Lebih dari 1 Hari )" },
-                      { id: "Melaksanakan Kegiatan ( 1 Hari )", label: "Melaksanakan Kegiatan ( 1 Hari )" },
-                      { id: "Menugaskan Staf", label: "Menugaskan Staf" },
-                    ]
-                  : [
-                      { id: "dipa", label: "DIPA Balai KSDA Kalimantan Timur" },
-                      { id: "dipa_lain", label: "DIPA Instansi Lain" },
-                      { id: "swadaya", label: "Non-DIPA / Swadaya" },
-                      { id: "dl1", label: "Tanpa Biaya / DL 1" },
-                      { id: "kja", label: "Dana Kerjasama KJA" },
-                      { id: "mja", label: "Dana Kerjasama MJA" },
-                      { id: "cop", label: "Dana Kerjasama COP" },
-                      { id: "tjiwi", label: "Dana Kerjasama PT. Tjiwi Kimia Tbk." },
-                      { id: "bosf", label: "Dana Kerjasama BOSF" },
-                      { id: "can", label: "Dana Kerjasama CAN" },
-                      { id: "alert", label: "Dana Kerjasama ALeRT" },
-                      { id: "folu", label: "Dana Kerjasama FOLU" },
-                      { id: "other", label: "Lainnya" },
-                    ]
+                  ? taskTypes.map((tt) => ({ id: String(tt.id), label: normalizeTaskTypeName(tt.nama) }))
+                  : dropdownModalType === "plhRole"
+                  ? PLH_TARGET_OPTIONS.map((o) => ({ id: o.id, label: o.label }))
+                  : availableSumberDanaOptions.map((o) => ({ id: o.id, label: o.label }))
                 ).map((opt) => {
                   const isSelected =
-                    (dropdownModalType === "templateST"
-                      ? selectedTemplate
+                    dropdownModalType === "templateST"
+                      ? selectedTemplate === opt.id
                       : dropdownModalType === "jenisTugas"
-                      ? jenisTugas
-                      : sumberDana) === opt.id;
+                      ? String(activeBuilderTaskType?.id || "") === opt.id
+                      : dropdownModalType === "plhRole"
+                      ? plhTargetRole === opt.id
+                      : sumberDana === opt.id;
+                  const optionTestId =
+                    dropdownModalType === "templateST"
+                      ? `st-template-option-${opt.id || "manual"}`
+                      : dropdownModalType === "jenisTugas"
+                      ? `st-jenis-tugas-option-${opt.id}`
+                      : dropdownModalType === "plhRole"
+                      ? `st-plh-option-${opt.id}`
+                      : `st-dana-option-${opt.id}`;
                   return (
                     <TouchableOpacity
-                      key={opt.id}
+                      key={`${dropdownModalType}-${opt.id}`}
+                      testID={optionTestId}
                       style={[styles.dropdownOptionRow, isSelected && styles.dropdownOptionRowSelected]}
                       onPress={() => {
                         if (dropdownModalType === "templateST") {
-                          setSelectedTemplate(opt.id);
+                          applyTemplateSelection(opt.id);
                         } else if (dropdownModalType === "jenisTugas") {
-                          setJenisTugas(opt.id as any);
-                          if (opt.id.includes("1 Hari") || opt.id.includes("Melaksanakan Kegiatan")) {
-                            if (tanggalMulai) setTanggalSelesai(tanggalMulai);
+                          const matchedTask = taskTypes.find((t) => String(t.id) === opt.id);
+                          if (matchedTask) {
+                            setTaskTypeId(matchedTask.id);
+                            setJenisTugas(matchedTask.nama);
+                            if (
+                              (isSingleDayActivityPrefix(matchedTask.kode) ||
+                                matchedTask.aturan_durasi === "wajib_1_hari") &&
+                              tanggalMulai
+                            ) {
+                              setTanggalSelesai(tanggalMulai);
+                            }
+                            if (typeof matchedTask.default_sertakan_laporan === "boolean") {
+                              setSertakanLaporan(matchedTask.default_sertakan_laporan);
+                            }
                           }
+                        } else if (dropdownModalType === "plhRole") {
+                          handlePlhTargetRoleChange(opt.id as PlhTargetRole);
                         } else {
                           handleSumberDanaChange(opt.id);
                         }
@@ -2314,6 +4218,78 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
           </TouchableOpacity>
         </Modal>
       )}
+
+      {/* Render Supporting Base Document Preview Modal */}
+      <Modal
+        visible={baseDocModal.visible}
+        transparent
+        animationType="slide"
+        onRequestClose={closeBaseDocModal}
+      >
+        <View style={styles.docModalOverlay}>
+          <View style={[styles.docModalSheet, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+            <View style={[styles.docModalHeader, { borderBottomColor: colors.glassBorder }]}>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.docModalTitle, { color: colors.textDark }]} numberOfLines={1}>
+                  Dokumen Dasar Surat
+                </Text>
+                {baseDocModal.fileName ? (
+                  <Text style={[styles.docModalSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
+                    {baseDocModal.fileName}
+                  </Text>
+                ) : null}
+              </View>
+              <TouchableOpacity
+                testID="st-builder-base-doc-close"
+                onPress={closeBaseDocModal}
+                accessibilityLabel="Tutup pratinjau dokumen dasar"
+                style={[styles.docModalCloseBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+              >
+                <Ionicons name="close" size={r.size.iconMd} color={colors.textMuted} />
+              </TouchableOpacity>
+            </View>
+
+            <View style={[styles.docModalBody, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+              {baseDocModal.loading ? (
+                <View style={styles.docModalCenter}>
+                  <ActivityIndicator size="large" color={colors.accentFg} />
+                  <Text style={[styles.docModalStateText, { color: colors.textMuted }]}>Memuat dokumen dasar...</Text>
+                </View>
+              ) : baseDocModal.error ? (
+                <View style={styles.docModalCenter}>
+                  <Ionicons name="document-outline" size={36} color={colors.warningFg} />
+                  <Text style={[styles.docModalStateTitle, { color: colors.textDark }]}>Dokumen Tidak Dapat Dimuat</Text>
+                  <Text style={[styles.docModalStateText, { color: colors.textMuted }]}>{baseDocModal.error}</Text>
+                </View>
+              ) : baseDocModal.mimeType.includes("image") && baseDocModal.dataUrl ? (
+                <Image source={{ uri: baseDocModal.dataUrl }} style={styles.docModalImage} resizeMode="contain" />
+              ) : Platform.OS === "web" && baseDocModal.blobUrl ? (
+                React.createElement("iframe", {
+                  src: baseDocModal.blobUrl,
+                  title: baseDocModal.fileName || "Dokumen Dasar Surat",
+                  style: { width: "100%", height: "100%", border: "none", borderRadius: 10 },
+                })
+              ) : (
+                <View style={styles.docModalCenter}>
+                  <Ionicons name="document-text-outline" size={38} color={colors.accentFg} />
+                  <Text style={[styles.docModalStateTitle, { color: colors.textDark }]}>Dokumen PDF Siap Dibuka</Text>
+                  <Text style={[styles.docModalStateText, { color: colors.textMuted }]}>
+                    Ketuk tombol di bawah untuk membuka atau mengunduh berkas rujukan pengajuan.
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.docModalActionBtn, { backgroundColor: colors.accentSolid }]}
+                    onPress={handleOpenBaseDocNative}
+                    activeOpacity={0.8}
+                  >
+                    <Ionicons name="open-outline" size={16} color={colors.accentOnSolid} />
+                    <Text style={[styles.docModalActionText, { color: colors.accentOnSolid }]}>Buka Berkas PDF</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+          </View>
+        </View>
+      </Modal>
     </KepegawaianShell>
   );
 };
@@ -2404,32 +4380,28 @@ const styles = StyleSheet.create({
   stBuilderHeaderCard: {
     flexDirection: "row",
     alignItems: "center",
-    backgroundColor: "#eff6ff",
     borderWidth: 1,
-    borderColor: "#bfdbfe",
-    borderRadius: RADIUS.card,
-    padding: 12,
-    marginBottom: 16,
+    borderRadius: 18,
+    padding: 14,
+    gap: 10,
   },
   builderIconBox: {
-    width: 42,
-    height: 42,
-    borderRadius: 21,
-    backgroundColor: "#ffffff",
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 12,
   },
   builderTitleText: {
-    fontSize: 16,
-    fontWeight: "900",
-    color: "#0f172a",
+    fontSize: 15,
+    fontWeight: "800",
   },
   builderSubtitleText: {
-    fontSize: 9.5,
-    fontWeight: "800",
-    color: "#2563eb",
-    letterSpacing: 1,
+    fontSize: 10.5,
+    fontWeight: "700",
+    letterSpacing: 0.4,
+    marginTop: 1,
   },
   templateCardContainer: {
     backgroundColor: "#fff7ed",
@@ -2477,48 +4449,96 @@ const styles = StyleSheet.create({
     fontWeight: "800",
     color: "#9a3412",
   },
-  nomorSuratRow: {
+  nomorSegmentWrap: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 4,
-  },
-  nomorSuratPrefix: {
-    backgroundColor: "#f1f5f9",
+    padding: 4,
+    borderRadius: 12,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: RADIUS.input,
+    gap: 4,
+    marginBottom: 10,
+  },
+  nomorSegmentBtn: {
+    flex: 1,
+    minWidth: 0,
+    paddingVertical: 8,
     paddingHorizontal: 8,
-    paddingVertical: 10,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  nomorSegmentText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  nomorTwoColRow: {
+    flexDirection: "row",
+    alignItems: "flex-end",
+    gap: 8,
+  },
+  nomorIntegratedBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: RADIUS.input,
+    height: 44,
+    overflow: "hidden",
+    minWidth: 0,
+  },
+  nomorIntegratedPrefix: {
+    paddingHorizontal: 10,
+    height: "100%",
+    justifyContent: "center",
+    borderRightWidth: 1,
+  },
+  nomorIntegratedInput: {
+    flex: 1,
+    minWidth: 0,
+    paddingHorizontal: 10,
+    height: "100%",
+    fontSize: 12.5,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  nomorKlasifikasiInput: {
+    width: "100%",
+    minWidth: 0,
+    borderWidth: 1,
+    borderRadius: RADIUS.input,
+    paddingHorizontal: 10,
+    height: 44,
+    fontSize: 12.5,
+    fontWeight: "700",
+    textAlign: "center",
+  },
+  nomorPreviewStrip: {
+    marginTop: 8,
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+  },
+  nomorPreviewText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  nomorAutoFooterRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  nomorHelperText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 11.5,
+    fontWeight: "600",
   },
   nomorSuratPrefixText: {
     fontSize: 12,
     fontWeight: "800",
     color: "#475569",
-  },
-  nomorSuratInput: {
-    flex: 1,
-    backgroundColor: "#ffffff",
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: RADIUS.input,
-    paddingHorizontal: 8,
-    paddingVertical: 8,
-    fontSize: 12,
-    fontWeight: "700",
-    textAlign: "center",
-  },
-  nomorSuratFixed: {
-    backgroundColor: "#f1f5f9",
-    borderWidth: 1,
-    borderColor: "#cbd5e1",
-    borderRadius: RADIUS.input,
-    paddingHorizontal: 6,
-    paddingVertical: 10,
-  },
-  nomorSuratFixedText: {
-    fontSize: 10.5,
-    fontWeight: "700",
-    color: "#64748b",
   },
   sectionHeaderRow: {
     flexDirection: "row",
@@ -3415,5 +5435,367 @@ const styles = StyleSheet.create({
     color: "#ffffff",
     fontSize: 12,
     fontWeight: "800",
+  },
+  builderStack: {
+    gap: 14,
+  },
+  toggleAllChip: {
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  toggleAllChipText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  readOnlyNotice: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  readOnlyNoticeText: {
+    flex: 1,
+    fontSize: 12,
+    fontWeight: "600",
+    lineHeight: 17,
+  },
+  accordionCard: {
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  accordionHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 10,
+  },
+  accordionIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  accordionHeaderText: {
+    flex: 1,
+    minWidth: 0,
+  },
+  accordionStepLabel: {
+    fontSize: 10,
+    fontWeight: "800",
+    letterSpacing: 0.4,
+  },
+  accordionTitle: {
+    fontSize: 14.5,
+    fontWeight: "800",
+    marginTop: 1,
+  },
+  accordionBadge: {
+    maxWidth: 140,
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+  },
+  accordionBadgeText: {
+    fontSize: 10.5,
+    fontWeight: "700",
+  },
+  accordionBody: {
+    padding: 14,
+  },
+  quickToolbarRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 6,
+    marginBottom: 12,
+  },
+  quickChip: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 4,
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+  },
+  quickChipText: {
+    fontSize: 11.5,
+    fontWeight: "700",
+  },
+  pointCardStack: {
+    gap: 10,
+  },
+  pointCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 10,
+    gap: 8,
+  },
+  pointCardHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  pointIndexPill: {
+    borderWidth: 1,
+    borderRadius: RADIUS.pill,
+    paddingHorizontal: 9,
+    paddingVertical: 3,
+  },
+  pointIndexPillText: {
+    fontSize: 11,
+    fontWeight: "800",
+  },
+  pointCardActions: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  pointActionMiniBtn: {
+    borderWidth: 1,
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+  },
+  pointActionMiniText: {
+    fontSize: 11,
+    fontWeight: "700",
+  },
+  pointCardInput: {
+    borderWidth: 1,
+    borderRadius: 10,
+    paddingHorizontal: 10,
+    paddingVertical: 9,
+    fontSize: 12.5,
+    lineHeight: 18,
+    minHeight: 72,
+    textAlignVertical: "top",
+  },
+  baseDocBanner: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    borderWidth: 1,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    marginBottom: 12,
+  },
+  baseDocBannerText: {
+    fontSize: 12,
+    fontWeight: "700",
+  },
+  baseDocBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    borderWidth: 1,
+    borderRadius: 9,
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+  },
+  baseDocBtnText: {
+    fontSize: 11.5,
+    fontWeight: "800",
+  },
+  previewHighlightBox: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+    marginBottom: 12,
+  },
+  previewBoxLabel: {
+    fontSize: 10.5,
+    fontWeight: "800",
+    letterSpacing: 0.3,
+  },
+  previewBoxBody: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    fontWeight: "600",
+  },
+  laporanToggleCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+  },
+  laporanToggleTitle: {
+    fontSize: 12.5,
+    fontWeight: "800",
+  },
+  laporanToggleSub: {
+    fontSize: 11.5,
+    lineHeight: 16,
+  },
+  docModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    justifyContent: "flex-end",
+  },
+  docModalSheet: {
+    borderTopLeftRadius: 22,
+    borderTopRightRadius: 22,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 14,
+    paddingBottom: 20,
+    height: "84%",
+  },
+  docModalHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    paddingBottom: 12,
+    marginBottom: 12,
+    borderBottomWidth: 1,
+  },
+  docModalTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+  },
+  docModalSubtitle: {
+    fontSize: 12,
+    marginTop: 2,
+  },
+  docModalCloseBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  docModalBody: {
+    flex: 1,
+    borderRadius: 14,
+    borderWidth: 1,
+    overflow: "hidden",
+    padding: 8,
+  },
+  docModalCenter: {
+    flex: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 20,
+    gap: 8,
+  },
+  docModalStateTitle: {
+    fontSize: 15,
+    fontWeight: "800",
+    textAlign: "center",
+  },
+  docModalStateText: {
+    fontSize: 12.5,
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  docModalImage: {
+    width: "100%",
+    height: "100%",
+  },
+  docModalActionBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 6,
+    borderRadius: 12,
+    paddingHorizontal: 16,
+    paddingVertical: 11,
+    marginTop: 6,
+  },
+  docModalActionText: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  empBedaHariRow: {
+    borderTopWidth: 1,
+    paddingTop: 8,
+  },
+  webFeatureCard: {
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 12,
+    marginTop: 10,
+  },
+  webFeatureHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  webFeatureTitle: {
+    fontSize: 13,
+    fontWeight: "700",
+  },
+  webFeatureSub: {
+    fontSize: 11.5,
+    marginTop: 2,
+  },
+  buruhStepperRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    marginTop: 10,
+    gap: 10,
+  },
+  buruhControls: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  stepperBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  stepperInput: {
+    width: 48,
+    height: 34,
+    borderRadius: 10,
+    borderWidth: 1,
+    textAlign: "center",
+    fontSize: 13.5,
+    fontWeight: "700",
+    paddingVertical: 0,
+  },
+  modeSegmentWrap: {
+    flexDirection: "row",
+    borderWidth: 1,
+    borderRadius: 10,
+    padding: 3,
+    gap: 4,
+  },
+  modeSegmentBtn: {
+    flex: 1,
+    paddingVertical: 8,
+    paddingHorizontal: 8,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modeSegmentText: {
+    fontSize: 12,
+    fontWeight: "700",
   },
 });
