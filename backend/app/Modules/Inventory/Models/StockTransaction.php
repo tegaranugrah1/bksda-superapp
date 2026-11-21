@@ -27,12 +27,12 @@ class StockTransaction extends Model
 
     public function office(): BelongsTo
     {
-        return $this->belongsTo(Office::class, 'office_id');
+        return $this->belongsTo(Office::class, 'office_id')->withTrashed();
     }
 
     public function item(): BelongsTo
     {
-        return $this->belongsTo(Item::class, 'item_id');
+        return $this->belongsTo(Item::class, 'item_id')->withTrashed();
     }
 
     public function admin(): BelongsTo
@@ -40,8 +40,18 @@ class StockTransaction extends Model
         return $this->belongsTo(User::class, 'user_id');
     }
 
+    public function user(): BelongsTo
+    {
+        return $this->admin();
+    }
+
     public function recipient(): BelongsTo
     {
         return $this->belongsTo(Employee::class, 'employee_id');
+    }
+
+    public function employee(): BelongsTo
+    {
+        return $this->recipient();
     }
 }

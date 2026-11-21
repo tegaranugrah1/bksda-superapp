@@ -11,6 +11,10 @@ class PesanController extends Controller
     /** Daftar pesan masuk */
     public function index(Request $request)
     {
+        if (! $request->user()?->isAdminFor('cms')) {
+            abort(403, 'Hanya Admin CMS yang dapat mengelola pesan.');
+        }
+
         $query = Pesan::latest();
 
         if ($request->filled('is_read')) {

@@ -18,7 +18,7 @@ class StockOutRequest extends FormRequest
             'item_id' => ['required', 'uuid', 'exists:inv_items,id'],
 
             // WAJIB: Mencatat identitas Pegawai Peminta Barang (Cross-Module ke Kepegawaian)
-            'employee_id' => ['required', 'uuid', 'exists:kpg_employees,id'],
+            'employee_id' => ['required', 'integer', 'exists:kpg_employees,id'],
 
             'quantity' => ['required', 'integer', 'min:1'],
             'keterangan' => ['nullable', 'string', 'max:1000'],

@@ -231,6 +231,9 @@ class AssetDocumentController extends Controller
         }
 
         $asset = Asset::findOrFail($assetId);
+        if (! $asset->canUserViewPrivateDocuments(request()->user())) {
+            return response()->json(['message' => 'Anda tidak memiliki akses ke dokumen rahasia kendaraan ini.'], 403);
+        }
         $pathColumn = $preview ? "{$type}_preview_path" : "{$type}_document_path";
         $mimeColumn = "{$type}_document_mime";
         $path = $asset->$pathColumn;

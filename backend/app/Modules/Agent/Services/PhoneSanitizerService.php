@@ -45,7 +45,10 @@ class PhoneSanitizerService
         $match = null;
         // ponytail: linear scan of the staff roster; use an indexed canonical phone
         // column if roster size makes this measured lookup cost significant.
-        foreach (Employee::where('is_active', true)->whereNotNull('telepon')->cursor() as $employee) {
+        foreach (Employee::with('user')->effectiveActive()->whereNotNull('telepon')->cursor() as $employee) {
+            if ($employee->user && ! $employee->user->is_active) {
+                continue;
+            }
             if (self::toCanonicalE164($employee->telepon) === $canonical) {
                 if ($match) return null; // Ambiguous phone ownership cannot authenticate either employee.
                 $match = $employee;

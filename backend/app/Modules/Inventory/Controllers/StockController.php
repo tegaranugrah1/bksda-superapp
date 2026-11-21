@@ -50,6 +50,13 @@ class StockController extends Controller
     {
         try {
             $data = $request->validated();
+            $employee = \App\Modules\Kepegawaian\Models\Employee::find($data['employee_id']);
+            if (! $employee || ! $employee->isEffectiveActive()) {
+                return response()->json([
+                    'error' => 'Pegawai Tidak Aktif',
+                    'message' => 'Distribusi logistik hanya dapat diberikan kepada pegawai aktif.',
+                ], 422);
+            }
             $data['user_id'] = auth()->id();
 
             $transaction = $this->service->stockOut($data);
@@ -79,7 +86,7 @@ class StockController extends Controller
             'user:id,name',
         ])->latest();
 
-        if ($request->filled('type')) {
+        if ($request->filled('type') && in_array($request->type, ['in', 'out', 'adjustment'], true)) {
             $query->where('type', $request->type);
         }
 

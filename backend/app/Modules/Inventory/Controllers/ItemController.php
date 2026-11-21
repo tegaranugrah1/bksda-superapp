@@ -76,7 +76,21 @@ class ItemController extends Controller
 
     public function forceDelete($id): \Illuminate\Http\JsonResponse
     {
+        if (request()->user()?->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Hanya Super Admin yang berwenang menghapus barang secara permanen.',
+            ], 403);
+        }
+
         $item = Item::onlyTrashed()->findOrFail($id);
+
+        if (\App\Modules\Inventory\Models\StockTransaction::where('item_id', $item->id)->exists()
+            || $item->stocks()->where('quantity', '>', 0)->exists()) {
+            return response()->json([
+                'message' => 'Barang yang memiliki riwayat transaksi stok atau sisa saldo tidak dapat dihapus permanen demi keutuhan jejak audit.',
+            ], 422);
+        }
+
         $item->forceDelete();
 
         return response()->json([

@@ -21,6 +21,10 @@ class Pesan extends Model
         // ip_address dan is_read diisi oleh sistem, bukan user
     ];
 
+    protected $hidden = [
+        'ip_address',
+    ];
+
     protected $casts = [
         'is_read' => 'boolean',
     ];

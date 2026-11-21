@@ -20,7 +20,7 @@ class AgentLeaveController extends Controller
      */
     public function getLeaveBalance(string $nip): JsonResponse
     {
-        $employee = Employee::where('nip', trim($nip))->where('is_active', true)->first();
+        $employee = Employee::where('nip', trim($nip))->effectiveActive()->first();
 
         if (!$employee) {
             return response()->json([
@@ -86,7 +86,7 @@ class AgentLeaveController extends Controller
             'idempotency_key' => 'nullable|string|max:100',
         ]);
 
-        $employee = Employee::where('nip', trim($validated['nip']))->where('is_active', true)->first();
+        $employee = Employee::where('nip', trim($validated['nip']))->effectiveActive()->first();
 
         if (!$employee) {
             return response()->json([
@@ -98,7 +98,7 @@ class AgentLeaveController extends Controller
         // 1. Idempotency Check (Mencegah submit ganda akibat sinyal seluler WA)
         $idempotencyKey = $validated['idempotency_key'] ?? null;
         if (!empty($idempotencyKey)) {
-            $cached = Cache::get('agent_idem_' . $idempotencyKey);
+            $cached = Cache::get('agent_idem_' . $employee->id . '_' . $idempotencyKey);
             if ($cached) {
                 return response()->json($cached, 200);
             }
@@ -144,7 +144,7 @@ class AgentLeaveController extends Controller
         // 3. Pessimistic Lock & Transaksi Pembuatan Cuti
         return DB::transaction(function () use ($employee, $validated, $jenisCuti, $start, $end, $year, $idempotencyKey) {
             $employee = Employee::lockForLeaveUpdate($employee->id);
-            abort_unless($employee->is_active, 404, 'Pegawai tidak aktif.');
+            abort_unless($employee->isEffectiveActive(), 404, 'Pegawai tidak aktif.');
             $leaveType = LeaveType::forEmployee($jenisCuti, $employee);
             $jumlahHari = $leaveType->countDays($start, $end);
             if ($year < 2000 || $year > 2100 || $jumlahHari < 1 || $jumlahHari > 365
@@ -232,7 +232,7 @@ class AgentLeaveController extends Controller
             ];
 
             if (!empty($idempotencyKey)) {
-                Cache::put('agent_idem_' . $idempotencyKey, $result, now()->addHours(1));
+                Cache::put('agent_idem_' . $employee->id . '_' . $idempotencyKey, $result, now()->addHours(1));
             }
 
             return response()->json($result, 201);

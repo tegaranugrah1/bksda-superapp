@@ -238,6 +238,10 @@ class AssetPhotoController extends Controller
         }
 
         $asset = Asset::findOrFail($assetId);
+        if (in_array($type, ['bpkb_1', 'bpkb_2', 'bpkb_3', 'bpkb_4', 'stnk_1', 'stnk_2'], true)
+            && ! $asset->canUserViewPrivateDocuments(request()->user())) {
+            return response()->json(['message' => 'Anda tidak memiliki akses ke foto dokumen kendaraan ini.'], 403);
+        }
         $column = "foto_{$type}_path";
         $oldPath = $asset->$column;
 
@@ -291,6 +295,10 @@ class AssetPhotoController extends Controller
         }
 
         $asset = Asset::findOrFail($assetId);
+        if (in_array($type, ['bpkb_1', 'bpkb_2', 'bpkb_3', 'bpkb_4', 'stnk_1', 'stnk_2'], true)
+            && ! $asset->canUserViewPrivateDocuments(request()->user())) {
+            return response()->json(['message' => 'Anda tidak memiliki akses ke foto dokumen kendaraan ini.'], 403);
+        }
         $column = "foto_{$type}_path";
 
         if (!$asset->$column || !Storage::disk()->exists($asset->$column)) {
@@ -324,14 +332,7 @@ class AssetPhotoController extends Controller
             ];
         }
 
-        $user = request()->user();
-        $employee = $user ? \App\Modules\Kepegawaian\Models\Employee::where('nip', $user->username)->first() : null;
-        $canIncludePrivateDocs = $user && (
-            $user->role === 'super_admin'
-            || $user->isAdminFor('bmn')
-            || $user->hasPermission('bmn.asset.update')
-            || ($employee && $asset->canEmployeeView($employee, false))
-        );
+        $canIncludePrivateDocs = $asset->canUserViewPrivateDocuments(request()->user());
 
         foreach (self::VALID_TYPES as $type) {
             if (! $canIncludePrivateDocs && in_array($type, ['bpkb_1', 'bpkb_2', 'bpkb_3', 'bpkb_4', 'stnk_1', 'stnk_2'], true)) {
@@ -409,6 +410,10 @@ class AssetPhotoController extends Controller
         }
 
         $asset = Asset::findOrFail($assetId);
+        if (in_array($type, ['bpkb_1', 'bpkb_2', 'bpkb_3', 'bpkb_4', 'stnk_1', 'stnk_2'], true)
+            && ! $asset->canUserViewPrivateDocuments(request()->user())) {
+            return response()->json(['message' => 'Anda tidak memiliki akses ke foto dokumen kendaraan ini.'], 403);
+        }
         $column = "foto_{$type}_path";
 
         if (!$asset->$column || !Storage::disk()->exists($asset->$column)) {

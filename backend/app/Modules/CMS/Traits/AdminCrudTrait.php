@@ -3,7 +3,9 @@
 namespace App\Modules\CMS\Traits;
 
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
+use Illuminate\Validation\ValidationException;
 
 /**
  * TRAIT SERBAGUNA UNTUK ADMIN CRUD
@@ -21,16 +23,7 @@ trait AdminCrudTrait
     public function index(Request $request)
     {
         $query = $this->model::query()->latest();
-
-        if ($request->filled('search')) {
-            // Cari di kolom 'judul' atau 'nama' (keduanya umum di CMS)
-            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
-            $query->where(function ($q) use ($likeOp, $escaped) {
-                $q->where('judul', $likeOp, "%{$escaped}%")
-                    ->orWhere('nama', $likeOp, "%{$escaped}%");
-            });
-        }
+        $this->applyCmsSearch($query, $request);
 
         return response()->json($query->paginate(20));
     }
@@ -53,7 +46,7 @@ trait AdminCrudTrait
         $this->ensureCmsAdmin($request);
 
         $modelInstance = new $this->model;
-        $data = $request->only($modelInstance->getFillable());
+        $data = $this->sanitizeCmsPayload($request, $modelInstance->getFillable());
 
         // Auto-generate slug jika ada kolom 'judul'
         if (isset($data['judul']) && ! isset($data['slug'])) {
@@ -79,7 +72,7 @@ trait AdminCrudTrait
         $this->ensureCmsAdmin($request);
 
         $record = $this->model::findOrFail($id);
-        $data = $request->only($record->getFillable());
+        $data = $this->sanitizeCmsPayload($request, $record->getFillable());
 
         // Regenerate slug jika judul berubah
         if (isset($data['judul']) && $data['judul'] !== $record->judul) {
@@ -113,6 +106,56 @@ trait AdminCrudTrait
                 'error' => 'Data tidak dapat dihapus karena masih terkait data lain.',
             ], 422);
         }
+    }
+
+    protected function applyCmsSearch($query, Request $request, array $columns = []): void
+    {
+        if (! $request->filled('search')) {
+            return;
+        }
+
+        $modelInstance = new $this->model;
+        $searchColumns = $columns !== []
+            ? $columns
+            : array_values(array_intersect(['judul', 'nama', 'nama_lokal', 'nama_latin', 'label'], $modelInstance->getFillable()));
+
+        if ($searchColumns === []) {
+            return;
+        }
+
+        $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+        $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
+
+        $query->where(function ($q) use ($searchColumns, $likeOp, $escaped) {
+            foreach ($searchColumns as $index => $col) {
+                $method = $index === 0 ? 'where' : 'orWhere';
+                $q->$method($col, $likeOp, "%{$escaped}%");
+            }
+        });
+    }
+
+    protected function sanitizeCmsPayload(Request $request, array $fillable): array
+    {
+        $protected = ['thumbnail_path', 'file_path', 'foto_path', 'cover_path', 'logo_path', 'favicon_path', 'user_id', 'views_count'];
+        $data = $request->only(array_values(array_diff($fillable, $protected)));
+
+        foreach (['url', 'youtube_url', 'facebook', 'instagram', 'youtube', 'twitter'] as $field) {
+            if (! array_key_exists($field, $data) || $data[$field] === null || trim((string) $data[$field]) === '') {
+                continue;
+            }
+
+            $value = trim((string) $data[$field]);
+            if (preg_match('/^\s*(?:javascript|data|vbscript):/i', $value) === 1
+                || ! (str_starts_with($value, 'http://') || str_starts_with($value, 'https://') || str_starts_with($value, '/') || str_starts_with($value, '#'))) {
+                throw ValidationException::withMessages([
+                    $field => 'Format URL tidak aman atau tidak valid.',
+                ]);
+            }
+
+            $data[$field] = $value;
+        }
+
+        return $data;
     }
 
     protected function ensureCmsAdmin(Request $request): void

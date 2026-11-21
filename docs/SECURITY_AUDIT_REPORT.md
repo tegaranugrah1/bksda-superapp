@@ -22,7 +22,7 @@
 
 ---
 
-## 2. Daftar Ringkas Temuan (Total: 44 Temuan Terbukti — Putaran 1, 2, 3, & 4)
+## 2. Daftar Ringkas Temuan (Total: 50 Temuan Terbukti — Putaran 1, 2, 3, 4, & 5)
 
 | ID | Tingkat Risiko | Nama Masalah | Komponen | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -70,6 +70,12 @@
 | **SEC-42** | **MEDIUM-HIGH** | Bypass Sanitasi *Excel Formula Injection* (Leading Whitespace/Control Char & Korup Tanda Tunggal `'-'`) pada `AssetExport`, `LoanExport`, & `MaintenanceExport` | Backend BMN | **FIXED** |
 | **SEC-43** | **MEDIUM** | Pencarian Tanpa Escape Wildcard & Tanpa Batas Maksimum `per_page` pada `SpjController::index` (`limit(unbounded)`) | Backend Keuangan | **FIXED** |
 | **SEC-44** | **MEDIUM** | Endpoint `SpjController::exportExcel` Tidak Memvalidasi Tipe Anggaran maupun Batas Jumlah Penerima (`recipients`) | Backend Keuangan | **FIXED** |
+| **SEC-45** | **HIGH** | `AssetDocumentController::streamDocument` & `AssetPhotoController::{view,download}` Tidak Mengunci Akses Dokumen/Foto BPKB/STNK Pegawai Lain | Backend BMN | **FIXED** |
+| **SEC-46** | **HIGH** | `Inventory\ItemController::forceDelete` Hapus Jejak Audit BPK Tanpa Guard Super Admin & Crash Relasi `StockTransaction` / `TransactionExport` | Backend Inventory | **FIXED** |
+| **SEC-47** | **MEDIUM-HIGH** | Validator `uuid` pada FK Integer `kpg_employees.id` (`StockOutRequest`, `StoreOfficeRequest`) + Bypass Pegawai Nonaktif & `ItemImport` | Backend Inventory | **FIXED** |
+| **SEC-48** | **HIGH** | Bypass Kolom Upload/User, Skema URI Berbahaya (`javascript:`/`data:`), & SQL Crash Pencarian Admin CMS (`AdminCrudTrait`, `WebsiteController`) | Backend CMS | **FIXED** |
+| **SEC-49** | **MEDIUM-HIGH** | `PesanController::index` Tanpa Guard `isAdminFor('cms')` & Model `Pesan` Bocorkan `ip_address` Pengirim | Backend CMS | **FIXED** |
+| **SEC-50** | **MEDIUM** | Inkonsistensi `effectiveActive()`, Akun User Nonaktif di `PhoneSanitizerService`, & Kolisi Cache Idempotency di `AgentLeaveController` | Backend Agent WA | **FIXED** |
 
 ---
 
@@ -429,6 +435,54 @@
 
 ---
 
+### SEC-45 — `AssetDocumentController::streamDocument` & `AssetPhotoController::{view,download}` Tidak Mengunci Dokumen/Slot BPKB/STNK Pegawai Lain
+- **Tingkat Risiko:** **HIGH** *(OWASP API1:2023 — Broken Object Level Authorization)*
+- **Lokasi:** [Asset.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Models/Asset.php), [AssetDocumentController.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Controllers/AssetDocumentController.php), & [AssetPhotoController.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Controllers/AssetPhotoController.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** Berbeda dengan `downloadAll()`, endpoint `AssetDocumentController::streamDocument()` (`view`, `preview`, `previewPage`, `download` BPKB/STNK) serta `AssetPhotoController::view()` dan `download()` (slot `bpkb_1..4` dan `stnk_1..2`) tidak memeriksa apakah pemohon adalah Super Admin, Admin BMN, pemilik izin `bmn.asset.update`, atau pemegang aset terkait. Akibatnya, pegawai ber-role baca modul BMN biasa (`bmn.view` / `module_roles['bmn'] = 'user'`) dapat mengunduh dokumen BPKB/STNK kendaraan milik pegawai lain.
+- **Perbaikan yang Diterapkan:** Memusatkan logika otorisasi pada `Asset::canUserViewPrivateDocuments(?User $user)` sekaligus mengganti duplikasi pemeriksaan di `downloadAll()`, lalu menerapkan guard `403` pada `AssetDocumentController::streamDocument()` serta `AssetPhotoController::view()` dan `download()` untuk slot `bpkb_1..4` & `stnk_1..2`.
+
+---
+
+### SEC-46 — `Inventory\ItemController::forceDelete` Hapus Jejak Audit BPK Tanpa Guard Super Admin & Crash Relasi `StockTransaction` / `TransactionExport`
+- **Tingkat Risiko:** **HIGH** *(Audit Trail Destruction, Privilege Escalation, & Availability)*
+- **Lokasi:** [ItemController.php](file:///e:/bksda-superapp/backend/app/Modules/Inventory/Controllers/ItemController.php), [StockTransaction.php](file:///e:/bksda-superapp/backend/app/Modules/Inventory/Models/StockTransaction.php), & [TransactionExport.php](file:///e:/bksda-superapp/backend/app/Modules/Inventory/Exports/TransactionExport.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** Endpoint `DELETE /api/inventory/items/{id}/force` dapat dijalankan oleh Admin modul biasa (`role:admin`) tanpa mengecek `super_admin` dan langsung menghapus baris `inv_items` bersama seluruh riwayat mutasi stok (`ON DELETE CASCADE` di `inv_stock_transactions`). Selain itu, `StockController::history()` gagal dengan `RelationNotFoundException` (HTTP 500) karena `StockTransaction` tidak memiliki relasi `user()`/`employee()` (hanya `admin()`/`recipient()`), dan `TransactionExport::map()` membaca `$trx->recipient->nama` yang tidak ada di `kpg_employees` (`nama_lengkap`).
+- **Perbaikan yang Diterapkan:** Membatasi `ItemController::forceDelete()` hanya untuk `super_admin` (`403`), memblokir hapus permanen (`422`) bila barang masih memiliki `StockTransaction` atau saldo stok `> 0`, menambahkan `->withTrashed()` pada relasi `office()`/`item()` beserta alias `user()` & `employee()` di `StockTransaction`, serta memperbaiki `TransactionExport::map()` menggunakan `nama_lengkap`.
+
+---
+
+### SEC-47 — Validator `uuid` pada FK Integer `kpg_employees.id` (`StockOutRequest`, `StoreOfficeRequest`) + Bypass Pegawai Nonaktif & `ItemImport`
+- **Tingkat Risiko:** **MEDIUM-HIGH** *(Input Validation Mismatch / SQLSTATE `22P02` & Lifecycle Integrity)*
+- **Lokasi:** [StockOutRequest.php](file:///e:/bksda-superapp/backend/app/Modules/Inventory/Requests/StockOutRequest.php), [StoreOfficeRequest.php](file:///e:/bksda-superapp/backend/app/Modules/Inventory/Requests/StoreOfficeRequest.php), [StockController.php](file:///e:/bksda-superapp/backend/app/Modules/Inventory/Controllers/StockController.php), & [ItemImport.php](file:///e:/bksda-superapp/backend/app/Modules/Inventory/Imports/ItemImport.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** `StockOutRequest` (`employee_id`) dan `StoreOfficeRequest` (`penanggung_jawab_id`) memvalidasi foreign key `kpg_employees.id` (yang bertipe `BIGINT` integer) sebagai `'uuid'`, sehingga ID pegawai integer yang sah gagal validasi (422) sedangkan UUID memicu error `SQLSTATE[22P02]` di query PostgreSQL. Selain itu, `StockController::stockOut()` belum menolak pegawai nonaktif (`isEffectiveActive()`), `history()` tidak mem-whitelist `type`, dan `ItemImport::rules()` belum membatasi tipe/panjang/nilai `batas_minimum >= 0`.
+- **Perbaikan yang Diterapkan:** Mengubah rule `employee_id` dan `penanggung_jawab_id` menjadi `'integer'`, memeriksa `$employee->isEffectiveActive()` di `StockController::stockOut()`, mem-whitelist filter `type` di `history()`, serta memperketat aturan validasi di `ItemImport::rules()`.
+
+---
+
+### SEC-48 — Bypass Kolom Upload/User, Skema URI Berbahaya (`javascript:`/`data:`), & SQL Crash Pencarian Admin CMS
+- **Tingkat Risiko:** **HIGH** *(Stored XSS URI Scheme, Mass-Assignment Bypass, & SQL Error 500)*
+- **Lokasi:** [AdminCrudTrait.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Traits/AdminCrudTrait.php), [WebsiteController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/WebsiteController.php), [InformasiController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/InformasiController.php), [BukuController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/BukuController.php), & [RegulasiController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/RegulasiController.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** `AdminCrudTrait::store()`/`update()` menerima input teks mentah untuk kolom path file (`thumbnail_path`, `file_path`, `logo_path`, dll.) serta `user_id`/`views_count`, dan tidak memvalidasi skema URL berbahaya (`javascript:`, `data:`, `vbscript:`) pada kolom tautan (`url`, `youtube_url`, `facebook`, `instagram`, `youtube`, `twitter`). Di sisi lain, `AdminCrudTrait::index()` memaksakan pencarian `where('judul', ...)->orWhere('nama', ...)` pada model yang tidak memiliki kedua kolom (misal `Menu`, `Photo`, `Tsl`), serta `WebsiteController::update()` menduplikasi logika upload ke `'private/cms'`.
+- **Perbaikan yang Diterapkan:** Menambahkan `sanitizeCmsPayload()` (mengeluarkan kolom path/user/counter dan memvalidasi skema URL aman) serta `applyCmsSearch()` (hanya mencari kolom valid per model dengan wildcard escape) di `AdminCrudTrait`, dan menyatukan `WebsiteController` dengan `AdminCrudTrait`.
+
+---
+
+### SEC-49 — `PesanController::index` Tanpa Guard `isAdminFor('cms')` & Model `Pesan` Bocorkan `ip_address` Pengirim
+- **Tingkat Risiko:** **MEDIUM-HIGH** *(OWASP API3:2023 & API5:2023 — Excessive Data Exposure / BFLA)*
+- **Lokasi:** [PesanController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/PesanController.php) & [Pesan.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Models/Pesan.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** `PesanController::markAsRead()` dan `destroy()` sudah memeriksa `$user->isAdminFor('cms')`, tetapi `index()` belum memilikinya dan model `Pesan` tidak menyembunyikan kolom `ip_address`, sehingga user CMS berperan biasa (`user`) bisa membaca seluruh pesan pengunjung berikut alamat IP pengirim.
+- **Perbaikan yang Diterapkan:** Menambahkan guard `isAdminFor('cms')` pada `PesanController::index()` dan menambahkan `protected $hidden = ['ip_address'];` di model `Pesan`.
+
+---
+
+### SEC-50 — Inkonsistensi `effectiveActive()`, Akun User Nonaktif di `PhoneSanitizerService`, & Kolisi Cache Idempotency di `AgentLeaveController`
+- **Tingkat Risiko:** **MEDIUM** *(Privilege Lifecycle & Cross-Employee Idempotency)*
+- **Lokasi:** [PhoneSanitizerService.php](file:///e:/bksda-superapp/backend/app/Modules/Agent/Services/PhoneSanitizerService.php) & [AgentLeaveController.php](file:///e:/bksda-superapp/backend/app/Modules/Agent/Controllers/AgentLeaveController.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** `PhoneSanitizerService::findEmployeeByPhone()` serta `AgentLeaveController::{getLeaveBalance,submitLeaveRequest}` masih memakai `where('is_active', true)` mentah daripada scope `effectiveActive()`, belum menolak pegawai yang akun `User`-nya dinonaktifkan (`is_active = false`), dan kunci cache `agent_idem_{key}` di `submitLeaveRequest()` tidak terikat ke ID pegawai.
+- **Perbaikan yang Diterapkan:** Menggunakan scope `effectiveActive()` dan `isEffectiveActive()`, menolak pegawai bila `$employee->user && ! $employee->user->is_active` pada `findEmployeeByPhone()`, serta menyertakan `$employee->id` dalam kunci cache idempotency (`agent_idem_{employee_id}_{key}`).
+
+---
+
 ## 4. Hasil Audit Over-Engineering & Bloat (`/ponytail-audit`)
 
 Audit kompleksitas dan duplikasi seluruh repositori berdasarkan pola kode aktual:
@@ -438,12 +492,12 @@ Audit kompleksitas dan duplikasi seluruh repositori berdasarkan pola kode aktual
 3. `yagni:` Hilangkan lapisan cache GET + deduplikasi in-flight custom beserta monkey-patch `api.get/post/put/delete/patch` pada klien Axios dan serahkan penuh caching HTTP ke `@tanstack/react-query` (`staleTime: 60s` di `QueryProvider`). [frontend/src/lib/api.ts#L155-L268, frontend/src/providers/query-provider.tsx#L10-L27]
 4. `stdlib:` Ganti dependensi `dayjs` dengan `Intl.DateTimeFormat('id-ID')` / native `Date#toLocaleDateString` *(sudah diterapkan pada sumber kode `utils.ts` dan `inventory/transactions/page.tsx` di Pass 4; tinggal jalankan `npm uninstall dayjs` bila ingin mencabut paket dari `package.json`)*. [frontend/package.json#L22, frontend/src/lib/utils.ts#L1-L18, frontend/src/app/inventory/transactions/page.tsx#L168-L175]
 5. `shrink:` Pecah modul layar/komponen monolitik ribuan baris menjadi partial/hook terfokus dan komponen cetak bersama (`SuratScreens.tsx` 7.616 baris, `BuatSuratTugasScreen.tsx` 6.179 baris, `SuratTugasForm.tsx` 4.155 baris, `SuratDinasDocument.tsx` 3.888 baris, serta `EmployeeLeaveRequestController.php` 1.611 baris / `AssignmentLetterController.php` 1.551 baris). [mobile/src/features/surat/SuratScreens.tsx, mobile/src/features/kepegawaian/BuatSuratTugasScreen.tsx, frontend/src/app/kepegawaian/surat-tugas/_components/SuratTugasForm.tsx, frontend/src/app/surat/_components/SuratDinasDocument.tsx]
-6. `shrink:` Gunakan ulang mekanisme unggahan/validasi berkas dari `AdminCrudTrait` atau helper CMS bersama pada `WebsiteController::update()` daripada menulis ulang loop unggahan `logo`/`favicon`. [backend/app/Modules/CMS/Controllers/Admin/WebsiteController.php#L20-L50, backend/app/Modules/CMS/Traits/AdminCrudTrait.php]
+6. `shrink:` Gunakan ulang mekanisme unggahan/validasi berkas dari `AdminCrudTrait` atau helper CMS bersama pada `WebsiteController::update()` daripada menulis ulang loop unggahan `logo`/`favicon` *(sudah diterapkan langsung di Pass 5, `WebsiteController.php` berkurang 12 baris dan duplikasi pencarian di `InformasiController`/`BukuController`/`RegulasiController` disatukan ke `applyCmsSearch()`; demikian juga `Asset::canUserViewPrivateDocuments()` menyatukan pengecekan dokumen privat BMN di `AssetPhotoController`)*. [backend/app/Modules/CMS/Controllers/Admin/WebsiteController.php, backend/app/Modules/CMS/Traits/AdminCrudTrait.php, backend/app/Modules/Bmn/Models/Asset.php]
 7. `shrink:` Satukan helper `getCookie(name)` yang sebelumnya ditulis ganda antara `auth-store.ts` dan `api.ts` *(sudah diterapkan langsung di Pass 4, `-10` baris)*. [frontend/src/lib/auth-store.ts#L52, frontend/src/lib/api.ts#L2]
 8. `native:` Pindahkan `@tanstack/react-query-devtools` dari `dependencies` ke `devDependencies` dan hapus paket `playwright` penuh karena SSR PDF & skrip E2E sudah memakai `playwright-core` + Chrome lokal. [frontend/package.json#L17, #L56]
 9. `delete:` Hapus assignment ganda `if (closeAfterPrint) printWindow.onafterprint` di `triggerPrint()` *(sudah diterapkan langsung di Pass 3, `-4` baris)*. [frontend/src/lib/print-window.ts#L96-L102]
 
-`net: -260 lines, -2 deps possible (plus -28 lines sudah langsung dibersihkan pada Pass 3 & 4).`
+`net: -248 lines, -2 deps possible (plus -28 lines pada Pass 3 & 4 serta -12 baris pada WebsiteController & konsolidasi helper CMS/BMN pada Pass 5).`
 
 ---
 

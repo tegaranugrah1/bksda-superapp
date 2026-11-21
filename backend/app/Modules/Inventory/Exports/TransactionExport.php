@@ -61,7 +61,7 @@ class TransactionExport implements FromCollection, WithHeadings, WithMapping
             $this->safeCell($trx->office->nama_kantor ?? '-'),
             $this->safeCell($trx->item->nama_barang ?? '-'),
             $trx->quantity,
-            $this->safeCell($trx->recipient->nama ?? '-'),
+            $this->safeCell($trx->recipient->nama_lengkap ?? $trx->recipient->nama ?? '-'),
             $this->safeCell($trx->admin->name ?? '-'),
             $this->safeCell($trx->keterangan ?? '-'),
         ];

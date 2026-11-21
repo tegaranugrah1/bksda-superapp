@@ -22,11 +22,7 @@ class InformasiController extends Controller
     {
         $query = Informasi::with('category:id,nama', 'author:id,name')->latest();
 
-        if ($request->filled('search')) {
-            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
-            $query->where('judul', $likeOp, "%{$escaped}%");
-        }
+        $this->applyCmsSearch($query, $request, ['judul']);
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
         }
@@ -47,7 +43,7 @@ class InformasiController extends Controller
             'thumbnail' => UploadValidationRules::image(required: false),
         ]);
 
-        $data = $request->only((new Informasi)->getFillable());
+        $data = $this->sanitizeCmsPayload($request, (new Informasi)->getFillable());
         $data['user_id'] = $request->user()->id;
         $data['slug'] = Str::slug($data['judul']).'-'.Str::random(5);
 

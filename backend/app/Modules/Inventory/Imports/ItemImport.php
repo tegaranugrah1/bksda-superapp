@@ -39,10 +39,11 @@ class ItemImport implements ToModel, WithHeadingRow, WithValidation
     public function rules(): array
     {
         return [
-            'kode_barang' => 'required|unique:inv_items,kode_barang',
-            'nama_barang' => 'required',
-            'satuan' => 'nullable',
-            'batas_minimum' => 'nullable|numeric',
+            'kategori' => 'nullable|string|max:255',
+            'kode_barang' => 'required|string|max:100|unique:inv_items,kode_barang',
+            'nama_barang' => 'required|string|max:255',
+            'satuan' => 'nullable|string|max:50',
+            'batas_minimum' => 'nullable|integer|min:0',
         ];
     }
 }

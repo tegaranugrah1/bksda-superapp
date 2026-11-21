@@ -140,6 +140,21 @@ class Asset extends Model
         return $this->isOwnedByEmployee($employee);
     }
 
+    public function canUserViewPrivateDocuments(?\App\Models\User $user): bool
+    {
+        if (! $user) {
+            return false;
+        }
+
+        if ($user->role === 'super_admin' || $user->isAdminFor('bmn') || $user->hasPermission('bmn.asset.update')) {
+            return true;
+        }
+
+        $employee = Employee::where('nip', $user->username)->first();
+
+        return $employee !== null && $this->canEmployeeView($employee, false);
+    }
+
     /**
      * Apply shared BMN catalog filters for both paginated listing and Excel export.
      */
