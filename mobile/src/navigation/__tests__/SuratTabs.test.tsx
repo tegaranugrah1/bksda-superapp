@@ -612,6 +612,19 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
       );
     });
 
+    // Verify + Paragraf inserts before Penutup (Bawah) on Naskah Utama so closing paragraph stays last
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-add-paragraph-btn" }).props.onPress();
+    });
+    expect(naskahTree.root.findByProps({ testID: "naskah-paragraph-1" }).props.value).toBe("");
+    expect(naskahTree.root.findByProps({ testID: "naskah-paragraph-2" }).props.value).toBe(
+      "Demikian kami sampaikan, atas perhatian dan kerjasamanya diucapkan terima kasih."
+    );
+
+    // Open template picker modal and verify all 3 favorite templates inside
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-open-tpl-modal-btn" }).props.onPress();
+    });
     expect(naskahTree.root.findByProps({ testID: "naskah-tpl-surat_dinas" })).toBeTruthy();
     expect(naskahTree.root.findByProps({ testID: "naskah-tpl-nota_dinas" })).toBeTruthy();
     expect(naskahTree.root.findByProps({ testID: "naskah-tpl-memorandum" })).toBeTruthy();
@@ -622,7 +635,10 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     });
     expect(naskahTree.root.findByProps({ testID: "naskah-input-nomor" }).props.value).toContain("M.105/");
 
-    // Switch to Nota Dinas, test ${nomor_naskah} toggle, then fill fields
+    // Re-open template modal and switch to Nota Dinas, test ${nomor_naskah} toggle, then fill fields
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-open-tpl-modal-btn" }).props.onPress();
+    });
     act(() => {
       naskahTree.root.findByProps({ testID: "naskah-tpl-nota_dinas" }).props.onPress();
     });
@@ -638,10 +654,28 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     });
     expect(naskahTree.root.findByProps({ testID: "naskah-input-nomor" }).props.value).toContain("ND.246/");
 
+    expect(naskahTree.root.findByProps({ testID: "naskah-input-nama-ttd" }).props.value).toBe(
+      "M. ARI WIBAWANTO, S.Hut., M.Sc."
+    );
+    expect(naskahTree.root.findByProps({ testID: "naskah-input-nip-ttd" }).props.value).toBe(
+      "19740514 199903 1 001"
+    );
+
     act(() => {
       naskahTree.root.findByProps({ testID: "naskah-input-yth" }).props.onChangeText("Kepala Subbagian TU");
       naskahTree.root.findByProps({ testID: "naskah-input-perihal" }).props.onChangeText("Usulan Cuti Pegawai");
     });
+
+    // Load Smart Paste 31-butir Simata BKN sample on Batang Tubuh
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-smart-paste-toggle" }).props.onPress();
+    });
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-load-simata-btn" }).props.onPress();
+    });
+    expect(naskahTree.root.findByProps({ testID: "naskah-paragraph-1" }).props.value).toContain(
+      "Sesuai Keputusan Kepala BKN"
+    );
 
     // Switch to Lampiran tab, enable landscape attachment with title and table
     act(() => {
@@ -657,6 +691,21 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
         .props.onChangeText("DAFTAR PESERTA RAPAT");
       naskahTree.root.findByProps({ testID: "lampiran-add-table-btn" }).props.onPress();
     });
+    act(() => {
+      naskahTree.root.findByProps({ testID: "lampiran-table-expand-1" }).props.onPress();
+    });
+    expect(naskahTree.root.findByProps({ testID: "lampiran-table-modal" })).toBeTruthy();
+    act(() => {
+      naskahTree.root.findByProps({ testID: "lampiran-table-add-row-btn" }).props.onPress();
+    });
+    expect(naskahTree.root.findByProps({ testID: "lampiran-table-row-del-0" })).toBeTruthy();
+    act(() => {
+      naskahTree.root.findByProps({ testID: "lampiran-table-merge-0-1" }).props.onPress();
+    });
+    expect(naskahTree.root.findByProps({ testID: "lampiran-table-split-0-1" })).toBeTruthy();
+    act(() => {
+      naskahTree.root.findByProps({ testID: "lampiran-table-modal-done" }).props.onPress();
+    });
 
     // Open live Web A4 preview modal & trigger print + Share PDF + Share Word
     act(() => {
@@ -667,11 +716,15 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     expect(naskahDocHtml.props.html).toContain("NOTA DINAS");
     expect(naskahDocHtml.props.html).toContain("Kepala Subbagian TU");
     expect(naskahDocHtml.props.html).toContain("Usulan Cuti Pegawai");
+    expect(naskahDocHtml.props.html).toContain("M. ARI WIBAWANTO, S.Hut., M.Sc.");
+    expect(naskahDocHtml.props.html).toContain("19740514 199903 1 001");
+    expect(naskahDocHtml.props.html).toContain("Sesuai Keputusan Kepala BKN");
     expect(naskahDocHtml.props.html).toContain("data:image/png;base64,KOP_BKSDA_ALAMAT");
     expect(naskahDocHtml.props.html).toContain("pkpknl-page");
     expect(naskahDocHtml.props.html).toContain("LAMPIRAN NOTA DINAS");
     expect(naskahDocHtml.props.html).toContain("DAFTAR PESERTA RAPAT");
     expect(naskahDocHtml.props.html).toContain("pkpknl-lampiran-landscape");
+    expect(naskahDocHtml.props.html).toContain('colspan="2"');
 
     await act(async () => {
       naskahTree.root.findByProps({ testID: "naskah-print-btn" }).props.onPress();
@@ -719,12 +772,15 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
       expect.objectContaining({
         template_type: "nota_dinas",
         status: "draft",
-        tujuan_surat: "Kepala Subbagian TU",
+        tujuan_surat:
+          "1. Kepala Subbagian TU\n2. Kepala Seksi KSDA Wilayah II Tenggarong\n3. Kepala Seksi KSDA Wilayah III Balikpapan",
         perihal: "Usulan Cuti Pegawai",
         document_payload: expect.objectContaining({
           templateType: "nota_dinas",
-          yth: "Kepala Subbagian TU",
+          yth: "1. Kepala Subbagian TU\n2. Kepala Seksi KSDA Wilayah II Tenggarong\n3. Kepala Seksi KSDA Wilayah III Balikpapan",
           perihal: "Usulan Cuti Pegawai",
+          namaPenandatangan: "M. ARI WIBAWANTO, S.Hut., M.Sc.",
+          nipPenandatangan: "19740514 199903 1 001",
           lampiranPage: expect.objectContaining({
             enabled: true,
             orientation: "landscape",
