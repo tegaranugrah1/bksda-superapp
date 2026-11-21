@@ -1,30 +1,41 @@
 import React, { useState } from 'react';
-import { StyleSheet, View, Text, FlatList, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import {
+  ActivityIndicator,
+  FlatList,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
+} from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
+import { useNavigation } from '@react-navigation/native';
+import { NativeStackNavigationProp } from '@react-navigation/native-stack';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useForegroundRefresh } from '@/hooks/useForegroundRefresh';
-import { useAssets } from '../useAssets';
-import AssetCard from '../components/AssetCard';
 import { LoadingSkeleton } from '@/components/LoadingSkeleton';
 import { ErrorState } from '@/components/ErrorState';
 import { EmptyState } from '@/components/EmptyState';
 import { SearchInput } from '@/components/SearchInput';
 import { IconButton } from '@/components/IconButton';
-import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
+import { useAssets } from '../useAssets';
+import AssetCard from '../components/AssetCard';
 import { BmnStackParamList } from '../navigation/BmnNavigator';
 import { AssetListItem } from '../types';
 import AssetFilterSheet, { FilterState } from '../components/AssetFilterSheet';
+import { BmnShell, BmnTransitionView, useBmnTheme } from '../BmnShell';
+
+type KondisiFilterKey = 'all' | 'baik' | 'rusak-ringan' | 'rusak-berat';
 
 export default function BmnListScreen() {
-  const { colors, spacing, typography } = useAppTheme();
+  const { spacing } = useAppTheme();
+  const { colors, r, shadowXs, bottomInset } = useBmnTheme();
   const navigation = useNavigation<NativeStackNavigationProp<BmnStackParamList>>();
   const [search, setSearch] = useState('');
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState<FilterState>({});
   const [filterVisible, setFilterVisible] = useState(false);
 
-  // Debounce search value
   React.useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearch(search);
@@ -35,7 +46,6 @@ export default function BmnListScreen() {
     };
   }, [search]);
 
-  // Hook query BMN list
   const {
     items,
     isLoading,
@@ -44,6 +54,7 @@ export default function BmnListScreen() {
     refetch,
     goToPage,
     page,
+    total,
     hasNextPage,
     isFetchingNextPage,
   } = useAssets({
@@ -54,16 +65,12 @@ export default function BmnListScreen() {
   });
   useForegroundRefresh(refetch, { enabled: items.length > 0, staleMs: 60_000 });
 
-  const handleSearchChange = (text: string) => {
-    setSearch(text);
-  };
-
-  const handleFilterPress = () => {
-    setFilterVisible(true);
-  };
-
   const handleApplyFilters = (newFilters: FilterState) => {
     setFilters(newFilters);
+  };
+
+  const handleSelectKondisiTab = (kondisi?: FilterState['kondisi']) => {
+    setFilters((prev) => ({ ...prev, kondisi }));
   };
 
   const handleAssetPress = (asset: AssetListItem) => {
@@ -71,27 +78,138 @@ export default function BmnListScreen() {
   };
 
   const renderItem = ({ item }: { item: AssetListItem }) => (
-    <AssetCard
-      asset={item}
-      onPress={() => handleAssetPress(item)}
-    />
+    <AssetCard asset={item} onPress={() => handleAssetPress(item)} />
   );
 
   const renderFooter = () => (
-    <View style={[styles.pagination, { borderTopColor: colors.border }]}>
+    <View style={[styles.pagination, { borderTopColor: colors.glassBorder }]}>
       <IconButton
-        icon={<Text style={{ color: page > 1 ? colors.foreground : colors.mutedForeground }}>‹</Text>}
+        icon={<Text style={{ color: page > 1 ? colors.textDark : colors.textMuted }}>‹</Text>}
         onPress={() => goToPage(page - 1)}
         disabled={page <= 1 || isLoading || isFetchingNextPage}
         accessibilityLabel="Halaman sebelumnya"
       />
-      <Text style={[styles.paginationText, { color: colors.mutedForeground }]}>Halaman {page}</Text>
+      <Text style={[styles.paginationText, { color: colors.textMuted }]}>Halaman {page}</Text>
       <IconButton
-        icon={isFetchingNextPage ? <ActivityIndicator size="small" color={colors.primary} /> : <Text style={{ color: hasNextPage ? colors.foreground : colors.mutedForeground }}>›</Text>}
+        icon={
+          isFetchingNextPage ? (
+            <ActivityIndicator size="small" color={colors.accentFg} />
+          ) : (
+            <Text style={{ color: hasNextPage ? colors.textDark : colors.textMuted }}>›</Text>
+          )
+        }
         onPress={() => goToPage(page + 1)}
         disabled={!hasNextPage || isLoading || isFetchingNextPage}
         accessibilityLabel="Halaman berikutnya"
       />
+    </View>
+  );
+
+  const kondisiTabs: {
+    key: KondisiFilterKey;
+    label: string;
+    value?: FilterState['kondisi'];
+    accent: string;
+    activeBg: string;
+    activeBorder: string;
+    activeFg: string;
+  }[] = [
+    {
+      key: 'all',
+      label: 'Semua',
+      value: undefined,
+      accent: colors.accentFg,
+      activeBg: colors.accentSoft,
+      activeBorder: colors.accentSoftBorder,
+      activeFg: colors.accentFg,
+    },
+    {
+      key: 'baik',
+      label: 'Baik',
+      value: 'Baik',
+      accent: colors.successFg,
+      activeBg: colors.successBg,
+      activeBorder: colors.successBorder,
+      activeFg: colors.successFg,
+    },
+    {
+      key: 'rusak-ringan',
+      label: 'Rusak Ringan',
+      value: 'Rusak Ringan',
+      accent: colors.warningFg,
+      activeBg: colors.warningBg,
+      activeBorder: colors.warningBorder,
+      activeFg: colors.warningFg,
+    },
+    {
+      key: 'rusak-berat',
+      label: 'Rusak Berat',
+      value: 'Rusak Berat',
+      accent: colors.dangerFg,
+      activeBg: colors.dangerBg,
+      activeBorder: colors.dangerBorder,
+      activeFg: colors.dangerFg,
+    },
+  ];
+
+  const hasExtraFilter = Boolean(filters.jenis_bmn || filters.lokasi_ruang);
+  const subtitleText =
+    typeof total === 'number'
+      ? `Total ${total.toLocaleString('id-ID')} Aset BMN`
+      : 'Katalog seluruh Barang Milik Negara.';
+
+  const floatingTitleCard = (
+    <View
+      testID="bmn-aset-title-card"
+      style={[
+        styles.titleCard,
+        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+        shadowXs,
+      ]}
+    >
+      <View style={styles.titleTextWrap}>
+        <Text style={[styles.titleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
+          Data Aset
+        </Text>
+        <Text style={[styles.subtitleText, { color: colors.textMuted }]} numberOfLines={1}>
+          {subtitleText}
+        </Text>
+      </View>
+      <View style={styles.titleActionsRow}>
+        <TouchableOpacity
+          testID="bmn-aset-filter-btn"
+          style={[
+            styles.titleIconBtn,
+            {
+              backgroundColor: hasExtraFilter ? colors.accentSoft : colors.surfaceMuted,
+              borderColor: hasExtraFilter ? colors.accentSoftBorder : colors.glassBorder,
+            },
+          ]}
+          onPress={() => setFilterVisible(true)}
+          accessibilityRole="button"
+          accessibilityLabel="Filter BMN"
+          activeOpacity={0.8}
+        >
+          <Ionicons
+            name="options-outline"
+            size={18}
+            color={hasExtraFilter ? colors.accentFg : colors.textSecondary}
+          />
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID="bmn-aset-refresh-btn"
+          style={[
+            styles.titleIconBtn,
+            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+          ]}
+          onPress={refetch}
+          accessibilityRole="button"
+          accessibilityLabel="Muat ulang daftar aset"
+          activeOpacity={0.8}
+        >
+          <Ionicons name="refresh" size={18} color={colors.accentFg} />
+        </TouchableOpacity>
+      </View>
     </View>
   );
 
@@ -132,9 +250,7 @@ export default function BmnListScreen() {
         data={items}
         renderItem={renderItem}
         keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={{
-          paddingBottom: spacing.xl * 2,
-        }}
+        contentContainerStyle={{ paddingBottom: bottomInset }}
         showsVerticalScrollIndicator={false}
         onRefresh={refetch}
         refreshing={isRefreshing}
@@ -145,61 +261,79 @@ export default function BmnListScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      <View style={[styles.container, { paddingHorizontal: spacing.lg, paddingTop: spacing.md }]}>
-        
-        {/* Header Section */}
-        <View style={styles.header}>
-          <Text
-            style={[
-              styles.title,
-              {
-                color: colors.foreground,
-                fontFamily: typography.fontFamilies.sans,
-                fontWeight: typography.fontWeights.bold,
-                fontSize: typography.fontSizes.xl * 1.25,
-              },
-            ]}
-          >
-            Data Aset
-          </Text>
-          <Text
-            style={[
-              styles.subTitle,
-              {
-                color: colors.mutedForeground,
-                fontFamily: typography.fontFamilies.sans,
-                fontSize: typography.fontSizes.sm,
-                marginTop: spacing.xs,
-              },
-            ]}
-          >
-            Katalog seluruh Barang Milik Negara.
-          </Text>
+    <BmnShell floatingHeader={floatingTitleCard}>
+      <View
+        style={[
+          styles.container,
+          { maxWidth: r.size.maxContentWidth, width: '100%', alignSelf: 'center' },
+        ]}
+      >
+        <View style={styles.searchToolbarRow}>
+          <SearchInput
+            value={search}
+            onChangeText={setSearch}
+            placeholder="Cari nama, kode, atau merk aset..."
+            onClear={() => setSearch('')}
+          />
         </View>
 
-        {/* Search & Filter Bar */}
-        <View style={[styles.searchRow, { marginBottom: spacing.md }]}>
-          <View style={styles.searchWrapper}>
-            <SearchInput
-              value={search}
-              onChangeText={handleSearchChange}
-              placeholder="Cari nama, kode, atau merk aset..."
-              onClear={() => handleSearchChange('')}
-            />
-          </View>
-          <View style={[styles.filterWrapper, { marginLeft: spacing.sm }]}>
-            <IconButton
-              icon={<Text style={{ fontSize: typography.fontSizes.md }}>⚙️</Text>}
-              onPress={handleFilterPress}
-              accessibilityLabel="Filter BMN"
-              variant="soft"
-            />
-          </View>
-        </View>
+        <ScrollView
+          testID="bmn-asset-filter-strip"
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          style={styles.filterStripScroll}
+          contentContainerStyle={styles.filterRow}
+        >
+          {kondisiTabs.map((tab) => {
+            const active = filters.kondisi === tab.value;
+            return (
+              <TouchableOpacity
+                key={tab.key}
+                testID={`bmn-asset-filter-${tab.key}`}
+                style={[
+                  styles.filterChip,
+                  {
+                    backgroundColor: active ? tab.activeBg : colors.cardBg,
+                    borderColor: active ? tab.activeBorder : colors.glassBorder,
+                  },
+                ]}
+                onPress={() => handleSelectKondisiTab(tab.value)}
+                activeOpacity={0.8}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+              >
+                <Text
+                  style={[
+                    styles.filterChipText,
+                    { color: active ? tab.activeFg : colors.textMuted },
+                    active && styles.filterChipTextActive,
+                  ]}
+                  numberOfLines={1}
+                >
+                  {tab.label}
+                </Text>
+                <Text
+                  style={[
+                    styles.filterChipDot,
+                    { color: active ? tab.activeFg : tab.accent },
+                  ]}
+                  numberOfLines={1}
+                >
+                  {active ? '●' : '○'}
+                </Text>
+              </TouchableOpacity>
+            );
+          })}
+        </ScrollView>
 
-        {/* List Container */}
-        {renderContent()}
+        <BmnTransitionView
+          testID="bmn-asset-list-transition"
+          transitionKey={`${filters.kondisi || 'all'}:${page || 1}`}
+          variant="tab"
+          style={styles.listMotionWrap}
+        >
+          {renderContent()}
+        </BmnTransitionView>
       </View>
 
       <AssetFilterSheet
@@ -209,37 +343,86 @@ export default function BmnListScreen() {
         filters={filters}
         onApply={handleApplyFilters}
       />
-    </SafeAreaView>
+    </BmnShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
+  titleCard: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'space-between',
+    borderRadius: 18,
+    borderWidth: 1,
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    gap: 12,
+  },
+  titleTextWrap: {
     flex: 1,
+    minWidth: 0,
+  },
+  titleText: {
+    fontWeight: '700',
+    letterSpacing: -0.3,
+  },
+  subtitleText: {
+    fontSize: 12.5,
+    fontWeight: '500',
+    marginTop: 2,
+  },
+  titleActionsRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
+  titleIconBtn: {
+    width: 40,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: 'center',
+    justifyContent: 'center',
   },
   container: {
     flex: 1,
+    paddingHorizontal: 16,
+    paddingTop: 10,
   },
-  header: {
-    marginBottom: 16,
+  searchToolbarRow: {
+    marginBottom: 10,
   },
-  title: {
-    letterSpacing: -0.5,
+  filterStripScroll: {
+    flexGrow: 0,
+    marginBottom: 10,
   },
-  subTitle: {
-    lineHeight: 18,
+  filterRow: {
+    gap: 8,
+    paddingRight: 16,
   },
-  searchRow: {
+  filterChip: {
     flexDirection: 'row',
     alignItems: 'center',
-    width: '100%',
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 12,
+    borderWidth: 1,
   },
-  searchWrapper: {
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+  },
+  filterChipTextActive: {
+    fontWeight: '700',
+  },
+  filterChipDot: {
+    fontSize: 11,
+    fontWeight: '800',
+  },
+  listMotionWrap: {
     flex: 1,
-  },
-  filterWrapper: {
-    justifyContent: 'center',
-    alignItems: 'center',
+    minHeight: 0,
   },
   pagination: {
     minHeight: 58,

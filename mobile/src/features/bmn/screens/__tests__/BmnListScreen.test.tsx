@@ -126,8 +126,8 @@ describe('BmnListScreen', () => {
     const textNodes = root.findAllByType('Text');
     const texts = textNodes.map((n: any) => n.props.children);
 
-    expect(texts).toContain('Daftar Aset BMN');
-    expect(texts).toContain('Kelola dan pantau seluruh aset milik BKSDA');
+    expect(texts).toContain('Data Aset');
+    expect(texts).toContain('Katalog seluruh Barang Milik Negara.');
 
     act(() => {
       tree.unmount();
@@ -215,7 +215,7 @@ describe('BmnListScreen', () => {
     (useAssets as jest.Mock).mockClear();
 
     // Type a keyword
-    const searchInput = root.findByProps({ placeholder: 'Cari nama barang atau kode BMN...' });
+    const searchInput = root.findByProps({ placeholder: 'Cari nama, kode, atau merk aset...' });
     act(() => {
       searchInput.props.onChangeText('laptop');
     });
@@ -318,6 +318,49 @@ describe('BmnListScreen', () => {
     const root = tree.root;
     const emptyState = root.findByProps({ title: 'Tidak Ada Aset' });
     expect(emptyState).toBeTruthy();
+
+    act(() => {
+      tree.unmount();
+    });
+  });
+
+  it('passes selected kondisi filter from card-tab strip to useAssets', () => {
+    (useAssets as jest.Mock).mockReturnValue({
+      items: mockAssets,
+      isLoading: false,
+      isRefreshing: false,
+      isFetchingNextPage: false,
+      error: undefined,
+      refetch: mockRefetch,
+      fetchNextPage: mockFetchNextPage,
+      hasNextPage: false,
+    });
+
+    let tree: any;
+    act(() => {
+      tree = renderer.create(<BmnListScreen />);
+    });
+
+    const root = tree.root;
+    const baikTab = root.findByProps({ testID: 'bmn-asset-filter-baik' });
+    act(() => {
+      baikTab.props.onPress();
+    });
+
+    let latestArgs = (useAssets as jest.Mock).mock.calls[
+      (useAssets as jest.Mock).mock.calls.length - 1
+    ][0];
+    expect(latestArgs.kondisi).toBe('Baik');
+
+    const rusakRinganTab = root.findByProps({ testID: 'bmn-asset-filter-rusak-ringan' });
+    act(() => {
+      rusakRinganTab.props.onPress();
+    });
+
+    latestArgs = (useAssets as jest.Mock).mock.calls[
+      (useAssets as jest.Mock).mock.calls.length - 1
+    ][0];
+    expect(latestArgs.kondisi).toBe('Rusak Ringan');
 
     act(() => {
       tree.unmount();

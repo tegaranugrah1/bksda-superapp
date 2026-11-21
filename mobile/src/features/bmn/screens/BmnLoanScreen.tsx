@@ -1,15 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import { StyleSheet, View, Text, ScrollView, TouchableOpacity, ActivityIndicator, Alert } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useAppTheme } from '@/hooks/useAppTheme';
-import { IconButton } from '@/components/IconButton';
 import { AppTextInput } from '@/components/AppTextInput';
 import { AppButton } from '@/components/AppButton';
 import { SectionCard } from '@/components/SectionCard';
+import { BmnShell } from '../BmnShell';
 import { apiClient } from '@/lib/api/client';
 import { normalizeError } from '@/lib/api/errors';
 import { BmnStackParamList } from '../navigation/BmnNavigator';
@@ -65,7 +64,7 @@ export default function BmnLoanScreen() {
     const delayDebounceFn = setTimeout(async () => {
       setIsSearching(true);
       try {
-        const response = await apiClient.get(`/kepegawaian/employees/select?q=${searchQuery}`);
+        const response = await apiClient.get(`/kepegawaian/employees/select?q=${encodeURIComponent(searchQuery)}`);
         setEmployees(response.data.data || []);
       } catch (err) {
         console.error('Error searching employees:', err);
@@ -91,7 +90,7 @@ export default function BmnLoanScreen() {
 
   const onSubmit = async (data: LoanFormData) => {
     try {
-      await apiClient.post(`/bmn/assets/${assetId}/loans`, {
+      await apiClient.post(`/bmn/assets/${encodeURIComponent(String(assetId))}/loans`, {
         employee_id: data.employee_id,
         tanggal_pinjam: data.tanggal_pinjam,
         keterangan: data.keterangan || null,
@@ -120,33 +119,17 @@ export default function BmnLoanScreen() {
   };
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      {/* Header */}
-      <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingVertical: spacing.md }]}>
-        <IconButton
-          icon={<Text style={{ fontSize: 20, color: colors.foreground }}>←</Text>}
-          onPress={() => navigation.goBack()}
-          accessibilityLabel="Kembali"
-        />
-        <Text
-          style={[
-            styles.headerTitle,
-            {
-              color: colors.foreground,
-              fontFamily: typography.fontFamilies.sans,
-              fontSize: typography.fontSizes.lg,
-              fontWeight: typography.fontWeights.bold,
-              marginLeft: spacing.sm,
-            },
-          ]}
-        >
-          Form Peminjaman BMN
-        </Text>
-      </View>
-
+    <BmnShell
+      title="Form Peminjaman BMN"
+      onBackPress={() => navigation.goBack()}
+      backAccessibilityLabel="Kembali"
+    >
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.scrollContent, { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl * 2 }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl * 2 },
+        ]}
         keyboardShouldPersistTaps="handled"
       >
         {/* Section 1: Pegawai Peminjam */}
@@ -270,22 +253,11 @@ export default function BmnLoanScreen() {
           />
         </View>
       </ScrollView>
-    </SafeAreaView>
+    </BmnShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-  },
-  headerTitle: {
-    letterSpacing: -0.5,
-  },
   scrollContent: {
     width: '100%',
   },

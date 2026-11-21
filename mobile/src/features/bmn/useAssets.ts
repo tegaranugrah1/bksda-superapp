@@ -7,6 +7,7 @@ import { AssetListItem, BmnQueryFilters } from './types';
 export function useAssets(filters?: BmnQueryFilters) {
   const [items, setItems] = useState<AssetListItem[]>([]);
   const [page, setPage] = useState<number>(1);
+  const [total, setTotal] = useState<number | null>(null);
   const [hasNextPage, setHasNextPage] = useState<boolean>(false);
   const [isLoading, setIsLoading] = useState<boolean>(true);
   const [isRefreshing, setIsRefreshing] = useState<boolean>(false);
@@ -55,6 +56,7 @@ export function useAssets(filters?: BmnQueryFilters) {
 
       setItems((prev) => (targetPage === 1 ? newItems : [...prev, ...newItems]));
       setPage(targetPage);
+      setTotal(typeof meta?.total === 'number' ? meta.total : null);
 
       if (meta && typeof meta.current_page === 'number' && typeof meta.last_page === 'number') {
         setHasNextPage(meta.current_page < meta.last_page);
@@ -103,6 +105,7 @@ export function useAssets(filters?: BmnQueryFilters) {
     fetchNextPage,
     goToPage,
     page,
+    total,
     hasNextPage,
   };
 }

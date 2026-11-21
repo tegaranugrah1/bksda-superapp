@@ -1,21 +1,23 @@
-import React, { useState, useEffect, useCallback } from "react";
+import React, { useCallback, useRef, useState } from "react";
 import {
-  View,
-  Text,
-  ScrollView,
-  TouchableOpacity,
-  StyleSheet,
   ActivityIndicator,
+  Animated,
   RefreshControl,
-  StatusBar,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TouchableOpacity,
+  View,
 } from "react-native";
-import { SafeAreaView } from "react-native-safe-area-context";
+import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { RADIUS, SHADOWS } from "../../../theme";
-import { useTheme } from "../../../theme/ThemeContext";
+import { useAnimateUiProgress } from "../../../components/motion/AnimateUi";
 import { GlassCard } from "../../../components/ui/GlassCard";
 import { FabMenu } from "../../../components/ui/FabMenu";
 import { apiClient } from "../../../lib/api/client";
+import { getSessionVersion } from "../../../lib/auth/tokenStorage";
+import { useForegroundRefresh } from "../../../hooks/useForegroundRefresh";
+import { BmnShell, useBmnTheme } from "../BmnShell";
 
 interface BmnDashboardScreenProps {
   onBack?: () => void;
@@ -26,8 +28,8 @@ interface BmnDashboardScreenProps {
 }
 
 interface BmnStatsData {
-  total_asset: number;
-  total_asset_value: number;
+  total_asset: number | null;
+  total_asset_value: number | null;
   asset_by_condition: Record<string, number>;
   asset_by_jenis: {
     jenis_bmn: string;
@@ -54,8 +56,22 @@ interface BmnStatsData {
   };
 }
 
-function formatCurrencyShort(value: number): string {
-  if (!value || isNaN(value)) return "Rp 0";
+const EMPTY_STATS: BmnStatsData = {
+  total_asset: null,
+  total_asset_value: null,
+  asset_by_condition: {},
+  asset_by_jenis: [],
+  asset_by_lokasi: [],
+  recent_transactions: [],
+  stnk_alerts: {
+    expired: [],
+    expiring_soon: [],
+    plat_expired: [],
+  },
+};
+
+function formatCurrencyShort(value: number | null | undefined): string {
+  if (value === null || value === undefined || isNaN(value)) return "—";
   if (value >= 1_000_000_000_000) {
     return `Rp ${(value / 1_000_000_000_000).toFixed(1).replace(".", ",")} T`;
   }
@@ -70,9 +86,7 @@ function formatCurrencyShort(value: number): string {
 
 function formatCleanDate(dateStr?: string | null): string {
   if (!dateStr) return "-";
-  // Remove ISO timestamp string e.g. 2026-02-06T16:00:00.000000Z -> 2026-02-06
-  const cleanStr = dateStr.split("T")[0];
-  return cleanStr;
+  return String(dateStr).split("T")[0];
 }
 
 export const BmnDashboardScreen: React.FC<BmnDashboardScreenProps> = ({
@@ -80,139 +94,86 @@ export const BmnDashboardScreen: React.FC<BmnDashboardScreenProps> = ({
   onNavigateToModule,
   onNavigateToCatalog,
   onNavigateToLoans,
-  showFab = true,
+  showFab = false,
 }) => {
-  const { isDark, colors } = useTheme();
+  const { colors, r, shadowXs, bottomInset } = useBmnTheme();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+  const [loadError, setLoadError] = useState<string | null>(null);
+  const [stats, setStats] = useState<BmnStatsData>(EMPTY_STATS);
+  const fetchSeqRef = useRef(0);
+  const chartProgress = useAnimateUiProgress({ duration: 600, enabled: !loading });
 
-  const [stats, setStats] = useState<BmnStatsData>({
-    total_asset: 1613,
-    total_asset_value: 62000000000,
-    asset_by_condition: {
-      Baik: 1116,
-      "Rusak Ringan": 444,
-      "Rusak Berat": 53,
-    },
-    asset_by_jenis: [
-      { jenis_bmn: "MESIN PERALATAN NON TIK", total: 1060, total_nilai: 6700000000 },
-      { jenis_bmn: "MESIN PERALATAN KHUSUS TIK", total: 238, total_nilai: 2900000000 },
-      { jenis_bmn: "ALAT BESAR", total: 152, total_nilai: 2000000000 },
-      { jenis_bmn: "ALAT ANGKUTAN BERMOTOR", total: 95, total_nilai: 15600000000 },
-      { jenis_bmn: "ALAT PERSENJATAAN", total: 25, total_nilai: 89800000 },
-      { jenis_bmn: "BANGUNAN DAN GEDUNG", total: 23, total_nilai: 18700000000 },
-      { jenis_bmn: "TANAH", total: 16, total_nilai: 14500000000 },
-      { jenis_bmn: "RUMAH NEGARA", total: 3, total_nilai: 1300000000 },
-      { jenis_bmn: "BANGUNAN AIR", total: 1, total_nilai: 246100000 },
-    ],
-    asset_by_lokasi: [
-      { lokasi_ruang: "Belum berlokasi", total: 395 },
-      { lokasi_ruang: "05 - Umum", total: 167 },
-      { lokasi_ruang: "04 - Rapat Besar", total: 114 },
-      { lokasi_ruang: "01 - Kepala Seksi", total: 86 },
-      { lokasi_ruang: "01 - ", total: 79 },
-      { lokasi_ruang: "1 - Omsetan", total: 67 },
-      { lokasi_ruang: "01 - Gudang Kebakaran", total: 66 },
-      { lokasi_ruang: "04 - Teknis", total: 51 },
-      { lokasi_ruang: "02 - Kerja", total: 50 },
-      { lokasi_ruang: "10 - Teknis", total: 46 },
-    ],
-    recent_transactions: [],
-    stnk_alerts: {
-      expired: [
-        { id: 1, nama_barang: "Mobil Tangki Air", merk: "HINO", no_polisi: "KT 8578 B", tanggal_pajak_stnk: "2026-02-06" },
-        { id: 2, nama_barang: "Pick Up", merk: "Mitsubishi", no_polisi: "KT 8819 F", tanggal_pajak_stnk: "2026-01-17" },
-      ],
-      expiring_soon: [
-        { id: 3, nama_barang: "Station Wagon", merk: "TOYOTA", no_polisi: "KT 1989 BZ", tanggal_pajak_stnk: "2026-08-24" },
-        { id: 4, nama_barang: "Station Wagon", merk: "Toyota", no_polisi: "KT 1670 MZ", tanggal_pajak_stnk: "2026-08-08" },
-        { id: 5, nama_barang: "Pick Up", merk: "Mitsubishi", no_polisi: "KT 8390 BZ", tanggal_pajak_stnk: "2026-08-08" },
-      ],
-      plat_expired: [],
-    },
-  });
+  const fetchDashboardStats = useCallback(async (silent = false) => {
+    const seq = ++fetchSeqRef.current;
+    const sessionVersion = getSessionVersion();
+    const isStale = () => seq !== fetchSeqRef.current || sessionVersion !== getSessionVersion();
 
-  const fetchDashboardStats = useCallback(async () => {
     try {
+      if (!silent) setLoading(true);
       const response = await apiClient.get<any>("/bmn/dashboard/stats");
-      if (response.data) {
-        setStats((prev) => ({
-          ...prev,
-          total_asset: response.data.total_asset ?? prev.total_asset,
-          total_asset_value: response.data.total_asset_value ?? prev.total_asset_value,
-          asset_by_condition: response.data.asset_by_condition || prev.asset_by_condition,
-          asset_by_jenis: response.data.asset_by_jenis || prev.asset_by_jenis,
-          asset_by_lokasi: response.data.asset_by_lokasi || prev.asset_by_lokasi,
-          recent_transactions: response.data.recent_transactions || prev.recent_transactions,
-          stnk_alerts: response.data.stnk_alerts || prev.stnk_alerts,
-        }));
+      if (isStale()) return;
+      const d = response.data?.data ?? response.data;
+      setLoadError(null);
+      if (d && typeof d === "object") {
+        setStats({
+          total_asset: typeof d.total_asset === "number" ? d.total_asset : null,
+          total_asset_value: typeof d.total_asset_value === "number" ? d.total_asset_value : null,
+          asset_by_condition: d.asset_by_condition || {},
+          asset_by_jenis: Array.isArray(d.asset_by_jenis) ? d.asset_by_jenis : [],
+          asset_by_lokasi: Array.isArray(d.asset_by_lokasi) ? d.asset_by_lokasi : [],
+          recent_transactions: Array.isArray(d.recent_transactions) ? d.recent_transactions : [],
+          stnk_alerts: {
+            expired: Array.isArray(d.stnk_alerts?.expired) ? d.stnk_alerts.expired : [],
+            expiring_soon: Array.isArray(d.stnk_alerts?.expiring_soon) ? d.stnk_alerts.expiring_soon : [],
+            plat_expired: Array.isArray(d.stnk_alerts?.plat_expired) ? d.stnk_alerts.plat_expired : [],
+          },
+        });
       }
     } catch {
-      // Fallback data initialized above
+      if (isStale()) return;
+      if (!silent) {
+        setLoadError("Gagal memuat statistik BMN. Tarik ke bawah untuk mencoba lagi.");
+      }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!isStale()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 
-  useEffect(() => {
-    let isMounted = true;
-    const load = async () => {
-      try {
-        const response = await apiClient.get<any>("/bmn/dashboard/stats");
-        if (isMounted && response.data) {
-          setStats((prev) => ({
-            ...prev,
-            total_asset: response.data.total_asset ?? prev.total_asset,
-            total_asset_value: response.data.total_asset_value ?? prev.total_asset_value,
-            asset_by_condition: response.data.asset_by_condition || prev.asset_by_condition,
-            asset_by_jenis: response.data.asset_by_jenis || prev.asset_by_jenis,
-            asset_by_lokasi: response.data.asset_by_lokasi || prev.asset_by_lokasi,
-            recent_transactions: response.data.recent_transactions || prev.recent_transactions,
-            stnk_alerts: response.data.stnk_alerts || prev.stnk_alerts,
-          }));
-        }
-      } catch {
-        // Fallback data initialized above
-      } finally {
-        if (isMounted) {
-          setLoading(false);
-          setRefreshing(false);
-        }
-      }
-    };
-    load();
-    return () => {
-      isMounted = false;
-    };
-  }, []);
+  useFocusEffect(
+    useCallback(() => {
+      void fetchDashboardStats(false);
+    }, [fetchDashboardStats])
+  );
+
+  const silentRefresh = useCallback(() => {
+    void fetchDashboardStats(true);
+  }, [fetchDashboardStats]);
+
+  useForegroundRefresh(silentRefresh);
 
   const onRefresh = () => {
     setRefreshing(true);
-    fetchDashboardStats();
+    void fetchDashboardStats(true);
   };
 
   const handleSelectNavTab = (tabKey: string) => {
     if (tabKey === "home" || tabKey === "portal" || tabKey === "dashboard") {
-      if (onBack) onBack();
+      onBack?.();
     } else {
-      if (onNavigateToModule) {
-        onNavigateToModule(tabKey);
-      }
+      onNavigateToModule?.(tabKey);
     }
   };
 
-  // Progress Bar color mapping for categories
   const barColors = [
-    "#06b6d4", // Cyan
-    "#3b82f6", // Blue
-    "#10b981", // Emerald
-    "#2563eb", // Royal Blue
-    "#ef4444", // Red
-    "#8b5cf6", // Purple
-    "#eab308", // Yellow
-    "#ec4899", // Pink
-    "#94a3b8", // Slate
+    colors.accentSolid,
+    colors.infoFg,
+    colors.warningFg,
+    colors.dangerFg,
+    colors.successFg,
   ];
 
   const allStnkAlerts = [
@@ -222,126 +183,202 @@ export const BmnDashboardScreen: React.FC<BmnDashboardScreenProps> = ({
 
   const maxJenisTotal = Math.max(...(stats.asset_by_jenis || []).map((j) => j.total), 1);
   const maxLokasiTotal = Math.max(...(stats.asset_by_lokasi || []).map((l) => l.total), 1);
+  const baikCount = stats.asset_by_condition?.Baik;
+  const rusakBeratCount = stats.asset_by_condition?.["Rusak Berat"];
 
   return (
-    <SafeAreaView style={[styles.container, { backgroundColor: isDark ? "#090d16" : "#f8fafc" }]}>
-      <StatusBar barStyle={isDark ? "light-content" : "dark-content"} />
-
-      {/* Top Header */}
-      <View style={[styles.headerBar, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderBottomColor: isDark ? "#1e293b" : "#e2e8f0" }]}>
-        <TouchableOpacity
-          style={styles.backBtn}
-          onPress={onBack || (() => {})}
-          activeOpacity={0.7}
-          accessibilityRole="button"
-          accessibilityLabel="Kembali ke Portal Utama"
-        >
-          <Ionicons name="chevron-back" size={24} color={isDark ? "#f8fafc" : "#0f172a"} />
-        </TouchableOpacity>
-
-        <View style={styles.headerTitleCol}>
-          <Text style={[styles.headerTitle, { color: isDark ? "#f8fafc" : "#0f172a" }]}>BMN BKSDA</Text>
-          <Text style={styles.headerSubtitle}>Barang Milik Negara</Text>
-        </View>
-      </View>
-
+    <BmnShell title={onBack ? "Dashboard BMN" : undefined} onBackPress={onBack}>
       <ScrollView
-        contentContainerStyle={styles.scrollContent}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: bottomInset },
+        ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
-          <RefreshControl refreshing={refreshing} onRefresh={onRefresh} colors={["#059669"]} />
+          <RefreshControl
+            refreshing={refreshing}
+            onRefresh={onRefresh}
+            tintColor={colors.accentFg}
+            colors={[colors.accentSolid]}
+          />
         }
       >
-        {/* Main Dashboard Title Header */}
-        <View style={styles.dashboardTitleSection}>
-          <Text style={[styles.mainTitle, { color: isDark ? "#f8fafc" : "#0f172a" }]}>Dashboard BMN</Text>
-          <Text style={[styles.mainSubtitle, { color: isDark ? "#94a3b8" : "#64748b" }]}>
-            Ikhtisar pengelolaan Barang Milik Negara BKSDA Kalimantan Timur.
-          </Text>
+        <View testID="bmn-hero" style={styles.heroSection}>
+          <View style={styles.heroTitleRow}>
+            <View style={{ flex: 1 }}>
+              <Text style={[styles.mainTitle, { color: colors.textDark, fontSize: r.type.xxl }]}>
+                Dashboard BMN
+              </Text>
+              <Text style={[styles.mainSubtitle, { color: colors.textMuted }]}>
+                Ikhtisar pengelolaan Barang Milik Negara BKSDA Kalimantan Timur.
+              </Text>
+            </View>
+            <TouchableOpacity
+              testID="bmn-dashboard-refresh-btn"
+              onPress={onRefresh}
+              accessibilityRole="button"
+              accessibilityLabel="Muat ulang statistik BMN"
+              style={[
+                styles.heroRefreshBtn,
+                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                shadowXs,
+              ]}
+              activeOpacity={0.75}
+            >
+              <Ionicons name="refresh-outline" size={20} color={colors.accentFg} />
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {loading ? (
+        {loadError ? (
+          <GlassCard
+            style={[
+              styles.errorBanner,
+              { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+            ]}
+          >
+            <Text style={[styles.errorBannerText, { color: colors.dangerFg }]}>{loadError}</Text>
+          </GlassCard>
+        ) : null}
+
+        {loading && stats.total_asset === null ? (
           <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color="#059669" />
-            <Text style={[styles.loadingText, { color: colors.textMuted }]}>Memuat data dashboard BMN...</Text>
+            <ActivityIndicator size="large" color={colors.accentFg} />
+            <Text style={[styles.loadingText, { color: colors.textMuted }]}>
+              Memuat data dashboard BMN...
+            </Text>
           </View>
         ) : (
           <>
-            {/* 2x2 Grid KPI Summary Cards */}
             <View style={styles.kpiGrid}>
-              {/* Card 1: TOTAL ASET */}
-              <GlassCard style={[styles.kpiCard, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderColor: colors.glassBorder }]}>
-                <View style={styles.kpiHeaderRow}>
-                  <View style={[styles.kpiIconBox, { backgroundColor: "#eff6ff" }]}>
-                    <Ionicons name="cube-outline" size={18} color="#2563eb" />
-                  </View>
-                  <Text style={styles.kpiLabel}>TOTAL ASET</Text>
-                </View>
-                <Text style={[styles.kpiValue, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
-                  {stats.total_asset.toLocaleString("id-ID")}
-                </Text>
-                <Text style={styles.kpiSubtext}>
-                  {stats.asset_by_condition?.Baik || 1116} kondisi baik
-                </Text>
-              </GlassCard>
-
-              {/* Card 2: NILAI PEROLEHAN */}
-              <GlassCard style={[styles.kpiCard, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderColor: colors.glassBorder }]}>
-                <View style={styles.kpiHeaderRow}>
-                  <View style={[styles.kpiIconBox, { backgroundColor: "#ecfdf5" }]}>
-                    <Ionicons name="trending-up-outline" size={18} color="#059669" />
-                  </View>
-                  <Text style={styles.kpiLabel}>NILAI PEROLEHAN</Text>
-                </View>
-                <Text style={[styles.kpiValue, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
-                  {formatCurrencyShort(stats.total_asset_value)}
-                </Text>
-                <Text style={styles.kpiSubtext}>Total akumulasi</Text>
-              </GlassCard>
-
-              {/* Card 3: SEDANG DIPINJAM */}
               <TouchableOpacity
-                style={{ width: "48.5%" }}
-                onPress={onNavigateToLoans}
+                style={styles.kpiTileWrap}
+                disabled={!onNavigateToCatalog}
+                onPress={onNavigateToCatalog}
                 activeOpacity={0.85}
               >
-                <GlassCard style={[styles.kpiCard, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderColor: colors.glassBorder, width: "100%" }]}>
+                <GlassCard
+                  style={[
+                    styles.kpiCard,
+                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                    shadowXs,
+                  ]}
+                >
                   <View style={styles.kpiHeaderRow}>
-                    <View style={[styles.kpiIconBox, { backgroundColor: "#fffbe8" }]}>
-                      <Ionicons name="hand-left-outline" size={18} color="#d97706" />
+                    <View
+                      style={[
+                        styles.kpiIconBox,
+                        { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                      ]}
+                    >
+                      <Ionicons name="cube-outline" size={18} color={colors.accentFg} />
                     </View>
-                    <Text style={styles.kpiLabel}>SEDANG DIPINJAM</Text>
+                    <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>TOTAL ASET</Text>
                   </View>
-                  <Text style={[styles.kpiValue, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
-                    -
+                  <Text style={[styles.kpiValue, { color: colors.textDark }]}>
+                    {stats.total_asset !== null ? stats.total_asset.toLocaleString("id-ID") : "—"}
                   </Text>
-                  <Text style={[styles.kpiSubtext, { color: "#d97706", fontWeight: "700" }]}>
-                    Lihat peminjaman
+                  <Text style={[styles.kpiSubtext, { color: colors.successFg }]}>
+                    {typeof baikCount === "number" ? `${baikCount.toLocaleString("id-ID")} kondisi baik` : "Belum tersedia"}
                   </Text>
                 </GlassCard>
               </TouchableOpacity>
 
-              {/* Card 4: RUSAK BERAT */}
-              <GlassCard style={[styles.kpiCard, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderColor: colors.glassBorder }]}>
-                <View style={styles.kpiHeaderRow}>
-                  <View style={[styles.kpiIconBox, { backgroundColor: "#fef2f2" }]}>
-                    <Ionicons name="shield-outline" size={18} color="#ef4444" />
+              <View style={styles.kpiTileWrap}>
+                <GlassCard
+                  style={[
+                    styles.kpiCard,
+                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                    shadowXs,
+                  ]}
+                >
+                  <View style={styles.kpiHeaderRow}>
+                    <View
+                      style={[
+                        styles.kpiIconBox,
+                        { backgroundColor: colors.successBg, borderColor: colors.successBorder },
+                      ]}
+                    >
+                      <Ionicons name="trending-up-outline" size={18} color={colors.successFg} />
+                    </View>
+                    <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>NILAI PEROLEHAN</Text>
                   </View>
-                  <Text style={styles.kpiLabel}>RUSAK BERAT</Text>
-                </View>
-                <Text style={[styles.kpiValue, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
-                  {stats.asset_by_condition?.["Rusak Berat"] || 53}
-                </Text>
-                <Text style={[styles.kpiSubtext, { color: "#ef4444" }]}>Perlu perhatian</Text>
-              </GlassCard>
+                  <Text style={[styles.kpiValue, { color: colors.textDark }]}>
+                    {formatCurrencyShort(stats.total_asset_value)}
+                  </Text>
+                  <Text style={[styles.kpiSubtext, { color: colors.textMuted }]}>Total akumulasi</Text>
+                </GlassCard>
+              </View>
+
+              <TouchableOpacity
+                style={styles.kpiTileWrap}
+                disabled={!onNavigateToLoans}
+                onPress={onNavigateToLoans}
+                activeOpacity={0.85}
+              >
+                <GlassCard
+                  style={[
+                    styles.kpiCard,
+                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                    shadowXs,
+                  ]}
+                >
+                  <View style={styles.kpiHeaderRow}>
+                    <View
+                      style={[
+                        styles.kpiIconBox,
+                        { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+                      ]}
+                    >
+                      <Ionicons name="hand-left-outline" size={18} color={colors.warningFg} />
+                    </View>
+                    <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>PEMINJAMAN</Text>
+                  </View>
+                  <Text style={[styles.kpiValue, { color: colors.textDark }]}>Kelola</Text>
+                  <Text style={[styles.kpiSubtext, { color: colors.warningFg, fontWeight: "700" }]}>
+                    Lihat daftar pinjaman →
+                  </Text>
+                </GlassCard>
+              </TouchableOpacity>
+
+              <View style={styles.kpiTileWrap}>
+                <GlassCard
+                  style={[
+                    styles.kpiCard,
+                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                    shadowXs,
+                  ]}
+                >
+                  <View style={styles.kpiHeaderRow}>
+                    <View
+                      style={[
+                        styles.kpiIconBox,
+                        { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                      ]}
+                    >
+                      <Ionicons name="shield-outline" size={18} color={colors.dangerFg} />
+                    </View>
+                    <Text style={[styles.kpiLabel, { color: colors.textMuted }]}>RUSAK BERAT</Text>
+                  </View>
+                  <Text style={[styles.kpiValue, { color: colors.textDark }]}>
+                    {typeof rusakBeratCount === "number" ? rusakBeratCount.toLocaleString("id-ID") : "—"}
+                  </Text>
+                  <Text style={[styles.kpiSubtext, { color: colors.dangerFg }]}>Perlu perhatian</Text>
+                </GlassCard>
+              </View>
             </View>
 
-            {/* Section 2: Peringatan STNK & Plat Kendaraan */}
-            <View style={[styles.sectionContainer, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderColor: colors.glassBorder }]}>
+            <GlassCard
+              style={[
+                styles.sectionContainer,
+                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                shadowXs,
+              ]}
+            >
               <View style={styles.sectionTitleRow}>
-                <Ionicons name="shield-outline" size={20} color="#ef4444" style={{ marginRight: 8 }} />
-                <Text style={[styles.sectionHeading, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
-                  Peringatan STNK & Plat Kendaraan
+                <Ionicons name="shield-outline" size={20} color={colors.dangerFg} style={{ marginRight: 8 }} />
+                <Text style={[styles.sectionHeading, { color: colors.textDark }]}>
+                  Peringatan STNK &amp; Plat Kendaraan
                 </Text>
               </View>
 
@@ -354,47 +391,46 @@ export const BmnDashboardScreen: React.FC<BmnDashboardScreenProps> = ({
                   allStnkAlerts.map((item, index) => {
                     const isExp = item.isExpired;
                     const dateFormatted = formatCleanDate(item.tanggal_pajak_stnk || item.tanggal_ganti_plat);
-
                     return (
                       <View
                         key={item.id || index}
                         style={[
                           styles.stnkCard,
                           {
-                            backgroundColor: isExp
-                              ? isDark
-                                ? "rgba(239, 68, 68, 0.12)"
-                                : "#fef2f2"
-                              : isDark
-                              ? "rgba(234, 179, 8, 0.12)"
-                              : "#fffbe8",
-                            borderColor: isExp ? "#fecaca" : "#fef08a",
+                            backgroundColor: isExp ? colors.dangerBg : colors.warningBg,
+                            borderColor: isExp ? colors.dangerBorder : colors.warningBorder,
                           },
                         ]}
                       >
                         <View style={styles.stnkMainCol}>
-                          <Text style={[styles.stnkTitle, { color: isDark ? "#f8fafc" : "#1e293b" }]}>
+                          <Text style={[styles.stnkTitle, { color: colors.textDark }]}>
                             {item.nama_barang || "Kendaraan Dinas"}
                           </Text>
-                          <Text style={styles.stnkMerk}>({item.merk || "BMN"})</Text>
-                          <Text style={styles.stnkNopol}>{item.no_polisi || "KT 0000 XX"}</Text>
+                          <Text style={[styles.stnkMerk, { color: colors.textMuted }]}>
+                            ({item.merk || "BMN"})
+                          </Text>
+                          <Text style={[styles.stnkNopol, { color: colors.textSecondary }]}>
+                            {item.no_polisi || "KT 0000 XX"}
+                          </Text>
                         </View>
 
                         <View
                           style={[
                             styles.stnkBadge,
                             {
-                              backgroundColor: isExp ? "#fee2e2" : "#fef9c3",
+                              backgroundColor: colors.cardBg,
+                              borderColor: isExp ? colors.dangerBorder : colors.warningBorder,
+                              borderWidth: 1,
                             },
                           ]}
                         >
                           <Text
                             style={[
                               styles.stnkBadgeText,
-                              { color: isExp ? "#dc2626" : "#b45309" },
+                              { color: isExp ? colors.dangerFg : colors.warningFg },
                             ]}
                           >
-                            {isExp ? `🚨 Pajak Expired (${dateFormatted})` : `⚠️ Pajak ${dateFormatted}`}
+                            {isExp ? `Pajak Expired (${dateFormatted})` : `Pajak ${dateFormatted}`}
                           </Text>
                         </View>
                       </View>
@@ -402,201 +438,206 @@ export const BmnDashboardScreen: React.FC<BmnDashboardScreenProps> = ({
                   })
                 )}
               </View>
-            </View>
+            </GlassCard>
 
-            {/* Section 3: Distribusi per Jenis BMN */}
-            <View style={[styles.sectionContainer, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderColor: colors.glassBorder }]}>
+            <GlassCard
+              style={[
+                styles.sectionContainer,
+                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                shadowXs,
+              ]}
+            >
               <View style={styles.sectionTitleRow}>
-                <Ionicons name="bar-chart-outline" size={20} color="#2563eb" style={{ marginRight: 8 }} />
-                <Text style={[styles.sectionHeading, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
+                <Ionicons name="bar-chart-outline" size={20} color={colors.accentFg} style={{ marginRight: 8 }} />
+                <Text style={[styles.sectionHeading, { color: colors.textDark }]}>
                   Distribusi per Jenis BMN
                 </Text>
               </View>
 
-              <View style={styles.distribusiList}>
-                {(stats.asset_by_jenis || []).map((jenis, index) => {
-                  const percent = Math.min(100, Math.round((jenis.total / maxJenisTotal) * 100));
-                  const barColor = barColors[index % barColors.length];
-
-                  return (
-                    <View key={jenis.jenis_bmn + index} style={styles.distribRow}>
-                      <Text
-                        style={[styles.distribName, { color: isDark ? "#cbd5e1" : "#475569" }]}
-                        numberOfLines={1}
-                      >
-                        {jenis.jenis_bmn}
-                      </Text>
-
-                      <View style={styles.distribBarWrapper}>
-                        <View style={[styles.distribBarTrack, { backgroundColor: isDark ? "#1e293b" : "#f1f5f9" }]}>
-                          <View
-                            style={[
-                              styles.distribBarFill,
-                              { width: `${percent}%`, backgroundColor: barColor },
-                            ]}
-                          />
-                        </View>
-                      </View>
-
-                      <View style={styles.distribValueCol}>
-                        <Text style={[styles.distribCount, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
-                          {jenis.total}
-                        </Text>
-                        <Text style={styles.distribValueText}>
-                          {formatCurrencyShort(jenis.total_nilai)}
-                        </Text>
-                      </View>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Section 4: Top Lokasi */}
-            <View style={[styles.sectionContainer, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderColor: colors.glassBorder }]}>
-              <View style={styles.sectionTitleRow}>
-                <Ionicons name="location-outline" size={20} color="#8b5cf6" style={{ marginRight: 8 }} />
-                <Text style={[styles.sectionHeading, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
-                  Top Lokasi
+              {stats.asset_by_jenis.length === 0 ? (
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  Belum ada data distribusi jenis BMN.
                 </Text>
-              </View>
-
-              <View style={styles.distribusiList}>
-                {(stats.asset_by_lokasi || []).map((lok, index) => {
-                  const percent = Math.min(100, Math.round((lok.total / maxLokasiTotal) * 100));
-
-                  return (
-                    <View key={lok.lokasi_ruang + index} style={styles.distribRow}>
-                      <Text
-                        style={[styles.distribName, { color: isDark ? "#cbd5e1" : "#475569" }]}
-                        numberOfLines={1}
-                      >
-                        {lok.lokasi_ruang || "Lainnya"}
-                      </Text>
-
-                      <View style={styles.distribBarWrapper}>
-                        <View style={[styles.distribBarTrack, { backgroundColor: isDark ? "#1e293b" : "#f1f5f9" }]}>
-                          <View
-                            style={[
-                              styles.distribBarFill,
-                              { width: `${percent}%`, backgroundColor: "#8b5cf6" },
-                            ]}
-                          />
+              ) : (
+                <View style={styles.distribusiList}>
+                  {stats.asset_by_jenis.map((jenis, index) => {
+                    const percent = Math.min(100, Math.round((jenis.total / maxJenisTotal) * 100));
+                    const barColor = barColors[index % barColors.length];
+                    return (
+                      <View key={jenis.jenis_bmn + index} style={styles.distribRow}>
+                        <Text style={[styles.distribName, { color: colors.textSecondary }]} numberOfLines={1}>
+                          {jenis.jenis_bmn}
+                        </Text>
+                        <View style={styles.distribBarWrapper}>
+                          <View style={[styles.distribBarTrack, { backgroundColor: colors.surfaceMuted }]}>
+                            <Animated.View
+                              style={[
+                                styles.distribBarFill,
+                                {
+                                  backgroundColor: barColor,
+                                  width: chartProgress.interpolate({
+                                    inputRange: [0, 1],
+                                    outputRange: ["0%", `${percent}%`],
+                                  }),
+                                },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                        <View style={styles.distribValueCol}>
+                          <Text style={[styles.distribCount, { color: colors.textDark }]}>{jenis.total}</Text>
+                          <Text style={[styles.distribValueText, { color: colors.textMuted }]}>
+                            {formatCurrencyShort(jenis.total_nilai)}
+                          </Text>
                         </View>
                       </View>
+                    );
+                  })}
+                </View>
+              )}
+            </GlassCard>
 
-                      <Text style={[styles.distribCountOnly, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
-                        {lok.total}
-                      </Text>
-                    </View>
-                  );
-                })}
-              </View>
-            </View>
-
-            {/* Section 5: Aktivitas Terbaru */}
-            <View style={[styles.sectionContainer, { backgroundColor: isDark ? "#0f172a" : "#ffffff", borderColor: colors.glassBorder }]}>
+            <GlassCard
+              style={[
+                styles.sectionContainer,
+                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                shadowXs,
+              ]}
+            >
               <View style={styles.sectionTitleRow}>
-                <Ionicons name="calendar-outline" size={20} color="#ec4899" style={{ marginRight: 8 }} />
-                <Text style={[styles.sectionHeading, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
+                <Ionicons name="location-outline" size={20} color={colors.accentFg} style={{ marginRight: 8 }} />
+                <Text style={[styles.sectionHeading, { color: colors.textDark }]}>Top Lokasi</Text>
+              </View>
+
+              {stats.asset_by_lokasi.length === 0 ? (
+                <Text style={[styles.emptyText, { color: colors.textMuted }]}>
+                  Belum ada data lokasi aset.
+                </Text>
+              ) : (
+                <View style={styles.distribusiList}>
+                  {stats.asset_by_lokasi.map((lok, index) => {
+                    const percent = Math.min(100, Math.round((lok.total / maxLokasiTotal) * 100));
+                    return (
+                      <View key={(lok.lokasi_ruang || "lokasi") + index} style={styles.distribRow}>
+                        <Text style={[styles.distribName, { color: colors.textSecondary }]} numberOfLines={1}>
+                          {lok.lokasi_ruang || "Lainnya"}
+                        </Text>
+                        <View style={styles.distribBarWrapper}>
+                          <View style={[styles.distribBarTrack, { backgroundColor: colors.surfaceMuted }]}>
+                            <Animated.View
+                              style={[
+                                styles.distribBarFill,
+                                {
+                                  backgroundColor: colors.accentSolid,
+                                  width: chartProgress.interpolate({
+                                    inputRange: [0, 1],
+                                    outputRange: ["0%", `${percent}%`],
+                                  }),
+                                },
+                              ]}
+                            />
+                          </View>
+                        </View>
+                        <Text style={[styles.distribCountOnly, { color: colors.textDark }]}>
+                          {lok.total}
+                        </Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </GlassCard>
+
+            <GlassCard
+              style={[
+                styles.sectionContainer,
+                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                shadowXs,
+              ]}
+            >
+              <View style={styles.sectionTitleRow}>
+                <Ionicons name="calendar-outline" size={20} color={colors.accentFg} style={{ marginRight: 8 }} />
+                <Text style={[styles.sectionHeading, { color: colors.textDark }]}>
                   Aktivitas Terbaru
                 </Text>
               </View>
 
-              {(!stats.recent_transactions || stats.recent_transactions.length === 0) ? (
+              {stats.recent_transactions.length === 0 ? (
                 <View style={styles.emptyAktivitasBox}>
                   <Text style={[styles.emptyText, { color: colors.textMuted }]}>Belum ada aktivitas</Text>
                 </View>
               ) : (
                 <View style={styles.recentList}>
                   {stats.recent_transactions.map((tx, idx) => (
-                    <View key={tx.id || idx} style={styles.recentRow}>
-                      <View style={styles.recentIconBox}>
+                    <View
+                      key={tx.id || idx}
+                      style={[styles.recentRow, { borderBottomColor: colors.glassBorder }]}
+                    >
+                      <View
+                        style={[
+                          styles.recentIconBox,
+                          { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                        ]}
+                      >
                         <Ionicons
                           name={tx.type === "loan" ? "swap-horizontal-outline" : "construct-outline"}
                           size={16}
-                          color="#059669"
+                          color={colors.accentFg}
                         />
                       </View>
                       <View style={styles.recentMainCol}>
-                        <Text style={[styles.recentTitle, { color: isDark ? "#f8fafc" : "#0f172a" }]}>
+                        <Text style={[styles.recentTitle, { color: colors.textDark }]}>
                           {tx.asset || "Aset BMN"}
                         </Text>
-                        <Text style={styles.recentMeta}>
+                        <Text style={[styles.recentMeta, { color: colors.textMuted }]}>
                           {tx.borrower ? `Peminjam: ${tx.borrower}` : tx.keterangan || "Transaksi BMN"}
                         </Text>
                       </View>
-                      <Text style={styles.recentDate}>{formatCleanDate(tx.tanggal)}</Text>
+                      <Text style={[styles.recentDate, { color: colors.textMuted }]}>
+                        {formatCleanDate(tx.tanggal)}
+                      </Text>
                     </View>
                   ))}
                 </View>
               )}
-            </View>
+            </GlassCard>
           </>
         )}
       </ScrollView>
 
-      {showFab && (
-        <FabMenu onNavigateToModule={(mod) => handleSelectNavTab(mod)} activeModule="bmn" activeSubmenu="bmn" />
-      )}
-    </SafeAreaView>
+      {showFab ? (
+        <FabMenu
+          onNavigateToModule={(mod) => handleSelectNavTab(mod)}
+          activeModule="bmn"
+          activeSubmenu="bmn"
+        />
+      ) : null}
+    </BmnShell>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
+  scrollContent: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
   },
-  headerBar: {
+  heroSection: {
+    marginBottom: 14,
+  },
+  heroTitleRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingTop: 8,
-    paddingBottom: 12,
-    borderBottomWidth: 1,
+    gap: 12,
   },
-  backBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
+  heroRefreshBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 14,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
-  headerTitleCol: {
-    flex: 1,
-    marginLeft: 8,
-  },
-  headerTitle: {
-    fontSize: 16,
-    fontWeight: "800",
-  },
-  headerSubtitle: {
-    color: "#64748b",
-    fontSize: 11,
-  },
-  katalogQuickBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    backgroundColor: "#059669",
-    borderRadius: RADIUS.pill,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-  },
-  katalogQuickText: {
-    color: "#ffffff",
-    fontSize: 12,
-    fontWeight: "700",
-  },
-  scrollContent: {
-    padding: 16,
-    paddingBottom: 100,
-  },
-  dashboardTitleSection: {
-    marginBottom: 16,
-  },
   mainTitle: {
-    fontSize: 22,
     fontWeight: "800",
     letterSpacing: -0.3,
   },
@@ -604,6 +645,16 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     marginTop: 4,
     lineHeight: 18,
+  },
+  errorBanner: {
+    borderRadius: 14,
+    borderWidth: 1,
+    padding: 12,
+    marginBottom: 14,
+  },
+  errorBannerText: {
+    fontSize: 12.5,
+    fontWeight: "600",
   },
   loadingBox: {
     padding: 40,
@@ -621,9 +672,12 @@ const styles = StyleSheet.create({
     gap: 10,
     marginBottom: 16,
   },
-  kpiCard: {
+  kpiTileWrap: {
     width: "48.5%",
-    borderRadius: 16,
+  },
+  kpiCard: {
+    width: "100%",
+    borderRadius: 18,
     borderWidth: 1,
     padding: 14,
   },
@@ -635,25 +689,24 @@ const styles = StyleSheet.create({
   kpiIconBox: {
     width: 32,
     height: 32,
-    borderRadius: 16,
+    borderRadius: 12,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 8,
   },
   kpiLabel: {
-    color: "#64748b",
-    fontSize: 9.5,
+    fontSize: 10,
     fontWeight: "800",
-    letterSpacing: 0.5,
+    letterSpacing: 0.4,
     flex: 1,
   },
   kpiValue: {
-    fontSize: 21,
+    fontSize: 20,
     fontWeight: "800",
     marginBottom: 4,
   },
   kpiSubtext: {
-    color: "#94a3b8",
     fontSize: 11,
   },
   sectionContainer: {
@@ -661,7 +714,6 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     padding: 16,
     marginBottom: 16,
-    ...SHADOWS.cardGlass,
   },
   sectionTitleRow: {
     flexDirection: "row",
@@ -682,33 +734,33 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
   stnkMainCol: {
     flex: 1,
-    marginRight: 8,
+    minWidth: 0,
   },
   stnkTitle: {
     fontSize: 13.5,
     fontWeight: "700",
   },
   stnkMerk: {
-    color: "#94a3b8",
     fontSize: 11,
+    marginTop: 1,
   },
   stnkNopol: {
-    color: "#64748b",
     fontSize: 11,
     fontWeight: "600",
     marginTop: 2,
   },
   stnkBadge: {
-    borderRadius: RADIUS.pill,
+    borderRadius: 999,
     paddingHorizontal: 10,
     paddingVertical: 5,
     maxWidth: "55%",
   },
   stnkBadgeText: {
-    fontSize: 10,
+    fontSize: 10.5,
     fontWeight: "800",
   },
   distribusiList: {
@@ -720,7 +772,7 @@ const styles = StyleSheet.create({
   },
   distribName: {
     width: 140,
-    fontSize: 10.5,
+    fontSize: 11,
     fontWeight: "700",
   },
   distribBarWrapper: {
@@ -751,8 +803,7 @@ const styles = StyleSheet.create({
     textAlign: "right",
   },
   distribValueText: {
-    color: "#94a3b8",
-    fontSize: 9.5,
+    fontSize: 10,
   },
   emptyAktivitasBox: {
     paddingVertical: 20,
@@ -769,13 +820,12 @@ const styles = StyleSheet.create({
     alignItems: "center",
     paddingVertical: 6,
     borderBottomWidth: 1,
-    borderBottomColor: "rgba(148, 163, 184, 0.12)",
   },
   recentIconBox: {
     width: 30,
     height: 30,
-    borderRadius: 15,
-    backgroundColor: "#ecfdf5",
+    borderRadius: 12,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
     marginRight: 10,
@@ -788,11 +838,9 @@ const styles = StyleSheet.create({
     fontWeight: "700",
   },
   recentMeta: {
-    color: "#64748b",
-    fontSize: 10.5,
+    fontSize: 11,
   },
   recentDate: {
-    color: "#94a3b8",
-    fontSize: 10.5,
+    fontSize: 11,
   },
 });

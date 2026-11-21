@@ -1,6 +1,5 @@
-import React, { useEffect, useState } from 'react';
-import { Alert, StyleSheet, View, Text, ScrollView, TouchableOpacity, Modal, FlatList, ActivityIndicator } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import React, { useEffect, useMemo, useState } from 'react';
+import { Alert, StyleSheet, View, Text, ScrollView, TouchableOpacity, Modal } from 'react-native';
 import { useNavigation, useRoute, RouteProp } from '@react-navigation/native';
 import { useForm, Controller } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -9,8 +8,8 @@ import { AppDatePickerModal } from '@/components/AppDatePickerModal';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { assetFormSchema, AssetFormData, kondisiEnum } from '../assetFormSchema';
 import { useAssetDetail } from '../useAssetDetail';
+import { BmnShell, useBmnTheme } from '../BmnShell';
 import { BmnStackParamList } from '../navigation/BmnNavigator';
-import { IconButton } from '@/components/IconButton';
 import { AppTextInput } from '@/components/AppTextInput';
 import { AppButton } from '@/components/AppButton';
 import { SectionCard } from '@/components/SectionCard';
@@ -62,6 +61,7 @@ function parseThousandInput(val?: string | number | null): number | null {
 
 export default function BmnFormScreen() {
   const { colors, spacing, typography, radius } = useAppTheme();
+  const { colors: bmnColors } = useBmnTheme();
   const navigation = useNavigation();
   const route = useRoute<RouteProp<BmnStackParamList, 'BmnForm'>>();
   const id = route.params?.id;
@@ -73,7 +73,31 @@ export default function BmnFormScreen() {
   const canEdit = isSuperAdmin() || isAdmin() || can('bmn.edit') || can('bmn.asset.update') || asset?.allowed_actions?.can_edit === true;
   const isAdminUser = isEdit ? canEdit : canCreate;
 
-  const [selectedEmployee, setSelectedEmployee] = useState<EmployeeSelectorItem | null>(null);
+  const [manualEmployee, setManualEmployee] = useState<EmployeeSelectorItem | null>(null);
+  const derivedAssetEmployee = useMemo<EmployeeSelectorItem | null>(() => {
+    if (!isEdit || !asset) return null;
+    const pJawab = asset.penanggung_jawab || (asset as any).employee;
+    if (pJawab) {
+      return {
+        id: pJawab.id,
+        name: pJawab.nama_lengkap || (pJawab as any).nama || '',
+        nip: pJawab.nip ?? null,
+        jabatan: (pJawab as any).jabatan ?? null,
+        unit_kerja: (pJawab as any).satuan_kerja ?? null,
+      };
+    }
+    if (asset.nama_pengguna || asset.pengguna) {
+      return {
+        id: (asset as any).employee_id || 0,
+        name: asset.nama_pengguna || asset.pengguna || '',
+        nip: null,
+        jabatan: null,
+        unit_kerja: null,
+      };
+    }
+    return null;
+  }, [isEdit, asset]);
+  const selectedEmployee = manualEmployee ?? derivedAssetEmployee;
   const [isEmployeeSheetOpen, setIsEmployeeSheetOpen] = useState(false);
   const [isLocationModalOpen, setIsLocationModalOpen] = useState(false);
   const [locationSearch, setLocationSearch] = useState('');
@@ -184,25 +208,6 @@ export default function BmnFormScreen() {
         pengguna: asset.nama_pengguna ?? asset.pengguna ?? '',
         penanggung_jawab_id: asset.penanggung_jawab?.id ?? (asset as any).employee_id ?? null,
       });
-
-      const pJawab = asset.penanggung_jawab || (asset as any).employee;
-      if (pJawab) {
-        setSelectedEmployee({
-          id: pJawab.id,
-          name: pJawab.nama_lengkap || (pJawab as any).nama || '',
-          nip: pJawab.nip ?? null,
-          jabatan: (pJawab as any).jabatan ?? null,
-          unit_kerja: (pJawab as any).satuan_kerja ?? null,
-        });
-      } else if (asset.nama_pengguna || asset.pengguna) {
-        setSelectedEmployee({
-          id: (asset as any).employee_id || 0,
-          name: asset.nama_pengguna || asset.pengguna || '',
-          nip: null,
-          jabatan: null,
-          unit_kerja: null,
-        });
-      }
     }
   }, [isEdit, asset, reset]);
 
@@ -235,7 +240,7 @@ export default function BmnFormScreen() {
 
     try {
       if (isEdit) {
-        await apiClient.put(`/bmn/assets/${id}`, payload);
+        await apiClient.put(`/bmn/assets/${encodeURIComponent(String(id))}`, payload);
         await refetch();
       } else {
         await apiClient.post('/bmn/assets', payload);
@@ -279,85 +284,47 @@ export default function BmnFormScreen() {
     }
   };
 
+  const formTitle = isEdit ? 'Ubah Aset BMN' : 'Tambah Aset BMN';
+
   if (!isEdit && !canCreate) {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-        <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingVertical: spacing.md }]}>
-          <IconButton
-            icon={<Text style={{ fontSize: 20, color: colors.foreground }}>←</Text>}
-            onPress={handleNavigateBack}
-            accessibilityLabel="Batal"
-          />
-          <Text style={[styles.headerTitle, { color: colors.foreground, fontFamily: typography.fontFamilies.sans, fontSize: typography.fontSizes.lg, fontWeight: typography.fontWeights.bold, marginLeft: spacing.sm }]}>
-            Tambah Aset BMN
-          </Text>
-        </View>
+      <BmnShell title="Tambah Aset BMN" onBackPress={handleNavigateBack} backAccessibilityLabel="Batal">
         <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg }}>
           <ErrorState
             title="Akses Ditolak"
             message="Anda tidak memiliki akses untuk menambah aset BMN."
           />
         </View>
-      </SafeAreaView>
+      </BmnShell>
     );
   }
 
   if (isEdit && asset && !canEdit) {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-        <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingVertical: spacing.md }]}>
-          <IconButton
-            icon={<Text style={{ fontSize: 20, color: colors.foreground }}>←</Text>}
-            onPress={handleNavigateBack}
-            accessibilityLabel="Batal"
-          />
-          <Text style={[styles.headerTitle, { color: colors.foreground, fontFamily: typography.fontFamilies.sans, fontSize: typography.fontSizes.lg, fontWeight: typography.fontWeights.bold, marginLeft: spacing.sm }]}>
-            Ubah Aset BMN
-          </Text>
-        </View>
+      <BmnShell title="Ubah Aset BMN" onBackPress={handleNavigateBack} backAccessibilityLabel="Batal">
         <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg }}>
           <ErrorState
             title="Akses Ditolak"
             message="Anda tidak memiliki akses untuk mengubah aset BMN ini."
           />
         </View>
-      </SafeAreaView>
+      </BmnShell>
     );
   }
 
   if (isEdit && isLoading && !asset) {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-        <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingVertical: spacing.md }]}>
-          <IconButton
-            icon={<Text style={{ fontSize: 20, color: colors.foreground }}>←</Text>}
-            onPress={handleNavigateBack}
-            accessibilityLabel="Batal"
-          />
-          <Text style={[styles.headerTitle, { color: colors.foreground, fontFamily: typography.fontFamilies.sans, fontSize: typography.fontSizes.lg, fontWeight: typography.fontWeights.bold, marginLeft: spacing.sm }]}>
-            Ubah Aset BMN
-          </Text>
-        </View>
-        <View style={{ flex: 1, paddingHorizontal: spacing.lg }}>
+      <BmnShell title="Ubah Aset BMN" onBackPress={handleNavigateBack} backAccessibilityLabel="Batal">
+        <View style={{ flex: 1, paddingHorizontal: spacing.lg, paddingTop: spacing.md }}>
           <LoadingSkeleton variant="detail" count={1} />
         </View>
-      </SafeAreaView>
+      </BmnShell>
     );
   }
 
   if (isEdit && error) {
     return (
-      <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-        <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingVertical: spacing.md }]}>
-          <IconButton
-            icon={<Text style={{ fontSize: 20, color: colors.foreground }}>←</Text>}
-            onPress={handleNavigateBack}
-            accessibilityLabel="Batal"
-          />
-          <Text style={[styles.headerTitle, { color: colors.foreground, fontFamily: typography.fontFamilies.sans, fontSize: typography.fontSizes.lg, fontWeight: typography.fontWeights.bold, marginLeft: spacing.sm }]}>
-            Ubah Aset BMN
-          </Text>
-        </View>
+      <BmnShell title="Ubah Aset BMN" onBackPress={handleNavigateBack} backAccessibilityLabel="Batal">
         <View style={{ flex: 1, justifyContent: 'center', padding: spacing.lg }}>
           <ErrorState
             title="Gagal Memuat Aset"
@@ -365,7 +332,7 @@ export default function BmnFormScreen() {
             onRetry={refetch}
           />
         </View>
-      </SafeAreaView>
+      </BmnShell>
     );
   }
 
@@ -374,33 +341,13 @@ export default function BmnFormScreen() {
   );
 
   return (
-    <SafeAreaView style={[styles.safeArea, { backgroundColor: colors.background }]}>
-      {/* Header Row */}
-      <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingVertical: spacing.md }]}>
-        <IconButton
-          icon={<Text style={{ fontSize: 20, color: colors.foreground }}>←</Text>}
-          onPress={handleNavigateBack}
-          accessibilityLabel="Batal"
-        />
-        <Text
-          style={[
-            styles.headerTitle,
-            {
-              color: colors.foreground,
-              fontFamily: typography.fontFamilies.sans,
-              fontSize: typography.fontSizes.lg,
-              fontWeight: typography.fontWeights.bold,
-              marginLeft: spacing.sm,
-            },
-          ]}
-        >
-          {isEdit ? 'Ubah Aset BMN' : 'Tambah Aset BMN'}
-        </Text>
-      </View>
-
+    <BmnShell title={formTitle} onBackPress={handleNavigateBack} backAccessibilityLabel="Batal">
       <ScrollView
         style={{ flex: 1 }}
-        contentContainerStyle={[styles.scrollContent, { paddingHorizontal: spacing.lg, paddingBottom: spacing.xl * 2 }]}
+        contentContainerStyle={[
+          styles.scrollContent,
+          { paddingHorizontal: spacing.lg, paddingTop: spacing.md, paddingBottom: spacing.xl * 2 },
+        ]}
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
       >
@@ -601,7 +548,7 @@ export default function BmnFormScreen() {
                   <Text style={[styles.pickerBoxText, { color: value ? colors.foreground : colors.mutedForeground }]}>
                     {value || 'Pilih Tanggal Pajak STNK...'}
                   </Text>
-                  <Ionicons name="calendar-outline" size={18} color="#059669" />
+                  <Ionicons name="calendar-outline" size={18} color={bmnColors.accentFg} />
                 </TouchableOpacity>
               </View>
             )}
@@ -622,7 +569,7 @@ export default function BmnFormScreen() {
                   <Text style={[styles.pickerBoxText, { color: value ? colors.foreground : colors.mutedForeground }]}>
                     {value || 'Pilih Tanggal Ganti Plat...'}
                   </Text>
-                  <Ionicons name="calendar-outline" size={18} color="#059669" />
+                  <Ionicons name="calendar-outline" size={18} color={bmnColors.accentFg} />
                 </TouchableOpacity>
               </View>
             )}
@@ -745,7 +692,7 @@ export default function BmnFormScreen() {
                   <Text style={[styles.pickerBoxText, { color: value ? colors.foreground : colors.mutedForeground }]}>
                     {value || 'Pilih Tanggal Perolehan...'}
                   </Text>
-                  <Ionicons name="calendar-outline" size={18} color="#059669" />
+                  <Ionicons name="calendar-outline" size={18} color={bmnColors.accentFg} />
                 </TouchableOpacity>
               </View>
             )}
@@ -790,7 +737,7 @@ export default function BmnFormScreen() {
                   <Text style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>{selectedEmployee.jabatan}</Text>
                 ) : null}
               </View>
-              <Ionicons name="person-circle-outline" size={20} color="#059669" />
+              <Ionicons name="person-circle-outline" size={20} color={bmnColors.accentFg} />
             </TouchableOpacity>
           </View>
         </SectionCard>
@@ -830,10 +777,10 @@ export default function BmnFormScreen() {
       <Modal visible={isLocationModalOpen} transparent animationType="fade" onRequestClose={() => setIsLocationModalOpen(false)}>
         <View style={styles.modalOverlay}>
           <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setIsLocationModalOpen(false)} />
-          <View style={[styles.locationModalCard, { backgroundColor: colors.card, borderColor: colors.border }]}>
+          <View style={[styles.locationModalCard, { backgroundColor: bmnColors.cardBg, borderColor: bmnColors.glassBorder }]}>
             <View style={styles.modalHeaderRow}>
-              <Ionicons name="location-outline" size={22} color="#059669" style={{ marginRight: 6 }} />
-              <Text style={[styles.modalTitleText, { color: colors.foreground }]}>Pilih Lokasi Ruangan</Text>
+              <Ionicons name="location-outline" size={22} color={bmnColors.accentFg} style={{ marginRight: 6 }} />
+              <Text style={[styles.modalTitleText, { color: bmnColors.textDark }]}>Pilih Lokasi Ruangan</Text>
             </View>
 
             <View style={{ marginBottom: 10 }}>
@@ -849,20 +796,20 @@ export default function BmnFormScreen() {
               {filteredLocations.map((loc) => (
                 <TouchableOpacity
                   key={loc}
-                  style={styles.locationItemRow}
+                  style={[styles.locationItemRow, { borderBottomColor: bmnColors.glassBorder }]}
                   onPress={() => {
                     setValue('lokasi_ruang', loc);
                     setIsLocationModalOpen(false);
                   }}
                 >
-                  <Ionicons name="business-outline" size={16} color="#64748b" style={{ marginRight: 8 }} />
-                  <Text style={[styles.locationItemText, { color: colors.foreground }]}>{loc}</Text>
+                  <Ionicons name="business-outline" size={16} color={bmnColors.textMuted} style={{ marginRight: 8 }} />
+                  <Text style={[styles.locationItemText, { color: bmnColors.textDark }]}>{loc}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
 
-            <TouchableOpacity style={styles.closeModalBtn} onPress={() => setIsLocationModalOpen(false)}>
-              <Text style={styles.closeModalBtnText}>Tutup</Text>
+            <TouchableOpacity style={[styles.closeModalBtn, { backgroundColor: bmnColors.surfaceMuted }]} onPress={() => setIsLocationModalOpen(false)}>
+              <Text style={[styles.closeModalBtnText, { color: bmnColors.textSecondary }]}>Tutup</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -873,7 +820,7 @@ export default function BmnFormScreen() {
         visible={isEmployeeSheetOpen}
         onClose={() => setIsEmployeeSheetOpen(false)}
         onSelect={(emp) => {
-          setSelectedEmployee(emp);
+          setManualEmployee(emp);
           setValue('penanggung_jawab_id', Number(emp.id));
           setValue('pengguna', emp.name);
           setIsEmployeeSheetOpen(false);
@@ -909,22 +856,11 @@ export default function BmnFormScreen() {
         }}
         onClose={() => setDatePickerState((prev) => ({ ...prev, visible: false }))}
       />
-    </SafeAreaView>
+    </BmnShell>
   );
 }
 
 const styles = StyleSheet.create({
-  safeArea: {
-    flex: 1,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    width: '100%',
-  },
-  headerTitle: {
-    letterSpacing: -0.5,
-  },
   scrollContent: {
     width: '100%',
   },

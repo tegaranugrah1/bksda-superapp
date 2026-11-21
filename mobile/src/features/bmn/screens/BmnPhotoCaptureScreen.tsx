@@ -6,7 +6,7 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { AppButton } from '@/components/AppButton';
-import { IconButton } from '@/components/IconButton';
+import { BmnShell, useBmnTheme } from '../BmnShell';
 import { getCurrentLocation } from '@/lib/devicePermissions';
 import { apiClient } from '@/lib/api/client';
 import { normalizeError } from '@/lib/api/errors';
@@ -14,12 +14,18 @@ import { NotificationModal } from '@/components/ui/NotificationModal';
 
 export default function BmnPhotoCaptureScreen() {
   const { colors, spacing, radius, typography } = useAppTheme();
+  const { colors: bmnColors } = useBmnTheme();
   const navigation = useNavigation();
   const route = useRoute<any>();
   const { assetId, type, initialUri } = route.params || {};
 
   const [permission, requestPermission] = useCameraPermissions();
   const [photoUri, setPhotoUri] = useState<string | null>(initialUri || null);
+  const [prevInitialUri, setPrevInitialUri] = useState<string | undefined>(initialUri);
+  if (initialUri && initialUri !== prevInitialUri) {
+    setPrevInitialUri(initialUri);
+    setPhotoUri(initialUri);
+  }
   const [isCapturing, setIsCapturing] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const [coords, setCoords] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -58,12 +64,6 @@ export default function BmnPhotoCaptureScreen() {
       navigation.goBack();
     }
   };
-
-  useEffect(() => {
-    if (initialUri) {
-      setPhotoUri(initialUri);
-    }
-  }, [initialUri]);
 
   // Request location permission and get coords on mount
   useEffect(() => {
@@ -135,12 +135,16 @@ export default function BmnPhotoCaptureScreen() {
 
   if (permission && !permission.granted && !photoUri) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background, justifyContent: 'center', padding: spacing.lg }]}>
-        <View style={styles.centered}>
-          <Text style={[styles.title, { color: colors.foreground, fontSize: typography.fontSizes.lg, marginBottom: spacing.md }]}>
+      <BmnShell
+        title="Foto Fisik BMN"
+        onBackPress={handleNavigateBackToDetail}
+        backAccessibilityLabel="Kembali"
+      >
+        <View style={[styles.centered, { padding: spacing.lg }]}>
+          <Text style={[styles.title, { color: bmnColors.textDark, fontSize: typography.fontSizes.lg, marginBottom: spacing.md }]}>
             Akses Kamera Diperlukan
           </Text>
-          <Text style={[styles.subtitle, { color: colors.mutedForeground, textAlign: 'center', marginBottom: spacing.lg }]}>
+          <Text style={[styles.subtitle, { color: bmnColors.textMuted, textAlign: 'center', marginBottom: spacing.lg }]}>
             Aplikasi memerlukan izin akses kamera untuk mengambil foto fisik aset BMN.
           </Text>
           <AppButton title="Beri Izin Kamera" onPress={requestPermission} />
@@ -148,7 +152,7 @@ export default function BmnPhotoCaptureScreen() {
             <AppButton title="Kembali" variant="ghost" onPress={handleNavigateBackToDetail} />
           </View>
         </View>
-      </SafeAreaView>
+      </BmnShell>
     );
   }
 
@@ -204,7 +208,7 @@ export default function BmnPhotoCaptureScreen() {
         formData.append('location_note', locationNote.trim());
       }
 
-      await apiClient.post(`/bmn/assets/${assetId}/photo`, formData, {
+      await apiClient.post(`/bmn/assets/${encodeURIComponent(String(assetId))}/photo`, formData, {
         headers: {
           'Content-Type': 'multipart/form-data',
         },
@@ -252,18 +256,11 @@ export default function BmnPhotoCaptureScreen() {
   // If photo is already captured/selected, show preview & upload screen
   if (photoUri) {
     return (
-      <SafeAreaView style={[styles.container, { backgroundColor: colors.background }]}>
-        <View style={[styles.headerRow, { paddingHorizontal: spacing.lg, paddingVertical: spacing.md }]}>
-          <IconButton
-            icon={<Text style={{ fontSize: 20, color: colors.foreground }}>←</Text>}
-            onPress={() => setPhotoUri(null)}
-            accessibilityLabel="Kembali ke Kamera"
-          />
-          <Text style={[styles.headerTitle, { color: colors.foreground, fontFamily: typography.fontFamilies.sans, fontSize: typography.fontSizes.lg, fontWeight: typography.fontWeights.bold, marginLeft: spacing.sm }]}>
-            Preview Foto & Geotag
-          </Text>
-        </View>
-
+      <BmnShell
+        title="Preview Foto & Geotag"
+        onBackPress={() => setPhotoUri(null)}
+        backAccessibilityLabel="Kembali ke Kamera"
+      >
         <ScrollView contentContainerStyle={{ padding: spacing.lg }} style={{ flex: 1 }}>
           {/* Photo Preview Container with Timestamp Camera Style Watermark Overlay (Matching Screenshot 1) */}
           <View style={[styles.previewCardContainer, { backgroundColor: '#0f172a', borderRadius: radius.lg, overflow: 'hidden', minHeight: 320 }]}>
@@ -286,23 +283,23 @@ export default function BmnPhotoCaptureScreen() {
           </View>
 
           {coords ? (
-            <View style={[styles.geotagCard, { backgroundColor: colors.secondary, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md }]}>
-              <Text style={{ fontWeight: 'bold', color: colors.foreground, fontSize: typography.fontSizes.sm, marginBottom: spacing.xs }}>
+            <View style={[styles.geotagCard, { backgroundColor: bmnColors.accentSoft, borderWidth: 1, borderColor: bmnColors.accentSoftBorder, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md }]}>
+              <Text style={{ fontWeight: 'bold', color: bmnColors.accentFg, fontSize: typography.fontSizes.sm, marginBottom: spacing.xs }}>
                 📍 Geotag Tersemat
               </Text>
-              <Text style={{ color: colors.mutedForeground, fontSize: typography.fontSizes.xs }}>
+              <Text style={{ color: bmnColors.textMuted, fontSize: typography.fontSizes.xs }}>
                 Latitude: {coords.latitude.toFixed(6)}
               </Text>
-              <Text style={{ color: colors.mutedForeground, fontSize: typography.fontSizes.xs }}>
+              <Text style={{ color: bmnColors.textMuted, fontSize: typography.fontSizes.xs }}>
                 Longitude: {coords.longitude.toFixed(6)}
               </Text>
             </View>
           ) : (
-            <View style={[styles.geotagCard, { backgroundColor: '#fee2e2', borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md }]}>
-              <Text style={{ fontWeight: 'bold', color: '#991b1b', fontSize: typography.fontSizes.sm }}>
+            <View style={[styles.geotagCard, { backgroundColor: bmnColors.dangerBg, borderWidth: 1, borderColor: bmnColors.dangerBorder, borderRadius: radius.md, padding: spacing.md, marginTop: spacing.md }]}>
+              <Text style={{ fontWeight: 'bold', color: bmnColors.dangerFg, fontSize: typography.fontSizes.sm }}>
                 ⚠️ Geotag Tidak Tersedia
               </Text>
-              <Text style={{ color: '#b91c1c', fontSize: typography.fontSizes.xs, marginTop: spacing.xs }}>
+              <Text style={{ color: bmnColors.dangerFg, fontSize: typography.fontSizes.xs, marginTop: spacing.xs }}>
                 GPS tidak dapat ditemukan. Izin lokasi tidak diberikan atau GPS tidak aktif.
               </Text>
             </View>
@@ -311,15 +308,15 @@ export default function BmnPhotoCaptureScreen() {
           {/* Optional Location Note Input ONLY for Tampak Depan */}
           {type === 'depan' && (
             <>
-              <Text style={{ marginTop: spacing.md, color: colors.foreground, fontWeight: 'bold', fontSize: typography.fontSizes.sm, marginBottom: spacing.xs }}>
+              <Text style={{ marginTop: spacing.md, color: bmnColors.textDark, fontWeight: 'bold', fontSize: typography.fontSizes.sm, marginBottom: spacing.xs }}>
                 Catatan Lokasi (Optional)
               </Text>
               <TextInput
                 placeholder="Masukkan keterangan detail lokasi pengambilan..."
-                placeholderTextColor={colors.mutedForeground}
+                placeholderTextColor={bmnColors.textMuted}
                 value={locationNote}
                 onChangeText={setLocationNote}
-                style={[styles.input, { borderColor: colors.border, borderRadius: radius.md, color: colors.foreground, backgroundColor: colors.card, padding: spacing.md }]}
+                style={[styles.input, { borderColor: bmnColors.borderControl, borderRadius: radius.md, color: bmnColors.textDark, backgroundColor: bmnColors.cardBg, padding: spacing.md }]}
                 multiline
                 numberOfLines={3}
                 testID="location-note-input"
@@ -347,7 +344,7 @@ export default function BmnPhotoCaptureScreen() {
             }
           }}
         />
-      </SafeAreaView>
+      </BmnShell>
     );
   }
 
@@ -418,13 +415,6 @@ const styles = StyleSheet.create({
   },
   subtitle: {
     lineHeight: 18,
-  },
-  headerRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-  },
-  headerTitle: {
-    letterSpacing: -0.5,
   },
   previewCardContainer: {
     width: '100%',

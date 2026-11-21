@@ -3,6 +3,7 @@ import { StyleSheet, Text, View, TouchableOpacity } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { StatusBadge } from '@/components/StatusBadge';
+import { useBmnTheme } from '../BmnShell';
 import { AssetListItem } from '../types';
 
 interface AssetCardProps {
@@ -11,13 +12,9 @@ interface AssetCardProps {
 }
 
 export default function AssetCard({ asset, onPress }: AssetCardProps) {
-  const { colors, spacing, radius, typography } = useAppTheme();
+  const { spacing, radius, typography } = useAppTheme();
+  const { colors, shadowXs } = useBmnTheme();
 
-  const handlePress = () => {
-    onPress();
-  };
-
-  // Map kondisi to status badge variant
   const getKondisiStatus = (kondisi?: string): 'success' | 'warning' | 'danger' | 'neutral' => {
     if (!kondisi) return 'neutral';
     switch (kondisi.toLowerCase()) {
@@ -35,23 +32,26 @@ export default function AssetCard({ asset, onPress }: AssetCardProps) {
   const codeAndNup = [
     asset.kode_barang,
     asset.nup ? `NUP ${asset.nup}` : null,
-  ].filter(Boolean).join(' / ');
+  ]
+    .filter(Boolean)
+    .join(' / ');
 
   return (
     <TouchableOpacity
-      onPress={handlePress}
-      activeOpacity={0.7}
+      onPress={onPress}
+      activeOpacity={0.75}
       accessibilityRole="button"
       accessibilityLabel={`Aset: ${asset.nama_barang}. ${codeAndNup}`}
       style={[
         styles.container,
         {
-          backgroundColor: colors.card,
-          borderColor: colors.border,
+          backgroundColor: colors.cardBg,
+          borderColor: colors.glassBorder,
           borderRadius: radius.xl,
           padding: spacing.lg,
           marginBottom: spacing.md,
         },
+        shadowXs,
       ]}
     >
       <View style={styles.header}>
@@ -60,7 +60,7 @@ export default function AssetCard({ asset, onPress }: AssetCardProps) {
           style={[
             styles.title,
             {
-              color: colors.foreground,
+              color: colors.textDark,
               fontFamily: typography.fontFamilies.sans,
               fontWeight: typography.fontWeights.bold,
               fontSize: typography.fontSizes.md,
@@ -76,7 +76,7 @@ export default function AssetCard({ asset, onPress }: AssetCardProps) {
           style={[
             styles.subTitle,
             {
-              color: colors.mutedForeground,
+              color: colors.accentFg,
               fontFamily: typography.fontFamilies.sans,
               fontSize: typography.fontSizes.sm,
               marginTop: spacing.xs,
@@ -88,28 +88,52 @@ export default function AssetCard({ asset, onPress }: AssetCardProps) {
       ) : null}
 
       {!!asset.merk_tipe && (
-        <Text style={[styles.metaText, { color: colors.mutedForeground, fontFamily: typography.fontFamilies.sans, fontSize: typography.fontSizes.sm, marginTop: spacing.xs }]}>
+        <Text
+          style={[
+            styles.metaText,
+            {
+              color: colors.textMuted,
+              fontFamily: typography.fontFamilies.sans,
+              fontSize: typography.fontSizes.sm,
+              marginTop: spacing.xs,
+            },
+          ]}
+        >
           {asset.merk_tipe}
         </Text>
       )}
 
       {asset.jenis_bmn ? (
-        <Text style={[styles.metaText, { color: colors.mutedForeground, fontFamily: typography.fontFamilies.sans, fontSize: typography.fontSizes.sm, marginTop: spacing.xs }]}>
+        <Text
+          style={[
+            styles.metaText,
+            {
+              color: colors.textMuted,
+              fontFamily: typography.fontFamilies.sans,
+              fontSize: typography.fontSizes.sm,
+              marginTop: spacing.xs,
+            },
+          ]}
+        >
           {asset.jenis_bmn}
         </Text>
       ) : null}
 
       {!!(asset.pengguna || asset.nama_pengguna) && (
         <View style={styles.infoRow}>
-          <Ionicons name="person-outline" size={14} color={colors.mutedForeground} />
-          <Text style={[styles.infoText, { color: colors.mutedForeground }]}>{asset.nama_pengguna || asset.pengguna}</Text>
+          <Ionicons name="person-outline" size={14} color={colors.textMuted} />
+          <Text style={[styles.infoText, { color: colors.textMuted }]}>
+            {asset.nama_pengguna || asset.pengguna}
+          </Text>
         </View>
       )}
 
       {!!(asset.lokasi_ruang || asset.lokasi) && (
         <View style={styles.infoRow}>
-          <Ionicons name="location-outline" size={14} color={colors.mutedForeground} />
-          <Text style={[styles.infoText, { color: colors.mutedForeground }]}>{asset.lokasi_ruang || asset.lokasi}</Text>
+          <Ionicons name="location-outline" size={14} color={colors.textMuted} />
+          <Text style={[styles.infoText, { color: colors.textMuted }]}>
+            {asset.lokasi_ruang || asset.lokasi}
+          </Text>
         </View>
       )}
 
@@ -118,18 +142,17 @@ export default function AssetCard({ asset, onPress }: AssetCardProps) {
         const isVehicle = assetText.includes('angkutan') || assetText.includes('kendaraan');
         return isVehicle && asset.no_polisi && asset.no_polisi !== '-' ? (
           <View style={styles.infoRow}>
-            <Ionicons name="car-outline" size={14} color="#059669" />
-            <Text style={[styles.infoText, { color: '#059669', fontWeight: '800' }]}>{asset.no_polisi}</Text>
+            <Ionicons name="car-outline" size={14} color={colors.accentFg} />
+            <Text style={[styles.infoText, { color: colors.accentFg, fontWeight: '800' }]}>
+              {asset.no_polisi}
+            </Text>
           </View>
         ) : null;
       })()}
 
       <View style={[styles.badgeRow, { marginTop: spacing.md }]}>
         {asset.kondisi && (
-          <StatusBadge
-            text={asset.kondisi}
-            status={getKondisiStatus(asset.kondisi)}
-          />
+          <StatusBadge text={asset.kondisi} status={getKondisiStatus(asset.kondisi)} />
         )}
         <StatusBadge
           text={asset.is_verified ? 'Terverifikasi' : 'Belum Verifikasi'}
@@ -143,11 +166,6 @@ export default function AssetCard({ asset, onPress }: AssetCardProps) {
 const styles = StyleSheet.create({
   container: {
     borderWidth: 1,
-    shadowColor: '#000',
-    shadowOffset: { width: 0, height: 1 },
-    shadowOpacity: 0.05,
-    shadowRadius: 1.5,
-    elevation: 1,
   },
   header: {
     flexDirection: 'row',
@@ -160,35 +178,23 @@ const styles = StyleSheet.create({
   },
   subTitle: {
     lineHeight: 18,
+    fontWeight: '600',
   },
   metaText: {
     lineHeight: 18,
   },
-  plateContainer: {
-    alignSelf: 'flex-start',
-    paddingHorizontal: 8,
-    paddingVertical: 4,
-  },
-  plateText: {
-    lineHeight: 16,
-  },
-  locationText: {
-    lineHeight: 14,
-  },
   infoRow: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 6,
-    marginTop: 6,
+    gap: 5,
+    marginTop: 4,
   },
   infoText: {
-    flex: 1,
     fontSize: 12,
-    lineHeight: 17,
   },
   badgeRow: {
     flexDirection: 'row',
-    alignItems: 'center',
+    flexWrap: 'wrap',
     gap: 8,
   },
 });

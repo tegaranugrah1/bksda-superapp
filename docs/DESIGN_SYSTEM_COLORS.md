@@ -19,6 +19,8 @@ Portal dan CMS memakai brand Forest Green, dengan Slate sebagai teks dan struktu
 
 Warna modul yang berdekatan, misalnya Emerald/Teal atau Blue/Sky, tidak boleh menjadi satu-satunya pembeda navigasi. Nama modul dan ikon tetap terlihat. Amber DeReporting menyatakan identitas modul, bukan bahwa semua laporan adalah peringatan. Tombol destruktif tetap memakai token danger meskipun berada dalam modul berwarna lain.
 
+**Pembaruan Mobile (21 November 2026):** Pemisahan aksen per modul di atas tetap berlaku penuh pada aplikasi **web** operasional. Khusus aplikasi **mobile**, seluruh modul diseragamkan ke palet **Portal Forest Green** (`DESIGN.md`: header `#1e5433`, aksen `#1e5433` / dark `#86efac`, kanvas `#f1f6f0` / dark `#101813`), dimulai dari BMN Mobile terlebih dahulu dan modul lainnya menyusul bertahap.
+
 ### Proporsi dan hierarki
 
 Utamakan kanvas netral, struktur tipografi yang jelas, dan sedikit aksen. **60–30–10 hanya heuristik komposisi**, bukan persentase piksel wajib, standar aksesibilitas, atau jaminan tidak lelah mata. Kebutuhan tugas, kepadatan data, ukuran teks, pencahayaan, dan kontras pasangan warna tetap menentukan keterbacaan.
