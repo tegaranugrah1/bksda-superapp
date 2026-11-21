@@ -22,7 +22,7 @@
 
 ---
 
-## 2. Daftar Ringkas Temuan (Total: 38 Temuan Terbukti — Putaran 1, 2, & 3)
+## 2. Daftar Ringkas Temuan (Total: 44 Temuan Terbukti — Putaran 1, 2, 3, & 4)
 
 | ID | Tingkat Risiko | Nama Masalah | Komponen | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -64,6 +64,12 @@
 | **SEC-36** | **MEDIUM** | Tautan Publik Drive (`DriveShareController::resolveActivePublicShare`) Tetap Aktif Meski Folder Induk Berada di Tempat Sampah | Backend Drive | **FIXED** |
 | **SEC-37** | **MEDIUM** | Operasi `CREATE`/`UPDATE` Database & Race Condition Duplikasi Template pada Request `GET /api/keuangan/visum/templates` | Backend Keuangan (`VisumSpdController`) | **FIXED** |
 | **SEC-38** | **HIGH** | Modul Admin CMS Mengizinkan Unggahan SVG (Stored XSS), Menggunakan Ekstensi Mentah Klien, & Tidak Memeriksa `isAdminFor('cms')` | Backend CMS | **FIXED** |
+| **SEC-39** | **HIGH / MEDIUM-HIGH** | `DeReporting\OperatorController` Mengembalikan Kolom Penuh `User` (`permissions`/`module_roles`), Mengizinkan Promosi Pegawai Nonaktif, & Tidak Melakukan Escape *SQL Wildcard* | Backend DeReporting | **FIXED** |
+| **SEC-40** | **MEDIUM-HIGH** | `DeReporting\MasterDataController` Menerima Payload Tidak Tervalidasi pada `store`/`update`, Tanpa Batas `paginate=false`, & Rentan SQL Error `22P02` UUID di Rute Publik | Backend DeReporting | **FIXED** |
+| **SEC-41** | **MEDIUM-HIGH** | `BMN\LoanController::update` Mengizinkan Reassign Peminjaman ke Pegawai Nonaktif & `HandoverAgreementController` Memakai `$request->input('metadata')` Mentah | Backend BMN | **FIXED** |
+| **SEC-42** | **MEDIUM-HIGH** | Bypass Sanitasi *Excel Formula Injection* (Leading Whitespace/Control Char & Korup Tanda Tunggal `'-'`) pada `AssetExport`, `LoanExport`, & `MaintenanceExport` | Backend BMN | **FIXED** |
+| **SEC-43** | **MEDIUM** | Pencarian Tanpa Escape Wildcard & Tanpa Batas Maksimum `per_page` pada `SpjController::index` (`limit(unbounded)`) | Backend Keuangan | **FIXED** |
+| **SEC-44** | **MEDIUM** | Endpoint `SpjController::exportExcel` Tidak Memvalidasi Tipe Anggaran maupun Batas Jumlah Penerima (`recipients`) | Backend Keuangan | **FIXED** |
 
 ---
 
@@ -383,21 +389,61 @@
 
 ---
 
+### SEC-39 — `DeReporting\OperatorController` Mengembalikan Kolom Penuh `User`, Promosi Akun Nonaktif, & *SQL Wildcard*
+- **Tingkat Risiko:** **HIGH / MEDIUM-HIGH** *(OWASP API3:2023 & Privilege Lifecycle)*
+- **Lokasi:** [OperatorController.php](file:///e:/bksda-superapp/backend/app/Modules/DeReporting/Controllers/OperatorController.php#L19-L115)
+- **Penjelasan Bahasa Indonesia Sederhana:** Endpoint `index()`, `store()`, dan `update()` pada `OperatorController` mengembalikan model `User` utuh (memuat `permissions`, `module_roles`, `access_modules`, `two_factor_confirmed_at`), tidak mengecek status aktif akun/pegawai (`is_active` / `isEffectiveActive()`) saat mengangkat seseorang menjadi Operator Bidang, serta tidak meng-escape `%`, `_`, dan `\` pada parameter pencarian `search`.
+- **Perbaikan yang Diterapkan:** Membatasi kolom seleksi & respons JSON hanya pada atribut operator aman (`id`, `name`, `username`, `email`, `dereporting_role`, `dereporting_bidang_id`, `is_active`), menolak promosi akun/pegawai nonaktif (`422`), serta meng-escape wildcard pencarian dengan batas panjang 100 karakter.
+
+---
+
+### SEC-40 — `DeReporting\MasterDataController` Tanpa Validasi `store`/`update`, Tanpa Batas `paginate=false`, & Rentan SQL Error UUID Publik
+- **Tingkat Risiko:** **MEDIUM-HIGH** *(Unvalidated Input & Public DoS / SQL 22P02)*
+- **Lokasi:** [MasterDataController.php](file:///e:/bksda-superapp/backend/app/Modules/DeReporting/Controllers/MasterDataController.php#L35-L125)
+- **Penjelasan Bahasa Indonesia Sederhana:** Endpoint publik `/api/dereporting/master/{type}` meneruskan filter `bidang_id`/`jenis_id`/`kategori_id` mentah ke PostgreSQL sehingga string non-UUID dapat memicu SQLSTATE `22P02`, mengizinkan `paginate=false` tanpa batas baris, dan `store()`/`update()` hanya memakai `$request->only($fillable)` tanpa `$request->validate()`.
+- **Perbaikan yang Diterapkan:** Memvalidasi format UUID pada filter publik (mengembalikan list kosong bila bukan UUID), membatasi `paginate=false` maksimal 500 baris, dan menerapkan `validateMasterPayload()` berbasis tipe master data pada `store()` serta `update()`.
+
+---
+
+### SEC-41 — `BMN\LoanController::update` Tanpa Check Pegawai Aktif & `HandoverAgreementController` Membaca `metadata` Mentah
+- **Tingkat Risiko:** **MEDIUM-HIGH** *(Lifecycle Bypass & Unvalidated Input)*
+- **Lokasi:** [LoanController.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Controllers/LoanController.php#L39-L139) & [HandoverAgreementController.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Controllers/HandoverAgreementController.php#L129-L220)
+- **Penjelasan Bahasa Indonesia Sederhana:** `LoanController::store()` memblokir peminjam nonaktif, tetapi `LoanController::update()` tidak memeriksa `isEffectiveActive()` ketika `borrower_employee_id` dialihkan dan seluruh method meneruskan `$request->all()` alih-alih `$validated`. Pada `HandoverAgreementController`, field `metadata` diambil via `$request->input('metadata')` alih-alih array tervalidasi (`$validated['metadata']`).
+- **Perbaikan yang Diterapkan:** Memasang guard `isEffectiveActive()` pada pengalihan peminjam di `LoanController::update()` dengan penerusan data `$validated`, serta memakai `$validated['metadata']` di `HandoverAgreementController`.
+
+---
+
+### SEC-42 — Bypass Sanitasi *Excel Formula Injection* & Korup Placeholder `'-'` di Eksportir BMN
+- **Tingkat Risiko:** **MEDIUM-HIGH** *(CWE-1236 — Formula Injection)*
+- **Lokasi:** [AssetExport.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Exports/AssetExport.php#L157-L165), [LoanExport.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Exports/LoanExport.php#L47-L55), & [MaintenanceExport.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Exports/MaintenanceExport.php#L45-L53)
+- **Penjelasan Bahasa Indonesia Sederhana:** Pola `^[=+\-@\t\r]` di ketiga class export BMN dapat dilewati oleh formula yang diawali spasi/karakter kontrol (`" =1+1"`), sekaligus merusak nilai kosong standar `'-'` menjadi `"'-"`.
+- **Perbaikan yang Diterapkan:** Memperketat regex `sanitizeRow()` menjadi `/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/` dengan pengecualian literal `'-'`, selaras dengan eksportir Inventory dan Persuratan.
+
+---
+
+### SEC-43 & SEC-44 — Paginasi & Wildcard Tak Terbatas di `SpjController::index` + Validasi Input `SpjController::exportExcel`
+- **Tingkat Risiko:** **MEDIUM** *(Resource Exhaustion & Missing Input Validation)*
+- **Lokasi:** [SpjController.php](file:///e:/bksda-superapp/backend/app/Modules/Keuangan/Controllers/SpjController.php#L18-L240)
+- **Penjelasan Bahasa Indonesia Sederhana:** `SpjController::index()` meneruskan `(int) $request->get('per_page', 20)` tanpa batas atas (`per_page=999999`) dan parameter `search` tanpa escape wildcard. Selain itu, `SpjController::exportExcel()` memproses `$request->all()` ke generator PhpSpreadsheet tanpa validasi `tipe_anggaran` dan batas jumlah `recipients`.
+- **Perbaikan yang Diterapkan:** Membatasi `per_page` antara `1..100`, meng-escape wildcard `search` (maks 100 karakter), serta memvalidasi `tipe_anggaran` (`FOLU`/`DIPA`) dan batas `recipients` (`max:500`) di `SpjController::exportExcel()`.
+
+---
+
 ## 4. Hasil Audit Over-Engineering & Bloat (`/ponytail-audit`)
 
 Audit kompleksitas dan duplikasi seluruh repositori berdasarkan pola kode aktual:
 
-1. `shrink:` Satukan helper utilitas Excel yang terduplikasi antara `SpjDipaExcelService` (`formatIndoDate`, `cleanNip`, `formatTextValue`, `terbilang`) dan `SpjFoluExcelService` (`formatIndoDate`, `cleanNip`, `formatTextValue`) ke satu trait/helper Keuangan (*duplikat `terbilangWord()` sudah dihapus di Pass 3, -12 baris*). [backend/app/Modules/Keuangan/Services/SpjDipaExcelService.php, backend/app/Modules/Keuangan/Services/SpjFoluExcelService.php]
+1. `shrink:` Satukan helper utilitas Excel yang terduplikasi antara `SpjDipaExcelService` (`formatIndoDate`, `cleanNip`, `formatTextValue`, `terbilang`) dan `SpjFoluExcelService` (`formatIndoDate`, `cleanNip`, `formatTextValue`) ke satu trait/helper Keuangan (*duplikat `terbilangWord()` sudah dihapus di Pass 3, `-12` baris*). [backend/app/Modules/Keuangan/Services/SpjDipaExcelService.php, backend/app/Modules/Keuangan/Services/SpjFoluExcelService.php]
 2. `native:` Ganti encoder biner PDF-1.4 manual (`buildA4PdfBytesFromJpegPages` + generator xref/object) untuk target web mobile dengan `window.print()` / `expo-print` / `jspdf` bawaan platform. [mobile/src/features/kepegawaian/stPdfWebExport.web.ts#L33-L109]
-3. `yagni:` Hilangkan lapisan cache GET + deduplikasi in-flight custom beserta monkey-patch `api.get/post/put/delete/patch` pada klien Axios dan serahkan penuh caching HTTP ke `@tanstack/react-query` (`staleTime: 60s` di `QueryProvider`). [frontend/src/lib/api.ts#L164-L277, frontend/src/providers/query-provider.tsx#L10-L27]
-4. `stdlib:` Ganti dependensi `dayjs` (hanya dipakai di 2 berkas untuk format tanggal sederhana) dengan `Intl.DateTimeFormat('id-ID')` bawaan runtime JavaScript. [frontend/package.json#L22, frontend/src/lib/utils.ts#L3-L16, frontend/src/app/inventory/transactions/page.tsx#L14]
+3. `yagni:` Hilangkan lapisan cache GET + deduplikasi in-flight custom beserta monkey-patch `api.get/post/put/delete/patch` pada klien Axios dan serahkan penuh caching HTTP ke `@tanstack/react-query` (`staleTime: 60s` di `QueryProvider`). [frontend/src/lib/api.ts#L155-L268, frontend/src/providers/query-provider.tsx#L10-L27]
+4. `stdlib:` Ganti dependensi `dayjs` dengan `Intl.DateTimeFormat('id-ID')` / native `Date#toLocaleDateString` *(sudah diterapkan pada sumber kode `utils.ts` dan `inventory/transactions/page.tsx` di Pass 4; tinggal jalankan `npm uninstall dayjs` bila ingin mencabut paket dari `package.json`)*. [frontend/package.json#L22, frontend/src/lib/utils.ts#L1-L18, frontend/src/app/inventory/transactions/page.tsx#L168-L175]
 5. `shrink:` Pecah modul layar/komponen monolitik ribuan baris menjadi partial/hook terfokus dan komponen cetak bersama (`SuratScreens.tsx` 7.616 baris, `BuatSuratTugasScreen.tsx` 6.179 baris, `SuratTugasForm.tsx` 4.155 baris, `SuratDinasDocument.tsx` 3.888 baris, serta `EmployeeLeaveRequestController.php` 1.611 baris / `AssignmentLetterController.php` 1.551 baris). [mobile/src/features/surat/SuratScreens.tsx, mobile/src/features/kepegawaian/BuatSuratTugasScreen.tsx, frontend/src/app/kepegawaian/surat-tugas/_components/SuratTugasForm.tsx, frontend/src/app/surat/_components/SuratDinasDocument.tsx]
 6. `shrink:` Gunakan ulang mekanisme unggahan/validasi berkas dari `AdminCrudTrait` atau helper CMS bersama pada `WebsiteController::update()` daripada menulis ulang loop unggahan `logo`/`favicon`. [backend/app/Modules/CMS/Controllers/Admin/WebsiteController.php#L20-L50, backend/app/Modules/CMS/Traits/AdminCrudTrait.php]
-7. `shrink:` Ekstrak helper `getCookie(name)` yang ditulis ganda ke satu utilitas ekspor bersama. [frontend/src/lib/api.ts#L84-L92, frontend/src/lib/auth-store.ts#L52-L63]
+7. `shrink:` Satukan helper `getCookie(name)` yang sebelumnya ditulis ganda antara `auth-store.ts` dan `api.ts` *(sudah diterapkan langsung di Pass 4, `-10` baris)*. [frontend/src/lib/auth-store.ts#L52, frontend/src/lib/api.ts#L2]
 8. `native:` Pindahkan `@tanstack/react-query-devtools` dari `dependencies` ke `devDependencies` dan hapus paket `playwright` penuh karena SSR PDF & skrip E2E sudah memakai `playwright-core` + Chrome lokal. [frontend/package.json#L17, #L56]
-9. `delete:` Hapus assignment ganda `if (closeAfterPrint) printWindow.onafterprint` di `triggerPrint()` *(sudah diterapkan langsung di Pass 3, -4 baris)*. [frontend/src/lib/print-window.ts#L96-L102]
+9. `delete:` Hapus assignment ganda `if (closeAfterPrint) printWindow.onafterprint` di `triggerPrint()` *(sudah diterapkan langsung di Pass 3, `-4` baris)*. [frontend/src/lib/print-window.ts#L96-L102]
 
-`net: -275 lines, -2 deps possible (plus -16 lines sudah langsung dibersihkan pada Pass 3).`
+`net: -260 lines, -2 deps possible (plus -28 lines sudah langsung dibersihkan pada Pass 3 & 4).`
 
 ---
 

@@ -126,7 +126,7 @@ class HandoverAgreementController extends Controller
             'witness_snapshot' => $this->witnessSnapshot($validated['witness'] ?? null),
             'items_snapshot' => $items,
             'asset_ids' => $variant === 'vehicle' ? array_values($validated['asset_ids'] ?? []) : null,
-            'metadata' => $request->input('metadata', []),
+            'metadata' => $validated['metadata'] ?? [],
             'notes' => $validated['notes'] ?? null,
         ]);
 
@@ -215,7 +215,7 @@ class HandoverAgreementController extends Controller
             'witness_snapshot' => $this->witnessSnapshot($validated['witness'] ?? null),
             'items_snapshot' => $items,
             'asset_ids' => $variant === 'vehicle' ? array_values($validated['asset_ids'] ?? []) : null,
-            'metadata' => $request->input('metadata', $agreement->metadata),
+            'metadata' => $validated['metadata'] ?? $agreement->metadata,
             'notes' => $validated['notes'] ?? null,
         ]);
 

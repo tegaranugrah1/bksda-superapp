@@ -38,7 +38,7 @@ class LoanController extends Controller
      */
     public function store(Request $request): JsonResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'asset_ids' => ['required', 'array', 'min:1'],
             'asset_ids.*' => ['required', 'uuid', 'exists:bmn_assets,id'],
             'borrower_employee_id' => ['required', 'exists:kpg_employees,id'],
@@ -48,7 +48,7 @@ class LoanController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
-        $borrower = Employee::find($request->input('borrower_employee_id'));
+        $borrower = Employee::find($validated['borrower_employee_id']);
         if ($borrower && ! $borrower->isEffectiveActive()) {
             return response()->json([
                 'message' => 'Pegawai berstatus nonaktif tidak dapat meminjam aset BMN.',
@@ -56,7 +56,7 @@ class LoanController extends Controller
         }
 
         try {
-            $loans = $this->loanService->createLoan($request->all());
+            $loans = $this->loanService->createLoan($validated);
 
             return response()->json([
                 'message' => count($loans) . ' aset berhasil dipinjamkan.',
@@ -96,7 +96,7 @@ class LoanController extends Controller
      */
     public function update(Request $request, string $id): JsonResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'borrower_employee_id' => ['sometimes', 'exists:kpg_employees,id'],
             'loan_date' => ['sometimes', 'date'],
             'due_date' => ['nullable', 'date', 'after_or_equal:loan_date'],
@@ -104,8 +104,17 @@ class LoanController extends Controller
             'notes' => ['nullable', 'string', 'max:1000'],
         ]);
 
+        if (! empty($validated['borrower_employee_id'])) {
+            $borrower = Employee::find($validated['borrower_employee_id']);
+            if ($borrower && ! $borrower->isEffectiveActive()) {
+                return response()->json([
+                    'message' => 'Pegawai berstatus nonaktif tidak dapat meminjam aset BMN.',
+                ], 422);
+            }
+        }
+
         try {
-            $loan = $this->loanService->updateLoan($id, $request->all());
+            $loan = $this->loanService->updateLoan($id, $validated);
 
             return response()->json([
                 'message' => 'Peminjaman berhasil diperbarui.',
@@ -121,14 +130,14 @@ class LoanController extends Controller
      */
     public function return(Request $request, string $loanId): JsonResponse
     {
-        $request->validate([
+        $validated = $request->validate([
             'return_condition' => ['nullable', 'string', 'in:Baik,Rusak Ringan,Rusak Berat'],
             'tanggal_kembali' => ['nullable', 'date'],
             'catatan_pengembalian' => ['nullable', 'string', 'max:1000'],
         ]);
 
         try {
-            $loan = $this->loanService->returnAsset($loanId, $request->all());
+            $loan = $this->loanService->returnAsset($loanId, $validated);
 
             return response()->json([
                 'message' => 'Aset telah kembali ke gudang BKSDA.',

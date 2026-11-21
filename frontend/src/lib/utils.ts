@@ -1,18 +1,17 @@
 import { clsx, type ClassValue } from "clsx"
 import { twMerge } from "tailwind-merge"
-import dayjs from "dayjs"
-import "dayjs/locale/id"
 import DOMPurify from "dompurify"
-
-dayjs.locale("id")
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs))
 }
 
-export const formatDate = (date: string | null | undefined, format = "D MMM YYYY") => {
+export const formatDate = (date: string | null | undefined, _format?: string) => {
   if (!date) return "-"
-  return dayjs(date).format(format)
+  const parsed = new Date(date)
+  return Number.isNaN(parsed.getTime())
+    ? date
+    : parsed.toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" })
 }
 
 export function formatBytes(bytes: number, decimals = 1): string {

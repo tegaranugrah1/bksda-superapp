@@ -20,7 +20,7 @@ class SpjController extends Controller
         $query = Spj::query();
 
         if ($request->filled('search')) {
-            $s = trim($request->search);
+            $s = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
             $query->where(function ($q) use ($s) {
                 $q->where('nomor_spj', 'like', "%{$s}%")
                   ->orWhere('nama_kegiatan', 'like', "%{$s}%")
@@ -38,7 +38,7 @@ class SpjController extends Controller
             $query->where('tipe_anggaran', strtoupper($request->tipe_anggaran));
         }
 
-        $perPage = (int) $request->get('per_page', 20);
+        $perPage = min(max(1, (int) $request->get('per_page', 20)), 100);
         $paginator = $query->orderByDesc('id')->paginate($perPage);
 
         return response()->json([
@@ -227,6 +227,11 @@ class SpjController extends Controller
      */
     public function exportExcel(Request $request)
     {
+        $request->validate([
+            'tipe_anggaran' => 'nullable|string|in:FOLU,DIPA,folu,dipa',
+            'recipients' => 'nullable|array|max:500',
+        ]);
+
         $payload = $request->all();
         $tipeAnggaran = strtoupper($payload['tipe_anggaran'] ?? 'FOLU');
 

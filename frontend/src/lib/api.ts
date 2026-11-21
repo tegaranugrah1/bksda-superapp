@@ -1,5 +1,5 @@
 import axios, { type AxiosRequestConfig, type AxiosResponse, type InternalAxiosRequestConfig } from "axios";
-import { authStore } from "@/lib/auth-store";
+import { authStore, getCookie } from "@/lib/auth-store";
 
 type SessionScope = { key: string; generation: number };
 type ScopedRequest = InternalAxiosRequestConfig & { portalSession?: SessionScope };
@@ -80,16 +80,6 @@ const api = axios.create({
   withCredentials: true,
   timeout: 20000,
 });
-
-function getCookie(name: string): string | null {
-  if (typeof document === "undefined") return null;
-  const value = `; ${document.cookie}`;
-  const parts = value.split(`; ${name}=`);
-  if (parts.length === 2) {
-    return decodeURIComponent(parts.pop()?.split(";").shift() ?? "");
-  }
-  return null;
-}
 
 api.interceptors.request.use((config) => {
   (config as ScopedRequest).portalSession = currentSession();

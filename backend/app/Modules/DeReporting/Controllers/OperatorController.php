@@ -20,15 +20,17 @@ class OperatorController extends Controller
     {
         // 1. Ambil HANYA User yang memiliki jabatan Operator DeReporting
         // 2. Gunakan Eager Loading (with) untuk menempelkan nama Bidang tugasnya
-        $query = User::where('dereporting_role', 'operator')
-            ->with('dereportingBidang:id,nama') // Asumsi fungsi relasi 'dereportingBidang' ada di Model User
+        $query = User::query()
+            ->select(['id', 'name', 'username', 'email', 'dereporting_role', 'dereporting_bidang_id', 'is_active', 'created_at', 'updated_at'])
+            ->where('dereporting_role', 'operator')
+            ->with('dereportingBidang:id,nama')
             ->latest();
 
         if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'LIKE', "%{$search}%")
-                    ->orWhere('username', 'LIKE', "%{$search}%");
+            $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
+            $query->where(function ($q) use ($escaped) {
+                $q->where('name', 'LIKE', "%{$escaped}%")
+                    ->orWhere('username', 'LIKE', "%{$escaped}%");
             });
         }
 
@@ -47,9 +49,10 @@ class OperatorController extends Controller
             ->where('is_active', true);
 
         if (! empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'LIKE', "%{$search}%")
-                    ->orWhere('username', 'LIKE', "%{$search}%");
+            $escaped = addcslashes(mb_substr(trim((string) $search), 0, 100), '%_\\');
+            $query->where(function ($q) use ($escaped) {
+                $q->where('name', 'LIKE', "%{$escaped}%")
+                    ->orWhere('username', 'LIKE', "%{$escaped}%");
             });
         }
 
@@ -64,7 +67,13 @@ class OperatorController extends Controller
      */
     public function store(StoreOperatorRequest $request): JsonResponse
     {
-        $user = User::findOrFail($request->user_id);
+        $user = User::with('employee')->findOrFail($request->user_id);
+
+        if (! $user->is_active || ($user->employee && ! $user->employee->isEffectiveActive())) {
+            return response()->json([
+                'message' => 'Tidak dapat mengangkat akun atau pegawai yang berstatus nonaktif menjadi Operator.',
+            ], 422);
+        }
 
         // Manuver Promosi Jabatan (Promote)
         $user->update([
@@ -74,7 +83,7 @@ class OperatorController extends Controller
 
         return response()->json([
             'message' => "Pegawai {$user->name} berhasil diangkat menjadi Operator Laporan.",
-            'data' => $user,
+            'data' => $user->only(['id', 'name', 'username', 'email', 'dereporting_role', 'dereporting_bidang_id', 'is_active']),
         ], 201);
     }
 
@@ -101,7 +110,7 @@ class OperatorController extends Controller
 
         return response()->json([
             'message' => "Wilayah tugas Operator {$user->name} berhasil dimutasi.",
-            'data' => $user,
+            'data' => $user->only(['id', 'name', 'username', 'email', 'dereporting_role', 'dereporting_bidang_id', 'is_active']),
         ]);
     }
 

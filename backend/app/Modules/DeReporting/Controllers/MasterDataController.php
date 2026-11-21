@@ -41,6 +41,35 @@ class MasterDataController extends Controller
         return $this->modelMap[$type];
     }
 
+    private function validateMasterPayload(Request $request, string $type, bool $isUpdate = false): array
+    {
+        $req = $isUpdate ? 'sometimes|required' : 'required';
+        $rules = match ($type) {
+            'tahun' => [
+                'tahun' => "{$req}|string|max:20",
+                'is_active' => 'nullable|boolean',
+            ],
+            'jenis' => [
+                'nama' => "{$req}|string|max:255",
+                'bidang_id' => "{$req}|uuid|exists:dr_bidang,id",
+            ],
+            'kategori' => [
+                'nama' => "{$req}|string|max:255",
+                'jenis_id' => "{$req}|uuid|exists:dr_jenis,id",
+            ],
+            'jenis-data' => [
+                'nama' => "{$req}|string|max:255",
+                'kategori_id' => "{$req}|uuid|exists:dr_kategori,id",
+                'koordinator_id' => 'nullable|uuid|exists:dr_koordinator,id',
+            ],
+            default => [
+                'nama' => "{$req}|string|max:255",
+            ],
+        };
+
+        return $request->validate($rules);
+    }
+
     /**
      * GET /api/dereporting/master/{type}
      * Membaca Daftar Master Data (Bersifat Publik untuk Dropdown Form Eksternal)
@@ -50,21 +79,20 @@ class MasterDataController extends Controller
         $modelClass = $this->resolveModel($type);
         $query = $modelClass::query();
 
-        // [Sihir Hierarki]: Frontend sering butuh "Tampilkan Jenis HANYA untuk Bidang X"
-        if ($request->filled('bidang_id')) {
-            $query->where('bidang_id', $request->bidang_id);
-        }
-        if ($request->filled('jenis_id')) {
-            $query->where('jenis_id', $request->jenis_id);
-        }
-        if ($request->filled('kategori_id')) {
-            $query->where('kategori_id', $request->kategori_id);
+        foreach (['bidang_id', 'jenis_id', 'kategori_id'] as $fk) {
+            if ($request->filled($fk)) {
+                $val = (string) $request->input($fk);
+                if (! \Illuminate\Support\Str::isUuid($val)) {
+                    return response()->json(['data' => []]);
+                }
+                $query->where($fk, $val);
+            }
         }
 
         // Jika Frontend memaksa tanpa Paging (Untuk Dropdown <select>)
         if ($request->query('paginate') === 'false') {
             return response()->json([
-                'data' => $query->latest()->get(),
+                'data' => $query->latest()->limit(500)->get(),
             ]);
         }
 
@@ -82,10 +110,7 @@ class MasterDataController extends Controller
     public function store(Request $request, string $type)
     {
         $modelClass = $this->resolveModel($type);
-
-        // Filter Sanitasi Ekstrem: Hanya membiarkan kolom yang ada di $fillable model masuk!
-        $modelInstance = new $modelClass;
-        $fillableAttributes = $request->only($modelInstance->getFillable());
+        $fillableAttributes = $this->validateMasterPayload($request, $type, false);
 
         $record = $modelClass::create($fillableAttributes);
 
@@ -104,7 +129,7 @@ class MasterDataController extends Controller
         $modelClass = $this->resolveModel($type);
         $record = $modelClass::findOrFail($id);
 
-        $fillableAttributes = $request->only($record->getFillable());
+        $fillableAttributes = $this->validateMasterPayload($request, $type, true);
         $record->update($fillableAttributes);
 
         return response()->json([

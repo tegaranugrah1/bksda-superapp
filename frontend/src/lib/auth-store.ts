@@ -49,7 +49,7 @@ function deleteAuthCookie(name: string) {
   }
 }
 
-function getCookie(name: string) {
+export function getCookie(name: string): string | null {
   if (typeof document === "undefined") return null;
 
   const value = `; ${document.cookie}`;

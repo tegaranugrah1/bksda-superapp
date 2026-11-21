@@ -11,7 +11,6 @@ import {
     Filter,
     Download,
 } from "lucide-react";
-import dayjs from "dayjs";
 import { Button } from "@/components/ui/button";
 
 interface ITransaction {
@@ -167,10 +166,10 @@ export default function TransactionsHistoryPage() {
                                     >
                                         <td className="p-4">
                                             <p className="font-mono text-sm text-zinc-800 dark:text-zinc-300">
-                                                {dayjs(tx.created_at).format("DD MMM YYYY")}
+                                                {new Date(tx.created_at).toLocaleDateString("id-ID", { day: "2-digit", month: "short", year: "numeric" })}
                                             </p>
                                             <p className="text-xs text-zinc-500">
-                                                {dayjs(tx.created_at).format("HH:mm:ss")} WIB
+                                                {new Date(tx.created_at).toLocaleTimeString("id-ID", { hour: "2-digit", minute: "2-digit", second: "2-digit", hour12: false }).replace(/\./g, ":")} WIB
                                             </p>
                                         </td>
                                         <td className="p-4">

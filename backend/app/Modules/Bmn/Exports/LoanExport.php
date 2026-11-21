@@ -47,7 +47,7 @@ class LoanExport implements FromCollection, WithHeadings, WithMapping
     private function sanitizeRow(array $row): array
     {
         return array_map(function ($val) {
-            if (is_string($val) && preg_match('/^[=+\-@\t\r]/', $val)) {
+            if (is_string($val) && $val !== '-' && preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $val)) {
                 return "'" . $val;
             }
             return $val;
