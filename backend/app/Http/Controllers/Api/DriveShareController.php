@@ -255,6 +255,20 @@ class DriveShareController extends Controller
                 ->header('X-Robots-Tag', 'noindex, nofollow');
         }
 
+        $folderId = $share->file->folder_id;
+        $visited = [];
+        while ($folderId !== null && !isset($visited[$folderId])) {
+            $visited[$folderId] = true;
+            $folder = \App\Models\DriveFolder::withTrashed()
+                ->select(['id', 'parent_id', 'deleted_at'])
+                ->find($folderId);
+            if (!$folder || $folder->trashed()) {
+                return response()->json(['message' => 'Tautan berbagi tidak ditemukan atau sudah kedaluwarsa.'], 404)
+                    ->header('X-Robots-Tag', 'noindex, nofollow');
+            }
+            $folderId = $folder->parent_id;
+        }
+
         return $share;
     }
 

@@ -99,10 +99,6 @@ export function openPrintWindow({
       printWindow.onafterprint = () => printWindow.close();
     }
     printWindow.print();
-    if (closeAfterPrint) {
-      // Some browsers trigger onafterprint lazily; match print onload behavior
-      printWindow.onafterprint = () => printWindow.close();
-    }
   };
 
   if (!waitForImages) {

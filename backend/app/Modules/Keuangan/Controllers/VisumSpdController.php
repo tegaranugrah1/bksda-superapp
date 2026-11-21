@@ -251,25 +251,42 @@ class VisumSpdController extends Controller
             $this->buildDefaultTemplate('[FOLU] SKW III Balikpapan', 'Template SPD FOLU Net Sink 2030 Seksi Wilayah III Balikpapan', 'folu', 'Balikpapan', $regions['balikpapan'], $foluPpk, $today),
         ];
 
-        $existingNames = array_flip(VisumSpdTemplate::pluck('name')->all());
-        foreach ($defaultTemplates as $dt) {
-            if (! isset($existingNames[$dt['name']])) {
-                VisumSpdTemplate::create($dt);
+        $defaultNames = array_column($defaultTemplates, 'name');
+        $existingNames = VisumSpdTemplate::pluck('name')->all();
+        $existingSet = array_flip($existingNames);
+
+        $needsSeed = count(array_diff($defaultNames, $existingNames)) > 0;
+        $needsNormalize = false;
+        foreach ($existingNames as $existingName) {
+            $cleaned = preg_replace('/^(\[(DIPA|FOLU|UMUM)\]\s*)+/i', '[$2] ', (string) $existingName);
+            $cleaned = preg_replace('/\s*\(DIPA\)$/i', '', (string) $cleaned);
+            if ($cleaned !== $existingName) {
+                $needsNormalize = true;
+                break;
             }
+        }
+
+        if ($needsSeed || $needsNormalize) {
+            DB::transaction(function () use ($defaultTemplates, $existingSet) {
+                foreach ($defaultTemplates as $dt) {
+                    if (! isset($existingSet[$dt['name']])) {
+                        VisumSpdTemplate::firstOrCreate(['name' => $dt['name']], $dt);
+                    }
+                }
+
+                foreach (VisumSpdTemplate::all() as $t) {
+                    $cleaned = preg_replace('/^(\[(DIPA|FOLU|UMUM)\]\s*)+/i', '[$2] ', $t->name);
+                    $cleaned = preg_replace('/\s*\(DIPA\)$/i', '', $cleaned);
+                    if ($cleaned !== $t->name) {
+                        $t->update(['name' => $cleaned]);
+                    }
+                }
+            });
         }
 
         $templates = VisumSpdTemplate::orderBy('is_default', 'desc')
             ->orderBy('id', 'asc')
             ->get();
-
-        // Normalize any template names with duplicate prefixes in DB
-        foreach ($templates as $t) {
-            $cleaned = preg_replace('/^(\[(DIPA|FOLU|UMUM)\]\s*)+/i', '[$2] ', $t->name);
-            $cleaned = preg_replace('/\s*\(DIPA\)$/i', '', $cleaned);
-            if ($cleaned !== $t->name) {
-                $t->update(['name' => $cleaned]);
-            }
-        }
 
         return response()->json([
             'success' => true,

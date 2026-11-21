@@ -330,7 +330,7 @@ class AssetPhotoController extends Controller
             $user->role === 'super_admin'
             || $user->isAdminFor('bmn')
             || $user->hasPermission('bmn.asset.update')
-            || ($employee && $asset->isOwnedByEmployee($employee))
+            || ($employee && $asset->canEmployeeView($employee, false))
         );
 
         foreach (self::VALID_TYPES as $type) {

@@ -955,6 +955,12 @@ class AuthController extends Controller
             ], 409);
         }
 
+        if ($request->filled('current_password')) {
+            $request->validate([
+                'current_password' => ['required', 'string', 'current_password'],
+            ]);
+        }
+
         $secret = \App\Support\Security\Totp::generateSecret(16);
         $user->two_factor_secret = $secret;
         $user->two_factor_confirmed_at = null;
@@ -986,12 +992,22 @@ class AuthController extends Controller
             return response()->json(['message' => 'Silakan generate kunci 2FA terlebih dahulu.'], 400);
         }
 
+        $verifyKey = "2fa_verify:{$user->id}";
+        if (RateLimiter::tooManyAttempts($verifyKey, 5)) {
+            return response()->json([
+                'message' => 'Terlalu banyak percobaan kode 2FA yang gagal. Silakan tunggu 5 menit.',
+            ], 429);
+        }
+
         $code = trim(str_replace(' ', '', (string) $request->code));
         if (! \App\Support\Security\Totp::verify($user->two_factor_secret, $code)) {
+            RateLimiter::hit($verifyKey, 300);
             throw ValidationException::withMessages([
                 'code' => ['Kode verifikasi TOTP tidak cocok. Pastikan jam pada perangkat Anda akurat.'],
             ]);
         }
+
+        RateLimiter::clear($verifyKey);
 
         $plainCodes = [];
         $hashedCodes = [];
@@ -1031,6 +1047,13 @@ class AuthController extends Controller
         }
 
         if ($hasConfirmed2Fa) {
+            $verifyKey = "2fa_verify:{$user->id}";
+            if (RateLimiter::tooManyAttempts($verifyKey, 5)) {
+                return response()->json([
+                    'message' => 'Terlalu banyak percobaan kode 2FA yang gagal. Silakan tunggu 5 menit.',
+                ], 429);
+            }
+
             $rawCode = trim(str_replace([' ', '-'], '', (string) $request->code));
             $replayKey = "totp_used:{$user->id}:{$rawCode}";
             $codeValid = \App\Support\Security\Totp::verify($user->two_factor_secret, $rawCode)
@@ -1042,10 +1065,13 @@ class AuthController extends Controller
             }
 
             if (! $codeValid) {
+                RateLimiter::hit($verifyKey, 300);
                 throw ValidationException::withMessages([
                     'code' => ['Kode verifikasi 2FA atau recovery code tidak valid.'],
                 ]);
             }
+
+            RateLimiter::clear($verifyKey);
         }
 
         $user->update([

@@ -19,7 +19,9 @@ class BukuController extends Controller
         $query = Buku::with('jenis:id,nama')->latest();
 
         if ($request->filled('search')) {
-            $query->where('judul', 'LIKE', '%'.$request->search.'%');
+            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
+            $query->where('judul', $likeOp, "%{$escaped}%");
         }
 
         return response()->json($query->paginate(20));

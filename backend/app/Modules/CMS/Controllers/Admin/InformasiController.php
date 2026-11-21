@@ -23,7 +23,9 @@ class InformasiController extends Controller
         $query = Informasi::with('category:id,nama', 'author:id,name')->latest();
 
         if ($request->filled('search')) {
-            $query->where('judul', 'LIKE', '%'.$request->search.'%');
+            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
+            $query->where('judul', $likeOp, "%{$escaped}%");
         }
         if ($request->filled('category_id')) {
             $query->where('category_id', $request->category_id);
@@ -37,6 +39,8 @@ class InformasiController extends Controller
      */
     public function store(Request $request)
     {
+        $this->ensureCmsAdmin($request);
+
         $request->validate([
             'judul' => 'required|string|max:500',
             'konten' => 'required|string',
@@ -66,6 +70,8 @@ class InformasiController extends Controller
      */
     public function togglePublish(string $id)
     {
+        $this->ensureCmsAdmin(request());
+
         $berita = Informasi::findOrFail($id);
         $berita->update([
             'is_published' => ! $berita->is_published,

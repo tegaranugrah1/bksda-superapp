@@ -22,7 +22,7 @@
 
 ---
 
-## 2. Daftar Ringkas Temuan (Total: 31 Temuan Terbukti — Putaran 1 & 2)
+## 2. Daftar Ringkas Temuan (Total: 38 Temuan Terbukti — Putaran 1, 2, & 3)
 
 | ID | Tingkat Risiko | Nama Masalah | Komponen | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -53,10 +53,17 @@
 | **SEC-25** | **HIGH** | Orphaned S3 Objects saat Sesi Kedaluwarsa, Bug Return Array Fallback `initUpload`, & Pengecekan Polyglot Header di `DriveController` | Backend Drive S3 | **FIXED** |
 | **SEC-26** | **HIGH** | Pembuatan Draf ST via WhatsApp (`AgentSuratTugasController`) Tanpa Filter Pegawai Aktif, Tanpa `created_by`, & Tanpa Idempotency Guard | Backend Agent & Hermes | **FIXED** |
 | **SEC-27** | **MEDIUM-HIGH** | Subdomain `storage.bksdakaltim.net` Belum Memblokir Prefix `bmn/assets` (BPKB/STNK) & `bmn/power-of-attorneys` (KTP) | Infrastruktur (`deploy/nginx.conf`) | **FIXED** |
-| **SEC-28** | **MEDIUM-HIGH** | Bug Urutan Pengecekan `Asset::canEmployeeView` & Kebocoran Foto BPKB/STNK via `AssetPhotoController::downloadAll` | Backend BMN | **FIXED** |
+| **SEC-28** | **MEDIUM-HIGH** | Kebocoran Foto BPKB/STNK kepada Peminjam Aktif/Viewer via `Asset::canEmployeeView` & `AssetPhotoController::downloadAll` | Backend BMN | **FIXED** |
 | **SEC-29** | **MEDIUM-HIGH** | Bypass Sanitasi *CSV Formula Injection* (Leading Whitespace, Header, & GPS `address_hint`) pada `FormBuilderController::exportCsv` | Backend DeReporting | **FIXED** |
 | **SEC-30** | **MEDIUM** | `GEMINI_API_KEY` di URL Query String (`gemini.ts`) & Validasi `data:image/` + Security Headers di `/qr` | Hermes Agent | **FIXED** |
 | **SEC-31** | **MEDIUM** | `EmployeeController::restore` Memaksa `is_active = true` pada Pegawai Pensiun/Keluar Tanpa Guard Super Admin | Backend Kepegawaian | **FIXED** |
+| **SEC-32** | **MEDIUM-HIGH** | Paparan Nomor Rekening Bank (`nomor_rekening`, `nama_bank`) & `inactive_notes` Pejabat Disposisi serta Kolom Penuh `User` pada `SuratMasukController` | Backend Surat | **FIXED** |
+| **SEC-33** | **HIGH** | Endpoint `confirm2Fa` & `disable2Fa` Tanpa *Rate Limiting* Percobaan OTP/Recovery Code + Opsional Verifikasi `current_password` di `enable2Fa` | Backend Auth (`AuthController`) | **FIXED** |
+| **SEC-34** | **MEDIUM-HIGH** | Injeksi *SQL Wildcard* (`%`/`_`) & Penggunaan `ilike` Spesifik PostgreSQL pada Pencarian Publik/Admin CMS | Backend CMS | **FIXED** |
+| **SEC-35** | **MEDIUM-HIGH** | Celah *Excel Formula Injection* (`CWE-1236`) pada Generator Workbook SPJ DIPA & FOLU (`SpjDipaExcelService`, `SpjFoluExcelService`) | Backend Keuangan | **FIXED** |
+| **SEC-36** | **MEDIUM** | Tautan Publik Drive (`DriveShareController::resolveActivePublicShare`) Tetap Aktif Meski Folder Induk Berada di Tempat Sampah | Backend Drive | **FIXED** |
+| **SEC-37** | **MEDIUM** | Operasi `CREATE`/`UPDATE` Database & Race Condition Duplikasi Template pada Request `GET /api/keuangan/visum/templates` | Backend Keuangan (`VisumSpdController`) | **FIXED** |
+| **SEC-38** | **HIGH** | Modul Admin CMS Mengizinkan Unggahan SVG (Stored XSS), Menggunakan Ekstensi Mentah Klien, & Tidak Memeriksa `isAdminFor('cms')` | Backend CMS | **FIXED** |
 
 ---
 
@@ -302,11 +309,11 @@
 
 ---
 
-### SEC-28 — Bug Urutan `Asset::canEmployeeView` & Kebocoran Foto BPKB/STNK via `AssetPhotoController::downloadAll`
+### SEC-28 — Kebocoran Foto BPKB/STNK ke Peminjam Aktif/Viewer via `Asset::canEmployeeView` & `AssetPhotoController::downloadAll`
 - **Tingkat Risiko:** **MEDIUM-HIGH** *(OWASP API1:2023 — Broken Object Level Authorization)*
 - **Lokasi:** [Asset.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Models/Asset.php#L134-L141) & [AssetPhotoController.php](file:///e:/bksda-superapp/backend/app/Modules/Bmn/Controllers/AssetPhotoController.php#L313-L345)
-- **Penjelasan Bahasa Indonesia Sederhana:** Pada `Asset::canEmployeeView()`, kondisi pinjaman aktif diperiksa lebih dulu dibanding kepemilikan aset. Sementara pada `AssetPhotoController::downloadAll()`, pengemasan ZIP menyertakan foto sensitif `bpkb_1..4` dan `stnk_1..2` untuk siapa saja yang memiliki izin `bmn.view` tanpa memeriksa hak edit/kepemilikan dokumen kendaraan.
-- **Perbaikan yang Diterapkan:** Memprioritaskan pengecekan kepemilikan (`isOwnedByEmployee`) terlebih dahulu dan mewajibkan `$isPublicPhoto` bagi peminjam aktif pada `canEmployeeView()`, serta membatasi penyertaan `bpkb_*`/`stnk_*` di `downloadAll()` hanya bagi Super Admin, Admin BMN, pemilik izin `bmn.asset.update`, atau penanggung jawab aset tersebut.
+- **Penjelasan Bahasa Indonesia Sederhana:** Saat aset kendaraan dipinjamkan aktif, kolom `assets.employee_id` merujuk ke peminjam. Apabila pengecekan kepemilikan dijalankan lebih dulu daripada status pinjaman aktif, peminjam tetap lolos melihat dokumen BPKB/STNK. Sementara pada `AssetPhotoController::downloadAll()`, pengemasan ZIP menyertakan foto sensitif `bpkb_1..4` dan `stnk_1..2` untuk siapa saja yang memiliki izin `bmn.view`.
+- **Perbaikan yang Diterapkan:** Memeriksa `hasActiveLoanForEmployee($employee)` terlebih dahulu agar peminjam aktif hanya boleh mengakses `$isPublicPhoto`, serta mengarahkan `$canIncludePrivateDocs` pada `downloadAll()` untuk mengecek `$asset->canEmployeeView($employee, false)` (selain Super Admin, Admin BMN, dan pemilik izin `bmn.asset.update`).
 
 ---
 
@@ -318,7 +325,83 @@
 
 ---
 
-## 4. CATATAN WAJIB SEBELUM GIT PUSH / PR / MERGE & DEPLOY PRODUKSI
+### SEC-32 — Paparan Nomor Rekening Bank Pejabat Disposisi & Kolom Penuh `User` pada `SuratMasukController`
+- **Tingkat Risiko:** **MEDIUM-HIGH** *(OWASP API3:2023 — Excessive Data Exposure)*
+- **Lokasi:** [SuratMasukController.php](file:///e:/bksda-superapp/backend/app/Modules/Surat/Controllers/SuratMasukController.php#L39-L246) & [SuratDisposisi.php](file:///e:/bksda-superapp/backend/app/Modules/Surat/Models/SuratDisposisi.php#L36-L44)
+- **Penjelasan Bahasa Indonesia Sederhana:** Pada `SuratMasukController::show()`, eager-loading `disposisi.kaSubbagTu` dan `disposisi.kepalaBalai` memuat seluruh kolom model `Employee` termasuk `nomor_rekening`, `nama_bank`, dan `inactive_notes`. Selain itu, relasi `creator` di `index()`, `store()`, `show()`, dan `update()` memuat seluruh kolom model `User` (termasuk `permissions`, `module_roles`, `access_modules`).
+- **Perbaikan yang Diterapkan:** Membatasi kolom eager-loading secara eksplisit (`kaSubbagTu`/`kepalaBalai:id,nip,nama_lengkap,jabatan,pangkat_golongan,satuan_kerja,resor,location_id,is_active` dan `creator:id,name,username,role`).
+
+---
+
+### SEC-33 — Endpoint `confirm2Fa` & `disable2Fa` Tanpa *Rate Limiting* OTP/Recovery Code + Verifikasi Password Opsional `enable2Fa`
+- **Tingkat Risiko:** **HIGH** *(OWASP API2:2023 / MASVS-AUTH — Brute Force Protection)*
+- **Lokasi:** [AuthController.php](file:///e:/bksda-superapp/backend/app/Http/Controllers/Api/AuthController.php#L949-L1079)
+- **Penjelasan Bahasa Indonesia Sederhana:** Berbeda dengan `login2Fa()` yang mengunci setelah 5 percobaan gagal, endpoint `POST /api/me/2fa/confirm` dan `DELETE /api/me/2fa` tidak memiliki `RateLimiter` per-user saat memverifikasi kode TOTP 6 digit / recovery code. Pada `enable2Fa()`, parameter `current_password` jika dikirim juga belum diverifikasi.
+- **Perbaikan yang Diterapkan:** Memasang `RateLimiter` `2fa_verify:{user_id}` (maksimal 5 percobaan gagal dalam jendela 300 detik -> HTTP 429) pada `confirm2Fa()` dan `disable2Fa()`, serta memvalidasi `current_password` pada `enable2Fa()` ketika field tersebut dikirim oleh klien.
+
+---
+
+### SEC-34 — Injeksi *SQL Wildcard* (`%`/`_`) & Query `ilike` Spesifik PostgreSQL di Modul CMS
+- **Tingkat Risiko:** **MEDIUM-HIGH** *(Information Disclosure / Query Wildcard Abuse)*
+- **Lokasi:** [PublicController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Public/PublicController.php#L175-L181), [AdminCrudTrait.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Traits/AdminCrudTrait.php#L25-L35), [InformasiController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/InformasiController.php#L25-L29), [BukuController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/BukuController.php#L21-L25), & [RegulasiController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/RegulasiController.php#L21-L25)
+- **Penjelasan Bahasa Indonesia Sederhana:** Pencarian `search` pada CMS menyisipkan input pengguna langsung ke pola `LIKE`/`ilike` tanpa escaping `%`, `_`, dan `\`, serta menggunakan operator `ilike` mentah pada endpoint publik `informasiIndex` yang menyebabkan SQL error 500 pada lingkungan SQLite/MySQL.
+- **Perbaikan yang Diterapkan:** Menormalisasi panjang input maksimal 100 karakter, melakukan escaping wildcard via `addcslashes(..., '%_\\')`, dan memilih operator `ilike`/`like` berdasarkan `DB::connection()->getDriverName()`.
+
+---
+
+### SEC-35 — Celah *Excel Formula Injection* (`CWE-1236`) pada Generator SPJ DIPA & FOLU (`Keuangan`)
+- **Tingkat Risiko:** **MEDIUM-HIGH** *(CWE-1236 — Formula / CSV Injection)*
+- **Lokasi:** [SpjDipaExcelService.php](file:///e:/bksda-superapp/backend/app/Modules/Keuangan/Services/SpjDipaExcelService.php#L34-L47) & [SpjFoluExcelService.php](file:///e:/bksda-superapp/backend/app/Modules/Keuangan/Services/SpjFoluExcelService.php#L32-L45)
+- **Penjelasan Bahasa Indonesia Sederhana:** Berbeda dengan `MealAllowanceExcelExport` dan `ItemExport`, generator workbook Excel SPJ DIPA dan FOLU meneruskan string input (`name`, `rank`, `position`, `nama_kegiatan`, `tujuan`, `description`, `accountHolder`, dll.) langsung ke `$ws->setCellValue()`, sehingga string berawalan `=`, `+`, `-`, `@`, `\t`, atau `\r` dapat ditafsirkan sebagai formula aktif saat dibuka di Excel.
+- **Perbaikan yang Diterapkan:** Menambahkan sanitasi rekursif (`array_walk_recursive`) pada awal `generate(array $data)` di kedua layanan (mengamankan awalan rumus sambil mempertahankan tanda tunggal `'-'`), sekaligus menghapus method duplikat `terbilangWord()` di `SpjDipaExcelService`.
+
+---
+
+### SEC-36 — Tautan Publik Drive Tetap Aktif Meski Folder Induk Berada di Tempat Sampah
+- **Tingkat Risiko:** **MEDIUM** *(OWASP API1:2023 — Broken Access Control / Lifecycle State)*
+- **Lokasi:** [DriveShareController.php](file:///e:/bksda-superapp/backend/app/Http/Controllers/Api/DriveShareController.php#L242-L273)
+- **Penjelasan Bahasa Indonesia Sederhana:** `resolveActivePublicShare()` hanya memeriksa `SoftDeletes` pada model `DriveFile` dan masa kedaluwarsa link tanpa memeriksa apakah folder induk (atau folder leluhurnya) sudah dipindahkan ke tempat sampah (`trashed()`). Akibatnya, file dalam folder yang dibuang ke sampah masih bisa diakses lewat link publik yang tersisa.
+- **Perbaikan yang Diterapkan:** Menambahkan traversal parent chain pada `DriveFolder::withTrashed()` di `resolveActivePublicShare()` untuk mengembalikan `404` bila salah satu folder leluhurnya berada di sampah.
+
+---
+
+### SEC-37 — Operasi Write DB & Race Condition pada Request `GET /api/keuangan/visum/templates`
+- **Tingkat Risiko:** **MEDIUM** *(State-Changing GET & Concurrency Race)*
+- **Lokasi:** [VisumSpdController.php](file:///e:/bksda-superapp/backend/app/Modules/Keuangan/Controllers/VisumSpdController.php#L254-L289)
+- **Penjelasan Bahasa Indonesia Sederhana:** Endpoint `GET /api/keuangan/visum/templates` terbuka bagi seluruh pegawai biasa melalui pengecualian di `CheckModuleAccess`. Sebelumnya setiap request `GET` memanggil `VisumSpdTemplate::create()` di luar transaksi apabila ada template default yang hilang dan selalu melakukan loop `update()` pada `GET`, membuka kondisi race duplikasi baris saat request `GET` terjadi bersamaan.
+- **Perbaikan yang Diterapkan:** Memeriksa lebih dulu apakah seeding/normalisasi memang diperlukan sehingga `GET` normal melakukan 0 write DB, dan membungkus proses seeding/normalisasi (jika diperlukan) di dalam `DB::transaction()` menggunakan `VisumSpdTemplate::firstOrCreate()`.
+
+---
+
+### SEC-38 — Admin CMS Mengizinkan SVG Upload (Stored XSS), Ekstensi Mentah Klien, & Tidak Memeriksa `isAdminFor('cms')`
+- **Tingkat Risiko:** **HIGH** *(Stored XSS & Broken Function Level Authorization)*
+- **Lokasi:** [AdminCrudTrait.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Traits/AdminCrudTrait.php#L47-L168), [WebsiteController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/WebsiteController.php#L20-L50), [InformasiController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/InformasiController.php#L40-L79), & [PesanController.php](file:///e:/bksda-superapp/backend/app/Modules/CMS/Controllers/Admin/PesanController.php#L23-L45)
+- **Penjelasan Bahasa Indonesia Sederhana:**
+  1. `AdminCrudTrait::validateCmsUploads()` mengizinkan berkas `.svg` pada `logo` dan `favicon` (berisiko Stored XSS saat SVG dirender langsung oleh browser), sementara `WebsiteController::update()` langsung menyimpan `logo`/`favicon` tanpa validasi tipe/ekstensi MIME.
+  2. Seluruh controller admin CMS hanya dilindungi middleware `module.access:cms`, sehingga user CMS berperan biasa (`module_roles['cms'] = 'user'`) dapat melakukan `POST`/`PUT`/`PATCH`/`DELETE` pada berita, halaman profil, link, regulasi, website settings, dan pesan masuk.
+- **Perbaikan yang Diterapkan:** Menghapus `.svg` dari aturan upload CMS, memvalidasi upload di `WebsiteController::update()`, menormalisasi ekstensi berkas lewat MIME terdeteksi (`$file->extension()`), serta mewajibkan `isAdminFor('cms')` melalui `ensureCmsAdmin()` pada seluruh mutasi Admin CMS (`AdminCrudTrait`, `InformasiController`, `WebsiteController`, dan `PesanController`).
+
+---
+
+## 4. Hasil Audit Over-Engineering & Bloat (`/ponytail-audit`)
+
+Audit kompleksitas dan duplikasi seluruh repositori berdasarkan pola kode aktual:
+
+1. `shrink:` Satukan helper utilitas Excel yang terduplikasi antara `SpjDipaExcelService` (`formatIndoDate`, `cleanNip`, `formatTextValue`, `terbilang`) dan `SpjFoluExcelService` (`formatIndoDate`, `cleanNip`, `formatTextValue`) ke satu trait/helper Keuangan (*duplikat `terbilangWord()` sudah dihapus di Pass 3, -12 baris*). [backend/app/Modules/Keuangan/Services/SpjDipaExcelService.php, backend/app/Modules/Keuangan/Services/SpjFoluExcelService.php]
+2. `native:` Ganti encoder biner PDF-1.4 manual (`buildA4PdfBytesFromJpegPages` + generator xref/object) untuk target web mobile dengan `window.print()` / `expo-print` / `jspdf` bawaan platform. [mobile/src/features/kepegawaian/stPdfWebExport.web.ts#L33-L109]
+3. `yagni:` Hilangkan lapisan cache GET + deduplikasi in-flight custom beserta monkey-patch `api.get/post/put/delete/patch` pada klien Axios dan serahkan penuh caching HTTP ke `@tanstack/react-query` (`staleTime: 60s` di `QueryProvider`). [frontend/src/lib/api.ts#L164-L277, frontend/src/providers/query-provider.tsx#L10-L27]
+4. `stdlib:` Ganti dependensi `dayjs` (hanya dipakai di 2 berkas untuk format tanggal sederhana) dengan `Intl.DateTimeFormat('id-ID')` bawaan runtime JavaScript. [frontend/package.json#L22, frontend/src/lib/utils.ts#L3-L16, frontend/src/app/inventory/transactions/page.tsx#L14]
+5. `shrink:` Pecah modul layar/komponen monolitik ribuan baris menjadi partial/hook terfokus dan komponen cetak bersama (`SuratScreens.tsx` 7.616 baris, `BuatSuratTugasScreen.tsx` 6.179 baris, `SuratTugasForm.tsx` 4.155 baris, `SuratDinasDocument.tsx` 3.888 baris, serta `EmployeeLeaveRequestController.php` 1.611 baris / `AssignmentLetterController.php` 1.551 baris). [mobile/src/features/surat/SuratScreens.tsx, mobile/src/features/kepegawaian/BuatSuratTugasScreen.tsx, frontend/src/app/kepegawaian/surat-tugas/_components/SuratTugasForm.tsx, frontend/src/app/surat/_components/SuratDinasDocument.tsx]
+6. `shrink:` Gunakan ulang mekanisme unggahan/validasi berkas dari `AdminCrudTrait` atau helper CMS bersama pada `WebsiteController::update()` daripada menulis ulang loop unggahan `logo`/`favicon`. [backend/app/Modules/CMS/Controllers/Admin/WebsiteController.php#L20-L50, backend/app/Modules/CMS/Traits/AdminCrudTrait.php]
+7. `shrink:` Ekstrak helper `getCookie(name)` yang ditulis ganda ke satu utilitas ekspor bersama. [frontend/src/lib/api.ts#L84-L92, frontend/src/lib/auth-store.ts#L52-L63]
+8. `native:` Pindahkan `@tanstack/react-query-devtools` dari `dependencies` ke `devDependencies` dan hapus paket `playwright` penuh karena SSR PDF & skrip E2E sudah memakai `playwright-core` + Chrome lokal. [frontend/package.json#L17, #L56]
+9. `delete:` Hapus assignment ganda `if (closeAfterPrint) printWindow.onafterprint` di `triggerPrint()` *(sudah diterapkan langsung di Pass 3, -4 baris)*. [frontend/src/lib/print-window.ts#L96-L102]
+
+`net: -275 lines, -2 deps possible (plus -16 lines sudah langsung dibersihkan pada Pass 3).`
+
+---
+
+## 5. CATATAN WAJIB SEBELUM GIT PUSH / PR / MERGE & DEPLOY PRODUKSI
 
 > [!CAUTION]
 > **Perhatian sebelum menjalankan `git push`, membuat PR, `merge`, atau redeploy server:** pastikan seluruh prasyarat environment di bawah ini sudah terpasang di Dokploy / server Hermes agar container produksi tidak gagal start (*fail-closed*).

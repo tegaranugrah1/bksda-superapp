@@ -35,6 +35,12 @@ class SpjDipaExcelService
     {
         @ini_set('memory_limit', '512M');
 
+        array_walk_recursive($data, static function (&$value): void {
+            if (is_string($value) && $value !== '-' && preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $value)) {
+                $value = "'" . $value;
+            }
+        });
+
         $reader = new XlsxReader();
         $reader->setReadEmptyCells(false);
         $spreadsheet = $reader->load($this->templatePath);
@@ -1115,19 +1121,6 @@ class SpjDipaExcelService
         return $text ?: "kegiatan operasional balai";
     }
 
-    protected function terbilangWord(int $n): string
-    {
-        $map = [
-            1 => 'Satu', 2 => 'Dua', 3 => 'Tiga', 4 => 'Empat', 5 => 'Lima',
-            6 => 'Enam', 7 => 'Tujuh', 8 => 'Delapan', 9 => 'Sembilan', 10 => 'Sepuluh',
-            11 => 'Sebelas', 12 => 'Dua Belas'
-        ];
-        if (isset($map[$n])) return $map[$n];
-        if ($n < 20) return $this->terbilangWord($n - 10) . ' Belas';
-        if ($n < 100) return $this->terbilangWord((int)($n / 10)) . ' Puluh' . ($n % 10 !== 0 ? ' ' . $this->terbilangWord($n % 10) : '');
-        return (string) $n;
-    }
-
     protected function buildDefaultSptjbUraian(array $data, int $recipientCount): string
     {
         $origin = $data['asal'] ?? $data['travel']['origin'] ?? 'Samarinda';
@@ -1137,8 +1130,8 @@ class SpjDipaExcelService
         $activityName = $data['dipaConfig']['maksudTujuan'] ?? ($data['nama_kegiatan'] ?? '');
 
         $days = max(1, (int) round((strtotime($endDate) - strtotime($startDate)) / 86400) + 1);
-        $daysWords = $this->terbilangWord($days);
-        $countWords = $this->terbilangWord($recipientCount ?: 1);
+        $daysWords = trim($this->terbilang($days));
+        $countWords = trim($this->terbilang($recipientCount ?: 1));
         $startStr = $this->formatIndoDate($startDate);
         $endStr = $this->formatIndoDate($endDate);
         $maksud = $this->cleanMaksudForUraian($activityName);

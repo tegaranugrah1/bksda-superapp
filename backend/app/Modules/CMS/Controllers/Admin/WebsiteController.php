@@ -19,6 +19,15 @@ class WebsiteController extends Controller
 
     public function update(Request $request)
     {
+        if (! $request->user()?->isAdminFor('cms')) {
+            abort(403, 'Hanya Admin CMS yang dapat mengubah pengaturan website.');
+        }
+
+        $request->validate([
+            'logo' => 'nullable|image|mimes:jpg,jpeg,png,webp|extensions:jpg,jpeg,png,webp|max:5120',
+            'favicon' => 'nullable|file|mimes:jpg,jpeg,png,webp,ico|extensions:jpg,jpeg,png,webp,ico|max:1024',
+        ]);
+
         $website = Website::firstOrCreate([], ['nama_instansi' => 'BKSDA']);
         $data = $request->only($website->getFillable());
 
@@ -26,7 +35,8 @@ class WebsiteController extends Controller
         foreach (['logo' => 'logo_path', 'favicon' => 'favicon_path'] as $input => $col) {
             if ($request->hasFile($input)) {
                 $file = $request->file($input);
-                $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
+                $ext = strtolower($file->extension() ?: $file->getClientOriginalExtension());
+                $filename = Str::uuid().'.'.$ext;
                 $data[$col] = $file->storeAs('private/cms', $filename);
             }
         }

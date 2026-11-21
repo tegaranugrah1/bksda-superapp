@@ -23,6 +23,10 @@ class PesanController extends Controller
     /** Tandai sudah dibaca */
     public function markAsRead(string $id)
     {
+        if (! request()->user()?->isAdminFor('cms')) {
+            abort(403, 'Hanya Admin CMS yang dapat mengelola pesan.');
+        }
+
         $pesan = Pesan::findOrFail($id);
         $pesan->update(['is_read' => true]);
 
@@ -32,6 +36,10 @@ class PesanController extends Controller
     /** Hapus pesan */
     public function destroy(string $id)
     {
+        if (! request()->user()?->isAdminFor('cms')) {
+            abort(403, 'Hanya Admin CMS yang dapat mengelola pesan.');
+        }
+
         Pesan::findOrFail($id)->delete();
 
         return response()->json(['message' => 'Pesan dihapus.']);

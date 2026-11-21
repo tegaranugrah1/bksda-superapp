@@ -33,6 +33,12 @@ class SpjFoluExcelService
     {
         @ini_set('memory_limit', '512M');
 
+        array_walk_recursive($data, static function (&$value): void {
+            if (is_string($value) && $value !== '-' && preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $value)) {
+                $value = "'" . $value;
+            }
+        });
+
         $reader = new XlsxReader();
         $reader->setReadEmptyCells(false);
         $spreadsheet = $reader->load($this->templatePath);

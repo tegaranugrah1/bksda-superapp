@@ -19,7 +19,9 @@ class RegulasiController extends Controller
         $query = Regulasi::with('jenis:id,nama')->latest();
 
         if ($request->filled('search')) {
-            $query->where('judul', 'LIKE', '%'.$request->search.'%');
+            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
+            $query->where('judul', $likeOp, "%{$escaped}%");
         }
         if ($request->filled('tahun')) {
             $query->where('tahun', $request->tahun);

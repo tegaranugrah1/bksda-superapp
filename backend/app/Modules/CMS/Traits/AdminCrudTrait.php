@@ -24,10 +24,11 @@ trait AdminCrudTrait
 
         if ($request->filled('search')) {
             // Cari di kolom 'judul' atau 'nama' (keduanya umum di CMS)
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('judul', 'LIKE', "%{$search}%")
-                    ->orWhere('nama', 'LIKE', "%{$search}%");
+            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
+            $query->where(function ($q) use ($likeOp, $escaped) {
+                $q->where('judul', $likeOp, "%{$escaped}%")
+                    ->orWhere('nama', $likeOp, "%{$escaped}%");
             });
         }
 
@@ -49,6 +50,8 @@ trait AdminCrudTrait
      */
     public function store(Request $request)
     {
+        $this->ensureCmsAdmin($request);
+
         $modelInstance = new $this->model;
         $data = $request->only($modelInstance->getFillable());
 
@@ -73,6 +76,8 @@ trait AdminCrudTrait
      */
     public function update(Request $request, string $id)
     {
+        $this->ensureCmsAdmin($request);
+
         $record = $this->model::findOrFail($id);
         $data = $request->only($record->getFillable());
 
@@ -95,6 +100,8 @@ trait AdminCrudTrait
      */
     public function destroy(string $id)
     {
+        $this->ensureCmsAdmin(request());
+
         $record = $this->model::findOrFail($id);
 
         try {
@@ -105,6 +112,13 @@ trait AdminCrudTrait
             return response()->json([
                 'error' => 'Data tidak dapat dihapus karena masih terkait data lain.',
             ], 422);
+        }
+    }
+
+    protected function ensureCmsAdmin(Request $request): void
+    {
+        if (! $request->user()?->isAdminFor('cms')) {
+            abort(403, 'Hanya Admin CMS yang dapat mengubah konten.');
         }
     }
 
@@ -128,7 +142,8 @@ trait AdminCrudTrait
         foreach ($fileFields as $inputName => $dbColumn) {
             if ($request->hasFile($inputName)) {
                 $file = $request->file($inputName);
-                $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
+                $ext = strtolower($file->extension() ?: $file->getClientOriginalExtension());
+                $filename = Str::uuid().'.'.$ext;
                 $path = $file->storeAs('cms', $filename);
                 $data[$dbColumn] = $path;
             }
@@ -143,8 +158,8 @@ trait AdminCrudTrait
             'thumbnail' => 'nullable|image|mimes:jpg,jpeg,png,webp|extensions:jpg,jpeg,png,webp|max:5120',
             'foto' => 'nullable|image|mimes:jpg,jpeg,png,webp|extensions:jpg,jpeg,png,webp|max:5120',
             'cover' => 'nullable|image|mimes:jpg,jpeg,png,webp|extensions:jpg,jpeg,png,webp|max:5120',
-            'logo' => 'nullable|file|mimes:jpg,jpeg,png,webp,svg|extensions:jpg,jpeg,png,webp,svg|max:5120',
-            'favicon' => 'nullable|file|mimes:jpg,jpeg,png,webp,svg,ico|extensions:jpg,jpeg,png,webp,svg,ico|max:1024',
+            'logo' => 'nullable|image|mimes:jpg,jpeg,png,webp|extensions:jpg,jpeg,png,webp|max:5120',
+            'favicon' => 'nullable|file|mimes:jpg,jpeg,png,webp,ico|extensions:jpg,jpeg,png,webp,ico|max:1024',
             'file' => 'nullable|file|mimes:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,webp|extensions:pdf,doc,docx,xls,xlsx,ppt,pptx,jpg,jpeg,png,webp|max:10240',
         ];
 

@@ -38,7 +38,7 @@ class SuratMasukController extends Controller
     }
     public function index(Request $request): JsonResponse
     {
-        $query = SuratMasuk::with(['disposisi', 'creator'])
+        $query = SuratMasuk::with(['disposisi', 'creator:id,name,username,role'])
             ->orderBy('id', 'desc');
 
         $search = $request->input('search');
@@ -171,7 +171,7 @@ class SuratMasukController extends Controller
 
             return response()->json([
                 'message' => 'Surat Masuk berhasil disimpan.',
-                'data' => $suratMasuk->load(['disposisi', 'creator']),
+                'data' => $suratMasuk->load(['disposisi', 'creator:id,name,username,role']),
             ], 201);
         } catch (\Throwable $e) {
             DB::rollBack();
@@ -187,8 +187,11 @@ class SuratMasukController extends Controller
 
     public function show(int $id): JsonResponse
     {
-        $suratMasuk = SuratMasuk::with(['disposisi.kaSubbagTu', 'disposisi.kepalaBalai', 'creator'])
-            ->findOrFail($id);
+        $suratMasuk = SuratMasuk::with([
+            'disposisi.kaSubbagTu:id,nip,nama_lengkap,jabatan,pangkat_golongan,satuan_kerja,resor,location_id,is_active',
+            'disposisi.kepalaBalai:id,nip,nama_lengkap,jabatan,pangkat_golongan,satuan_kerja,resor,location_id,is_active',
+            'creator:id,name,username,role',
+        ])->findOrFail($id);
 
         return response()->json([
             'data' => $suratMasuk,
@@ -239,7 +242,7 @@ class SuratMasukController extends Controller
 
             return response()->json([
                 'message' => 'Surat Masuk berhasil diperbarui.',
-                'data' => $suratMasuk->fresh(['disposisi', 'creator']),
+                'data' => $suratMasuk->fresh(['disposisi', 'creator:id,name,username,role']),
             ]);
         } catch (\Throwable $e) {
             DB::rollBack();
