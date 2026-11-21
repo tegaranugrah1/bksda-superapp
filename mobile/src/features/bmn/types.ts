@@ -4,15 +4,44 @@ export interface AssetListItem {
   jenis_bmn?: string;
   kode_barang?: string;
   nup?: string | number;
+  nup_lama?: string | number | null;
+  merk?: string;
+  tipe?: string;
   merk_tipe?: string;
   kondisi?: string;
+  nilai_perolehan?: number;
   lokasi?: string;
   lokasi_ruang?: string;
+  lokasi_spesifik?: string | null;
   pengguna?: string | null;
   nama_pengguna?: string | null;
   no_polisi?: string;
   status_bmn?: string | null;
   is_verified?: boolean;
+  verified_at?: string | null;
+  photo_availability?: Partial<Record<'geotag' | 'depan' | 'belakang' | 'kiri' | 'kanan' | 'lokasi', boolean>>;
+  foto_geotag_url?: string | null;
+  foto_geotag_path?: string | null;
+  foto_depan_url?: string | null;
+  foto_belakang_url?: string | null;
+  foto_kiri_url?: string | null;
+  foto_kanan_url?: string | null;
+  foto_lokasi_url?: string | null;
+  foto_url?: string | null;
+  penanggung_jawab?: {
+    id: number;
+    nama_lengkap: string;
+    nip?: string;
+  } | null;
+  active_loan?: {
+    id: number | string;
+    borrower_name: string;
+    borrower_nip?: string | null;
+    loan_date?: string | null;
+    due_date?: string | null;
+    purpose?: string | null;
+    status: string;
+  } | null;
 }
 
 export interface VehicleDocumentPayload {

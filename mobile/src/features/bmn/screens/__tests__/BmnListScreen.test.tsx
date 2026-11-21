@@ -1,9 +1,20 @@
 import React from 'react';
-import { ActivityIndicator } from 'react-native';
+import { ActivityIndicator, Dimensions, FlatList } from 'react-native';
 import renderer, { act } from 'react-test-renderer';
 import BmnListScreen from '../BmnListScreen';
 import { useAssets } from '../../useAssets';
 import { useForegroundRefresh } from '@/hooks/useForegroundRefresh';
+import { getResponsivePortalMetrics } from '@/theme/ThemeContext';
+
+jest.mock('@/lib/api/client', () => ({
+  apiClient: { defaults: { baseURL: 'https://dummy.example.test/api' } },
+}));
+
+/* eslint-disable @typescript-eslint/no-require-imports */
+jest.mock('@/components/BmnPhotoImage', () => ({
+  BmnPhotoImage: (props: any) => require('react').createElement('Photo', props),
+}));
+/* eslint-enable @typescript-eslint/no-require-imports */
 
 // Mock navigation
 jest.mock('@react-navigation/native', () => ({
@@ -80,6 +91,7 @@ describe('BmnListScreen', () => {
       kondisi: 'Baik',
       lokasi: 'Seksi Wilayah I',
       is_verified: true,
+      foto_geotag_url: 'https://dummy.example.test/api/bmn/assets/1/photo/geotag/view?v=1',
     },
     {
       id: 2,
@@ -361,6 +373,60 @@ describe('BmnListScreen', () => {
       (useAssets as jest.Mock).mock.calls.length - 1
     ][0];
     expect(latestArgs.kondisi).toBe('Rusak Ringan');
+
+    act(() => {
+      tree.unmount();
+    });
+  });
+
+  it('defaults to responsive multi-column photo grid and toggles cleanly between grid and list views', () => {
+    const window = Dimensions.get('window');
+    const expectedGridCols = getResponsivePortalMetrics(window.width, window.height).grid.bmnCols;
+    expect(expectedGridCols).toBeGreaterThanOrEqual(2);
+
+    (useAssets as jest.Mock).mockReturnValue({
+      items: mockAssets,
+      isLoading: false,
+      isRefreshing: false,
+      isFetchingNextPage: false,
+      error: undefined,
+      refetch: mockRefetch,
+      fetchNextPage: mockFetchNextPage,
+      hasNextPage: false,
+    });
+
+    let tree: any;
+    act(() => {
+      tree = renderer.create(<BmnListScreen />);
+    });
+
+    const root = tree.root;
+    const flatList = root.findByType(FlatList);
+    expect(flatList.props.numColumns).toBe(expectedGridCols);
+    expect(root.findAllByProps({ testID: 'bmn-view-grid' })[0].props.accessibilityState.selected).toBe(true);
+    expect(root.findAllByProps({ testID: 'bmn-view-list' })[0].props.accessibilityState.selected).toBe(false);
+
+    const photos = root.findAllByType('Photo' as any);
+    expect(photos).toHaveLength(1);
+    expect(photos[0].props.source.uri).toBe(
+      'https://dummy.example.test/api/bmn/assets/1/photo/geotag/view?v=1'
+    );
+
+    const listBtn = root.findAllByProps({ testID: 'bmn-view-list' })[0];
+    act(() => {
+      listBtn.props.onPress();
+    });
+
+    expect(root.findByType(FlatList).props.numColumns).toBe(1);
+    expect(root.findAllByProps({ testID: 'bmn-view-list' })[0].props.accessibilityState.selected).toBe(true);
+
+    const gridBtn = root.findAllByProps({ testID: 'bmn-view-grid' })[0];
+    act(() => {
+      gridBtn.props.onPress();
+    });
+
+    expect(root.findByType(FlatList).props.numColumns).toBe(expectedGridCols);
+    expect(root.findAllByProps({ testID: 'bmn-view-grid' })[0].props.accessibilityState.selected).toBe(true);
 
     act(() => {
       tree.unmount();

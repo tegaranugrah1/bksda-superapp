@@ -35,6 +35,7 @@ export default function BmnListScreen() {
   const [debouncedSearch, setDebouncedSearch] = useState('');
   const [filters, setFilters] = useState<FilterState>({});
   const [filterVisible, setFilterVisible] = useState(false);
+  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
 
   React.useEffect(() => {
     const handler = setTimeout(() => {
@@ -77,9 +78,25 @@ export default function BmnListScreen() {
     navigation.navigate('BmnDetail', { id: asset.id });
   };
 
-  const renderItem = ({ item }: { item: AssetListItem }) => (
-    <AssetCard asset={item} onPress={() => handleAssetPress(item)} />
-  );
+  const numColumns = viewMode === 'grid' ? r.grid.bmnCols : 1;
+
+  const renderItem = ({ item }: { item: AssetListItem }) => {
+    if (viewMode === 'grid' && numColumns > 1) {
+      return (
+        <View style={[styles.gridCell, { width: `${100 / numColumns}%` }]}>
+          <AssetCard asset={item} variant="grid" onPress={() => handleAssetPress(item)} />
+        </View>
+      );
+    }
+    if (viewMode === 'grid') {
+      return (
+        <View style={styles.singleGridCell}>
+          <AssetCard asset={item} variant="grid" onPress={() => handleAssetPress(item)} />
+        </View>
+      );
+    }
+    return <AssetCard asset={item} variant="list" onPress={() => handleAssetPress(item)} />;
+  };
 
   const renderFooter = () => (
     <View style={[styles.pagination, { borderTopColor: colors.glassBorder }]}>
@@ -247,10 +264,16 @@ export default function BmnListScreen() {
 
     return (
       <FlatList
+        key={`bmn-assets-${viewMode}-${numColumns}`}
         data={items}
         renderItem={renderItem}
         keyExtractor={(item) => String(item.id)}
-        contentContainerStyle={{ paddingBottom: bottomInset }}
+        numColumns={numColumns}
+        columnWrapperStyle={numColumns > 1 ? styles.gridRow : undefined}
+        contentContainerStyle={{
+          paddingBottom: bottomInset,
+          marginHorizontal: numColumns > 1 ? -5 : 0,
+        }}
         showsVerticalScrollIndicator={false}
         onRefresh={refetch}
         refreshing={isRefreshing}
@@ -269,12 +292,60 @@ export default function BmnListScreen() {
         ]}
       >
         <View style={styles.searchToolbarRow}>
-          <SearchInput
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Cari nama, kode, atau merk aset..."
-            onClear={() => setSearch('')}
-          />
+          <View style={styles.searchInputWrap}>
+            <SearchInput
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Cari nama, kode, atau merk aset..."
+              onClear={() => setSearch('')}
+            />
+          </View>
+
+          <View
+            testID="bmn-view-toggle"
+            style={[
+              styles.viewToggleBox,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            <TouchableOpacity
+              testID="bmn-view-grid"
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'grid' && { backgroundColor: colors.accentSolid },
+              ]}
+              onPress={() => setViewMode('grid')}
+              accessibilityRole="button"
+              accessibilityLabel="Tampilan Grid"
+              accessibilityState={{ selected: viewMode === 'grid' }}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name="grid-outline"
+                size={18}
+                color={viewMode === 'grid' ? colors.accentOnSolid : colors.textMuted}
+              />
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="bmn-view-list"
+              style={[
+                styles.viewToggleBtn,
+                viewMode === 'list' && { backgroundColor: colors.accentSolid },
+              ]}
+              onPress={() => setViewMode('list')}
+              accessibilityRole="button"
+              accessibilityLabel="Tampilan List"
+              accessibilityState={{ selected: viewMode === 'list' }}
+              activeOpacity={0.8}
+            >
+              <Ionicons
+                name="list-outline"
+                size={18}
+                color={viewMode === 'list' ? colors.accentOnSolid : colors.textMuted}
+              />
+            </TouchableOpacity>
+          </View>
         </View>
 
         <ScrollView
@@ -328,7 +399,7 @@ export default function BmnListScreen() {
 
         <BmnTransitionView
           testID="bmn-asset-list-transition"
-          transitionKey={`${filters.kondisi || 'all'}:${page || 1}`}
+          transitionKey={`${viewMode}:${filters.kondisi || 'all'}:${page || 1}`}
           variant="tab"
           style={styles.listMotionWrap}
         >
@@ -390,6 +461,38 @@ const styles = StyleSheet.create({
     paddingTop: 10,
   },
   searchToolbarRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+    marginBottom: 10,
+  },
+  searchInputWrap: {
+    flex: 1,
+  },
+  viewToggleBox: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    height: 48,
+    borderRadius: 12,
+    borderWidth: 1,
+    padding: 3,
+    gap: 2,
+  },
+  viewToggleBtn: {
+    width: 38,
+    height: '100%',
+    borderRadius: 9,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  gridRow: {
+    alignItems: 'stretch',
+  },
+  gridCell: {
+    paddingHorizontal: 5,
+    marginBottom: 10,
+  },
+  singleGridCell: {
     marginBottom: 10,
   },
   filterStripScroll: {

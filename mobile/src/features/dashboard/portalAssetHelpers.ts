@@ -32,6 +32,7 @@ export function getPrimaryAssetPhoto(item: any, failedUrls: readonly string[] = 
     ["foto", "Dokumentasi", item?.foto_url],
   ];
   for (const [key, label, raw] of candidates) {
+    if (key !== "foto" && item?.photo_availability?.[key] === false) continue;
     const url = resolveMobilePhotoUrl(raw);
     if (url && !failedUrls.includes(url)) return { key, label, url };
   }
