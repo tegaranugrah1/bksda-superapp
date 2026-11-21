@@ -52,8 +52,10 @@ function getBaseApiUrl(): string {
       try {
         const urlObj = new URL(envUrl);
         if (urlObj.hostname === "localhost" || urlObj.hostname === "127.0.0.1") {
-          urlObj.hostname = window.location.hostname;
-          return urlObj.toString().replace(/\/$/, "");
+          // When accessing frontend via LAN IP (e.g. 192.168.x.x:3000), Laravel backend
+          // only listens on 127.0.0.1:8000. Pointing the browser to 192.168.x.x:8000 fails
+          // and times out (exceed 20000ms). Use same-origin Next.js proxy ("/api") instead.
+          return "/api";
         }
       } catch {
         // ignore

@@ -4,11 +4,10 @@
 import { useEffect, useState } from "react";
 import Link from "next/link";
 import Image from "next/image";
-import axios from "axios";
+import { api } from "@/lib/api";
 import { cn, sanitizeHtml } from "@/lib/utils";
 import PublicLayout from "@/components/layout/PublicLayout";
 
-const API = process.env.NEXT_PUBLIC_API_URL;
 const STORAGE = process.env.NEXT_PUBLIC_STORAGE_URL;
 
 function getYoutubeId(url: string): string | null {
@@ -33,8 +32,8 @@ export default function PublicBeranda() {
   const [visibleSections, setVisibleSections] = useState<string[]>([]);
 
   useEffect(() => {
-    axios
-      .get(`${API}/cms/public/home`)
+    api
+      .get("/cms/public/home")
       .then((res) => setHomeData(res.data))
       .catch(() =>
         setHomeData({ banners: [], news: [], tsls: [], photos: [], videos: [] })

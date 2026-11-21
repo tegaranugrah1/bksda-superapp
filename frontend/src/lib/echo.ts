@@ -76,7 +76,9 @@ export function getEcho(): Echo<"reverb"> | null {
         const normalizedHost = resolveLocalHost(u.hostname);
         u.hostname = normalizedHost;
         wsHost = normalizedHost;
-        authEndpoint = `${u.toString().replace(/\/$/, "")}/broadcasting/auth`;
+        if (!isLocalHost(u.hostname)) {
+          authEndpoint = `${u.toString().replace(/\/$/, "")}/broadcasting/auth`;
+        }
         if (u.protocol === "http:") {
           // Local `php artisan serve` listens on :8000 while Reverb listens on :8080.
           wsPort = isLocalHost(u.hostname) && u.port === "8000" ? 8080 : parseInt(u.port || "80", 10);
