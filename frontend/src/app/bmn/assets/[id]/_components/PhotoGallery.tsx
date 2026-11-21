@@ -703,6 +703,10 @@ function PhotoCardSlot({
             onBlur={onSaveFrontLocation}
             onKeyDown={(event) => {
               if (event.key === "Enter") {
+                if (event.nativeEvent.isComposing || (event as unknown as KeyboardEvent).isComposing || event.keyCode === 229) {
+                  return;
+                }
+                event.preventDefault();
                 event.currentTarget.blur();
               }
             }}

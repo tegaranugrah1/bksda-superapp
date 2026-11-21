@@ -355,7 +355,7 @@ export function TemplatePickerModal({ open, onOpenChange, onSelectTemplate }: Te
     });
 
     if (activeCategory === "all" && searchQuery.trim() === "") {
-      list = [...list].sort((a, b) => (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0));
+      list = list.toSorted((a, b) => (b.isFavorite ? 1 : 0) - (a.isFavorite ? 1 : 0));
     }
     return list;
   }, [activeCategory, searchQuery]);

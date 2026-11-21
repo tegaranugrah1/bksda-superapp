@@ -727,6 +727,10 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
                                   }}
                                   onKeyDown={(event) => {
                                     if (event.key === "Enter") {
+                                      if (event.nativeEvent.isComposing || (event as unknown as KeyboardEvent).isComposing || event.keyCode === 229) {
+                                        return;
+                                      }
+                                      event.preventDefault();
                                       event.currentTarget.blur();
                                     }
                                   }}
@@ -754,6 +758,10 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
                                   }}
                                   onKeyDown={(event) => {
                                     if (event.key === "Enter") {
+                                      if (event.nativeEvent.isComposing || (event as unknown as KeyboardEvent).isComposing || event.keyCode === 229) {
+                                        return;
+                                      }
+                                      event.preventDefault();
                                       event.currentTarget.blur();
                                     }
                                   }}

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { ChevronDown, Copy, Plus, Printer, Trash2, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -380,6 +380,9 @@ function CellTextarea({
   );
 
   useEffect(() => {
+    if (typeof CSS !== "undefined" && typeof CSS.supports === "function" && CSS.supports("field-sizing", "content")) {
+      return;
+    }
     const element = ref.current;
     if (!element) return;
     element.style.height = "auto";
@@ -391,6 +394,7 @@ function CellTextarea({
       ref={ref}
       value={value ?? ""}
       rows={visualRows}
+      style={{ fieldSizing: "content", minBlockSize: `${visualRows * 14}px` } as CSSProperties}
       onChange={(event) => onChange(event.target.value)}
       className={`w-full min-w-0 resize-none overflow-hidden border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] px-1 py-0.5 text-center leading-tight outline-none focus:bg-yellow-50 ${className}`}
     />
@@ -467,13 +471,20 @@ export function handlePrintKertasKerjaAsset() {
     title: "Kertas Kerja Analisis BMN",
     styles: KERTAS_KERJA_PRINT_CSS,
     beforePrint: (clone) => {
+      const supportsFieldSizing =
+        typeof CSS !== "undefined" &&
+        typeof CSS.supports === "function" &&
+        CSS.supports("field-sizing", "content");
       clone.querySelectorAll("input").forEach((input) => {
         input.setAttribute("value", input.value);
       });
       clone.querySelectorAll("textarea").forEach((textarea) => {
         textarea.textContent = textarea.value;
-        const rows = Number(textarea.getAttribute("rows") || "1");
-        textarea.style.height = `${Math.max(textarea.scrollHeight, rows * 14)}px`;
+        textarea.style.setProperty("field-sizing", "content");
+        if (!supportsFieldSizing) {
+          const rows = Number(textarea.getAttribute("rows") || "1");
+          textarea.style.height = `${Math.max(textarea.scrollHeight, rows * 14)}px`;
+        }
       });
     },
   });

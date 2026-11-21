@@ -240,6 +240,9 @@ function LembarDisposisiCardFields({
             onKeyDown={(e: React.KeyboardEvent<HTMLInputElement>) => {
               if (e.key === "Enter") {
                 e.preventDefault();
+                if (e.nativeEvent.isComposing || (e as unknown as KeyboardEvent).isComposing || e.keyCode === 229) {
+                  return;
+                }
                 onAddRecipient();
               }
             }}

@@ -11,7 +11,7 @@ import { SectionCard } from '@/components/SectionCard';
 import { BmnShell } from '../BmnShell';
 import { apiClient } from '@/lib/api/client';
 import { normalizeError } from '@/lib/api/errors';
-import { BmnStackParamList } from '../navigation/BmnNavigator';
+import { BmnStackParamList } from '../types';
 
 const loanFormSchema = z.object({
   employee_id: z.string().min(1, 'Pegawai peminjam wajib dipilih.').uuid('Pegawai peminjam tidak valid.'),

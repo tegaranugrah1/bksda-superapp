@@ -342,7 +342,13 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
                           placeholder="0"
                           autoFocus
                           onKeyDown={(e) => {
-                            if (e.key === "Enter") handleSaveValuation(asset.id);
+                            if (e.key === "Enter") {
+                              if (e.nativeEvent.isComposing || (e as unknown as KeyboardEvent).isComposing || e.keyCode === 229) {
+                                return;
+                              }
+                              e.preventDefault();
+                              handleSaveValuation(asset.id);
+                            }
                             if (e.key === "Escape") setEditingAssetId(null);
                           }}
                         />
@@ -465,7 +471,13 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
                               placeholder="0"
                               autoFocus
                               onKeyDown={(e) => {
-                                if (e.key === "Enter") handleSaveValuation(asset.id);
+                                if (e.key === "Enter") {
+                                  if (e.nativeEvent.isComposing || (e as unknown as KeyboardEvent).isComposing || e.keyCode === 229) {
+                                    return;
+                                  }
+                                  e.preventDefault();
+                                  handleSaveValuation(asset.id);
+                                }
                                 if (e.key === "Escape") setEditingAssetId(null);
                               }}
                             />

@@ -20,8 +20,7 @@ import { SearchInput } from '@/components/SearchInput';
 import { IconButton } from '@/components/IconButton';
 import { useAssets } from '../useAssets';
 import AssetCard from '../components/AssetCard';
-import { BmnStackParamList } from '../navigation/BmnNavigator';
-import { AssetListItem } from '../types';
+import { BmnStackParamList, AssetListItem } from '../types';
 import AssetFilterSheet, { FilterState } from '../components/AssetFilterSheet';
 import { BmnShell, BmnTransitionView, useBmnTheme } from '../BmnShell';
 

@@ -9,6 +9,16 @@ import { cn } from "@/lib/utils";
 
 const API = process.env.NEXT_PUBLIC_API_URL;
 
+function safeExternalUrl(raw?: string): string {
+  if (!raw) return "#";
+  try {
+    const parsed = new URL(raw);
+    return parsed.protocol === "https:" || parsed.protocol === "http:" ? parsed.href : "#";
+  } catch {
+    return "#";
+  }
+}
+
 // Hardcoded menu (tidak pakai menu management)
 const DEFAULT_MENU = [
   { name: "Beranda", url: "/" },
@@ -74,6 +84,9 @@ export default function PublicLayout({
       <link
         rel="stylesheet"
         href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+        integrity="sha384-iw3OoTErCYJJB9mCa8LNS2hbsQ7M3C0EpIsO/H5+EGAkPGc6rk+V8i04oW/K5xq0"
+        crossOrigin="anonymous"
+        referrerPolicy="no-referrer"
       />
       <link href="/assets/css/flaticon.css" rel="stylesheet" />
       <link href="/assets/css/bootstrap.css" rel="stylesheet" />
@@ -145,17 +158,17 @@ export default function PublicLayout({
               <div className="top-right">
                 <ul className="social-links clearfix">
                   <li>
-                    <a href={settings.instagram || "#"}>
+                    <a href={safeExternalUrl(settings.instagram)} target="_blank" rel="noopener noreferrer">
                       <i className="fab fa-instagram"></i>
                     </a>
                   </li>
                   <li>
-                    <a href={settings.facebook || "#"}>
+                    <a href={safeExternalUrl(settings.facebook)} target="_blank" rel="noopener noreferrer">
                       <i className="fab fa-facebook-f"></i>
                     </a>
                   </li>
                   <li>
-                    <a href={settings.youtube || "#"}>
+                    <a href={safeExternalUrl(settings.youtube)} target="_blank" rel="noopener noreferrer">
                       <i className="fab fa-youtube"></i>
                     </a>
                   </li>
@@ -545,6 +558,7 @@ export default function PublicLayout({
                   <a
                     href="https://www.menlhk.go.id"
                     target="_blank"
+                    rel="noopener noreferrer"
                     className="hover:text-white transition-colors"
                   >
                     MENLHK
@@ -552,6 +566,7 @@ export default function PublicLayout({
                   <a
                     href="http://ksdae.menlhk.go.id"
                     target="_blank"
+                    rel="noopener noreferrer"
                     className="hover:text-white transition-colors"
                   >
                     Ditjen KSDAE
@@ -559,6 +574,7 @@ export default function PublicLayout({
                   <a
                     href="https://ppid.menlhk.go.id"
                     target="_blank"
+                    rel="noopener noreferrer"
                     className="hover:text-white transition-colors"
                   >
                     PPID KLHK
@@ -566,19 +582,25 @@ export default function PublicLayout({
                 </div>
                 <div className="flex items-center gap-3">
                   <a
-                    href={settings.instagram || "#"}
+                    href={safeExternalUrl(settings.instagram)}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="w-10 h-10 rounded-full bg-[#1a1f2e] flex items-center justify-center text-gray-400 hover:bg-[#fdb913] hover:text-black transition-colors border border-gray-800"
                   >
                     <i className="fab fa-instagram"></i>
                   </a>
                   <a
-                    href={settings.facebook || "#"}
+                    href={safeExternalUrl(settings.facebook)}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="w-10 h-10 rounded-full bg-[#1a1f2e] flex items-center justify-center text-gray-400 hover:bg-[#3b5998] hover:text-white transition-colors border border-gray-800"
                   >
                     <i className="fab fa-facebook-f"></i>
                   </a>
                   <a
                     href={`https://wa.me/${settings.telepon?.replace(/[^0-9]/g, "") || ""}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
                     className="w-10 h-10 rounded-full bg-[#1a1f2e] flex items-center justify-center text-gray-400 hover:bg-[#25D366] hover:text-white transition-colors border border-gray-800"
                   >
                     <i className="fab fa-whatsapp"></i>
@@ -606,7 +628,7 @@ export default function PublicLayout({
           href={`https://wa.me/${settings.telepon?.replace(/[^0-9]/g, "") || ""}`}
           className="whatsapp-float shadow-2xl"
           target="_blank"
-          rel="noreferrer"
+          rel="noopener noreferrer"
         >
           <i className="fab fa-whatsapp"></i>
         </a>

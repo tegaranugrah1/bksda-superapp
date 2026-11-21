@@ -97,8 +97,8 @@ describe('AssetFilterSheet', () => {
     // Verify option chips rendered
     expect(texts).toContain('Baik');
     expect(texts).toContain('Rusak Ringan');
-    expect(texts).toContain('Kendaraan');
-    expect(texts).toContain('Seksi Wilayah I');
+    expect(texts).toContain('ALAT ANGKUTAN BERMOTOR');
+    expect(texts).toContain('Seksi KSDA Wilayah I (Berau)');
 
     act(() => {
       tree.unmount();
@@ -129,10 +129,10 @@ describe('AssetFilterSheet', () => {
       return textNode.props.children === 'Baik';
     });
 
-    // Let's find chip for 'Kendaraan' (which is one of JENIS_BMN_OPTIONS)
+    // Let's find chip for 'ALAT ANGKUTAN BERMOTOR' (which is one of JENIS_BMN_OPTIONS)
     const kendaraanChip = touchables.find((t: any) => {
       const textNode = t.findByType('Text');
-      return textNode.props.children === 'Kendaraan';
+      return textNode.props.children === 'ALAT ANGKUTAN BERMOTOR';
     });
 
     expect(baikChip).toBeTruthy();
@@ -156,7 +156,7 @@ describe('AssetFilterSheet', () => {
 
     expect(mockApply).toHaveBeenCalledWith({
       kondisi: 'Baik',
-      jenis_bmn: 'Kendaraan',
+      jenis_bmn: 'ALAT ANGKUTAN BERMOTOR',
       lokasi_ruang: undefined,
     });
     expect(mockClose).toHaveBeenCalledTimes(1);
@@ -173,7 +173,7 @@ describe('AssetFilterSheet', () => {
         <AssetFilterSheet
           visible={true}
           onClose={mockClose}
-          filters={{ kondisi: 'Baik', jenis_bmn: 'Kendaraan' }}
+          filters={{ kondisi: 'Baik', jenis_bmn: 'ALAT ANGKUTAN BERMOTOR' }}
           onApply={mockApply}
         />
       );

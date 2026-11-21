@@ -139,6 +139,14 @@ export interface AssetPhotoSlot {
   is_verified?: boolean;
 }
 
+export type BmnStackParamList = {
+  BmnList: undefined;
+  BmnDetail: { id: string | number };
+  BmnForm?: { id?: string | number };
+  BmnPhotoCapture: { assetId: string | number; type: string; initialUri?: string };
+  BmnLoan: { assetId: string | number };
+};
+
 export interface BmnQueryFilters {
   page?: number;
   per_page?: number;

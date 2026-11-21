@@ -543,7 +543,7 @@ export function SpjForm({ spjId }: { spjId?: string | number }) {
         e.nip.includes(q)
       );
     }
-    return [...allEmployees].sort((a, b) => {
+    return allEmployees.toSorted((a, b) => {
       const aSel = selectedEmployees.some((item) => isSameEmployee(item, a));
       const bSel = selectedEmployees.some((item) => isSameEmployee(item, b));
       return (bSel ? 1 : 0) - (aSel ? 1 : 0);

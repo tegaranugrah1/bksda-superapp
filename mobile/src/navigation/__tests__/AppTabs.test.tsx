@@ -2,7 +2,6 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import AppTabs from '../AppTabs';
-import { usePermissions } from '@/lib/permissions';
 
 // Mock permissions hook
 jest.mock('@/lib/permissions', () => ({
@@ -35,7 +34,8 @@ jest.mock('@react-navigation/bottom-tabs', () => {
 
 // Mock child screens
 jest.mock('@/features/dashboard/screens/DashboardScreen', () => () => null);
-jest.mock('@/features/bmn/BmnAssetCatalogScreen', () => ({ BmnAssetCatalogScreen: () => null }));
+jest.mock('../BmnTabs', () => () => null);
+jest.mock('../KepegawaianTabs', () => () => null);
 jest.mock('@/features/surat/SuratMasukHistoryScreen', () => ({ SuratMasukHistoryScreen: () => null }));
 jest.mock('@/features/inventory/InventoryStockScreen', () => ({ InventoryStockScreen: () => null }));
 jest.mock('@/features/profile/screens/ProfileScreen', () => () => null);

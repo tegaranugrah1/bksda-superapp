@@ -70,6 +70,25 @@ interface DocumentContentEditorModalProps {
   onPrintDoc: (doc: DocumentItemInfo) => void;
 }
 
+function resolveInitialDocumentContent(
+  docKey: string,
+  savedContents: Record<string, any>,
+  meta: Record<string, any>
+) {
+  if (savedContents[docKey]) return structuredClone(savedContents[docKey]);
+  // SK backward-compatibility fallback
+  if (docKey === "sk_penghentian" && meta.sk_details?.penghentian) {
+    return structuredClone(meta.sk_details.penghentian);
+  }
+  if (docKey === "sk_panitia" && meta.sk_details?.panitia) {
+    return structuredClone(meta.sk_details.panitia);
+  }
+  if (docKey === "sk_tim_penilai" && meta.sk_details?.tim_penilai) {
+    return structuredClone(meta.sk_details.tim_penilai);
+  }
+  return structuredClone(getDefaultDocumentContent(docKey));
+}
+
 export function DocumentContentEditorModal({
   open,
   readOnly,
@@ -96,39 +115,16 @@ export function DocumentContentEditorModal({
   const savedContents = meta.document_contents || {};
 
   // Initialize content state from saved content or default template
-  const [content, setContent] = useState<any>(() => {
-    if (savedContents[doc.key]) {
-      return JSON.parse(JSON.stringify(savedContents[doc.key]));
-    }
-    // SK backward-compatibility fallback
-    if (doc.key === "sk_penghentian" && meta.sk_details?.penghentian) {
-      return JSON.parse(JSON.stringify(meta.sk_details.penghentian));
-    }
-    if (doc.key === "sk_panitia" && meta.sk_details?.panitia) {
-      return JSON.parse(JSON.stringify(meta.sk_details.panitia));
-    }
-    if (doc.key === "sk_tim_penilai" && meta.sk_details?.tim_penilai) {
-      return JSON.parse(JSON.stringify(meta.sk_details.tim_penilai));
-    }
-    return getDefaultDocumentContent(doc.key);
-  });
+  const [content, setContent] = useState<any>(() =>
+    resolveInitialDocumentContent(doc.key, savedContents, meta)
+  );
 
   const [isSaving, setIsSaving] = useState(false);
   const [activeTab, setActiveTab] = useState<"menimbang" | "mengingat" | "memutuskan" | "tembusan">("menimbang");
 
   // Reset content when document key changes
   useEffect(() => {
-    if (savedContents[doc.key]) {
-      setContent(JSON.parse(JSON.stringify(savedContents[doc.key])));
-    } else if (doc.key === "sk_penghentian" && meta.sk_details?.penghentian) {
-      setContent(JSON.parse(JSON.stringify(meta.sk_details.penghentian)));
-    } else if (doc.key === "sk_panitia" && meta.sk_details?.panitia) {
-      setContent(JSON.parse(JSON.stringify(meta.sk_details.panitia)));
-    } else if (doc.key === "sk_tim_penilai" && meta.sk_details?.tim_penilai) {
-      setContent(JSON.parse(JSON.stringify(meta.sk_details.tim_penilai)));
-    } else {
-      setContent(getDefaultDocumentContent(doc.key));
-    }
+    setContent(resolveInitialDocumentContent(doc.key, savedContents, meta));
     setActiveTab("menimbang");
   }, [doc.key, batch.metadata]);
 
@@ -137,7 +133,7 @@ export function DocumentContentEditorModal({
   const handleResetToDefault = () => {
     if (readOnly || isSaving) return;
     const defaults = getDefaultDocumentContent(doc.key);
-    setContent(JSON.parse(JSON.stringify(defaults)));
+    setContent(structuredClone(defaults));
     toast.info("Isi dokumen telah direset ke format standar instansi.");
   };
 

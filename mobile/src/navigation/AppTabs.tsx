@@ -3,7 +3,6 @@ import { AnimateUiScreen } from "../components/motion/AnimateUi";
 import React from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import DashboardScreen from "../features/dashboard/screens/DashboardScreen";
-import { BmnAssetCatalogScreen } from "../features/bmn/BmnAssetCatalogScreen";
 import BmnDetailScreen from "../features/bmn/screens/BmnDetailScreen";
 import BmnFormScreen from "../features/bmn/screens/BmnFormScreen";
 import BmnPhotoCaptureScreen from "../features/bmn/screens/BmnPhotoCaptureScreen";
@@ -56,7 +55,7 @@ export default function AppTabs() {
   return (
     <Tab.Navigator
       screenLayout={({ children, route }) =>
-        ["Dashboard", "KepegawaianMain", "BmnMain"].includes(route.name)
+        ["Dashboard", "KepegawaianMain", "BmnMain", "Bmn"].includes(route.name)
           ? <>{children}</>
           : <AnimateUiScreen style={{ flex: 1 }}>{children}</AnimateUiScreen>
       }
@@ -71,7 +70,7 @@ export default function AppTabs() {
     >
       <Tab.Screen name="Dashboard" component={DashboardScreen} />
       <Tab.Screen name="BmnMain" component={BmnTabs} />
-      <Tab.Screen name="Bmn" component={BmnAssetCatalogScreen} />
+      <Tab.Screen name="Bmn" component={BmnTabs} />
       <Tab.Screen name="BmnDetail" component={BmnDetailScreen} />
       <Tab.Screen name="BmnForm" component={BmnFormScreen} />
       <Tab.Screen name="BmnPhotoCapture" component={BmnPhotoCaptureScreen} />

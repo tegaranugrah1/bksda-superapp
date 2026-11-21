@@ -9,7 +9,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { assetFormSchema, AssetFormData, kondisiEnum } from '../assetFormSchema';
 import { useAssetDetail } from '../useAssetDetail';
 import { BmnShell, useBmnTheme } from '../BmnShell';
-import { BmnStackParamList } from '../navigation/BmnNavigator';
+import { BmnStackParamList } from '../types';
 import { AppTextInput } from '@/components/AppTextInput';
 import { AppButton } from '@/components/AppButton';
 import { SectionCard } from '@/components/SectionCard';
