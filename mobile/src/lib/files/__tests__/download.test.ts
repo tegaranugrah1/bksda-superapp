@@ -88,6 +88,24 @@ describe('downloadAssignmentFile', () => {
     );
   });
 
+  it('strips traversal and control chars from downloaded filenames', async () => {
+    const res = await downloadAssignmentFile({
+      assignmentId: 42,
+      mode: 'management',
+      filename: "..\x07../evil\n.pdf",
+    });
+    expect(res.filename).toBe('-evil.pdf');
+    expect((FileSystem.downloadAsync as jest.Mock).mock.calls[0][1]).toMatch(
+      /^file:\/\/\/cache\/surat-tugas\/\d+-\d+\/-evil\.pdf$/
+    );
+
+    const fallbackRes = await downloadAssignmentFile({
+      assignmentId: 42,
+      filename: '...',
+    });
+    expect(fallbackRes.filename).toBe('surat-tugas.pdf');
+  });
+
   it('rejects before downloading when no auth token is available', async () => {
     (getToken as jest.Mock).mockResolvedValue(null);
 

@@ -94,7 +94,7 @@ const EditCutiForm: React.FC<{
     setErrorMsg(null);
     setIsSubmitting(true);
     try {
-      await apiClient.put(`/kepegawaian/leave-requests/${data.id}`, {
+      await apiClient.put(`/kepegawaian/leave-requests/${encodeURIComponent(String(data.id))}`, {
         nomor_pengajuan: nomorPengajuan.trim() || null,
         jenis_cuti: jenisCuti,
         alasan_cuti: alasanCuti.trim(),

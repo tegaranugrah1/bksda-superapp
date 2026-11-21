@@ -5,6 +5,7 @@ import renderer, { act } from "react-test-renderer";
 import * as DocumentPicker from "expo-document-picker";
 import { ThemeProvider } from "@/theme/ThemeContext";
 import { apiClient } from "@/lib/api/client";
+import { AuthContext } from "@/features/auth/AuthProvider";
 import { InboxSuratCutiScreen } from "../screens/InboxSuratCutiScreen";
 
 jest.setTimeout(30000);
@@ -565,6 +566,43 @@ describe("InboxSuratCutiScreen", () => {
       expect.any(FormData),
       { headers: { "Content-Type": "multipart/form-data" } }
     );
+
+    await act(async () => {
+      tree!.unmount();
+    });
+  });
+
+  it("fails closed on admin write controls when AuthContext provides a null user", async () => {
+    installDefaultGetMock();
+    let tree: renderer.ReactTestRenderer;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <AuthContext.Provider
+            value={{
+              user: null,
+              employee: null,
+              token: null,
+              isLoading: false,
+              twoFactorChallenge: null,
+              securityRequirement: null,
+              verifyTwoFactor: jest.fn(),
+              cancelTwoFactor: jest.fn(),
+              login: jest.fn(),
+              logout: jest.fn(),
+              refreshUser: jest.fn(),
+            }}
+          >
+            <InboxSuratCutiScreen />
+          </AuthContext.Provider>
+        </ThemeProvider>
+      );
+    });
+    await flushPromises();
+
+    expect(tree!.root.findAllByProps({ testID: "inbox-cuti-catat-btn" })).toHaveLength(0);
+    expect(tree!.root.findAllByProps({ testID: "inbox-cuti-approve-btn-101" })).toHaveLength(0);
+    expect(tree!.root.findAllByProps({ testID: "inbox-cuti-reject-btn-101" })).toHaveLength(0);
 
     await act(async () => {
       tree!.unmount();

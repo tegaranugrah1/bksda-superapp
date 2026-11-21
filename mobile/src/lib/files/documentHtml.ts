@@ -3,10 +3,19 @@ import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import { getSessionVersion } from '@/lib/auth/tokenStorage';
 import { assertFileSession } from './share';
+import {
+  escapeHtml,
+  SAFE_DOCUMENT_DATA_URL_RE,
+  safeBase64DocumentToBlob,
+  sanitizeDocumentFilename,
+} from './documentSanitize';
 
-export function escapeHtml(value: string): string {
-  return value.replace(/[&<>"']/g, char => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[char]!);
-}
+export {
+  escapeHtml,
+  SAFE_DOCUMENT_DATA_URL_RE,
+  safeBase64DocumentToBlob,
+  sanitizeDocumentFilename,
+};
 
 /** Escape text leaves before interpolating data into a trusted document template. */
 export function escapeDocumentData<T>(value: T): T {

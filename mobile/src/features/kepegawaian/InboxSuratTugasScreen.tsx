@@ -19,7 +19,12 @@ import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { BuatSuratTugasScreen } from "./BuatSuratTugasScreen";
-import { KepegawaianShell, KepegawaianTransitionView, useKepegawaianTheme } from "./KepegawaianShell";
+import {
+  KepegawaianShell,
+  KepegawaianTransitionView,
+  cleanSuratTugasMaksud,
+  useKepegawaianTheme,
+} from "./KepegawaianShell";
 import {
   extractSuratTugasDalamRangka,
   formatDateIndo,
@@ -32,24 +37,14 @@ import { useReverbRefresh } from "../../hooks/useReverbRefresh";
 import { usePermissions } from "../../lib/permissions";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { NotificationModal } from "../../components/ui/NotificationModal";
+import { getSessionVersion } from "@/lib/auth/tokenStorage";
+import {
+  SAFE_DOCUMENT_DATA_URL_RE,
+  safeBase64DocumentToBlob,
+  sanitizeDocumentFilename,
+} from "@/lib/files/documentSanitize";
 import { downloadAssignmentFile } from "@/lib/files/download";
-import { openFile, shareFile } from "@/lib/files/share";
-
-function base64DataUrlToBlob(dataUrl: string): Blob | null {
-  try {
-    const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/i);
-    if (!match || typeof atob !== "function" || typeof Blob === "undefined") return null;
-    const mimeType = match[1] || "application/pdf";
-    const binary = atob(match[2].replace(/\s+/g, ""));
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new Blob([bytes], { type: mimeType });
-  } catch {
-    return null;
-  }
-}
+import { assertFileSession, openFile, shareFile } from "@/lib/files/share";
 
 function formatPeriodeIndo(tglMulai?: string | null, tglSelesai?: string | null): string {
   if (!tglMulai) return "-";
@@ -76,21 +71,6 @@ function formatPeriodeIndo(tglMulai?: string | null, tglSelesai?: string | null)
     }
   }
   return `${formatDateIndo(startClean)} - ${formatDateIndo(endClean)}`;
-}
-
-function cleanMaksudTujuanSt(text?: string | null): string {
-  if (!text) return "";
-  let clean = String(text).split(/\r?\n/)[0].trim();
-  clean = clean
-    .split(/(?=;?\s*(?:Membuat\s+laporan|Segala\s+biaya|Sumber\s+dana|Biaya\s+yang\s+timbul))/i)[0]
-    .trim();
-  clean = clean
-    .replace(/[,;]?\s*selama\s+\d+.*$/i, "")
-    .replace(/[,;]?\s*selama\s+.*$/i, "")
-    .replace(/[,;]?\s*(?:terhitung\s+mulai|pada\s+tanggal|mulai\s+tanggal)\b.*$/i, "")
-    .replace(/[;,.\s]+$/, "")
-    .trim();
-  return clean;
 }
 
 function extractPersonilList(st: any): { name: string; nip: string }[] {
@@ -128,8 +108,6 @@ interface InboxSuratTugasScreenProps {
   onNavigateToModule?: (moduleKey: string) => void;
   embedded?: boolean;
   initialFilter?: InboxStFilter;
-  onDetailChange?: (hasDetail: boolean) => void;
-  closeDetailRef?: React.MutableRefObject<(() => void) | null>;
   refreshRef?: React.MutableRefObject<(() => void) | null>;
   onCountChange?: (count: number) => void;
 }
@@ -154,8 +132,6 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   onNavigateToModule,
   embedded = false,
   initialFilter = "all",
-  onDetailChange,
-  closeDetailRef,
   refreshRef,
   onCountChange,
 }) => {
@@ -217,6 +193,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     buttonText?: string;
   }>({ visible: false, title: "", message: "", variant: "info" });
   const docPreviewBlobUrlRef = React.useRef<string | null>(null);
+  const docViewSeqRef = React.useRef(0);
   const [docPreviewModal, setDocPreviewModal] = useState<{
     visible: boolean;
     loading: boolean;
@@ -245,6 +222,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   useEffect(() => revokeDocPreviewBlob, [revokeDocPreviewBlob]);
 
   const closeDocPreviewModal = React.useCallback(() => {
+    docViewSeqRef.current += 1;
     revokeDocPreviewBlob();
     setDocPreviewModal({
       visible: false,
@@ -267,6 +245,8 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
 
   const handleViewDoc = async () => {
     if (!selectedSt?.id) return;
+    const seq = ++docViewSeqRef.current;
+    const sessionVersion = getSessionVersion();
     const fallbackName = buildDocFilename();
     revokeDocPreviewBlob();
     setDocPreviewModal({
@@ -283,18 +263,19 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
       const res = await apiClient.get<any>(`/surat-tugas/${encodeURIComponent(selectedSt.id)}/download`, {
         params: { preview: 1 },
       });
+      if (seq !== docViewSeqRef.current || sessionVersion !== getSessionVersion()) return;
       const dataUrl = res.data?.data_url || res.data?.data?.data_url;
-      if (
-        typeof dataUrl !== "string" ||
-        !/^data:(application\/pdf|image\/(png|jpeg|webp));base64,[A-Za-z0-9+/=\r\n]+$/i.test(dataUrl)
-      ) {
+      if (typeof dataUrl !== "string" || !SAFE_DOCUMENT_DATA_URL_RE.test(dataUrl)) {
         throw new Error("Format dokumen pendukung tidak didukung.");
       }
-      const fileName = res.data?.file_name || res.data?.data?.file_name || fallbackName;
+      const fileName = sanitizeDocumentFilename(
+        res.data?.file_name || res.data?.data?.file_name,
+        fallbackName
+      );
       const mimeType = String(res.data?.mime_type || res.data?.data?.mime_type || "application/pdf");
       let blobUrl: string | null = null;
       if (Platform.OS === "web" && typeof URL !== "undefined") {
-        const blob = base64DataUrlToBlob(dataUrl);
+        const blob = safeBase64DocumentToBlob(dataUrl);
         if (blob) {
           blobUrl = URL.createObjectURL(blob);
           docPreviewBlobUrlRef.current = blobUrl;
@@ -310,6 +291,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         error: null,
       });
     } catch (err: any) {
+      if (seq !== docViewSeqRef.current || sessionVersion !== getSessionVersion()) return;
       setDocPreviewModal({
         visible: true,
         loading: false,
@@ -345,6 +327,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   const handleDownloadDoc = async () => {
     if (!selectedSt?.id) return;
     setIsDownloadingDoc(true);
+    const sessionVersion = getSessionVersion();
     const cleanFilename = buildDocFilename();
     try {
       if (Platform.OS === "web" && typeof document !== "undefined" && typeof URL !== "undefined") {
@@ -352,14 +335,18 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           const res = await apiClient.get<any>(`/surat-tugas/${encodeURIComponent(selectedSt.id)}/download`, {
             params: { preview: 1 },
           });
+          assertFileSession(sessionVersion);
           const dataUrl = res.data?.data_url || res.data?.data?.data_url;
           if (typeof dataUrl === "string") {
-            const blob = base64DataUrlToBlob(dataUrl);
+            const blob = safeBase64DocumentToBlob(dataUrl);
             if (blob) {
               const objectUrl = URL.createObjectURL(blob);
               const anchor = document.createElement("a");
               anchor.href = objectUrl;
-              anchor.download = res.data?.file_name || res.data?.data?.file_name || cleanFilename;
+              anchor.download = sanitizeDocumentFilename(
+                res.data?.file_name || res.data?.data?.file_name,
+                cleanFilename
+              );
               anchor.rel = "noopener";
               document.body.appendChild(anchor);
               anchor.click();
@@ -368,7 +355,8 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
               return;
             }
           }
-        } catch {
+        } catch (previewErr: any) {
+          if (previewErr?.kind === "session") throw previewErr;
           // Fall through to downloadAssignmentFile fallback below
         }
       }
@@ -386,7 +374,6 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         dialogTitle: cleanFilename,
       });
     } catch (err: any) {
-      console.error("Download doc error:", err);
       Alert.alert("Unduh Gagal", err?.message || "Gagal mengunduh dokumen dasar surat.");
     } finally {
       setIsDownloadingDoc(false);
@@ -406,7 +393,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
       (st.created_at ? new Date(st.created_at).toLocaleDateString("id-ID") : "2026");
     const personilArr = extractPersonilList(st);
     const titleStr =
-      cleanMaksudTujuanSt(st.nama_kegiatan || st.maksud_tujuan || st.kegiatan || st.perihal || st.title) || "-";
+      cleanSuratTugasMaksud(st.nama_kegiatan || st.maksud_tujuan || st.kegiatan || st.perihal || st.title) || "-";
     const tglMulai = st.tanggal_mulai?.split("T")[0];
     const tglSelesai = st.tanggal_selesai?.split("T")[0];
     const periodeStr = formatPeriodeIndo(tglMulai, tglSelesai);
@@ -497,21 +484,6 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
 
   useForegroundRefresh(fetchSuratTugas);
   useReverbRefresh(["admin:surat_tugas", "user"], fetchSuratTugas);
-
-  useEffect(() => {
-    onDetailChange?.(detailModalVisible);
-  }, [detailModalVisible, onDetailChange]);
-
-  useEffect(() => {
-    if (!closeDetailRef) return;
-    closeDetailRef.current = () => {
-      setBuilderModalVisible(false);
-      setDetailModalVisible(false);
-    };
-    return () => {
-      closeDetailRef.current = null;
-    };
-  }, [closeDetailRef]);
 
   useEffect(() => {
     if (!refreshRef) return;
@@ -620,7 +592,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         setConfirmModal((prev) => ({ ...prev, visible: false }));
         try {
           setActionBusyId(target.id);
-          await apiClient.put(`/surat-tugas/${target.id}/status`, { status: "rejected" });
+          await apiClient.put(`/surat-tugas/${encodeURIComponent(String(target.id))}/status`, { status: "rejected" });
           setDetailModalVisible(false);
           setNotifModal({ visible: true, title: "Berhasil", message: "Surat Tugas telah ditolak.", variant: "success" });
           fetchSuratTugas();
@@ -651,7 +623,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         setConfirmModal((prev) => ({ ...prev, visible: false }));
         try {
           setActionBusyId(target.id);
-          await apiClient.delete(`/surat-tugas/${target.id}`);
+          await apiClient.delete(`/surat-tugas/${encodeURIComponent(String(target.id))}`);
           setDetailModalVisible(false);
           setNotifModal({
             visible: true,
@@ -687,7 +659,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         setConfirmModal((prev) => ({ ...prev, visible: false }));
         try {
           setActionBusyId(target.id);
-          await apiClient.post(`/surat-tugas/${target.id}/restore`);
+          await apiClient.post(`/surat-tugas/${encodeURIComponent(String(target.id))}/restore`);
           setDetailModalVisible(false);
           setNotifModal({
             visible: true,
@@ -723,7 +695,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         setConfirmModal((prev) => ({ ...prev, visible: false }));
         try {
           setActionBusyId(target.id);
-          await apiClient.delete(`/surat-tugas/${target.id}/force`);
+          await apiClient.delete(`/surat-tugas/${encodeURIComponent(String(target.id))}/force`);
           setDetailModalVisible(false);
           setNotifModal({
             visible: true,
@@ -778,7 +750,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
       : { label: "Edit Surat Tugas", icon: "create-outline" as const };
 
     const maksudTujuan =
-      cleanMaksudTujuanSt(raw.maksud_tujuan || raw.kegiatan || selectedSt.title) || selectedSt.title || "-";
+      cleanSuratTugasMaksud(raw.maksud_tujuan || raw.kegiatan || selectedSt.title) || selectedSt.title || "-";
 
     const infoRows = [
       { icon: "calendar-outline" as const, label: "Periode Pelaksanaan", value: selectedSt.periode || "-" },
@@ -1333,6 +1305,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
               React.createElement("iframe", {
                 src: docPreviewModal.blobUrl,
                 title: docPreviewModal.fileName || "Dokumen Dasar Surat",
+                referrerPolicy: "no-referrer",
                 style: { width: "100%", height: "100%", border: "none", borderRadius: 10 },
               })
             ) : (

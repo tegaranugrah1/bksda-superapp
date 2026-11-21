@@ -10,7 +10,12 @@ import { ThemeProvider } from "@/theme/ThemeContext";
 import { apiClient } from "@/lib/api/client";
 import { shareFile } from "@/lib/files/share";
 import { generateSuratTugasPdfBlobWeb } from "../stPdfWebExport";
-import { buildA4PdfBytesFromJpegPages } from "../stPdfWebExport.web";
+import {
+  buildA4PdfBytesFromJpegPages,
+  sanitizePdfDomNode,
+  sanitizeScopedCss,
+} from "../stPdfWebExport.web";
+import { buildLampiranBedaHariHtml } from "../stBuilderHelpers";
 
 jest.setTimeout(30000);
 
@@ -54,6 +59,7 @@ jest.mock("@/lib/files/download", () => ({
 }));
 
 jest.mock("@/lib/files/share", () => ({
+  assertFileSession: jest.requireActual("@/lib/files/share").assertFileSession,
   openFile: jest.fn(),
   shareFile: jest.fn(),
 }));
@@ -583,5 +589,116 @@ describe("BuatSuratTugasScreen", () => {
     expect(pdfAscii).toContain("/MediaBox [0 0 595.28 841.89]");
     expect(pdfAscii).toContain("xref\n0 9\n");
     expect(pdfAscii).toContain("%%EOF\n");
+  });
+
+  it("escapes untrusted HTML in preview/lampiran, applies CSP for native PDF print, and sanitizes CSS/DOM", async () => {
+    mockRouteParams = {
+      editData: {
+        id: 601,
+        status: "pending",
+        nomor_surat: 'ST.<script>alert(1)</script>/2026',
+        template_snapshot: { configuration: { nomor_numbering_type: "naskah_auto" } },
+        maksud_tujuan: 'Patroli <img src=x onerror="alert(1)"> kawasan',
+        tempat_tujuan: 'Berau',
+        tanggal_mulai: "2026-11-10",
+        tanggal_selesai: "2026-11-10",
+        menimbang: [{ id: "m1", text: 'bahwa <script>alert(1)</script> kegiatan' }],
+        employees: [
+          { id: 999, nama_lengkap: 'Budi <b onmouseover=alert(1)>Test</b>', nip: "1985", jabatan: "Staf" },
+        ],
+      },
+    };
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <BuatSuratTugasScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} />
+        </ThemeProvider>
+      );
+    });
+
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-action-preview-btn" }).props.onPress();
+    });
+    const previewHtml = tree.root.findByType(DocumentHtmlView).props.html as string;
+    expect(previewHtml).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
+    expect(previewHtml).toMatch(/&lt;img Src=x Onerror=&quot;alert\(1\)&quot;&gt;/i);
+    expect(previewHtml).toContain("&lt;b onmouseover=alert(1)&gt;");
+    expect(previewHtml).not.toContain("<script>alert(1)</script>");
+    expect(previewHtml).not.toContain('onerror="alert(1)"');
+    expect(previewHtml).not.toContain("<b onmouseover=alert(1)>");
+
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-preview-save-btn" }).props.onPress();
+    });
+    await act(async () => {
+      tree.root.findByProps({ testID: "st-export-pdf-btn" }).props.onPress();
+    });
+    const printedHtml = (Print.printToFileAsync as jest.Mock).mock.calls.at(-1)?.[0]?.html as string;
+    expect(printedHtml).toContain("default-src 'none'");
+    expect(printedHtml).not.toContain("<script>alert(1)</script>");
+
+    const lampiranHtml = buildLampiranBedaHariHtml({
+      nomorSurat: "ST.<script>1</script>",
+      tanggalDokumen: "2026-11-10",
+      judulLampiran: '<img src=x onerror="x">',
+      selectedEmployees: [{ id: "1", name: "<svg onload=alert(1)>", nip: "1985", position: "<b>X</b>" }],
+      employeeDates: {},
+      employeeDepartures: { "1": "<iframe src=x>" },
+      showDepartureColumn: true,
+      defaultMulai: "2026-11-10",
+      defaultSelesai: "2026-11-10",
+      defaultKotaAsal: "Samarinda",
+      ttdNama: "<b>Kepala</b>",
+      ttdNip: "1974<script>",
+    });
+    expect(lampiranHtml).not.toContain("<script>");
+    expect(lampiranHtml).not.toContain("<svg");
+    expect(lampiranHtml).not.toContain("<iframe");
+    expect(lampiranHtml).toContain("&lt;svg onload=alert(1)&gt;");
+
+    const cleanedCss = sanitizeScopedCss('@import "https://evil.test/x.css"; body { width: expression(alert(1)); background: url("https://evil.test/b.png"); }');
+    expect(cleanedCss).not.toContain("@import");
+    expect(cleanedCss).not.toContain("expression(");
+    expect(cleanedCss).not.toContain("https://evil.test");
+
+    const forbiddenEl = { remove: jest.fn() };
+    const removedAttrs: string[] = [];
+    const updatedAttrs: Record<string, string> = {};
+    const imgNode = {
+      tagName: "IMG",
+      attributes: [
+        { name: "onerror", value: "alert(1)" },
+        { name: "src", value: "javascript:alert(1)" },
+        { name: "srcset", value: "https://evil.test/x 1x" },
+        { name: "style", value: "background:url(https://evil.test/x);color:red" },
+      ],
+      removeAttribute: (name: string) => removedAttrs.push(name),
+      setAttribute: (name: string, val: string) => {
+        updatedAttrs[name] = val;
+      },
+    };
+    const safeImgNode = {
+      tagName: "IMG",
+      attributes: [{ name: "src", value: "data:image/png;base64,iVBORw==" }],
+      removeAttribute: jest.fn(),
+      setAttribute: jest.fn(),
+    };
+    sanitizePdfDomNode({
+      tagName: "DIV",
+      attributes: [],
+      removeAttribute: jest.fn(),
+      setAttribute: jest.fn(),
+      querySelectorAll: (selector: string) => (selector === "*" ? [imgNode, safeImgNode] : [forbiddenEl]),
+    } as unknown as HTMLElement);
+    expect(forbiddenEl.remove).toHaveBeenCalled();
+    expect(removedAttrs).toEqual(["onerror", "src", "srcset"]);
+    expect(updatedAttrs.style).not.toContain("url(");
+    expect(safeImgNode.removeAttribute).not.toHaveBeenCalled();
+
+    act(() => {
+      tree.unmount();
+    });
   });
 });

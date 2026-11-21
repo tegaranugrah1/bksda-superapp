@@ -65,6 +65,21 @@ export function splitEmployeePlacement(emp: any): { unitName: string; resorName?
   return { unitName, resorName };
 }
 
+export function cleanSuratTugasMaksud(text?: string | null): string {
+  if (!text) return "";
+  let clean = String(text).split(/\r?\n/)[0].trim();
+  clean = clean
+    .split(/(?=;?\s*(?:Membuat\s+laporan|Segala\s+biaya|Sumber\s+dana|Biaya\s+yang\s+timbul))/i)[0]
+    .trim();
+  clean = clean
+    .replace(/[,;]?\s*selama\s+\d+.*$/i, "")
+    .replace(/[,;]?\s*selama\s+.*$/i, "")
+    .replace(/[,;]?\s*(?:terhitung\s+mulai|pada\s+tanggal|mulai\s+tanggal)\b.*$/i, "")
+    .replace(/[;,.\s]+$/, "")
+    .trim();
+  return clean;
+}
+
 const KEPEGAWAIAN_SURFACES: Record<"light" | "dark", Partial<ThemeColors>> = {
   light: {
     bgDark: "#eff6ff",

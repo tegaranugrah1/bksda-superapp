@@ -16,18 +16,7 @@ import { GlassCard } from "../../components/ui/GlassCard";
 import { apiClient } from "../../lib/api/client";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useReverbRefresh } from "../../hooks/useReverbRefresh";
-import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
-
-function cleanMaksudTujuan(text?: string | null): string {
-  if (!text) return "";
-  let clean = text.split("\n")[0].trim();
-  const parts = clean.split(/(?=Membuat laporan|Segala biaya)/i);
-  if (parts.length > 0) {
-    clean = parts[0].trim();
-  }
-  clean = clean.replace(/[,;]?\s*selama\s+.*$/i, "").trim().replace(/;$/, "").trim();
-  return clean || text;
-}
+import { KepegawaianShell, cleanSuratTugasMaksud, useKepegawaianTheme } from "./KepegawaianShell";
 
 interface KepegawaianDashboardScreenProps {
   navigation?: any;
@@ -108,7 +97,7 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
           setRecentActivities(
             d.recent_activities.map((item: any, index: number) => ({
               id: String(item.id || `act-${index}`),
-              title: cleanMaksudTujuan(item.title || "Melaksanakan Perjalanan Dinas"),
+              title: cleanSuratTugasMaksud(item.title) || item.title || "Melaksanakan Perjalanan Dinas",
               status: item.status || "DITERBITKAN",
               location: item.tempat_tujuan || "Kalimantan Timur",
               rawItem: item,

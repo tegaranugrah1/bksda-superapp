@@ -52,6 +52,17 @@ describe('file share helpers', () => {
     });
   });
 
+  it('strips leading dot-traversal and control characters from shared filenames', async () => {
+    await shareFile({
+      localUri: 'file:///cache/surat-tugas.pdf',
+      filename: '...',
+    });
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(
+      expect.stringMatching(/^file:\/\/\/cache\/share\/surat-tugas-\d+-\d+\.pdf$/),
+      expect.any(Object)
+    );
+  });
+
   it('throws a friendly missing-file error before sharing', async () => {
     (FileSystem.getInfoAsync as jest.Mock).mockResolvedValue({
       exists: false,

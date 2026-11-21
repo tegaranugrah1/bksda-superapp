@@ -2,6 +2,7 @@ import * as FileSystem from 'expo-file-system/legacy';
 import * as Sharing from 'expo-sharing';
 import { Linking, Platform } from 'react-native';
 import { getSessionVersion } from '@/lib/auth/tokenStorage';
+import { sanitizeDocumentFilename } from './documentSanitize';
 
 export type FileShareErrorKind = 'missing' | 'share_unavailable' | 'open_unavailable' | 'unknown' | 'session';
 
@@ -47,10 +48,7 @@ async function ensureLocalFile(localUri: string) {
 }
 
 function sanitizeShareFilename(filename: string): string {
-  return filename
-    .trim()
-    .replace(/[\\/:*?"<>|]+/g, '-')
-    .replace(/\s+/g, '_') || `surat-tugas-${Date.now()}-${++shareId}.pdf`;
+  return sanitizeDocumentFilename(filename, `surat-tugas-${Date.now()}-${++shareId}.pdf`, '_');
 }
 
 async function copyToShareableFile(localUri: string, filename?: string): Promise<string> {

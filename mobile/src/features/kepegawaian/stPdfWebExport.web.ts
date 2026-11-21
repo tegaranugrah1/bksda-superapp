@@ -108,14 +108,57 @@ export function buildA4PdfBytesFromJpegPages(pages: PdfJpegPageInput[]): Uint8Ar
   return merged;
 }
 
+const FORBIDDEN_PDF_TAGS =
+  "script, iframe, object, embed, link, meta, base, form, svg, math, style, template, audio, video";
+const SAFE_PDF_IMG_SRC_RE = /^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/=\r\n]+$/i;
+
+export function sanitizeScopedCss(rawCss: string): string {
+  return rawCss
+    .replace(/@import\b[^;]*(?:;|$)/gi, "")
+    .replace(/expression\s*\([^)]*\)/gi, "none")
+    .replace(/url\(\s*(?!['"]?data:image\/(?:png|jpeg|gif|webp);base64,)[^)]*\)/gi, "none")
+    .replace(/html\s*,\s*body\s*\{[^}]*\}/gi, "")
+    .replace(/\*\s*\{/g, `#${CONTAINER_ID} * {`);
+}
+
+export function sanitizePdfDomNode(root: HTMLElement): void {
+  if (!root) return;
+  Array.from(root.querySelectorAll?.(FORBIDDEN_PDF_TAGS) || []).forEach((el) => el.remove());
+
+  const elements: Element[] = [
+    root,
+    ...Array.from(root.querySelectorAll?.("*") || []),
+  ];
+  for (const el of elements) {
+    const tag = String(el.tagName || "").toLowerCase();
+    for (const attr of Array.from(el.attributes || [])) {
+      const name = attr.name.toLowerCase();
+      if (
+        name.startsWith("on") ||
+        name === "srcdoc" ||
+        name === "formaction" ||
+        name === "srcset" ||
+        name === "poster" ||
+        name === "background"
+      ) {
+        el.removeAttribute(attr.name);
+      } else if (name === "src" || name === "href" || name === "xlink:href") {
+        const allowImg = tag === "img" && name === "src" && SAFE_PDF_IMG_SRC_RE.test(attr.value.trim());
+        if (!allowImg) el.removeAttribute(attr.name);
+      } else if (name === "style") {
+        const cleanedStyle = attr.value.replace(/url\([^)]*\)|expression\([^)]*\)|@import\b[^;]*/gi, "");
+        if (cleanedStyle !== attr.value) el.setAttribute(attr.name, cleanedStyle);
+      }
+    }
+  }
+}
+
 function buildScopedStyles(parsedDoc: Document): string {
   const rawCss = Array.from(parsedDoc.querySelectorAll("style"))
     .map((styleEl) => styleEl.textContent || "")
     .join("\n");
 
-  return rawCss
-    .replace(/html\s*,\s*body\s*\{[^}]*\}/gi, "")
-    .replace(/\*\s*\{/g, `#${CONTAINER_ID} * {`);
+  return sanitizeScopedCss(rawCss);
 }
 
 async function waitForImages(root: HTMLElement): Promise<void> {
@@ -165,6 +208,7 @@ export async function generateSuratTugasPdfBlobWeb(html: string): Promise<Blob |
 
   if (pageCards.length > 0) {
     for (const card of pageCards) {
+      sanitizePdfDomNode(card as HTMLElement);
       const imported = document.importNode(card, true) as HTMLElement;
       imported.style.boxShadow = "none";
       imported.style.margin = "0";
@@ -172,6 +216,7 @@ export async function generateSuratTugasPdfBlobWeb(html: string): Promise<Blob |
       captureTargets.push(imported);
     }
   } else {
+    sanitizePdfDomNode(parsedDoc.body);
     const fallbackPage = document.createElement("div");
     fallbackPage.style.width = "210mm";
     fallbackPage.style.background = "#ffffff";

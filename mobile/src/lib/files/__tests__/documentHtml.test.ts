@@ -1,4 +1,11 @@
-import { escapeDocumentData, safeDocumentImage, protectDocumentHtml, printDocument } from '../documentHtml';
+import {
+  escapeDocumentData,
+  protectDocumentHtml,
+  printDocument,
+  safeBase64DocumentToBlob,
+  safeDocumentImage,
+  sanitizeDocumentFilename,
+} from '../documentHtml';
 import * as Print from 'expo-print';
 import * as Sharing from 'expo-sharing';
 import * as FileSystem from 'expo-file-system/legacy';
@@ -17,6 +24,14 @@ it('keeps document text as text and rejects executable image URLs', () => {
   expect(safeDocumentImage('data:image/svg+xml,<svg onload="alert(1)"/>')).toBe('');
   expect(safeDocumentImage('https://images.example.test/photo.png')).toBe('https://images.example.test/photo.png');
   expect(protectDocumentHtml('<html><head></head></html>')).toContain("default-src 'none'");
+  expect(safeBase64DocumentToBlob('data:text/html;base64,PHNjcmlwdD4=')).toBeNull();
+  expect(safeBase64DocumentToBlob('data:image/svg+xml;base64,PHN2Zz4=')).toBeNull();
+  const validPdfBlob = safeBase64DocumentToBlob('data:application/pdf;base64,JVBERi0xLjQ=');
+  expect(validPdfBlob).toBeInstanceOf(Blob);
+  expect(validPdfBlob?.type).toBe('application/pdf');
+  expect(sanitizeDocumentFilename('../evil\n.pdf')).toBe('-evil.pdf');
+  expect(sanitizeDocumentFilename('../evil  name\n.pdf')).toBe('-evil name.pdf');
+  expect(sanitizeDocumentFilename('..', 'fallback.pdf')).toBe('fallback.pdf');
 });
 it('exports a real native PDF with a matching MIME type', async () => {
   (Print.printToFileAsync as jest.Mock).mockResolvedValue({ uri: 'file:///cache/dummy.pdf' });

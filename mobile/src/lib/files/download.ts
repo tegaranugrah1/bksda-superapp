@@ -5,6 +5,7 @@ import { notifySession } from '@/lib/auth/sessionEvents';
 import { getToken, clearToken, getSessionVersion } from '@/lib/auth/tokenStorage';
 import { config } from '@/lib/api/config';
 import { resolveBmnMediaUrl } from './bmnMedia';
+import { sanitizeDocumentFilename } from './documentSanitize';
 import { AssignmentListMode } from '@/features/surat-tugas/types';
 
 export type DownloadStorage = 'cache' | 'document';
@@ -61,13 +62,7 @@ function buildApiUrl(endpoint: string) {
 }
 
 function sanitizeFilename(filename?: string | null) {
-  const fallback = 'surat-tugas.pdf';
-  const cleaned = (filename || fallback)
-    .trim()
-    .replace(/[\\/:*?"<>|]+/g, '-')
-    .replace(/\s+/g, ' ');
-
-  return cleaned || fallback;
+  return sanitizeDocumentFilename(filename, 'surat-tugas.pdf');
 }
 
 function getBaseDirectory(storage: DownloadStorage) {

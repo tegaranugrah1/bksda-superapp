@@ -2,6 +2,7 @@
  * Shared pure helpers for Mobile ST Builder achieving functional parity with Web ST Builder
  * (PM / buruh tenaga lapangan, Web task types & diktum builder, Beda Hari, PLH, HTML lampiran).
  */
+import { escapeHtml } from "../../lib/files/documentSanitize";
 
 export interface BuilderEmployee {
   id: string;
@@ -740,8 +741,8 @@ function formatLampiranDateRangeHtml(mulai?: string, selesai?: string): string {
   if (!mulai && !selesai) return "...";
   const s = mulai || selesai || "";
   const e = selesai || mulai || "";
-  if (s === e) return formatDateIndoFull(s);
-  return `${formatDateIndoFull(s)}<br/>s/d ${formatDateIndoFull(e)}`;
+  if (s === e) return escapeHtml(formatDateIndoFull(s));
+  return `${escapeHtml(formatDateIndoFull(s))}<br/>s/d ${escapeHtml(formatDateIndoFull(e))}`;
 }
 
 export function buildLampiranBedaHariHtml(params: {
@@ -777,10 +778,10 @@ export function buildLampiranBedaHariHtml(params: {
               <tr>
                 <td style="border:1px solid #000;padding:4px 5px;text-align:center;">${idx + 1}.</td>
                 <td style="border:1px solid #000;padding:4px 5px;">
-                  <b>${empName}</b>${empNip ? `<br/><span style="white-space:nowrap;">${empNip}</span>` : ""}
+                  <b>${escapeHtml(empName)}</b>${empNip ? `<br/><span style="white-space:nowrap;">${escapeHtml(empNip)}</span>` : ""}
                 </td>
-                <td style="border:1px solid #000;padding:4px 5px;">${emp.jabatan || emp.position || "-"}</td>
-                ${params.showDepartureColumn ? `<td style="border:1px solid #000;padding:4px 5px;text-align:center;">${departure}</td>` : ""}
+                <td style="border:1px solid #000;padding:4px 5px;">${escapeHtml(emp.jabatan || emp.position || "-")}</td>
+                ${params.showDepartureColumn ? `<td style="border:1px solid #000;padding:4px 5px;text-align:center;">${escapeHtml(departure)}</td>` : ""}
                 <td style="border:1px solid #000;padding:4px 5px;text-align:center;font-size:10pt;">${formatLampiranDateRangeHtml(range.mulai, range.selesai)}</td>
               </tr>`;
           })
@@ -792,11 +793,11 @@ export function buildLampiranBedaHariHtml(params: {
       <div style="margin-left: 7.3cm; margin-bottom: 12px;">
         <p style="margin: 0;">Lampiran Surat Tugas Kepala Balai</p>
         <table style="border-collapse: collapse; margin-top: 2px;">
-          <tr><td style="width:60px;padding:1px 12px 1px 0;">Nomor</td><td>:</td><td style="padding-left:8px;">${params.nomorSurat}</td></tr>
-          <tr><td style="padding:1px 12px 1px 0;">Tanggal</td><td>:</td><td style="padding-left:8px;">${formatDateIndoFull(params.tanggalDokumen)}</td></tr>
+          <tr><td style="width:60px;padding:1px 12px 1px 0;">Nomor</td><td>:</td><td style="padding-left:8px;">${escapeHtml(params.nomorSurat)}</td></tr>
+          <tr><td style="padding:1px 12px 1px 0;">Tanggal</td><td>:</td><td style="padding-left:8px;">${escapeHtml(formatDateIndoFull(params.tanggalDokumen))}</td></tr>
         </table>
       </div>
-      <p style="text-align:center;font-weight:bold;font-size:12pt;margin:0 0 10px;">${params.judulLampiran || "DAFTAR PEGAWAI MENGIKUTI PATROLI"}</p>
+      <p style="text-align:center;font-weight:bold;font-size:12pt;margin:0 0 10px;">${escapeHtml(params.judulLampiran || "DAFTAR PEGAWAI MENGIKUTI PATROLI")}</p>
       <table style="width:100%;border-collapse:collapse;table-layout:fixed;font-size:10.5pt;">
         <thead>
           <tr>
@@ -813,8 +814,8 @@ export function buildLampiranBedaHariHtml(params: {
         <div class="sig-inner">
           <div class="sig-text">Kepala Balai,</div>
           <div class="ttd-placeholder">\${ttd_pengirim}</div>
-          <div class="sig-name">${params.ttdNama}</div>
-          <div class="sig-nip">NIP. ${params.ttdNip}</div>
+          <div class="sig-name">${escapeHtml(params.ttdNama)}</div>
+          <div class="sig-nip">NIP. ${escapeHtml(params.ttdNip)}</div>
         </div>
       </div>
   `;
@@ -844,15 +845,6 @@ export function buildSuratTugasFilename(
   return `ST_${safeNumber}_${safeKegiatan}.${safeExt}`;
 }
 
-function escapeWordHtml(value: string): string {
-  return String(value || "")
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/'/g, "&#39;");
-}
-
 const SAFE_WORD_DATA_IMG = /^data:image\/(?:png|jpe?g|gif|webp|bmp);base64,/i;
 
 export function buildOfficialBksdaSuratTugasWordMhtml(params: {
@@ -877,7 +869,7 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
   defaultKotaAsal?: string;
 }): string {
   const kopImgHtml = SAFE_WORD_DATA_IMG.test(params.headerImageDataUrl.trim())
-    ? `<img src="${escapeWordHtml(params.headerImageDataUrl.trim())}" alt="Kop Surat" width="716" style="width: 189.4mm; max-width: 189.4mm; height: auto; display: block;">`
+    ? `<img src="${escapeHtml(params.headerImageDataUrl.trim())}" alt="Kop Surat" width="716" style="width: 189.4mm; max-width: 189.4mm; height: auto; display: block;">`
     : "";
 
   const menimbangRows = params.menimbangItems
@@ -885,7 +877,7 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
       (m, idx) => `
       <tr>
         <td style="width: 24px; vertical-align: top; padding: 1px 0;">${String.fromCharCode(97 + idx)}.</td>
-        <td style="vertical-align: top; padding: 1px 0; text-align: justify;">${escapeWordHtml(m.text || "...")}</td>
+        <td style="vertical-align: top; padding: 1px 0; text-align: justify;">${escapeHtml(m.text || "...")}</td>
       </tr>`
     )
     .join("");
@@ -895,7 +887,7 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
       (d, idx) => `
       <tr>
         <td style="width: 24px; vertical-align: top; padding: 1px 0;">${idx + 1}.</td>
-        <td style="vertical-align: top; padding: 1px 0; text-align: justify;">${escapeWordHtml(d.text || "...")}</td>
+        <td style="vertical-align: top; padding: 1px 0; text-align: justify;">${escapeHtml(d.text || "...")}</td>
       </tr>`
     )
     .join("");
@@ -916,17 +908,17 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
             <tr>
               <td style="width: 75px; padding: 1px 0;">Nama</td>
               <td style="width: 12px; padding: 1px 0;">:</td>
-              <td style="font-weight: bold; padding: 1px 0;">${escapeWordHtml(namaVal)}</td>
+              <td style="font-weight: bold; padding: 1px 0;">${escapeHtml(namaVal)}</td>
             </tr>
             <tr>
               <td style="padding: 1px 0;">NIP</td>
               <td style="padding: 1px 0;">:</td>
-              <td style="padding: 1px 0;">${escapeWordHtml(nipVal)}</td>
+              <td style="padding: 1px 0;">${escapeHtml(nipVal)}</td>
             </tr>
             <tr>
               <td style="padding: 1px 0;">Jabatan</td>
               <td style="padding: 1px 0;">:</td>
-              <td style="padding: 1px 0;">${escapeWordHtml(jabVal)}</td>
+              <td style="padding: 1px 0;">${escapeHtml(jabVal)}</td>
             </tr>
           </table>
         </td>
@@ -939,7 +931,7 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
       (u, idx) => `
       <tr>
         <td style="width: 24px; vertical-align: top; padding: 1px 0;">${idx + 1}.</td>
-        <td style="vertical-align: top; padding: 1px 0; text-align: justify;">${escapeWordHtml(u.text || "...")}</td>
+        <td style="vertical-align: top; padding: 1px 0; text-align: justify;">${escapeHtml(u.text || "...")}</td>
       </tr>`
     )
     .join("");
@@ -954,7 +946,7 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
           <table style="border-collapse: collapse; width: 100%;">
             ${listTembusan
               .map(
-                (t, idx) => `<tr>${listTembusan.length > 1 ? `<td style="width: 20px; vertical-align: top; padding: 1px 0;">${idx + 1}.</td>` : ""}<td style="vertical-align: top; padding: 1px 0;">${escapeWordHtml(t)}</td></tr>`
+                (t, idx) => `<tr>${listTembusan.length > 1 ? `<td style="width: 20px; vertical-align: top; padding: 1px 0;">${idx + 1}.</td>` : ""}<td style="vertical-align: top; padding: 1px 0;">${escapeHtml(t)}</td></tr>`
               )
               .join("")}
           </table>
@@ -963,11 +955,11 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
 
   const sigBlockHtml = `
     <div style="text-align: left;">
-      <p style="margin: 0; font-size: 11pt;">${escapeWordHtml(params.kotaDokumen || params.defaultKotaAsal || "Samarinda")}, ${escapeWordHtml(formatDateIndoFull(params.tanggalDokumen))}</p>
+      <p style="margin: 0; font-size: 11pt;">${escapeHtml(params.kotaDokumen || params.defaultKotaAsal || "Samarinda")}, ${escapeHtml(formatDateIndoFull(params.tanggalDokumen))}</p>
       <p style="margin: 0; font-size: 11pt;">Kepala Balai,</p>
       <p style="margin: 45pt 0 45pt 35pt; color: #94a3b8; font-size: 9pt; font-family: 'Bookman Old Style', serif;">\${ttd_pengirim}</p>
-      <p style="margin: 0; font-weight: bold; font-size: 11pt;">${escapeWordHtml(params.ttdNama)}</p>
-      <p style="margin: 2px 0 0; font-size: 10pt;">NIP. ${escapeWordHtml(params.ttdNip)}</p>
+      <p style="margin: 0; font-weight: bold; font-size: 11pt;">${escapeHtml(params.ttdNama)}</p>
+      <p style="margin: 2px 0 0; font-size: 10pt;">NIP. ${escapeHtml(params.ttdNip)}</p>
     </div>`;
 
   let lampiranSection = "";
@@ -994,14 +986,14 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
                 !r.mulai && !r.selesai
                   ? "..."
                   : (r.mulai || r.selesai) === (r.selesai || r.mulai)
-                  ? escapeWordHtml(formatDateIndoFull(r.mulai || r.selesai))
-                  : `${escapeWordHtml(formatDateIndoFull(r.mulai))}<br/>s/d ${escapeWordHtml(formatDateIndoFull(r.selesai))}`;
+                  ? escapeHtml(formatDateIndoFull(r.mulai || r.selesai))
+                  : `${escapeHtml(formatDateIndoFull(r.mulai))}<br/>s/d ${escapeHtml(formatDateIndoFull(r.selesai))}`;
               return `
                 <tr>
                   <td style="border:1px solid #000;padding:4px 5px;text-align:center;">${idx + 1}.</td>
-                  <td style="border:1px solid #000;padding:4px 5px;"><b>${escapeWordHtml(empName)}</b>${empNip ? `<br/>${escapeWordHtml(empNip)}` : ""}</td>
-                  <td style="border:1px solid #000;padding:4px 5px;">${escapeWordHtml(emp.jabatan || emp.position || "-")}</td>
-                  ${showDep ? `<td style="border:1px solid #000;padding:4px 5px;text-align:center;">${escapeWordHtml(dep)}</td>` : ""}
+                  <td style="border:1px solid #000;padding:4px 5px;"><b>${escapeHtml(empName)}</b>${empNip ? `<br/>${escapeHtml(empNip)}` : ""}</td>
+                  <td style="border:1px solid #000;padding:4px 5px;">${escapeHtml(emp.jabatan || emp.position || "-")}</td>
+                  ${showDep ? `<td style="border:1px solid #000;padding:4px 5px;text-align:center;">${escapeHtml(dep)}</td>` : ""}
                   <td style="border:1px solid #000;padding:4px 5px;text-align:center;font-size:10pt;">${dateRange}</td>
                 </tr>`;
             })
@@ -1014,11 +1006,11 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
           <div style="margin-left: 7.3cm; margin-bottom: 12px;">
             <p style="margin: 0;">Lampiran Surat Tugas Kepala Balai</p>
             <table style="border-collapse: collapse; margin-top: 2px;">
-              <tr><td style="width:60px;padding:1px 12px 1px 0;">Nomor</td><td>:</td><td style="padding-left:8px;">${escapeWordHtml(params.nomorSurat)}</td></tr>
-              <tr><td style="padding:1px 12px 1px 0;">Tanggal</td><td>:</td><td style="padding-left:8px;">${escapeWordHtml(formatDateIndoFull(params.tanggalDokumen))}</td></tr>
+              <tr><td style="width:60px;padding:1px 12px 1px 0;">Nomor</td><td>:</td><td style="padding-left:8px;">${escapeHtml(params.nomorSurat)}</td></tr>
+              <tr><td style="padding:1px 12px 1px 0;">Tanggal</td><td>:</td><td style="padding-left:8px;">${escapeHtml(formatDateIndoFull(params.tanggalDokumen))}</td></tr>
             </table>
           </div>
-          <p style="text-align:center;font-weight:bold;font-size:12pt;margin:0 0 10px;">${escapeWordHtml(params.judulLampiranBedaHari || "DAFTAR PEGAWAI MENGIKUTI PATROLI")}</p>
+          <p style="text-align:center;font-weight:bold;font-size:12pt;margin:0 0 10px;">${escapeHtml(params.judulLampiranBedaHari || "DAFTAR PEGAWAI MENGIKUTI PATROLI")}</p>
           <table class="lampiran-table">
             <thead>
               <tr>
@@ -1037,8 +1029,8 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
               <td style="width: 58%; vertical-align: top; text-align: left; border: none; padding: 26pt 0 0 10pt;">
                 <p style="margin: 0; font-size: 11pt;">Kepala Balai,</p>
                 <p style="margin: 45pt 0 45pt 35pt; color: #94a3b8; font-size: 9pt; font-family: 'Bookman Old Style', serif;">\${ttd_pengirim}</p>
-                <p style="margin: 0; font-weight: bold; font-size: 11pt;">${escapeWordHtml(params.ttdNama)}</p>
-                <p style="margin: 2px 0 0; font-size: 10pt;">NIP. ${escapeWordHtml(params.ttdNip)}</p>
+                <p style="margin: 0; font-weight: bold; font-size: 11pt;">${escapeHtml(params.ttdNama)}</p>
+                <p style="margin: 2px 0 0; font-size: 10pt;">NIP. ${escapeHtml(params.ttdNip)}</p>
               </td>
             </tr>
           </table>
@@ -1051,7 +1043,7 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
   const bodyContentHtml = `
     <div style="text-align: center; margin: 12px 0;">
       <p style="font-size: 11pt; font-weight: bold; margin: 0 0 2px; text-transform: uppercase; letter-spacing: 1px;">SURAT TUGAS</p>
-      <p style="font-size: 11pt; margin: 0;">Nomor : ${escapeWordHtml(params.nomorSurat)}</p>
+      <p style="font-size: 11pt; margin: 0;">Nomor : ${escapeHtml(params.nomorSurat)}</p>
     </div>
     <p style="text-align: center; font-weight: bold; margin: 12px 0 4px;">KEPALA BALAI,</p>
     <table>
@@ -1105,7 +1097,7 @@ Content-Type: text/html; charset="utf-8"
       xmlns="http://www.w3.org/TR/REC-html40">
 <head>
   <meta charset="utf-8">
-  <title>${escapeWordHtml(docTitle)}</title>
+  <title>${escapeHtml(docTitle)}</title>
   <!--[if gte mso 9]>
   <xml>
     <w:WordDocument>

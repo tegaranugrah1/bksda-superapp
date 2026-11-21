@@ -2,27 +2,8 @@ import React, { useState } from "react";
 import { Alert, Platform } from "react-native";
 import { apiClient } from "@/lib/api/client";
 import type { LeaveRequestPrintData } from "@/components/FormulirCutiPrintModal";
+import { safeBase64DocumentToBlob } from "@/lib/files/documentSanitize";
 import type { PortalLeaveScanState } from "./portalViewTypes";
-
-function base64DataUrlToBlobUrl(dataUrl: string): string | null {
-  try {
-    if (typeof atob !== "function" || typeof URL === "undefined" || typeof Blob === "undefined") {
-      return null;
-    }
-    const parts = dataUrl.split(",");
-    if (parts.length < 2) return null;
-    const mimeMatch = parts[0].match(/:(.*?);/);
-    const mime = mimeMatch ? mimeMatch[1] : "application/pdf";
-    const binary = atob(parts[1]);
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return URL.createObjectURL(new Blob([bytes], { type: mime }));
-  } catch {
-    return null;
-  }
-}
 
 interface UsePortalLeaveActionsOptions {
   fetchMyLeaveRequests?: () => void;
@@ -93,10 +74,11 @@ export function usePortalLeaveActions({
       }
       const serverName = response.data?.file_name || response.data?.data?.file_name || fileName;
       const mimeType = String(response.data?.mime_type || response.data?.data?.mime_type || "application/pdf");
-      const blobUrl =
-        Platform.OS === "web" && typeof dataUrl === "string" && dataUrl.startsWith("data:")
-          ? base64DataUrlToBlobUrl(dataUrl)
+      const blob =
+        Platform.OS === "web" && typeof URL !== "undefined"
+          ? safeBase64DocumentToBlob(dataUrl)
           : null;
+      const blobUrl = blob ? URL.createObjectURL(blob) : null;
 
       scanBlobUrl.current = blobUrl;
       setLeaveScanModal({

@@ -307,7 +307,12 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
       </ScrollView>
 
       {/* Modal Picker for PANGKAT/GOLONGAN */}
-      <Modal visible={pangkatModalVisible} animationType="slide" transparent>
+      <Modal
+        visible={pangkatModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setPangkatModalVisible(false)}
+      >
         <View style={styles.modalOverlay}>
           <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
             <View style={styles.modalHeader}>
@@ -361,7 +366,12 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
       </Modal>
 
       {/* Modal Picker for PENEMPATAN SATKER */}
-      <Modal visible={satkerModalVisible} animationType="slide" transparent>
+      <Modal
+        visible={satkerModalVisible}
+        animationType="slide"
+        transparent
+        onRequestClose={() => setSatkerModalVisible(false)}
+      >
         <View style={styles.modalOverlay}>
           <GlassCard style={[styles.modalContent, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
             <View style={styles.modalHeader}>

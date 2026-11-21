@@ -127,6 +127,7 @@ export function PortalLeaveScanModal({
               React.createElement("iframe", {
                 src: leaveScanModal.blobUrl,
                 title: leaveScanModal.title,
+                referrerPolicy: "no-referrer",
                 style: { width: "100%", height: "100%", border: "none", borderRadius: r.radius.inner },
               })
             ) : (

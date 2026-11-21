@@ -264,7 +264,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           style: "destructive",
           onPress: async () => {
             try {
-              await apiClient.delete(`/kepegawaian/employees/${emp.id}`);
+              await apiClient.delete(`/kepegawaian/employees/${encodeURIComponent(String(emp.id))}`);
               await fetchEmployeeData();
               Alert.alert("Berhasil", `Data pegawai ${emp.name} telah dipindahkan ke Data Terhapus.`);
             } catch (err: any) {
@@ -286,7 +286,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           text: "Pulihkan",
           onPress: async () => {
             try {
-              await apiClient.post(`/kepegawaian/employees/${emp.id}/restore`);
+              await apiClient.post(`/kepegawaian/employees/${encodeURIComponent(String(emp.id))}/restore`);
               await fetchEmployeeData();
               Alert.alert("Berhasil", `Data pegawai ${emp.name} berhasil dipulihkan.`);
             } catch (err: any) {
@@ -309,7 +309,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           style: "destructive",
           onPress: async () => {
             try {
-              await apiClient.delete(`/kepegawaian/employees/${emp.id}/force`);
+              await apiClient.delete(`/kepegawaian/employees/${encodeURIComponent(String(emp.id))}/force`);
               await fetchEmployeeData();
               Alert.alert("Berhasil", `Data pegawai ${emp.name} berhasil dihapus permanen.`);
             } catch (err: any) {

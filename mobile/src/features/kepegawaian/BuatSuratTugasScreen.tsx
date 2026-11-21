@@ -23,8 +23,14 @@ import { HEADER_NEW_BASE64 } from "../../assets/headerNewBase64";
 import { RADIUS } from "../../theme";
 import { KepegawaianShell, KepegawaianTransitionView, useKepegawaianTheme } from "./KepegawaianShell";
 import { apiClient } from "../../lib/api/client";
+import {
+  SAFE_DOCUMENT_DATA_URL_RE,
+  escapeHtml,
+  safeBase64DocumentToBlob,
+} from "../../lib/files/documentSanitize";
+import { protectDocumentHtml } from "../../lib/files/documentHtml";
 import { downloadAssignmentFile } from "../../lib/files/download";
-import { openFile, shareFile } from "../../lib/files/share";
+import { assertFileSession, openFile, shareFile } from "../../lib/files/share";
 import { getSessionVersion } from "../../lib/auth/tokenStorage";
 import { generateSuratTugasPdfBlobWeb } from "./stPdfWebExport";
 import {
@@ -75,22 +81,6 @@ const TEMBUSAN_PRESETS = [
 ] as const;
 
 type BuilderSectionKey = "nomor" | "menimbang" | "dasar" | "kegiatan" | "untuk" | "tembusan_ttd";
-
-function base64DataUrlToBlob(dataUrl: string): Blob | null {
-  try {
-    const match = dataUrl.match(/^data:([^;]+);base64,(.+)$/i);
-    if (!match || typeof atob !== "function" || typeof Blob === "undefined") return null;
-    const mimeType = match[1] || "application/pdf";
-    const binary = atob(match[2].replace(/\s+/g, ""));
-    const bytes = new Uint8Array(binary.length);
-    for (let i = 0; i < binary.length; i += 1) {
-      bytes[i] = binary.charCodeAt(i);
-    }
-    return new Blob([bytes], { type: mimeType });
-  } catch {
-    return null;
-  }
-}
 
 function parseStoredUntukState(rawUntuk: any[]): {
   customItems: { id: string; text: string }[];
@@ -343,20 +333,14 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   const [allEmployees, setAllEmployees] = useState<Employee[]>([]);
   const [selectedEmployees, setSelectedEmployees] = useState<Employee[]>([]);
   const [employeeLoadError, setEmployeeLoadError] = useState<string | null>(null);
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [_isSearching, setIsSearching] = useState(false);
 
   // STEP 2: DETAIL PERJALANAN DINAS
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [_maksudKegiatan, _setMaksudKegiatan] = useState("");
   const [tanggalMulai, setTanggalMulai] = useState(new Date().toISOString().substring(0, 10));
   const [tanggalSelesai, setTanggalSelesai] = useState(new Date().toISOString().substring(0, 10));
   const [keterangan, setKeterangan] = useState("");
   const [sumberDana, setSumberDana] = useState("dipa");
   const [sumberDanaOther, setSumberDanaOther] = useState("");
   const [namaPlh, setNamaPlh] = useState("");
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const [_selectedFileName, _setSelectedFileName] = useState("");
   const [activeDatePicker, setActiveDatePicker] = useState<{
     kind: "mulai" | "selesai" | "single" | "dokumen" | "emp_mulai" | "emp_selesai";
     empId?: string;
@@ -401,6 +385,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
 
   // BASE DOCUMENT PREVIEW MODAL (DASAR PENGUATAN)
   const baseDocBlobUrlRef = React.useRef<string | null>(null);
+  const baseDocSeqRef = React.useRef(0);
   const [baseDocModal, setBaseDocModal] = useState<{
     visible: boolean;
     loading: boolean;
@@ -429,6 +414,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   useEffect(() => revokeBaseDocBlob, [revokeBaseDocBlob]);
 
   const closeBaseDocModal = React.useCallback(() => {
+    baseDocSeqRef.current += 1;
     revokeBaseDocBlob();
     setBaseDocModal({
       visible: false,
@@ -1140,9 +1126,9 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
 
     const fetchFullSt = async () => {
       try {
-        const res = await apiClient.get(`/surat-tugas/${editData.id}`);
+        const res = await apiClient.get(`/surat-tugas/${encodeURIComponent(String(editData.id))}`);
         const full = res.data?.data || res.data;
-        if (full) hydrateFromLetterData(full, true);
+        if (full && typeof full === "object" && !Array.isArray(full)) hydrateFromLetterData(full, true);
       } catch {
         // use local editData state fallback
       }
@@ -1270,6 +1256,8 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   const handleViewBaseDoc = async () => {
     const targetId = editId || (editData?.id ? String(editData.id) : "");
     if (!targetId) return;
+    const seq = ++baseDocSeqRef.current;
+    const sessionVersion = getSessionVersion();
     const fallbackName = `Dokumen-Dasar-ST-${targetId}.pdf`;
     revokeBaseDocBlob();
     setBaseDocModal({
@@ -1285,18 +1273,16 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       const res = await apiClient.get<any>(`/surat-tugas/${encodeURIComponent(targetId)}/download`, {
         params: { preview: 1 },
       });
+      if (seq !== baseDocSeqRef.current || sessionVersion !== getSessionVersion()) return;
       const dataUrl = res.data?.data_url || res.data?.data?.data_url;
-      if (
-        typeof dataUrl !== "string" ||
-        !/^data:(application\/pdf|image\/(png|jpeg|webp));base64,[A-Za-z0-9+/=\r\n]+$/i.test(dataUrl)
-      ) {
+      if (typeof dataUrl !== "string" || !SAFE_DOCUMENT_DATA_URL_RE.test(dataUrl)) {
         throw new Error("Format dokumen dasar tidak didukung.");
       }
       const fileName = res.data?.file_name || res.data?.data?.file_name || fallbackName;
       const mimeType = String(res.data?.mime_type || res.data?.data?.mime_type || "application/pdf");
       let blobUrl: string | null = null;
       if (Platform.OS === "web" && typeof URL !== "undefined") {
-        const blob = base64DataUrlToBlob(dataUrl);
+        const blob = safeBase64DocumentToBlob(dataUrl);
         if (blob) {
           blobUrl = URL.createObjectURL(blob);
           baseDocBlobUrlRef.current = blobUrl;
@@ -1312,6 +1298,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
         error: null,
       });
     } catch (err: any) {
+      if (seq !== baseDocSeqRef.current || sessionVersion !== getSessionVersion()) return;
       setBaseDocModal({
         visible: true,
         loading: false,
@@ -1453,7 +1440,6 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   // Fetch employees from API without fabricating fallback personnel
   useEffect(() => {
     const fetchEmployees = async () => {
-      setIsSearching(true);
       try {
         let apiList: Employee[] = [];
         try {
@@ -1485,8 +1471,6 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       } catch {
         setAllEmployees([]);
         setEmployeeLoadError("Daftar pegawai tidak dapat dimuat dari server.");
-      } finally {
-        setIsSearching(false);
       }
     };
 
@@ -1537,20 +1521,6 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       }
       setSearchQuery("");
     }
-  };
-
-  // eslint-disable-next-line @typescript-eslint/no-unused-vars
-  const handleAddManualEmployee = () => {
-    if (!searchQuery.trim()) return;
-    const manualEmp: Employee = {
-      id: `manual-${Date.now()}`,
-      name: searchQuery.trim(),
-      nip: `PEG-${Math.floor(100000 + Math.random() * 900000)}`,
-      position: "Staf Ditugaskan",
-      department: "Balai KSDA Kalimantan Timur",
-    };
-    setSelectedEmployees((prev) => [...prev, manualEmp]);
-    setSearchQuery("");
   };
 
   const handleGoBack = () => {
@@ -1607,17 +1577,17 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             <tr>
               <td style="width: 75px; padding: 1px 0;">Nama</td>
               <td style="width: 12px; padding: 1px 0;">:</td>
-              <td style="font-weight: bold; padding: 1px 0;">${namaVal}</td>
+              <td style="font-weight: bold; padding: 1px 0;">${escapeHtml(namaVal || "-")}</td>
             </tr>
             <tr>
               <td style="padding: 1px 0;">NIP</td>
               <td style="padding: 1px 0;">:</td>
-              <td style="padding: 1px 0;">${nipVal}</td>
+              <td style="padding: 1px 0;">${escapeHtml(nipVal)}</td>
             </tr>
             <tr>
               <td style="padding: 1px 0;">Jabatan</td>
               <td style="padding: 1px 0;">:</td>
-              <td style="padding: 1px 0;">${jabVal}</td>
+              <td style="padding: 1px 0;">${escapeHtml(jabVal)}</td>
             </tr>
           </table>
         </td>
@@ -1633,7 +1603,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     const menimbangRowsHtml = listMenimbang.map((m, idx) => `
       <tr>
         <td style="width: 24px; vertical-align: top; padding: ${idx === 0 ? '1px 0' : '2px 0 1px 0'};">${String.fromCharCode(97 + idx)}.</td>
-        <td style="vertical-align: top; padding: ${idx === 0 ? '1px 0' : '2px 0 1px 0'}; text-align: justify; line-height: 1.22;">${m.text || '...'}</td>
+        <td style="vertical-align: top; padding: ${idx === 0 ? '1px 0' : '2px 0 1px 0'}; text-align: justify; line-height: 1.22;">${escapeHtml(m.text || '...')}</td>
       </tr>
     `).join('');
 
@@ -1644,7 +1614,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     const dasarRowsHtml = listDasar.map((d, idx) => `
       <tr>
         <td style="width: 24px; vertical-align: top; padding: ${idx === 0 ? '1px 0' : '2px 0 1px 0'};">${idx + 1}.</td>
-        <td style="vertical-align: top; padding: ${idx === 0 ? '1px 0' : '2px 0 1px 0'}; text-align: justify; line-height: 1.22;">${d.text || '...'}</td>
+        <td style="vertical-align: top; padding: ${idx === 0 ? '1px 0' : '2px 0 1px 0'}; text-align: justify; line-height: 1.22;">${escapeHtml(d.text || '...')}</td>
       </tr>
     `).join('');
 
@@ -1654,7 +1624,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     const untukRowsHtml = fullUntukList.map((u, idx) => `
       <tr>
         <td style="width: 24px; vertical-align: top; padding: ${idx === 0 ? '1px 0' : '2px 0 1px 0'};">${idx + 1}.</td>
-        <td style="vertical-align: top; padding: ${idx === 0 ? '1px 0' : '2px 0 1px 0'}; text-align: justify; line-height: 1.22;">${u.text || '...'}</td>
+        <td style="vertical-align: top; padding: ${idx === 0 ? '1px 0' : '2px 0 1px 0'}; text-align: justify; line-height: 1.22;">${escapeHtml(u.text || '...')}</td>
       </tr>
     `).join('');
 
@@ -1673,7 +1643,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     const tembusanRowsHtml = listTembusan.map((t: string, idx: number) => `
       <tr>
         ${shouldNumberTembusan ? `<td style="width: 20px; vertical-align: top; padding: 1px 0;">${idx + 1}.</td>` : ''}
-        <td style="vertical-align: top; padding: 1px 0; white-space: nowrap;">${t}</td>
+        <td style="vertical-align: top; padding: 1px 0; white-space: nowrap;">${escapeHtml(t)}</td>
       </tr>
     `).join('');
 
@@ -1805,7 +1775,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             <!-- JUDUL & NOMOR -->
             <div class="doc-header">
               <div class="doc-title">SURAT TUGAS</div>
-              <div class="doc-number">Nomor : ${nomorSurat}</div>
+              <div class="doc-number">Nomor : ${escapeHtml(nomorSurat)}</div>
             </div>
 
             <!-- KEPALA BALAI -->
@@ -1874,13 +1844,13 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             <!-- TANDA TANGAN -->
             <div class="sig-box">
               <div class="sig-inner">
-                <div class="sig-text">${kotaDokumen || params.kotaAsal || "Samarinda"}, ${formatDateIndoFull(tanggalDokumen)}</div>
+                <div class="sig-text">${escapeHtml(kotaDokumen || params.kotaAsal || "Samarinda")}, ${escapeHtml(formatDateIndoFull(tanggalDokumen))}</div>
                 <div class="sig-text">Kepala Balai,</div>
                 <div class="ttd-placeholder">
                   \${ttd_pengirim}
                 </div>
-                <div class="sig-name">${ttdNama}</div>
-                <div class="sig-nip">NIP. ${ttdNip}</div>
+                <div class="sig-name">${escapeHtml(ttdNama)}</div>
+                <div class="sig-nip">NIP. ${escapeHtml(ttdNip)}</div>
               </div>
             </div>
 
@@ -2021,11 +1991,13 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   const prepareNativeExportFile = async (
     format: "word" | "pdf",
     nomorSurat: string,
-    filename: string
+    filename: string,
+    sessionVersion: number
   ) => {
     if (format === "pdf") {
-      const html = getSuratTugasHtmlContent();
+      const html = protectDocumentHtml(getSuratTugasHtmlContent());
       const { uri } = await Print.printToFileAsync({ html });
+      assertFileSession(sessionVersion, uri);
       return {
         localUri: uri,
         filename,
@@ -2041,10 +2013,12 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     const mhtml = buildWordMhtmlPayload(nomorSurat);
     const exportDir = `${baseCacheDir}export/`;
     await FileSystem.makeDirectoryAsync(exportDir, { intermediates: true });
+    assertFileSession(sessionVersion);
     const localUri = `${exportDir}${filename}`;
     await FileSystem.writeAsStringAsync(localUri, mhtml, {
       encoding: FileSystem.EncodingType?.UTF8 ?? "utf8",
     });
+    assertFileSession(sessionVersion, localUri);
 
     return {
       localUri,
@@ -2072,6 +2046,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       if (Platform.OS === "web") {
         if (format === "pdf") {
           const pdfBlob = await generateSuratTugasPdfBlobWeb(getSuratTugasHtmlContent());
+          assertFileSession(sessionVersion);
           if (!pdfBlob) {
             throw new Error("Gagal menyiapkan berkas PDF di browser.");
           }
@@ -2087,16 +2062,18 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
         return;
       }
 
-      const prepared = await prepareNativeExportFile(format, nomorSurat, filename);
+      const prepared = await prepareNativeExportFile(format, nomorSurat, filename, sessionVersion);
 
       if (action === "save" && Platform.OS === "android") {
         const saf = (FileSystem as any).StorageAccessFramework;
         if (saf?.requestDirectoryPermissionsAsync) {
           const perm = await saf.requestDirectoryPermissionsAsync();
+          assertFileSession(sessionVersion, prepared.localUri);
           if (!perm?.granted) return;
           const base64Data = await FileSystem.readAsStringAsync(prepared.localUri, {
             encoding: FileSystem.EncodingType?.Base64 ?? "base64",
           });
+          assertFileSession(sessionVersion, prepared.localUri);
           const safBaseName = prepared.filename.replace(/\.(doc|pdf)$/i, "");
           const destUri = await saf.createFileAsync(
             perm.directoryUri,
@@ -2288,7 +2265,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     try {
       const payload = buildSavePayload("pending");
       if (editId) {
-        await apiClient.put(`/surat-tugas/${editId}`, payload);
+        await apiClient.put(`/surat-tugas/${encodeURIComponent(editId)}`, payload);
         showNotif(
           "Surat Tugas Berhasil Diajukan!",
           `Surat Tugas telah diajukan. Menunggu persetujuan Kasubag.`,
@@ -2305,7 +2282,6 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
         );
       }
     } catch (err: any) {
-      console.error("Submit Surat Tugas Error:", err);
       const errMsg =
         err?.response?.data?.message || err?.message || "Terjadi kesalahan saat menyimpan data pengajuan.";
       showNotif("Gagal Mengajukan Surat Tugas", errMsg, "error");
@@ -2319,13 +2295,12 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     try {
       const payload = buildSavePayload("draft");
       if (editId) {
-        await apiClient.put(`/surat-tugas/${editId}`, payload);
+        await apiClient.put(`/surat-tugas/${encodeURIComponent(editId)}`, payload);
       } else {
         await apiClient.post("/surat-tugas", payload);
       }
       showNotif("Draft Disimpan!", "Draft Surat Tugas berhasil disimpan.", "success", navigateBackToInbox);
     } catch (err: any) {
-      console.error("Save draft error:", err);
       const errMsg = err?.response?.data?.message || err?.message || "Gagal menyimpan draft Surat Tugas.";
       showNotif("Gagal Menyimpan Draft", errMsg, "error");
     } finally {
@@ -2338,7 +2313,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
     try {
       setIsSubmitting(true);
       const { fullNomorSurat, stCode } = resolveNomorFields(true);
-      await apiClient.put(`/surat-tugas/${editId}`, {
+      await apiClient.put(`/surat-tugas/${encodeURIComponent(editId)}`, {
         nomor_surat: fullNomorSurat,
         kode_surat: stCode,
       });
@@ -4609,6 +4584,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                 React.createElement("iframe", {
                   src: baseDocModal.blobUrl,
                   title: baseDocModal.fileName || "Dokumen Dasar Surat",
+                  referrerPolicy: "no-referrer",
                   style: { width: "100%", height: "100%", border: "none", borderRadius: 10 },
                 })
               ) : (

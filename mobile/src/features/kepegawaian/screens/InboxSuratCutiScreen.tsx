@@ -172,11 +172,14 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   const isSuperAdmin = user?.role === "super_admin" || user?.role === "superadmin";
   const kepegawaianModRole = (user as { module_roles?: Record<string, string> } | null)?.module_roles?.kepegawaian;
   const canWrite =
-    !user ||
-    isSuperAdmin ||
-    (kepegawaianModRole
-      ? ["admin", "super_admin", "superadmin"].includes(kepegawaianModRole)
-      : user.role === "admin");
+    auth === undefined ||
+    Boolean(
+      user &&
+        (isSuperAdmin ||
+          (kepegawaianModRole
+            ? ["admin", "super_admin", "superadmin"].includes(kepegawaianModRole)
+            : user.role === "admin"))
+    );
 
   const { colors, r, shadowXs, shadowLg, bottomInset } = useKepegawaianTheme();
   const portalStyles = useMemo(() => createPortalStyles(r), [r]);
@@ -390,10 +393,11 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     setIsUpdatingStatus(true);
     setProcessingId(id);
     try {
+      const encodedId = encodeURIComponent(String(id));
       if (action === "DELETE") {
-        await apiClient.delete(`/kepegawaian/leave-requests/${id}`);
+        await apiClient.delete(`/kepegawaian/leave-requests/${encodedId}`);
       } else {
-        await apiClient.put(`/kepegawaian/leave-requests/${id}/status`, { status: action });
+        await apiClient.put(`/kepegawaian/leave-requests/${encodedId}/status`, { status: action });
       }
       setConfirmVisible(false);
       setConfirmTarget(null);
@@ -453,7 +457,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     setApprovePreviewLoading(true);
 
     void apiClient
-      .get<any>(`/kepegawaian/leave-requests/${item.id}/preview-surat-izin`)
+      .get<any>(`/kepegawaian/leave-requests/${encodeURIComponent(String(item.id))}/preview-surat-izin`)
       .then((res) => {
         if (seq !== approveSeqRef.current) return;
         const payload = res.data?.data?.components ? res.data.data : res.data;
@@ -511,9 +515,10 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     setApproveError(null);
     setApproveSubmitting(true);
     setProcessingId(approveItem.id);
+    const encodedApproveId = encodeURIComponent(String(approveItem.id));
     try {
       const finalCatatan = approveCatatan.trim() || approveDefaultCatatan;
-      await apiClient.post(`/kepegawaian/leave-requests/${approveItem.id}/generate-surat-izin`, {
+      await apiClient.post(`/kepegawaian/leave-requests/${encodedApproveId}/generate-surat-izin`, {
         nomor_surat: assembledApproveNomor,
         catatan_atasan: finalCatatan,
         tanggal_surat: approveTanggalSurat || undefined,
@@ -523,7 +528,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
         const fd = new FormData();
         if (approveFileFormulir) await appendUploadAsset(fd, "file_scan_formulir", approveFileFormulir);
         if (approveFileSuratIzin) await appendUploadAsset(fd, "file_scan_surat_izin", approveFileSuratIzin);
-        await apiClient.post(`/kepegawaian/leave-requests/${approveItem.id}/upload-scan`, fd, {
+        await apiClient.post(`/kepegawaian/leave-requests/${encodedApproveId}/upload-scan`, fd, {
           headers: { "Content-Type": "multipart/form-data" },
         });
       }
@@ -548,9 +553,11 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
       const fd = new FormData();
       if (berkasFileFormulir) await appendUploadAsset(fd, "file_scan_formulir", berkasFileFormulir);
       if (berkasFileSuratIzin) await appendUploadAsset(fd, "file_scan_surat_izin", berkasFileSuratIzin);
-      const res = await apiClient.post<any>(`/kepegawaian/leave-requests/${berkasItem.id}/upload-scan`, fd, {
-        headers: { "Content-Type": "multipart/form-data" },
-      });
+      const res = await apiClient.post<any>(
+        `/kepegawaian/leave-requests/${encodeURIComponent(String(berkasItem.id))}/upload-scan`,
+        fd,
+        { headers: { "Content-Type": "multipart/form-data" } }
+      );
       const updated = res.data?.data;
       if (updated && typeof updated === "object") {
         setBerkasItem((prev) => (prev ? { ...prev, ...updated } : prev));
@@ -571,9 +578,10 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     setBerkasError(null);
     setBerkasDeletingSlot(slot);
     try {
-      const res = await apiClient.delete<any>(`/kepegawaian/leave-requests/${berkasItem.id}/scan`, {
-        params: { type: slot },
-      });
+      const res = await apiClient.delete<any>(
+        `/kepegawaian/leave-requests/${encodeURIComponent(String(berkasItem.id))}/scan`,
+        { params: { type: slot } }
+      );
       const updated = res.data?.data;
       if (updated && typeof updated === "object") {
         setBerkasItem((prev) => (prev ? { ...prev, ...updated } : prev));
@@ -702,7 +710,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
       }
       setCatatBalanceLoading(true);
       void apiClient
-        .get<any>(`/kepegawaian/employees/${catatSelectedEmp.id}/leaves`, {
+        .get<any>(`/kepegawaian/employees/${encodeURIComponent(String(catatSelectedEmp.id))}/leaves`, {
           params: { year: catatLeaveYear },
         })
         .then((res) => {
@@ -779,7 +787,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
       if (catatFileFormulir) await appendUploadAsset(fd, "file_scan_formulir", catatFileFormulir);
       if (catatFileSuratIzin) await appendUploadAsset(fd, "file_scan_surat_izin", catatFileSuratIzin);
 
-      await apiClient.post(`/kepegawaian/employees/${catatSelectedEmp.id}/leave-records`, fd, {
+      await apiClient.post(`/kepegawaian/employees/${encodeURIComponent(String(catatSelectedEmp.id))}/leave-records`, fd, {
         headers: { "Content-Type": "multipart/form-data" },
       });
       setCatatVisible(false);

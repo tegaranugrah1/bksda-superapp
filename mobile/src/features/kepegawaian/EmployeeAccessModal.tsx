@@ -82,7 +82,9 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
       setSelectedModules(employee.accessModules || []);
 
       try {
-        const response = await apiClient.get(`/kepegawaian/employees/${employee.id}/access`);
+        const response = await apiClient.get(
+          `/kepegawaian/employees/${encodeURIComponent(String(employee.id))}/access`
+        );
         const access = response.data?.data;
         if (!cancelled && access) {
           setSelectedRole(access.role || "user");
@@ -111,7 +113,7 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
     if (!employee) return;
     setIsSubmitting(true);
     try {
-      await apiClient.put(`/kepegawaian/employees/${employee.id}/access`, {
+      await apiClient.put(`/kepegawaian/employees/${encodeURIComponent(String(employee.id))}/access`, {
         role: selectedRole,
         access_modules: selectedModules,
       });
@@ -133,7 +135,7 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
   const avatarInitial = (employee.name.charAt(0) || "A").toUpperCase();
 
   return (
-    <Modal visible={visible} animationType="slide" transparent>
+    <Modal visible={visible} animationType="slide" transparent onRequestClose={onClose}>
       <View style={styles.modalOverlay}>
         <View
           style={[

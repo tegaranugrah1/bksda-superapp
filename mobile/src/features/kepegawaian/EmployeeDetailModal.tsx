@@ -242,8 +242,9 @@ async function loadDetailSnapshot(
   onDetailReady: (snap: DetailSnapshot) => void
 ): Promise<TabDataSnapshot> {
   let rawDetail: any = null;
+  const encodedEmpId = encodeURIComponent(String(empId));
   try {
-    const res = await apiClient.get<any>(`/kepegawaian/employees/${empId}`);
+    const res = await apiClient.get<any>(`/kepegawaian/employees/${encodedEmpId}`);
     rawDetail = res.data?.data ?? null;
     onDetailReady({ forId: empId, data: rawDetail, error: null });
   } catch (err: any) {
@@ -266,9 +267,9 @@ async function loadDetailSnapshot(
 
   const currentYear = new Date().getFullYear();
   const [stRes, leaveRes] = await Promise.allSettled([
-    apiClient.get<any>(`/kepegawaian/employees/${empId}/assignment-letters?per_page=10`),
+    apiClient.get<any>(`/kepegawaian/employees/${encodedEmpId}/assignment-letters?per_page=10`),
     !isMmp
-      ? apiClient.get<any>(`/kepegawaian/employees/${empId}/leaves?year=${currentYear}`)
+      ? apiClient.get<any>(`/kepegawaian/employees/${encodedEmpId}/leaves?year=${currentYear}`)
       : Promise.resolve(null),
   ]);
 
@@ -829,7 +830,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           : editNip.trim();
       const targetLocationId = editChildId || editParentId || null;
 
-      await apiClient.put(`/kepegawaian/employees/${employee.id}`, {
+      await apiClient.put(`/kepegawaian/employees/${encodeURIComponent(String(employee.id))}`, {
         jenis_pegawai: editJenis,
         nama_lengkap: editNama.trim(),
         nip: targetNip,
@@ -859,7 +860,9 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
     setResetModalVisible(false);
     setIsResettingPassword(true);
     try {
-      const response = await apiClient.post<any>(`/kepegawaian/employees/${employee.id}/reset-password`);
+      const response = await apiClient.post<any>(
+        `/kepegawaian/employees/${encodeURIComponent(String(employee.id))}/reset-password`
+      );
       const tempPass = response.data?.temporary_password;
       const serverMsg = response.data?.message || `Kata sandi pegawai ${displayName} berhasil direset.`;
       Alert.alert(
