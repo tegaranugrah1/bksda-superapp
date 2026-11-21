@@ -3,6 +3,7 @@ import {
   ActivityIndicator,
   Alert,
   Modal,
+  Platform,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -14,12 +15,20 @@ import {
 } from "react-native";
 import { NavigationContext, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
+import * as FileSystem from "expo-file-system/legacy";
+import * as Print from "expo-print";
 import { BmnShell, useBmnTheme } from "../bmn/BmnShell";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { DocumentHtmlView } from "../../components/DocumentHtmlView";
-import { HEADER_NEW_BASE64 } from "../../assets/headerNewBase64";
-import { escapeHtml, printDocument } from "../../lib/files/documentHtml";
+import { KOP_BKSDA_ALAMAT_BASE64 } from "../../assets/headerNewBase64";
+import {
+  escapeHtml,
+  printDocument,
+  protectDocumentHtml,
+  sanitizeDocumentFilename,
+} from "../../lib/files/documentHtml";
+import { assertFileSession, shareFile } from "../../lib/files/share";
 import { usePermissions } from "../../lib/permissions";
 import { apiClient } from "../../lib/api/client";
 import { normalizeError } from "../../lib/api/errors";
@@ -45,7 +54,22 @@ export interface SuratKeluarRecord {
 }
 
 const FALLBACK_NAV_CONTEXT = React.createContext<any>(null);
-const SIFAT_OPTIONS = ["Biasa", "Penting", "Sangat Penting", "Segera", "Rahasia"] as const;
+const SIFAT_OPTIONS = ["Biasa", "Penting", "Rahasia", "Segera", "Sangat Segera"] as const;
+const YTH_PRESETS = [
+  "Kepala Subbagian Tata Usaha",
+  "Kepala Seksi Konservasi Wilayah I",
+  "Kepala Seksi Konservasi Wilayah II",
+  "Kepala Seksi Konservasi Wilayah III",
+  "Para Kepala Resor Konservasi",
+] as const;
+const RINCIAN_PRESET_LABELS = [
+  "Hari/Tanggal",
+  "Waktu",
+  "Tempat",
+  "Agenda",
+  "Pakaian",
+  "Narahubung",
+] as const;
 
 const INDO_MONTHS = [
   "Januari",
@@ -226,6 +250,53 @@ function extractList<T>(res: any): { rows: T[]; total: number } {
 // Shared Web A4 Template Renderer (Ported from SuratDinasDocument.tsx)
 // =============================================================================
 
+export interface ParagrafRincianItem {
+  id?: string;
+  label: string;
+  value: string;
+}
+
+export interface ParagrafRincianBlock {
+  id?: string;
+  type: "rincian";
+  items: ParagrafRincianItem[];
+}
+
+export interface ParagrafTableSectionRow {
+  kind: "section";
+  text: string;
+}
+
+export interface ParagrafTableBlock {
+  id?: string;
+  type: "table";
+  headers: string[];
+  rows: (string[] | ParagrafTableSectionRow)[];
+  columnWidths?: number[];
+}
+
+export type ParagrafItem = string | ParagrafRincianBlock | ParagrafTableBlock;
+
+export interface LampiranPageData {
+  enabled: boolean;
+  orientation: "portrait" | "landscape";
+  headerTitle?: string;
+  bodyTitle?: string;
+  paragraf: ParagrafItem[];
+  showSignature?: boolean;
+}
+
+export interface EmployeeSelectOption {
+  id: number | string;
+  name?: string | null;
+  full_name?: string | null;
+  nama?: string | null;
+  nip?: string | null;
+  position?: string | null;
+  jabatan?: string | null;
+  unit_kerja?: string | null;
+}
+
 export interface SuratDinasHtmlInput {
   templateType?: string | null;
   nomor?: string | null;
@@ -243,6 +314,109 @@ export interface SuratDinasHtmlInput {
   namaPenandatangan?: string | null;
   nipPenandatangan?: string | null;
   tembusan?: { id?: string; text?: string }[] | string[];
+  lampiranPage?: LampiranPageData | null;
+}
+
+export type PointSwitchStyle =
+  | "plain"
+  | "roman_upper"
+  | "alpha_upper"
+  | "num"
+  | "alpha"
+  | "roman_lower"
+  | "num_paren";
+
+function getDefaultLampiranHeaderTitle(tpl?: string | null): string {
+  if (tpl === "nota_dinas") return "LAMPIRAN NOTA DINAS";
+  if (tpl === "memorandum") return "LAMPIRAN MEMORANDUM";
+  return "LAMPIRAN SURAT DINAS";
+}
+
+function createDefaultLampiranPage(tpl?: string | null): LampiranPageData {
+  return {
+    enabled: true,
+    orientation: "portrait",
+    headerTitle: getDefaultLampiranHeaderTitle(tpl),
+    bodyTitle: "",
+    paragraf: [""],
+    showSignature: false,
+  };
+}
+
+function decomposeNomorSegments(
+  nomor: string,
+  tplId: FavoriteTemplateId
+): { mode: "baku" | "srikandi"; prefix: string; klasifikasi: string } {
+  const meta = FAVORITE_TEMPLATES.find((t) => t.id === tplId) || FAVORITE_TEMPLATES[0];
+  const trimmed = nomor.trim();
+  if (trimmed === "${nomor_naskah}") {
+    return { mode: "srikandi", prefix: meta.prefixCode, klasifikasi: meta.defaultKlasifikasi };
+  }
+  const parts = trimmed.split("/").map((p) => p.trim());
+  return {
+    mode: "baku",
+    prefix: parts[0] || meta.prefixCode,
+    klasifikasi: parts.length >= 4 && parts[3] ? parts[3] : meta.defaultKlasifikasi,
+  };
+}
+
+function buildNomorFromSegments(prefix: string, klasifikasi: string, date = new Date()): string {
+  const mm = String(date.getMonth() + 1).padStart(2, "0");
+  const yyyy = date.getFullYear();
+  return `${prefix.trim() || "S.888"}/K.18/TU/${klasifikasi.trim() || "KSA.01.05"}/B/${mm}/${yyyy}`;
+}
+
+function formatYthListValue(list: string[]): string {
+  const clean = list.map((s) => s.trim()).filter(Boolean);
+  if (clean.length <= 1) return clean[0] || "";
+  return clean.map((item, idx) => `${idx + 1}. ${item}`).join("\n");
+}
+
+function parseYthToList(yth?: string | null, ythList?: unknown): string[] {
+  if (Array.isArray(ythList)) {
+    const cleaned = ythList.map((s) => String(s || "").trim()).filter(Boolean);
+    if (cleaned.length > 0) return cleaned;
+  }
+  if (yth && yth.trim()) {
+    const lines = yth
+      .split("\n")
+      .map((line) => line.replace(/^\d+\.\s*/, "").trim())
+      .filter(Boolean);
+    if (lines.length > 0) return lines;
+  }
+  return [""];
+}
+
+function toRomanNumeral(num: number): string {
+  const map: [number, string][] = [
+    [1000, "M"],
+    [900, "CM"],
+    [500, "D"],
+    [400, "CD"],
+    [100, "C"],
+    [90, "XC"],
+    [50, "L"],
+    [40, "XL"],
+    [10, "X"],
+    [9, "IX"],
+    [5, "V"],
+    [4, "IV"],
+    [1, "I"],
+  ];
+  let n = Math.max(1, num);
+  let out = "";
+  for (const [val, sym] of map) {
+    while (n >= val) {
+      out += sym;
+      n -= val;
+    }
+  }
+  return out;
+}
+
+function toAlphaLetter(num: number): string {
+  const idx = ((Math.max(1, num) - 1) % 26) + 97;
+  return String.fromCharCode(idx);
 }
 
 const FORMATTED_TEXT_TOKEN_RE =
@@ -290,9 +464,141 @@ function detectWebPointLevel(text: string): 0 | 1 | 2 | 3 | 4 | 5 | 6 {
 
 function splitPointMarker(text: string): { marker: string; content: string } | null {
   const trimmed = text.trim();
-  const match = /^([A-Za-z0-9]+[.)])\s*(.*)$/.exec(trimmed);
+  const match =
+    /^([IVX]{1,4}\.|[A-Z]\.|[a-z]\)|i{1,3}\.|iv\.|v\.|vi{0,3}\.|ix\.|x\.|\d+\)|\d+\.|[a-z]\.)\s*(.*)$/.exec(
+      trimmed
+    );
   if (!match) return null;
   return { marker: match[1], content: match[2] };
+}
+
+function formatMarkerByLevel(
+  level: 1 | 2 | 3 | 4 | 5 | 6,
+  count: number,
+  preferParen = false
+): string {
+  switch (level) {
+    case 5:
+      return `${toRomanNumeral(count)}.`;
+    case 6:
+      return `${toAlphaLetter(count).toUpperCase()}.`;
+    case 1:
+      return `${count}.`;
+    case 2:
+      return `${toAlphaLetter(count)}.`;
+    case 3:
+      return preferParen ? `${count})` : `${toRomanNumeral(count).toLowerCase()}.`;
+    case 4:
+      return `${toAlphaLetter(count)})`;
+  }
+}
+
+function getLevelHierarchyRank(level: number): number {
+  const order: Record<number, number> = { 5: 1, 6: 2, 1: 3, 2: 4, 3: 5, 4: 6 };
+  return order[level] ?? 99;
+}
+
+function getNextMarkerForSection(
+  items: ParagrafItem[],
+  insertIndex: number,
+  targetLevel: 1 | 2 | 3 | 4 | 5 | 6,
+  preferParen = false
+): string {
+  const targetRank = getLevelHierarchyRank(targetLevel);
+  let count = 0;
+  for (let i = 0; i < Math.min(insertIndex, items.length); i += 1) {
+    const it = items[i];
+    if (typeof it !== "string") continue;
+    const lvl = detectWebPointLevel(it);
+    if (lvl === 0) continue;
+    const rank = getLevelHierarchyRank(lvl);
+    if (rank < targetRank) {
+      count = 0;
+    } else if (lvl === targetLevel) {
+      count += 1;
+    }
+  }
+  return formatMarkerByLevel(targetLevel, count + 1, preferParen);
+}
+
+function reindexParagraphMarkers(items: ParagrafItem[]): ParagrafItem[] {
+  const counters: Record<number, number> = { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0, 6: 0 };
+  const resetOrder: number[] = [5, 6, 1, 2, 3, 4];
+  return items.map((item) => {
+    if (typeof item !== "string") return item;
+    const lvl = detectWebPointLevel(item);
+    if (lvl === 0) return item;
+    const parsed = splitPointMarker(item);
+    if (!parsed) return item;
+    const rankIdx = resetOrder.indexOf(lvl);
+    if (rankIdx >= 0) {
+      for (let r = rankIdx + 1; r < resetOrder.length; r += 1) {
+        counters[resetOrder[r]] = 0;
+      }
+    }
+    counters[lvl] = (counters[lvl] || 0) + 1;
+    const preferParen = lvl === 3 && parsed.marker.endsWith(")");
+    const nextMarker = formatMarkerByLevel(lvl as 1 | 2 | 3 | 4 | 5 | 6, counters[lvl], preferParen);
+    return parsed.content ? `${nextMarker} ${parsed.content}` : `${nextMarker} `;
+  });
+}
+
+function switchParagraphItemStyle(
+  items: ParagrafItem[],
+  idx: number,
+  style: PointSwitchStyle
+): ParagrafItem[] {
+  const current = items[idx];
+  if (typeof current !== "string") return items;
+  const parsed = splitPointMarker(current);
+  const body = parsed ? parsed.content : current.trim();
+  const nextItems = [...items];
+  if (style === "plain") {
+    nextItems[idx] = body;
+    return reindexParagraphMarkers(nextItems);
+  }
+  const styleToLevel: Record<Exclude<PointSwitchStyle, "plain">, { lvl: 1 | 2 | 3 | 4 | 5 | 6; paren?: boolean }> = {
+    roman_upper: { lvl: 5 },
+    alpha_upper: { lvl: 6 },
+    num: { lvl: 1 },
+    alpha: { lvl: 2 },
+    roman_lower: { lvl: 3, paren: false },
+    num_paren: { lvl: 3, paren: true },
+  };
+  const cfg = styleToLevel[style];
+  const marker = getNextMarkerForSection(nextItems, idx, cfg.lvl, Boolean(cfg.paren));
+  nextItems[idx] = body ? `${marker} ${body}` : `${marker} `;
+  return reindexParagraphMarkers(nextItems);
+}
+
+function parseRawDocumentText(rawText: string): string[] {
+  const lines = rawText.replace(/\r\n/g, "\n").split("\n");
+  const blocks: string[] = [];
+  let buffer = "";
+
+  const flush = () => {
+    const trimmed = buffer.trim();
+    if (trimmed) blocks.push(trimmed);
+    buffer = "";
+  };
+
+  for (const rawLine of lines) {
+    const line = rawLine.trim();
+    if (!line) {
+      flush();
+      continue;
+    }
+    const cleanBullet = line.replace(/^(?:[•●▪◦-]|\*(?!\*))\s+/, "");
+    const isListLine = detectWebPointLevel(cleanBullet) > 0 || cleanBullet !== line;
+    if (isListLine) {
+      flush();
+      blocks.push(cleanBullet);
+      continue;
+    }
+    buffer = buffer ? `${buffer} ${line}` : line;
+  }
+  flush();
+  return blocks;
 }
 
 function renderSingleParagrafHtml(item: unknown): string {
@@ -364,7 +670,29 @@ export function recordToSuratDinasHtmlInput(record: SuratKeluarRecord): SuratDin
     namaPenandatangan: payload.namaPenandatangan ? String(payload.namaPenandatangan) : "",
     nipPenandatangan: payload.nipPenandatangan ? String(payload.nipPenandatangan) : "",
     tembusan: Array.isArray(payload.tembusan) ? payload.tembusan : [],
+    lampiranPage:
+      payload.lampiranPage && typeof payload.lampiranPage === "object"
+        ? (payload.lampiranPage as LampiranPageData)
+        : null,
   };
+}
+
+export function buildSuratDinasFilename(
+  data: Pick<SuratDinasHtmlInput, "nomor" | "templateType" | "perihal">,
+  ext: "pdf" | "doc"
+): string {
+  const tplLabel = getTemplateLabel(data.templateType || "surat_dinas");
+  const rawNomor = (data.nomor || "").trim();
+  const cleanNomor = rawNomor && rawNomor !== "${nomor_naskah}" ? rawNomor : "Nomor_Srikandi";
+  const shortHal = (data.perihal || "").trim().slice(0, 48);
+  const rawName = [tplLabel, cleanNomor, shortHal].filter(Boolean).join("_") + `.${ext}`;
+  return sanitizeDocumentFilename(rawName, `naskah_dinas.${ext}`, "_");
+}
+
+function filterPrintableParagraf(raw?: unknown[]): unknown[] {
+  return Array.isArray(raw)
+    ? raw.filter((p) => (typeof p === "string" ? p.trim().length > 0 : Boolean(p)))
+    : [];
 }
 
 export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number): string {
@@ -383,17 +711,11 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
   const perihal = (data.perihal || "-").trim() || "-";
   const cleanTujuanDi = (data.tujuanDi || "Samarinda").replace(/^di\s*[-–—]?\s*/i, "") || "Samarinda";
   const ythListFormatted =
-    Array.isArray(data.ythList) && data.ythList.length > 0
-      ? data.ythList.length === 1
-        ? data.ythList[0]
-        : data.ythList.map((it, i) => `${i + 1}. ${it}`).join("\n")
-      : "";
+    Array.isArray(data.ythList) && data.ythList.length > 0 ? formatYthListValue(data.ythList) : "";
   const ythValue = (data.yth || ythListFormatted || "-").trim();
   const dariValue = (data.dari || "Kepala Balai KSDA Kalimantan Timur").trim();
 
-  const rawParagraf = Array.isArray(data.paragraf)
-    ? data.paragraf.filter((p) => (typeof p === "string" ? p.trim().length > 0 : Boolean(p)))
-    : [];
+  const rawParagraf = filterPrintableParagraf(data.paragraf);
   const bodyParagrafHtml =
     rawParagraf.length > 1
       ? rawParagraf.slice(0, -1).map(renderSingleParagrafHtml).join("")
@@ -401,7 +723,9 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
       ? `<p class="empty-note">Ketik isi naskah dinas di formulir...</p>`
       : "";
   const closingParagrafHtml =
-    rawParagraf.length > 0 ? `<div class="pkpknl-body">${renderSingleParagrafHtml(rawParagraf[rawParagraf.length - 1])}</div>` : "";
+    rawParagraf.length > 0
+      ? `<div class="pkpknl-body">${renderSingleParagrafHtml(rawParagraf[rawParagraf.length - 1])}</div>`
+      : "";
 
   const tembusanItems = Array.isArray(data.tembusan)
     ? data.tembusan
@@ -425,6 +749,15 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
   const namaTtd = (data.namaPenandatangan || "").trim();
   const nipTtd = (data.nipPenandatangan || "").trim();
   const jabatanTtd = (data.jabatanPenandatangan || "Kepala Balai,").trim();
+
+  const renderTtdBlockHtml = (extraClass = "") => `
+    <div class="pkpknl-ttd${extraClass ? ` ${extraClass}` : ""}">
+      ${!isInternalDoc ? `<p>${escapeHtml(jabatanTtd)}</p>` : ""}
+      <div class="pkpknl-ttd-placeholder">\${ttd_pengirim}</div>
+      <p class="pkpknl-ttd-name">${escapeHtml(namaTtd || "(Pejabat Penandatangan)")}</p>
+      ${nipTtd ? `<p>${escapeHtml(formatWebNipLabel(nipTtd))} ${escapeHtml(nipTtd)}</p>` : ""}
+    </div>
+  `;
 
   const headerMetaHtml = isInternalDoc
     ? `
@@ -503,14 +836,57 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
       </div>
     `;
 
-  const signatureHtml = `
-    <div class="pkpknl-ttd">
-      ${!isInternalDoc ? `<p>${escapeHtml(jabatanTtd)}</p>` : ""}
-      <div class="pkpknl-ttd-placeholder">\${ttd_pengirim}</div>
-      <p class="pkpknl-ttd-name">${escapeHtml(namaTtd || "(Pejabat Penandatangan)")}</p>
-      ${nipTtd ? `<p>${escapeHtml(formatWebNipLabel(nipTtd))} ${escapeHtml(nipTtd)}</p>` : ""}
-    </div>
-  `;
+  const lampiranPage = data.lampiranPage;
+  const lampiranItems = filterPrintableParagraf(lampiranPage?.paragraf);
+  const isLampiranLandscape = lampiranPage?.orientation === "landscape";
+  const lampiranHtml = lampiranPage?.enabled
+    ? `
+      <div class="surat-dinas-print-root pkpknl-lampiran-page ${
+        isLampiranLandscape ? "pkpknl-lampiran-landscape" : "pkpknl-lampiran-portrait"
+      }" data-orientation="${isLampiranLandscape ? "landscape" : "portrait"}">
+        <div class="pkpknl-lampiran-meta-wrap">
+          <div class="pkpknl-lampiran-meta">
+            <p class="pkpknl-lampiran-header-title">${renderFormattedHtmlText(
+              (lampiranPage.headerTitle || "").trim() || getDefaultLampiranHeaderTitle(tpl)
+            )}</p>
+            <table class="pkpknl-lampiran-meta-table">
+              <tbody>
+                <tr>
+                  <td class="pkpknl-lampiran-meta-label">Nomor</td>
+                  <td class="pkpknl-lampiran-meta-colon">:</td>
+                  <td class="pkpknl-lampiran-meta-val">${escapeHtml(nomorText)}</td>
+                </tr>
+                <tr>
+                  <td class="pkpknl-lampiran-meta-label">Tanggal</td>
+                  <td class="pkpknl-lampiran-meta-colon">:</td>
+                  <td class="pkpknl-lampiran-meta-val">${escapeHtml(kotaTanggal)}</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+        ${
+          lampiranPage.bodyTitle?.trim()
+            ? `<p class="pkpknl-lampiran-title">${renderFormattedHtmlText(lampiranPage.bodyTitle.trim())}</p>`
+            : ""
+        }
+        <div class="pkpknl-body">
+          ${
+            lampiranItems.length > 0
+              ? lampiranItems.map(renderSingleParagrafHtml).join("")
+              : `<p class="empty-note">Ketik isi lampiran di tab Lampiran...</p>`
+          }
+        </div>
+        ${
+          lampiranPage.showSignature
+            ? `<div style="display:block;break-inside:avoid;page-break-inside:avoid;">${renderTtdBlockHtml(
+                "pkpknl-lampiran-ttd"
+              )}</div>`
+            : ""
+        }
+      </div>
+    `
+    : "";
 
   return `<!DOCTYPE html>
 <html lang="id">
@@ -536,7 +912,9 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
     .page-wrapper {
       padding: 12px 6px 24px;
       display: flex;
-      justify-content: center;
+      flex-direction: column;
+      align-items: center;
+      gap: 16px;
       width: 100%;
     }
     .surat-dinas-print-root {
@@ -556,6 +934,23 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
       background: #ffffff;
       box-shadow: 0 10px 25px rgba(0,0,0,0.5);
     }
+    .pkpknl-lampiran-page {
+      margin: 0 auto;
+      padding: 2.0cm 1.55cm 2.0cm 2.0cm;
+      background: #ffffff;
+      box-shadow: 0 10px 25px rgba(0,0,0,0.5);
+    }
+    .pkpknl-lampiran-portrait { width: 210mm; min-height: 297mm; }
+    .pkpknl-lampiran-landscape { width: 297mm; min-height: 210mm; }
+    .pkpknl-lampiran-meta-wrap { width: 100%; display: flex; justify-content: flex-end; margin-bottom: 14px; }
+    .pkpknl-lampiran-meta { min-width: 8.8cm; max-width: 11.5cm; text-align: left; font-size: 11pt; line-height: 1.35; }
+    .pkpknl-lampiran-header-title { margin: 0 0 2px 0; font-weight: normal; text-align: left; }
+    .pkpknl-lampiran-meta-table { width: auto !important; border-collapse: collapse; table-layout: auto; }
+    .pkpknl-lampiran-meta-table td { padding: 1px 0; vertical-align: top; font-size: 11pt; line-height: 1.35; border: none; text-align: left; }
+    .pkpknl-lampiran-meta-label { width: 20mm; white-space: nowrap; }
+    .pkpknl-lampiran-meta-colon { width: 4mm; text-align: center !important; }
+    .pkpknl-lampiran-meta-val { padding-left: 3px !important; white-space: pre-wrap; }
+    .pkpknl-lampiran-title { text-align: center !important; font-weight: bold !important; font-size: 11.5pt; line-height: 1.35; margin: 10px 0 12px 0 !important; }
     .kop-surat, .pkpknl-kop {
       width: 210mm !important;
       margin: 2.5mm auto 4mm auto !important;
@@ -629,7 +1024,7 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
     /* Body Paragraf */
     .pkpknl-body { width: 100%; margin: 10px 0 0; text-align: justify; text-justify: inter-word; }
     .pkpknl-body p { margin-bottom: 0.4rem; text-indent: 2.5em; line-height: 1.35; }
-    .pkpknl-body p.empty-note { color: #94a3b8; font-style: italic; }
+    .pkpknl-body p.empty-note { color: #94a3b8; font-style: italic; text-indent: 0; }
     .pkpknl-body p.poin-item {
       display: flex !important;
       align-items: flex-start !important;
@@ -697,19 +1092,28 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
     .pkpknl-tembusan-item { display: grid; grid-template-columns: 7mm minmax(0, 1fr); line-height: 1.4; }
     .pkpknl-tembusan-item.single-item { display: block; }
 
-    @media screen and (max-width: 820px) { .pkpknl-page { zoom: 0.92; } }
-    @media screen and (max-width: 740px) { .pkpknl-page { zoom: 0.82; } }
-    @media screen and (max-width: 640px) { .pkpknl-page { zoom: 0.72; } }
-    @media screen and (max-width: 560px) { .pkpknl-page { zoom: 0.62; } }
-    @media screen and (max-width: 480px) { .pkpknl-page { zoom: 0.53; } }
-    @media screen and (max-width: 430px) { .pkpknl-page { zoom: 0.48; } }
-    @media screen and (max-width: 390px) { .pkpknl-page { zoom: 0.44; } }
-    @media screen and (max-width: 350px) { .pkpknl-page { zoom: 0.39; } }
-    ${scale && scale < 1 ? `@media screen { .pkpknl-page { zoom: ${scale}; } }` : ""}
+    @media screen and (max-width: 820px) { .pkpknl-page, .pkpknl-lampiran-portrait { zoom: 0.92; } .pkpknl-lampiran-landscape { zoom: 0.65; } }
+    @media screen and (max-width: 740px) { .pkpknl-page, .pkpknl-lampiran-portrait { zoom: 0.82; } .pkpknl-lampiran-landscape { zoom: 0.58; } }
+    @media screen and (max-width: 640px) { .pkpknl-page, .pkpknl-lampiran-portrait { zoom: 0.72; } .pkpknl-lampiran-landscape { zoom: 0.51; } }
+    @media screen and (max-width: 560px) { .pkpknl-page, .pkpknl-lampiran-portrait { zoom: 0.62; } .pkpknl-lampiran-landscape { zoom: 0.44; } }
+    @media screen and (max-width: 480px) { .pkpknl-page, .pkpknl-lampiran-portrait { zoom: 0.53; } .pkpknl-lampiran-landscape { zoom: 0.37; } }
+    @media screen and (max-width: 430px) { .pkpknl-page, .pkpknl-lampiran-portrait { zoom: 0.48; } .pkpknl-lampiran-landscape { zoom: 0.34; } }
+    @media screen and (max-width: 390px) { .pkpknl-page, .pkpknl-lampiran-portrait { zoom: 0.44; } .pkpknl-lampiran-landscape { zoom: 0.31; } }
+    @media screen and (max-width: 350px) { .pkpknl-page, .pkpknl-lampiran-portrait { zoom: 0.39; } .pkpknl-lampiran-landscape { zoom: 0.27; } }
+    ${
+      scale && scale < 1
+        ? `@media screen {
+            .pkpknl-page, .pkpknl-lampiran-portrait { zoom: ${scale}; }
+            .pkpknl-lampiran-landscape { zoom: ${Number(Math.max(0.24, scale * (210 / 297)).toFixed(4))}; }
+          }`
+        : ""
+    }
 
     @media print {
       @page { size: A4 portrait; margin: 0; }
       @page :first { margin: 0; }
+      @page lampiranPortrait { size: A4 portrait; margin: 20mm 15.5mm 20mm 20mm; }
+      @page lampiranLandscape { size: A4 landscape; margin: 18mm 15.5mm 18mm 20mm; }
       html, body {
         margin: 0 !important;
         padding: 0 !important;
@@ -725,6 +1129,19 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
         min-height: auto !important;
         padding: 0 !important;
       }
+      .pkpknl-lampiran-page {
+        zoom: 1 !important;
+        box-shadow: none !important;
+        border: none !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        min-height: auto !important;
+        break-before: page !important;
+        page-break-before: always !important;
+      }
+      .pkpknl-lampiran-portrait { page: lampiranPortrait; }
+      .pkpknl-lampiran-landscape { page: lampiranLandscape; }
       .kop-surat, .pkpknl-kop {
         width: 210mm !important;
         margin: -7.5mm auto 4mm auto !important;
@@ -758,7 +1175,7 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
           <tr>
             <td style="vertical-align: top;">
               <div class="kop-surat pkpknl-kop">
-                <img src="${HEADER_NEW_BASE64}" alt="Kop Surat" />
+                <img src="${KOP_BKSDA_ALAMAT_BASE64}" alt="Kop Surat" />
               </div>
               <div class="surat-content">
                 ${headerMetaHtml}
@@ -769,7 +1186,7 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
                 }
                 <div class="penutup-ttd-group">
                   ${closingParagrafHtml}
-                  ${signatureHtml}
+                  ${renderTtdBlockHtml()}
                   ${tembusanHtml}
                 </div>
               </div>
@@ -778,9 +1195,450 @@ export function buildSuratDinasWebHtml(data: SuratDinasHtmlInput, scale?: number
         </tbody>
       </table>
     </div>
+    ${lampiranHtml}
   </div>
 </body>
 </html>`;
+}
+
+// ponytail: direct table-layout MS Word MHTML generator (no DOM parser in React Native; swap to OOXML builder if native .docx is ever required).
+function renderWordParagrafHtml(item: unknown): string {
+  if (item && typeof item === "object") {
+    const obj = item as Record<string, any>;
+    if (obj.type === "rincian" && Array.isArray(obj.items)) {
+      const rows = obj.items
+        .map(
+          (row: any) =>
+            `<tr>
+              <td style="width:28mm;vertical-align:top;padding:1pt 4pt 1pt 0;">${renderFormattedHtmlText(row?.label || "")}</td>
+              <td style="width:4mm;vertical-align:top;text-align:center;padding:1pt 0;">:</td>
+              <td style="vertical-align:top;padding:1pt 0 1pt 4pt;">${renderFormattedHtmlText(row?.value || "").replace(/\n/g, "<br/>")}</td>
+            </tr>`
+        )
+        .join("");
+      return `<table style="width:auto;border-collapse:collapse;margin:3pt 0 6pt 28pt;"><tbody>${rows}</tbody></table>`;
+    }
+    if (obj.type === "table" && Array.isArray(obj.headers) && Array.isArray(obj.rows)) {
+      const ths = obj.headers
+        .map(
+          (h: any) =>
+            `<th style="border:1px solid #000000;background:#f3f4f6;padding:4pt 6pt;text-align:center;font-weight:bold;vertical-align:middle;">${renderFormattedHtmlText(
+              String(h || "")
+            )}</th>`
+        )
+        .join("");
+      const trs = obj.rows
+        .map((r: any) => {
+          if (r && !Array.isArray(r) && r.kind === "section") {
+            return `<tr><td colspan="${obj.headers.length}" style="border:1px solid #000000;background:#f3f4f6;padding:4pt 6pt;text-align:center;">${renderFormattedHtmlText(
+              String(r.text || "")
+            )}</td></tr>`;
+          }
+          const cells = Array.isArray(r) ? r : Array.isArray(r?.cells) ? r.cells : [];
+          return `<tr>${obj.headers
+            .map(
+              (_: any, ci: number) =>
+                `<td style="border:1px solid #000000;padding:4pt 6pt;vertical-align:top;">${renderFormattedHtmlText(
+                  String(cells[ci] ?? "")
+                )}</td>`
+            )
+            .join("")}</tr>`;
+        })
+        .join("");
+      return `<table style="width:100%;border-collapse:collapse;table-layout:fixed;margin:5pt 0 8pt 0;"><thead><tr>${ths}</tr></thead><tbody>${trs}</tbody></table>`;
+    }
+    return "";
+  }
+
+  const text = typeof item === "string" ? item : "";
+  const lvl = detectWebPointLevel(text);
+  if (lvl > 0) {
+    const parsed = splitPointMarker(text);
+    if (parsed) {
+      const indentByLevel: Record<number, { left: string; markerW: string; bold: boolean }> = {
+        1: { left: "0pt", markerW: "18pt", bold: false },
+        2: { left: "16pt", markerW: "15pt", bold: false },
+        3: { left: "30pt", markerW: "15pt", bold: false },
+        4: { left: "44pt", markerW: "15pt", bold: false },
+        5: { left: "0pt", markerW: "22pt", bold: true },
+        6: { left: "0pt", markerW: "17pt", bold: true },
+      };
+      const cfg = indentByLevel[lvl] || indentByLevel[1];
+      const weight = cfg.bold ? "font-weight:bold;" : "";
+      return `<table style="width:100%;border-collapse:collapse;margin:0 0 3pt ${cfg.left};${weight}">
+        <tr>
+          <td style="width:${cfg.markerW};vertical-align:top;padding:0;${weight}">${escapeHtml(parsed.marker)}</td>
+          <td style="vertical-align:top;text-align:justify;padding:0;line-height:135%;${weight}">${renderFormattedHtmlText(
+            parsed.content
+          )}</td>
+        </tr>
+      </table>`;
+    }
+  }
+  return `<p style="margin:0 0 5pt 0;text-indent:2.5em;text-align:justify;line-height:135%;">${renderFormattedHtmlText(
+    text
+  )}</p>`;
+}
+
+export function buildSuratDinasWordMhtml(data: SuratDinasHtmlInput): string {
+  const tpl = data.templateType || "surat_dinas";
+  const isInternalDoc = tpl === "nota_dinas" || tpl === "memorandum";
+  const nomorText = (data.nomor || "-").trim() || "-";
+  const kotaTanggal = (data.kotaTanggal || getTodayIndoDate()).trim();
+  const sifat = (data.sifat || "Biasa").trim();
+  const lampiran = (data.lampiran || "-").trim() || "-";
+  const perihal = (data.perihal || "-").trim() || "-";
+  const cleanTujuanDi = (data.tujuanDi || "Samarinda").replace(/^di\s*[-–—]?\s*/i, "") || "Samarinda";
+  const ythListFormatted =
+    Array.isArray(data.ythList) && data.ythList.length > 0 ? formatYthListValue(data.ythList) : "";
+  const ythValue = (data.yth || ythListFormatted || "-").trim();
+  const dariValue = (data.dari || "Kepala Balai KSDA Kalimantan Timur").trim();
+
+  const rawParagraf = filterPrintableParagraf(data.paragraf);
+  const bodyHtml = rawParagraf.map(renderWordParagrafHtml).join("");
+
+  const namaTtd = (data.namaPenandatangan || "").trim();
+  const nipTtd = (data.nipPenandatangan || "").trim();
+  const jabatanTtd = (data.jabatanPenandatangan || "Kepala Balai,").trim();
+
+  const renderWordTtdTable = () => `
+    <table style="width:100%;border-collapse:collapse;margin-top:14pt;">
+      <tr>
+        <td style="width:46%;"></td>
+        <td style="width:54%;vertical-align:top;text-align:left;">
+          ${!isInternalDoc ? `<p style="margin:0;line-height:125%;">${escapeHtml(jabatanTtd)}</p>` : ""}
+          <p style="margin:26pt 0 26pt 28pt;color:#94a3b8;font-size:9pt;">\${ttd_pengirim}</p>
+          <p style="margin:0;font-weight:bold;line-height:125%;">${escapeHtml(namaTtd || "(Pejabat Penandatangan)")}</p>
+          ${
+            nipTtd
+              ? `<p style="margin:0;line-height:125%;">${escapeHtml(formatWebNipLabel(nipTtd))} ${escapeHtml(nipTtd)}</p>`
+              : ""
+          }
+        </td>
+      </tr>
+    </table>
+  `;
+
+  const tembusanItems = Array.isArray(data.tembusan)
+    ? data.tembusan
+        .map((t) => (typeof t === "string" ? t.trim() : String(t?.text || "").trim()))
+        .filter(Boolean)
+    : [];
+  const tembusanWordHtml =
+    tembusanItems.length > 0
+      ? `<div style="margin-top:10pt;">
+          <p style="margin:0 0 3pt 0;">Tembusan:</p>
+          <table style="width:100%;border-collapse:collapse;">
+            ${tembusanItems
+              .map((text, idx) =>
+                tembusanItems.length > 1
+                  ? `<tr><td style="width:18pt;vertical-align:top;">${idx + 1}.</td><td style="vertical-align:top;">${renderFormattedHtmlText(
+                      text
+                    )}</td></tr>`
+                  : `<tr><td>${renderFormattedHtmlText(text)}</td></tr>`
+              )
+              .join("")}
+          </table>
+        </div>`
+      : "";
+
+  const headerWordHtml = isInternalDoc
+    ? `
+      <div style="text-align:center;margin-top:10pt;margin-bottom:10pt;">
+        <h2 style="margin:0;font-size:12pt;font-weight:bold;text-transform:uppercase;">${
+          tpl === "nota_dinas" ? "NOTA DINAS" : "MEMORANDUM"
+        }</h2>
+        <p style="margin:2pt 0 0 0;text-align:center;">${
+          tpl === "nota_dinas" ? "Nomor: " : "NOMOR : "
+        }${escapeHtml(nomorText)}</p>
+      </div>
+      <table style="width:100%;border-collapse:collapse;margin-bottom:8pt;">
+        <tr><td style="width:24mm;vertical-align:top;">Yth.</td><td style="width:4mm;text-align:center;vertical-align:top;">:</td><td style="vertical-align:top;">${renderFormattedHtmlText(
+          ythValue
+        ).replace(/\n/g, "<br/>")}</td></tr>
+        <tr><td style="width:24mm;vertical-align:top;">Dari</td><td style="width:4mm;text-align:center;vertical-align:top;">:</td><td style="vertical-align:top;">${escapeHtml(
+          dariValue
+        )}</td></tr>
+        <tr><td style="width:24mm;vertical-align:top;">Hal</td><td style="width:4mm;text-align:center;vertical-align:top;">:</td><td style="vertical-align:top;text-align:justify;">${renderFormattedHtmlText(
+          perihal
+        )}</td></tr>
+        <tr><td style="width:24mm;vertical-align:top;">Lampiran</td><td style="width:4mm;text-align:center;vertical-align:top;">:</td><td style="vertical-align:top;">${escapeHtml(
+          lampiran
+        )}</td></tr>
+        <tr><td style="width:24mm;vertical-align:top;">Tanggal</td><td style="width:4mm;text-align:center;vertical-align:top;">:</td><td style="vertical-align:top;">${escapeHtml(
+          kotaTanggal
+        )}</td></tr>
+      </table>
+    `
+    : `
+      <table style="width:100%;border-collapse:collapse;margin-top:10pt;">
+        <tr>
+          <td style="width:21mm;vertical-align:top;">Nomor</td>
+          <td style="width:4mm;text-align:center;vertical-align:top;">:</td>
+          <td style="vertical-align:top;">${escapeHtml(nomorText)}</td>
+          <td style="width:42mm;text-align:right;vertical-align:top;white-space:nowrap;">${escapeHtml(
+            kotaTanggal
+          )}</td>
+        </tr>
+        <tr>
+          <td style="width:21mm;vertical-align:top;">Sifat</td>
+          <td style="width:4mm;text-align:center;vertical-align:top;">:</td>
+          <td colspan="2" style="vertical-align:top;">${escapeHtml(sifat)}</td>
+        </tr>
+        <tr>
+          <td style="width:21mm;vertical-align:top;">Lampiran</td>
+          <td style="width:4mm;text-align:center;vertical-align:top;">:</td>
+          <td colspan="2" style="vertical-align:top;">${escapeHtml(lampiran)}</td>
+        </tr>
+        <tr>
+          <td style="width:21mm;vertical-align:top;">Perihal</td>
+          <td style="width:4mm;text-align:center;vertical-align:top;">:</td>
+          <td colspan="2" style="vertical-align:top;text-align:justify;">${renderFormattedHtmlText(perihal)}</td>
+        </tr>
+      </table>
+      <div style="margin:14pt 0 10pt 0;line-height:140%;">
+        <p style="margin:0;">Yth. ${renderFormattedHtmlText(data.tujuanKepada || "-")}</p>
+        <p style="margin:0;">Di -</p>
+        <p style="margin:0 0 0 14pt;">${renderFormattedHtmlText(cleanTujuanDi)}</p>
+      </div>
+    `;
+
+  const lampiranPage = data.lampiranPage;
+  const lampiranItems = filterPrintableParagraf(lampiranPage?.paragraf);
+  const isLampiranLandscape = lampiranPage?.orientation === "landscape";
+  const lampiranSectionHtml = lampiranPage?.enabled
+    ? `
+      <table style="width:100%;border-collapse:collapse;margin-bottom:10pt;">
+        <tr>
+          <td style="width:50%;"></td>
+          <td style="width:50%;vertical-align:top;text-align:left;">
+            <p style="margin:0 0 2pt 0;">${renderFormattedHtmlText(
+              (lampiranPage.headerTitle || "").trim() || getDefaultLampiranHeaderTitle(tpl)
+            )}</p>
+            <table style="width:auto;border-collapse:collapse;">
+              <tr><td style="width:20mm;vertical-align:top;">Nomor</td><td style="width:4mm;text-align:center;vertical-align:top;">:</td><td style="vertical-align:top;">${escapeHtml(
+                nomorText
+              )}</td></tr>
+              <tr><td style="width:20mm;vertical-align:top;">Tanggal</td><td style="width:4mm;text-align:center;vertical-align:top;">:</td><td style="vertical-align:top;">${escapeHtml(
+                kotaTanggal
+              )}</td></tr>
+            </table>
+          </td>
+        </tr>
+      </table>
+      ${
+        lampiranPage.bodyTitle?.trim()
+          ? `<p style="text-align:center;font-weight:bold;font-size:11.5pt;margin:8pt 0 10pt 0;">${renderFormattedHtmlText(
+              lampiranPage.bodyTitle.trim()
+            )}</p>`
+          : ""
+      }
+      ${lampiranItems.map(renderWordParagrafHtml).join("")}
+      ${lampiranPage.showSignature ? renderWordTtdTable() : ""}
+    `
+    : "";
+
+  const docTitle = buildSuratDinasFilename(data, "doc").replace(/\.doc$/, "");
+  const boundary = "----=_NextPart_SuratDinas_BKSDA";
+
+  return `MIME-Version: 1.0
+Content-Type: multipart/related; boundary="${boundary}"
+
+--${boundary}
+Content-Location: file:///C:/document.htm
+Content-Type: text/html; charset="utf-8"
+
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word"
+      xmlns="http://www.w3.org/TR/REC-html40">
+<head>
+  <meta charset="utf-8">
+  <title>${escapeHtml(docTitle)}</title>
+  <!--[if gte mso 9]>
+  <xml>
+    <w:WordDocument>
+      <w:View>Print</w:View>
+      <w:Zoom>100</w:Zoom>
+      <w:DoNotOptimizeForBrowser/>
+    </w:WordDocument>
+  </xml>
+  <![endif]-->
+  <style>
+    @page Section1 {
+      size: 210mm 297mm;
+      margin: 3.8cm 1.55cm 2.0cm 2.0cm;
+      mso-header-margin: 0.8cm;
+      mso-title-page: yes;
+      mso-first-header: url("file:///C:/header.htm") fh1;
+      mso-header: url("file:///C:/header.htm") h1;
+    }
+    div.Section1 { page: Section1; }
+    ${
+      lampiranSectionHtml
+        ? `
+    @page Section2 {
+      size: ${isLampiranLandscape ? "297mm 210mm" : "210mm 297mm"};
+      ${isLampiranLandscape ? "mso-page-orientation: landscape;" : ""}
+      margin: 2.0cm 1.55cm 2.0cm 2.0cm;
+      mso-header-margin: 0.8cm;
+      mso-header: url("file:///C:/header.htm") h1;
+    }
+    div.Section2 { page: Section2; }`
+        : ""
+    }
+    body {
+      font-family: Arial, Helvetica, sans-serif;
+      font-size: 11pt;
+      line-height: 135%;
+      color: #000000;
+      background: #ffffff;
+    }
+  </style>
+</head>
+<body>
+  <div class="Section1">
+    ${headerWordHtml}
+    ${bodyHtml}
+    ${renderWordTtdTable()}
+    ${tembusanWordHtml}
+  </div>
+  ${
+    lampiranSectionHtml
+      ? `<br clear="all" style="page-break-before: always; mso-break-type: section-break;" />
+  <div class="Section2">${lampiranSectionHtml}</div>`
+      : ""
+  }
+</body>
+</html>
+
+--${boundary}
+Content-Location: file:///C:/header.htm
+Content-Type: text/html; charset="utf-8"
+
+<html xmlns:o="urn:schemas-microsoft-com:office:office"
+      xmlns:w="urn:schemas-microsoft-com:office:word">
+<head>
+  <meta charset="utf-8">
+  <style>p.MsoHeader { margin: 0; text-align: center; }</style>
+</head>
+<body>
+  <div style="mso-element:header" id="fh1">
+    <p class="MsoHeader" style="margin: 0 0 0 -25.5pt; padding: 0; text-align: left;">
+      <img src="${escapeHtml(KOP_BKSDA_ALAMAT_BASE64)}" width="716" style="width: 189.4mm; max-width: 189.4mm; height: auto; display: block;" />
+    </p>
+  </div>
+  <div style="mso-element:header" id="h1"><p class="MsoHeader">&nbsp;</p></div>
+</body>
+</html>
+
+--${boundary}--
+`;
+}
+
+export async function exportOrShareSuratDocument(
+  data: SuratDinasHtmlInput,
+  format: "pdf" | "word",
+  action: "download" | "share"
+): Promise<{ filename: string; delivery: "saved_saf" | "shared" | "web_downloaded" | "web_printed" }> {
+  const sessionVersion = getSessionVersion();
+  const ext = format === "pdf" ? "pdf" : "doc";
+  const filename = buildSuratDinasFilename(data, ext);
+  const mimeType = format === "pdf" ? "application/pdf" : "application/msword";
+  const uti = format === "pdf" ? "com.adobe.pdf" : "com.microsoft.word.doc";
+
+  if (Platform.OS === "web") {
+    if (format === "pdf") {
+      const html = protectDocumentHtml(buildSuratDinasWebHtml(data, 1));
+      await printDocument(html);
+      return { filename, delivery: "web_printed" };
+    }
+    if (typeof Blob === "undefined" || typeof document === "undefined" || typeof URL === "undefined") {
+      throw new Error("Lingkungan browser tidak mendukung pengunduhan Word.");
+    }
+    const mhtml = buildSuratDinasWordMhtml(data);
+    const wordBlob = new Blob([mhtml], { type: "application/msword;charset=utf-8" });
+    if (
+      action === "share" &&
+      typeof navigator !== "undefined" &&
+      typeof navigator.share === "function" &&
+      typeof File !== "undefined"
+    ) {
+      const shareObj = new File([wordBlob], filename, { type: mimeType });
+      const canShare = typeof navigator.canShare !== "function" || navigator.canShare({ files: [shareObj] });
+      if (canShare) {
+        try {
+          await navigator.share({ title: filename, files: [shareObj] });
+          return { filename, delivery: "shared" };
+        } catch (err: any) {
+          if (err?.name === "AbortError") return { filename, delivery: "shared" };
+        }
+      }
+    }
+    const blobUrl = URL.createObjectURL(wordBlob);
+    const anchor = document.createElement("a");
+    anchor.href = blobUrl;
+    anchor.download = filename;
+    anchor.rel = "noopener";
+    document.body.appendChild(anchor);
+    anchor.click();
+    anchor.remove();
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 15000);
+    return { filename, delivery: "web_downloaded" };
+  }
+
+  let localUri = "";
+  if (format === "pdf") {
+    const html = protectDocumentHtml(buildSuratDinasWebHtml(data, 1));
+    const printed = await Print.printToFileAsync({ html });
+    localUri = printed.uri;
+    assertFileSession(sessionVersion, localUri);
+  } else {
+    const baseDir = FileSystem.cacheDirectory || FileSystem.documentDirectory;
+    if (!baseDir) {
+      throw new Error("Penyimpanan sementara perangkat tidak tersedia.");
+    }
+    const exportDir = `${baseDir}export/`;
+    await FileSystem.makeDirectoryAsync(exportDir, { intermediates: true });
+    assertFileSession(sessionVersion);
+    localUri = `${exportDir}${filename}`;
+    await FileSystem.writeAsStringAsync(localUri, buildSuratDinasWordMhtml(data), {
+      encoding: FileSystem.EncodingType?.UTF8 ?? "utf8",
+    });
+    assertFileSession(sessionVersion, localUri);
+  }
+
+  if (action === "download" && Platform.OS === "android") {
+    const saf = (FileSystem as any).StorageAccessFramework;
+    if (saf?.requestDirectoryPermissionsAsync) {
+      const perm = await saf.requestDirectoryPermissionsAsync();
+      assertFileSession(sessionVersion, localUri);
+      if (perm?.granted) {
+        const base64Data = await FileSystem.readAsStringAsync(localUri, {
+          encoding: FileSystem.EncodingType?.Base64 ?? "base64",
+        });
+        assertFileSession(sessionVersion, localUri);
+        const safBase = filename.replace(/\.(doc|pdf)$/i, "");
+        const destUri = await saf.createFileAsync(perm.directoryUri, safBase, mimeType);
+        await saf.writeAsStringAsync(destUri, base64Data, {
+          encoding: FileSystem.EncodingType?.Base64 ?? "base64",
+        });
+        return { filename, delivery: "saved_saf" };
+      }
+    }
+  }
+
+  await shareFile({
+    sessionVersion,
+    localUri,
+    filename,
+    mimeType,
+    uti,
+    dialogTitle:
+      action === "download"
+        ? `Simpan ${format === "pdf" ? "PDF" : "Word (.doc)"}`
+        : `Bagikan ${format === "pdf" ? "PDF" : "Word (.doc)"}`,
+  });
+  return { filename, delivery: "shared" };
 }
 
 function SuratHtmlPreviewModal({
@@ -805,9 +1663,10 @@ function SuratHtmlPreviewModal({
   const { colors } = useBmnTheme();
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(0);
-  const [printing, setPrinting] = useState(false);
+  const [busyAction, setBusyAction] = useState<string | null>(null);
   const [printError, setPrintError] = useState<string | null>(null);
 
+  const actionPrefix = modalTestID.replace(/-preview-modal$/, "");
   const effectiveWidth = containerWidth > 0 ? containerWidth : windowWidth;
   const previewScale =
     effectiveWidth > 0 && effectiveWidth < 818
@@ -822,16 +1681,37 @@ function SuratHtmlPreviewModal({
   const handlePrint = async () => {
     if (!documentData) return;
     setPrintError(null);
-    setPrinting(true);
+    setBusyAction("print");
     try {
       const printHtml = buildSuratDinasWebHtml(documentData, 1);
       await printDocument(printHtml);
     } catch (err) {
       setPrintError((err as Error)?.message || "Gagal menyiapkan dokumen cetak.");
     } finally {
-      setPrinting(false);
+      setBusyAction(null);
     }
   };
+
+  const handleExport = async (format: "pdf" | "word", action: "download" | "share") => {
+    if (!documentData) return;
+    setPrintError(null);
+    setBusyAction(`${action}_${format}`);
+    try {
+      const res = await exportOrShareSuratDocument(documentData, format, action);
+      if (res.delivery === "saved_saf" || res.delivery === "web_downloaded") {
+        Alert.alert(
+          "Berhasil Disimpan",
+          `${format === "pdf" ? "PDF" : "Word (.doc)"} (${res.filename}) berhasil disimpan.`
+        );
+      }
+    } catch (err) {
+      setPrintError((err as Error)?.message || "Gagal mengekspor dokumen.");
+    } finally {
+      setBusyAction(null);
+    }
+  };
+
+  const isBusy = busyAction !== null;
 
   return (
     <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
@@ -890,27 +1770,135 @@ function SuratHtmlPreviewModal({
             { backgroundColor: colors.cardBg, borderTopColor: colors.glassBorder },
           ]}
         >
-          <TouchableOpacity
-            testID={printBtnTestID}
-            onPress={() => void handlePrint()}
-            disabled={printing || !documentData}
-            style={[
-              styles.previewPrintBtn,
-              { backgroundColor: colors.accentSolid, opacity: printing ? 0.7 : 1 },
-            ]}
-            activeOpacity={0.85}
-          >
-            {printing ? (
-              <ActivityIndicator size="small" color={colors.accentOnSolid} />
-            ) : (
-              <>
-                <Ionicons name="print-outline" size={18} color={colors.accentOnSolid} />
-                <Text style={[styles.previewPrintBtnText, { color: colors.accentOnSolid }]}>
-                  Cetak Dokumen (A4)
-                </Text>
-              </>
-            )}
-          </TouchableOpacity>
+          <View style={styles.previewActionRow}>
+            <TouchableOpacity
+              testID={printBtnTestID}
+              onPress={() => void handlePrint()}
+              disabled={isBusy || !documentData}
+              style={[
+                styles.previewPrintBtn,
+                { flex: 1.25, backgroundColor: colors.accentSolid, opacity: isBusy ? 0.7 : 1 },
+              ]}
+              activeOpacity={0.85}
+            >
+              {busyAction === "print" ? (
+                <ActivityIndicator size="small" color={colors.accentOnSolid} />
+              ) : (
+                <>
+                  <Ionicons name="print-outline" size={17} color={colors.accentOnSolid} />
+                  <Text style={[styles.previewPrintBtnText, { color: colors.accentOnSolid }]}>
+                    Cetak (A4)
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID={`${actionPrefix}-download-pdf-btn`}
+              onPress={() => void handleExport("pdf", "download")}
+              disabled={isBusy || !documentData}
+              style={[
+                styles.previewSecondaryBtn,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.glassBorder,
+                  opacity: isBusy ? 0.7 : 1,
+                },
+              ]}
+              activeOpacity={0.85}
+            >
+              {busyAction === "download_pdf" ? (
+                <ActivityIndicator size="small" color={colors.textDark} />
+              ) : (
+                <>
+                  <Ionicons name="download-outline" size={16} color={colors.textDark} />
+                  <Text style={[styles.previewSecondaryBtnText, { color: colors.textDark }]}>
+                    PDF
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID={`${actionPrefix}-download-word-btn`}
+              onPress={() => void handleExport("word", "download")}
+              disabled={isBusy || !documentData}
+              style={[
+                styles.previewSecondaryBtn,
+                {
+                  backgroundColor: colors.surfaceMuted,
+                  borderColor: colors.glassBorder,
+                  opacity: isBusy ? 0.7 : 1,
+                },
+              ]}
+              activeOpacity={0.85}
+            >
+              {busyAction === "download_word" ? (
+                <ActivityIndicator size="small" color={colors.textDark} />
+              ) : (
+                <>
+                  <Ionicons name="document-text-outline" size={16} color={colors.textDark} />
+                  <Text style={[styles.previewSecondaryBtnText, { color: colors.textDark }]}>
+                    Word
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
+
+          <View style={styles.previewActionRow}>
+            <TouchableOpacity
+              testID={`${actionPrefix}-share-pdf-btn`}
+              onPress={() => void handleExport("pdf", "share")}
+              disabled={isBusy || !documentData}
+              style={[
+                styles.previewSecondaryBtn,
+                {
+                  backgroundColor: colors.accentSoft,
+                  borderColor: colors.accentSoftBorder,
+                  opacity: isBusy ? 0.7 : 1,
+                },
+              ]}
+              activeOpacity={0.85}
+            >
+              {busyAction === "share_pdf" ? (
+                <ActivityIndicator size="small" color={colors.accentFg} />
+              ) : (
+                <>
+                  <Ionicons name="share-social-outline" size={16} color={colors.accentFg} />
+                  <Text style={[styles.previewSecondaryBtnText, { color: colors.accentFg }]}>
+                    Bagikan PDF
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+
+            <TouchableOpacity
+              testID={`${actionPrefix}-share-word-btn`}
+              onPress={() => void handleExport("word", "share")}
+              disabled={isBusy || !documentData}
+              style={[
+                styles.previewSecondaryBtn,
+                {
+                  backgroundColor: colors.accentSoft,
+                  borderColor: colors.accentSoftBorder,
+                  opacity: isBusy ? 0.7 : 1,
+                },
+              ]}
+              activeOpacity={0.85}
+            >
+              {busyAction === "share_word" ? (
+                <ActivityIndicator size="small" color={colors.accentFg} />
+              ) : (
+                <>
+                  <Ionicons name="share-outline" size={16} color={colors.accentFg} />
+                  <Text style={[styles.previewSecondaryBtnText, { color: colors.accentFg }]}>
+                    Bagikan Word (.doc)
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
+          </View>
         </View>
       </View>
     </Modal>
@@ -2065,6 +3053,12 @@ function SuratKeluarFormBody({
 // 4. SuratNaskahDinasScreen (3 Favorite Templates Permen 1/2025)
 // =============================================================================
 
+function cleanParagrafList(list: ParagrafItem[]): ParagrafItem[] {
+  return list
+    .map((item) => (typeof item === "string" ? item.trim() : item))
+    .filter((item) => (typeof item === "string" ? item.length > 0 : Boolean(item)));
+}
+
 function buildInitialNaskahState(
   editingItem?: SuratKeluarRecord,
   fallbackTpl: FavoriteTemplateId = "surat_dinas"
@@ -2078,30 +3072,57 @@ function buildInitialNaskahState(
       : fallbackTpl;
     const meta = FAVORITE_TEMPLATES.find((t) => t.id === resolvedTpl) || FAVORITE_TEMPLATES[0];
     const rawParagraf = Array.isArray(payload.paragraf)
-      ? payload.paragraf.filter((p: unknown): p is string => typeof p === "string")
+      ? (payload.paragraf as ParagrafItem[]).filter(
+          (p) => (typeof p === "string" && p.length > 0) || (p && typeof p === "object")
+        )
       : [];
-    const tembusanArr = Array.isArray(payload.tembusan)
-      ? payload.tembusan.map((t: any) => (typeof t === "string" ? t : t?.text)).filter(Boolean)
+    const tembusanList = Array.isArray(payload.tembusan)
+      ? payload.tembusan.map((t: any) => String(typeof t === "string" ? t : t?.text || "")).filter(Boolean)
       : [];
+    const ythList = parseYthToList(
+      payload.yth ? String(payload.yth) : editingItem.tujuan_surat,
+      payload.ythList
+    );
+    const rawLampiran =
+      payload.lampiranPage && typeof payload.lampiranPage === "object"
+        ? {
+            enabled: Boolean(payload.lampiranPage.enabled),
+            orientation:
+              payload.lampiranPage.orientation === "landscape"
+                ? ("landscape" as const)
+                : ("portrait" as const),
+            headerTitle: String(
+              payload.lampiranPage.headerTitle || getDefaultLampiranHeaderTitle(resolvedTpl)
+            ),
+            bodyTitle: String(payload.lampiranPage.bodyTitle || ""),
+            paragraf:
+              Array.isArray(payload.lampiranPage.paragraf) && payload.lampiranPage.paragraf.length > 0
+                ? (payload.lampiranPage.paragraf as ParagrafItem[])
+                : [""],
+            showSignature: Boolean(payload.lampiranPage.showSignature),
+          }
+        : null;
+
     return {
       activeTemplate: resolvedTpl,
       nomor: String(payload.nomor || editingItem.no_surat || buildDefaultNomor(meta)),
       kotaTanggal: String(
         payload.kotaTanggal ||
-        (editingItem.tanggal_surat ? formatIsoDateToIndo(editingItem.tanggal_surat) : getTodayIndoDate())
+          (editingItem.tanggal_surat ? formatIsoDateToIndo(editingItem.tanggal_surat) : getTodayIndoDate())
       ),
       sifat: String(payload.sifat || editingItem.sifat || "Biasa"),
       lampiran: String(payload.lampiran || editingItem.lampiran || "-"),
       perihal: String(payload.perihal || editingItem.perihal || ""),
       tujuanKepada: String(payload.tujuanKepada || editingItem.tujuan_surat || ""),
       tujuanDi: String(payload.tujuanDi || "Samarinda"),
-      yth: String(payload.yth || editingItem.tujuan_surat || ""),
+      ythList,
       dari: String(payload.dari || meta.defaultDari),
-      paragraf: rawParagraf.length > 0 ? rawParagraf : [...meta.defaultParagraf],
+      paragraf: rawParagraf.length > 0 ? rawParagraf : ([...meta.defaultParagraf] as ParagrafItem[]),
       jabatanPenandatangan: String(payload.jabatanPenandatangan || "Kepala Balai,"),
       namaPenandatangan: String(payload.namaPenandatangan || ""),
       nipPenandatangan: String(payload.nipPenandatangan || ""),
-      tembusanText: tembusanArr.join("\n"),
+      tembusanList,
+      lampiranPage: rawLampiran,
     };
   }
 
@@ -2115,14 +3136,525 @@ function buildInitialNaskahState(
     perihal: meta.defaultPerihal,
     tujuanKepada: "",
     tujuanDi: "Samarinda",
-    yth: "",
+    ythList: [""],
     dari: meta.defaultDari,
-    paragraf: [...meta.defaultParagraf],
+    paragraf: [...meta.defaultParagraf] as ParagrafItem[],
     jabatanPenandatangan: "Kepala Balai,",
     namaPenandatangan: "",
     nipPenandatangan: "",
-    tembusanText: "",
+    tembusanList: [] as string[],
+    lampiranPage: null as LampiranPageData | null,
   };
+}
+
+function ParagrafListEditor({
+  items,
+  onChange,
+  testIdPrefix,
+  emptyPlaceholder,
+}: {
+  items: ParagrafItem[];
+  onChange: (next: ParagrafItem[]) => void;
+  testIdPrefix: string;
+  emptyPlaceholder?: string;
+}) {
+  const { colors } = useBmnTheme();
+  const [pasteOpen, setPasteOpen] = useState(false);
+  const [pasteText, setPasteText] = useState("");
+  const [expandedMap, setExpandedMap] = useState<Record<number, boolean>>({});
+
+  const inputStyle = [
+    styles.input,
+    { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder, color: colors.textDark },
+  ];
+
+  const moveItem = (idx: number, dir: -1 | 1) => {
+    const target = idx + dir;
+    if (target < 0 || target >= items.length) return;
+    const next = [...items];
+    const [removed] = next.splice(idx, 1);
+    next.splice(target, 0, removed);
+    onChange(reindexParagraphMarkers(next));
+  };
+
+  const removeItem = (idx: number) => {
+    if (items.length <= 1) {
+      onChange([""]);
+      return;
+    }
+    onChange(reindexParagraphMarkers(items.filter((_, i) => i !== idx)));
+  };
+
+  const insertLevel = (level: 1 | 2 | 3 | 4 | 5 | 6, preferParen = false) => {
+    const marker = getNextMarkerForSection(items, items.length, level, preferParen);
+    onChange([...items, `${marker} `]);
+  };
+
+  const insertRincian = () => {
+    const block: ParagrafRincianBlock = {
+      id: `rincian-${Date.now()}`,
+      type: "rincian",
+      items: [
+        { id: "r1", label: "Hari/Tanggal", value: "" },
+        { id: "r2", label: "Waktu", value: "" },
+        { id: "r3", label: "Tempat", value: "" },
+      ],
+    };
+    onChange([...items, block]);
+  };
+
+  const insertTable = () => {
+    const block: ParagrafTableBlock = {
+      id: `table-${Date.now()}`,
+      type: "table",
+      headers: ["No", "Uraian", "Keterangan"],
+      rows: [["1", "", ""]],
+    };
+    onChange([...items, block]);
+  };
+
+  const applySmartPaste = () => {
+    const parsed = parseRawDocumentText(pasteText);
+    if (parsed.length === 0) return;
+    const hasOnlyBlank = items.length === 1 && typeof items[0] === "string" && !items[0].trim();
+    onChange(reindexParagraphMarkers(hasOnlyBlank ? parsed : [...items, ...parsed]));
+    setPasteText("");
+    setPasteOpen(false);
+  };
+
+  const levelChoices: { key: PointSwitchStyle; label: string }[] = [
+    { key: "plain", label: "Teks" },
+    { key: "roman_upper", label: "I." },
+    { key: "alpha_upper", label: "A." },
+    { key: "num", label: "1." },
+    { key: "alpha", label: "a." },
+    { key: "roman_lower", label: "i." },
+    { key: "num_paren", label: "1)" },
+  ];
+
+  const detectActiveStyle = (txt: string): PointSwitchStyle => {
+    const lvl = detectWebPointLevel(txt);
+    if (lvl === 5) return "roman_upper";
+    if (lvl === 6) return "alpha_upper";
+    if (lvl === 1) return "num";
+    if (lvl === 2) return "alpha";
+    if (lvl === 3) {
+      const sp = splitPointMarker(txt);
+      return sp?.marker.endsWith(")") ? "num_paren" : "roman_lower";
+    }
+    return "plain";
+  };
+
+  return (
+    <View style={{ gap: 10 }}>
+      <View style={styles.recentHeader}>
+        <Text style={[styles.label, { color: colors.textSecondary }]}>Batang Tubuh (Paragraf, Poin &amp; Tabel)</Text>
+        <TouchableOpacity
+          testID={`${testIdPrefix}-smart-paste-toggle`}
+          onPress={() => setPasteOpen((prev) => !prev)}
+          style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+        >
+          <Ionicons name="clipboard-outline" size={13} color={colors.accentFg} />
+          <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Tempel Teks Utuh</Text>
+        </TouchableOpacity>
+      </View>
+
+      {pasteOpen ? (
+        <View
+          style={[
+            styles.subEditorCard,
+            { backgroundColor: colors.surfaceMuted, borderColor: colors.accentSoftBorder },
+          ]}
+        >
+          <Text style={[styles.helperSmallText, { color: colors.textSecondary }]}>
+            Tempel teks surat utuh dari WhatsApp / Word — baris poin (1., a., i.) akan dipisahkan otomatis:
+          </Text>
+          <TextInput
+            testID={`${testIdPrefix}-smart-paste-input`}
+            style={[...inputStyle, styles.paragraphTextArea, { backgroundColor: colors.cardBg }]}
+            value={pasteText}
+            onChangeText={setPasteText}
+            placeholder="Tempel teks naskah di sini..."
+            placeholderTextColor={colors.textMuted}
+            multiline
+          />
+          <View style={styles.row2}>
+            <TouchableOpacity
+              onPress={() => setPasteOpen(false)}
+              style={[styles.miniPillBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+            >
+              <Text style={[styles.chipText, { color: colors.textSecondary }]}>Batal</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID={`${testIdPrefix}-smart-paste-apply`}
+              onPress={applySmartPaste}
+              style={[styles.miniPillBtn, { backgroundColor: colors.accentSolid, borderColor: colors.accentSolid }]}
+            >
+              <Text style={[styles.chipText, { color: colors.accentOnSolid }]}>Proses &amp; Masukkan</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      ) : null}
+
+      <View style={styles.chipWrap}>
+        <TouchableOpacity
+          testID={`${testIdPrefix}-add-paragraph-btn`}
+          onPress={() => onChange([...items, ""])}
+          style={[styles.inlineAddBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+        >
+          <Ionicons name="add" size={14} color={colors.accentFg} />
+          <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Paragraf</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID={`${testIdPrefix}-add-point-btn`}
+          onPress={() => insertLevel(1)}
+          style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+        >
+          <Text style={[styles.inlineAddText, { color: colors.textDark }]}>+ Poin 1.</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => insertLevel(2)}
+          style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+        >
+          <Text style={[styles.inlineAddText, { color: colors.textDark }]}>+ Sub a.</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => insertLevel(3)}
+          style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+        >
+          <Text style={[styles.inlineAddText, { color: colors.textDark }]}>+ Butir i.</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          onPress={() => insertLevel(3, true)}
+          style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+        >
+          <Text style={[styles.inlineAddText, { color: colors.textDark }]}>+ Butir 1)</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID={`${testIdPrefix}-add-rincian-btn`}
+          onPress={insertRincian}
+          style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+        >
+          <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>+ Rincian</Text>
+        </TouchableOpacity>
+        <TouchableOpacity
+          testID={`${testIdPrefix}-add-table-btn`}
+          onPress={insertTable}
+          style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+        >
+          <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>+ Tabel</Text>
+        </TouchableOpacity>
+      </View>
+
+      {items.map((item, idx) => {
+        const isExpanded = Boolean(expandedMap[idx]);
+        const blockHeader = (label: string, isTextBlock = false) => (
+          <View style={styles.blockToolbar}>
+            <Text style={[styles.helperSmallText, { color: colors.textSecondary, fontWeight: "700" }]}>
+              {label}
+            </Text>
+            <View style={styles.blockToolbarActions}>
+              {isTextBlock ? (
+                <TouchableOpacity
+                  testID={`${testIdPrefix}-paragraph-expand-${idx}`}
+                  onPress={() => setExpandedMap((prev) => ({ ...prev, [idx]: !prev[idx] }))}
+                  style={[styles.miniIconBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                >
+                  <Ionicons
+                    name={isExpanded ? "contract-outline" : "expand-outline"}
+                    size={13}
+                    color={colors.accentFg}
+                  />
+                </TouchableOpacity>
+              ) : null}
+              {idx > 0 ? (
+                <TouchableOpacity
+                  onPress={() => moveItem(idx, -1)}
+                  style={[styles.miniIconBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                >
+                  <Ionicons name="arrow-up" size={13} color={colors.textSecondary} />
+                </TouchableOpacity>
+              ) : null}
+              {idx < items.length - 1 ? (
+                <TouchableOpacity
+                  onPress={() => moveItem(idx, 1)}
+                  style={[styles.miniIconBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                >
+                  <Ionicons name="arrow-down" size={13} color={colors.textSecondary} />
+                </TouchableOpacity>
+              ) : null}
+              <TouchableOpacity
+                onPress={() => removeItem(idx)}
+                style={[styles.miniIconBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
+              >
+                <Ionicons name="trash-outline" size={13} color={colors.dangerFg} />
+              </TouchableOpacity>
+            </View>
+          </View>
+        );
+
+        if (item && typeof item === "object" && item.type === "rincian") {
+          const updateRincian = (nextRows: ParagrafRincianItem[]) => {
+            onChange(items.map((it, i) => (i === idx ? { ...item, items: nextRows } : it)));
+          };
+          return (
+            <View
+              key={`blk-${idx}`}
+              style={[styles.subEditorCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+            >
+              {blockHeader(`Blok Rincian #${idx + 1}`)}
+              <View style={styles.chipWrap}>
+                {RINCIAN_PRESET_LABELS.map((preset) => (
+                  <TouchableOpacity
+                    key={preset}
+                    onPress={() =>
+                      updateRincian([
+                        ...item.items,
+                        { id: `r-${Date.now()}-${preset}`, label: preset, value: "" },
+                      ])
+                    }
+                    style={[styles.miniChip, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                  >
+                    <Text style={[styles.miniChipText, { color: colors.textSecondary }]}>+ {preset}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+              {item.items.map((row, rIdx) => (
+                <View key={`r-${idx}-${rIdx}`} style={styles.row2}>
+                  <TextInput
+                    style={[...inputStyle, { flex: 0.9, backgroundColor: colors.cardBg, paddingVertical: 7 }]}
+                    value={row.label}
+                    onChangeText={(val) =>
+                      updateRincian(item.items.map((r, ri) => (ri === rIdx ? { ...r, label: val } : r)))
+                    }
+                    placeholder="Label"
+                    placeholderTextColor={colors.textMuted}
+                  />
+                  <TextInput
+                    style={[...inputStyle, { flex: 1.4, backgroundColor: colors.cardBg, paddingVertical: 7 }]}
+                    value={row.value}
+                    onChangeText={(val) =>
+                      updateRincian(item.items.map((r, ri) => (ri === rIdx ? { ...r, value: val } : r)))
+                    }
+                    placeholder="Isi rincian"
+                    placeholderTextColor={colors.textMuted}
+                    multiline
+                  />
+                  {item.items.length > 1 ? (
+                    <TouchableOpacity
+                      onPress={() => updateRincian(item.items.filter((_, ri) => ri !== rIdx))}
+                      style={[
+                        styles.dangerActionBtn,
+                        { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                      ]}
+                    >
+                      <Ionicons name="close" size={14} color={colors.dangerFg} />
+                    </TouchableOpacity>
+                  ) : null}
+                </View>
+              ))}
+            </View>
+          );
+        }
+
+        if (item && typeof item === "object" && item.type === "table") {
+          const updateTable = (patch: Partial<ParagrafTableBlock>) => {
+            onChange(items.map((it, i) => (i === idx ? { ...item, ...patch } : it)));
+          };
+          const addColumn = () => {
+            const nextHeaders = [...item.headers, `Kolom ${item.headers.length + 1}`];
+            const nextRows = item.rows.map((r) => (Array.isArray(r) ? [...r, ""] : r));
+            updateTable({ headers: nextHeaders, rows: nextRows });
+          };
+          const removeColumn = () => {
+            if (item.headers.length <= 1) return;
+            const nextHeaders = item.headers.slice(0, -1);
+            const nextRows = item.rows.map((r) => (Array.isArray(r) ? r.slice(0, -1) : r));
+            updateTable({ headers: nextHeaders, rows: nextRows });
+          };
+          const addDataRow = () => {
+            const blank = item.headers.map((_, ci) => (ci === 0 ? String(item.rows.length + 1) : ""));
+            updateTable({ rows: [...item.rows, blank] });
+          };
+          const addSectionRow = () => {
+            updateTable({ rows: [...item.rows, { kind: "section", text: "Judul Bagian Tabel" }] });
+          };
+
+          return (
+            <View
+              key={`blk-${idx}`}
+              style={[styles.subEditorCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+            >
+              {blockHeader(`Tabel #${idx + 1} (${item.headers.length} Kolom)`)}
+              <View style={styles.chipWrap}>
+                <TouchableOpacity
+                  onPress={addDataRow}
+                  style={[styles.miniChip, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+                >
+                  <Text style={[styles.miniChipText, { color: colors.accentFg }]}>+ Baris</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={addSectionRow}
+                  style={[styles.miniChip, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                >
+                  <Text style={[styles.miniChipText, { color: colors.textDark }]}>+ Seksi</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={addColumn}
+                  style={[styles.miniChip, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                >
+                  <Text style={[styles.miniChipText, { color: colors.textDark }]}>+ Kolom</Text>
+                </TouchableOpacity>
+                {item.headers.length > 1 ? (
+                  <TouchableOpacity
+                    onPress={removeColumn}
+                    style={[styles.miniChip, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+                  >
+                    <Text style={[styles.miniChipText, { color: colors.dangerFg }]}>- Kolom</Text>
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+
+              <Text style={[styles.helperSmallText, { color: colors.textMuted }]}>Header Kolom:</Text>
+              <View style={styles.chipWrap}>
+                {item.headers.map((h, hi) => (
+                  <TextInput
+                    key={`th-${idx}-${hi}`}
+                    style={[
+                      ...inputStyle,
+                      { minWidth: 86, flex: 1, backgroundColor: colors.cardBg, paddingVertical: 6 },
+                    ]}
+                    value={h}
+                    onChangeText={(val) =>
+                      updateTable({
+                        headers: item.headers.map((hdr, j) => (j === hi ? val : hdr)),
+                      })
+                    }
+                    placeholder={`Kolom ${hi + 1}`}
+                    placeholderTextColor={colors.textMuted}
+                  />
+                ))}
+              </View>
+
+              {item.rows.map((row, ri) => {
+                if (!Array.isArray(row) && row.kind === "section") {
+                  return (
+                    <View key={`tr-${idx}-${ri}`} style={styles.row2}>
+                      <TextInput
+                        style={[...inputStyle, { flex: 1, backgroundColor: colors.cardBg, paddingVertical: 7 }]}
+                        value={row.text}
+                        onChangeText={(val) =>
+                          updateTable({
+                            rows: item.rows.map((r, j) => (j === ri ? { kind: "section", text: val } : r)),
+                          })
+                        }
+                        placeholder="Judul seksi tabel..."
+                        placeholderTextColor={colors.textMuted}
+                      />
+                      <TouchableOpacity
+                        onPress={() => updateTable({ rows: item.rows.filter((_, j) => j !== ri) })}
+                        style={[
+                          styles.dangerActionBtn,
+                          { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                        ]}
+                      >
+                        <Ionicons name="close" size={14} color={colors.dangerFg} />
+                      </TouchableOpacity>
+                    </View>
+                  );
+                }
+                const cells = Array.isArray(row) ? row : [];
+                return (
+                  <View
+                    key={`tr-${idx}-${ri}`}
+                    style={[
+                      styles.tableRowBox,
+                      { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                    ]}
+                  >
+                    <View style={styles.blockToolbar}>
+                      <Text style={[styles.helperSmallText, { color: colors.textMuted }]}>Baris {ri + 1}</Text>
+                      <TouchableOpacity onPress={() => updateTable({ rows: item.rows.filter((_, j) => j !== ri) })}>
+                        <Ionicons name="trash-outline" size={14} color={colors.dangerFg} />
+                      </TouchableOpacity>
+                    </View>
+                    {item.headers.map((hdr, ci) => (
+                      <TextInput
+                        key={`td-${idx}-${ri}-${ci}`}
+                        style={[...inputStyle, { paddingVertical: 6 }]}
+                        value={cells[ci] ?? ""}
+                        onChangeText={(val) => {
+                          const nextCells = item.headers.map((_, j) => (j === ci ? val : cells[j] ?? ""));
+                          updateTable({
+                            rows: item.rows.map((r, j) => (j === ri ? nextCells : r)),
+                          });
+                        }}
+                        placeholder={hdr || `Kolom ${ci + 1}`}
+                        placeholderTextColor={colors.textMuted}
+                        multiline
+                      />
+                    ))}
+                  </View>
+                );
+              })}
+            </View>
+          );
+        }
+
+        const pText = typeof item === "string" ? item : "";
+        const activeStyle = detectActiveStyle(pText);
+        return (
+          <View
+            key={`blk-${idx}`}
+            style={[styles.subEditorCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+          >
+            {blockHeader(`Blok #${idx + 1}`, true)}
+            <View style={styles.chipWrap}>
+              {levelChoices.map((lvl) => {
+                const selected = activeStyle === lvl.key;
+                return (
+                  <TouchableOpacity
+                    key={lvl.key}
+                    onPress={() => onChange(switchParagraphItemStyle(items, idx, lvl.key))}
+                    style={[
+                      styles.miniChip,
+                      {
+                        backgroundColor: selected ? colors.accentSolid : colors.cardBg,
+                        borderColor: selected ? colors.accentSolid : colors.glassBorder,
+                      },
+                    ]}
+                  >
+                    <Text
+                      style={[
+                        styles.miniChipText,
+                        { color: selected ? colors.accentOnSolid : colors.textSecondary },
+                      ]}
+                    >
+                      {lvl.label}
+                    </Text>
+                  </TouchableOpacity>
+                );
+              })}
+            </View>
+            <TextInput
+              testID={`${testIdPrefix}-paragraph-${idx}`}
+              style={[
+                ...inputStyle,
+                styles.paragraphTextArea,
+                isExpanded ? { minHeight: 260 } : null,
+                { backgroundColor: colors.cardBg },
+              ]}
+              value={pText}
+              onChangeText={(val) => onChange(items.map((it, i) => (i === idx ? val : it)))}
+              placeholder={emptyPlaceholder || `Paragraf ${idx + 1}... (gunakan **tebal** / *miring*)`}
+              placeholderTextColor={colors.textMuted}
+              multiline
+            />
+          </View>
+        );
+      })}
+    </View>
+  );
 }
 
 export function SuratNaskahDinasScreen({
@@ -2160,6 +3692,7 @@ function SuratNaskahFormBody({
   const initial = buildInitialNaskahState(editingItem, initialTemplate);
 
   const [activeTemplate, setActiveTemplate] = useState<FavoriteTemplateId>(initial.activeTemplate);
+  const [activeEditorTab, setActiveEditorTab] = useState<"main" | "lampiran">("main");
   const [nomor, setNomor] = useState(initial.nomor);
   const [kotaTanggal, setKotaTanggal] = useState(initial.kotaTanggal);
   const [sifat, setSifat] = useState(initial.sifat);
@@ -2167,16 +3700,45 @@ function SuratNaskahFormBody({
   const [perihal, setPerihal] = useState(initial.perihal);
   const [tujuanKepada, setTujuanKepada] = useState(initial.tujuanKepada);
   const [tujuanDi, setTujuanDi] = useState(initial.tujuanDi);
-  const [yth, setYth] = useState(initial.yth);
+  const [ythList, setYthList] = useState<string[]>(initial.ythList);
   const [dari, setDari] = useState(initial.dari);
-  const [paragraf, setParagraf] = useState<string[]>(initial.paragraf);
+  const [paragraf, setParagraf] = useState<ParagrafItem[]>(initial.paragraf);
   const [jabatanPenandatangan, setJabatanPenandatangan] = useState(initial.jabatanPenandatangan);
   const [namaPenandatangan, setNamaPenandatangan] = useState(initial.namaPenandatangan);
   const [nipPenandatangan, setNipPenandatangan] = useState(initial.nipPenandatangan);
-  const [tembusanText, setTembusanText] = useState(initial.tembusanText);
+  const [tembusanList, setTembusanList] = useState<string[]>(initial.tembusanList);
+  const [lampiranPage, setLampiranPage] = useState<LampiranPageData | null>(initial.lampiranPage);
   const [saving, setSaving] = useState(false);
+  const [exportingKey, setExportingKey] = useState<string | null>(null);
   const [formError, setFormError] = useState<string | null>(null);
   const [previewVisible, setPreviewVisible] = useState(false);
+  const [tplModalVisible, setTplModalVisible] = useState(false);
+  const [tplQuery, setTplQuery] = useState("");
+  const [empModalVisible, setEmpModalVisible] = useState(false);
+  const [employees, setEmployees] = useState<EmployeeSelectOption[]>([]);
+  const [empLoading, setEmpLoading] = useState(false);
+  const [empQuery, setEmpQuery] = useState("");
+
+  const activeTemplateMeta = useMemo(
+    () => FAVORITE_TEMPLATES.find((t) => t.id === activeTemplate) || FAVORITE_TEMPLATES[0],
+    [activeTemplate]
+  );
+
+  const filteredTemplates = useMemo(() => {
+    const q = tplQuery.trim().toLowerCase();
+    if (!q) return FAVORITE_TEMPLATES;
+    return FAVORITE_TEMPLATES.filter(
+      (tpl) =>
+        tpl.name.toLowerCase().includes(q) ||
+        tpl.description.toLowerCase().includes(q) ||
+        tpl.prefixCode.toLowerCase().includes(q)
+    );
+  }, [tplQuery]);
+
+  const nomorSegments = useMemo(
+    () => decomposeNomorSegments(nomor, activeTemplate),
+    [nomor, activeTemplate]
+  );
 
   const applyTemplateDefaults = useCallback((tplId: FavoriteTemplateId) => {
     const next = buildInitialNaskahState(undefined, tplId);
@@ -2188,13 +3750,14 @@ function SuratNaskahFormBody({
     setPerihal(next.perihal);
     setTujuanKepada(next.tujuanKepada);
     setTujuanDi(next.tujuanDi);
-    setYth(next.yth);
+    setYthList(next.ythList);
     setDari(next.dari);
     setParagraf(next.paragraf);
     setJabatanPenandatangan(next.jabatanPenandatangan);
     setNamaPenandatangan(next.namaPenandatangan);
     setNipPenandatangan(next.nipPenandatangan);
-    setTembusanText(next.tembusanText);
+    setTembusanList(next.tembusanList);
+    setLampiranPage(null);
   }, []);
 
   const handleSelectTemplate = (tplId: FavoriteTemplateId) => {
@@ -2207,16 +3770,131 @@ function SuratNaskahFormBody({
     applyTemplateDefaults(tplId);
   };
 
-  const updateParagraph = (idx: number, val: string) => {
-    setParagraf((prev) => prev.map((item, i) => (i === idx ? val : item)));
+  const handleClearForm = () => {
+    const meta = FAVORITE_TEMPLATES.find((t) => t.id === activeTemplate) || FAVORITE_TEMPLATES[0];
+    setNomor(buildDefaultNomor(meta));
+    setKotaTanggal(getTodayIndoDate());
+    setSifat("Biasa");
+    setLampiran("-");
+    setPerihal("");
+    setTujuanKepada("");
+    setTujuanDi("Samarinda");
+    setYthList([""]);
+    setDari(meta.defaultDari);
+    setParagraf([""]);
+    setJabatanPenandatangan("Kepala Balai,");
+    setNamaPenandatangan("");
+    setNipPenandatangan("");
+    setTembusanList([]);
+    setLampiranPage(null);
+    setActiveEditorTab("main");
   };
 
-  const removeParagraph = (idx: number) => {
-    setParagraf((prev) => (prev.length > 1 ? prev.filter((_, i) => i !== idx) : prev));
+  const handleOpenEmployeePicker = async () => {
+    setEmpModalVisible(true);
+    if (employees.length > 0) return;
+    setEmpLoading(true);
+    try {
+      const res = await apiClient.get("/kepegawaian/employees/select", {
+        params: { active_only: "true" },
+      });
+      const { rows } = extractList<EmployeeSelectOption>(res);
+      setEmployees(rows);
+    } catch {
+      // keep manual entry available if offline
+    } finally {
+      setEmpLoading(false);
+    }
+  };
+
+  const filteredEmployees = useMemo(() => {
+    const q = empQuery.trim().toLowerCase();
+    if (!q) return employees;
+    return employees.filter((e) => {
+      const name = String(e.full_name || e.name || e.nama || "").toLowerCase();
+      const nip = String(e.nip || "").toLowerCase();
+      const pos = String(e.jabatan || e.position || "").toLowerCase();
+      return name.includes(q) || nip.includes(q) || pos.includes(q);
+    });
+  }, [employees, empQuery]);
+
+  const isInternalDoc = activeTemplate === "nota_dinas" || activeTemplate === "memorandum";
+  const computedYthText = formatYthListValue(ythList);
+
+  const buildCurrentDocumentInput = useCallback((): SuratDinasHtmlInput => {
+    const cleanTembusan = tembusanList
+      .map((line) => line.trim())
+      .filter(Boolean)
+      .map((text, idx) => ({ id: String(idx + 1), text }));
+    const cleanLampiranPage = lampiranPage?.enabled
+      ? {
+          ...lampiranPage,
+          paragraf: cleanParagrafList(lampiranPage.paragraf),
+        }
+      : null;
+
+    return {
+      templateType: activeTemplate,
+      nomor,
+      kotaTanggal,
+      sifat,
+      lampiran,
+      perihal,
+      tujuanKepada,
+      tujuanDi,
+      yth: computedYthText,
+      ythList: ythList.map((s) => s.trim()).filter(Boolean),
+      dari,
+      paragraf: cleanParagrafList(paragraf),
+      jabatanPenandatangan,
+      namaPenandatangan,
+      nipPenandatangan,
+      tembusan: cleanTembusan,
+      lampiranPage: cleanLampiranPage,
+    };
+  }, [
+    activeTemplate,
+    nomor,
+    kotaTanggal,
+    sifat,
+    lampiran,
+    perihal,
+    tujuanKepada,
+    tujuanDi,
+    computedYthText,
+    ythList,
+    dari,
+    paragraf,
+    jabatanPenandatangan,
+    namaPenandatangan,
+    nipPenandatangan,
+    tembusanList,
+    lampiranPage,
+  ]);
+
+  const handleQuickExport = async (format: "pdf" | "word", action: "download" | "share") => {
+    setFormError(null);
+    const key = `${action}_${format}`;
+    setExportingKey(key);
+    try {
+      const res = await exportOrShareSuratDocument(buildCurrentDocumentInput(), format, action);
+      if (res.delivery === "saved_saf" || res.delivery === "web_downloaded") {
+        Alert.alert(
+          "Berhasil Disimpan",
+          `${format === "pdf" ? "PDF" : "Word (.doc)"} (${res.filename}) berhasil disimpan.`
+        );
+      }
+    } catch (err) {
+      const msg = (err as Error)?.message || "Gagal mengekspor dokumen.";
+      setFormError(msg);
+      Alert.alert("Ekspor Gagal", msg);
+    } finally {
+      setExportingKey(null);
+    }
   };
 
   const handleSaveNaskah = async (targetStatus: "draft" | "terdaftar") => {
-    const computedTujuan = (activeTemplate === "surat_dinas" ? tujuanKepada : yth).trim();
+    const computedTujuan = (activeTemplate === "surat_dinas" ? tujuanKepada : computedYthText).trim();
     if (!nomor.trim() || !perihal.trim() || !computedTujuan) {
       setFormError(
         `Mohon lengkapi Nomor Naskah, Perihal, dan ${
@@ -2229,12 +3907,20 @@ function SuratNaskahFormBody({
     setFormError(null);
     setSaving(true);
     const activeMeta = FAVORITE_TEMPLATES.find((t) => t.id === activeTemplate) || FAVORITE_TEMPLATES[0];
-    const cleanParagraphs = paragraf.map((p) => p.trim()).filter(Boolean);
-    const tembusan = tembusanText
-      .split("\n")
+    const cleanParagraphs = cleanParagrafList(paragraf);
+    const tembusan = tembusanList
       .map((line) => line.trim())
       .filter(Boolean)
       .map((text, idx) => ({ id: String(idx + 1), text }));
+    const cleanLampiranPage = lampiranPage?.enabled
+      ? {
+          ...lampiranPage,
+          paragraf:
+            cleanParagrafList(lampiranPage.paragraf).length > 0
+              ? cleanParagrafList(lampiranPage.paragraf)
+              : [""],
+        }
+      : undefined;
 
     const documentPayload = {
       templateType: activeTemplate,
@@ -2250,10 +3936,7 @@ function SuratNaskahFormBody({
           }
         : {
             yth: computedTujuan,
-            ythList: computedTujuan
-              .split("\n")
-              .map((line) => line.replace(/^\d+\.\s*/, "").trim())
-              .filter(Boolean),
+            ythList: ythList.map((s) => s.trim()).filter(Boolean),
             dari: dari.trim() || activeMeta.defaultDari,
           }),
       paragraf: cleanParagraphs,
@@ -2261,6 +3944,7 @@ function SuratNaskahFormBody({
       namaPenandatangan: namaPenandatangan.trim(),
       nipPenandatangan: nipPenandatangan.trim(),
       tembusan,
+      ...(cleanLampiranPage ? { lampiranPage: cleanLampiranPage } : {}),
     };
 
     const payload = {
@@ -2329,7 +4013,10 @@ function SuratNaskahFormBody({
     { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder, color: colors.textDark },
   ];
 
-  const isInternalDoc = activeTemplate === "nota_dinas" || activeTemplate === "memorandum";
+  const enableLampiran = () => {
+    setLampiranPage(createDefaultLampiranPage(activeTemplate));
+    if (lampiran.trim() === "-") setLampiran("1 Berkas");
+  };
 
   return (
     <BmnShell
@@ -2359,9 +4046,73 @@ function SuratNaskahFormBody({
           </GlassCard>
         ) : null}
 
-        {/* Template Picker (3 Favorites) */}
-        <Text style={[styles.sectionHeading, { color: colors.textDark }]}>Pilih Template Favorit</Text>
-        <View style={styles.tplGrid}>
+        {/* Template Selector Bar + Horizontal Quick Strip (Scalable for Many Templates) */}
+        <View style={styles.recentHeader}>
+          <Text style={[styles.sectionHeading, { color: colors.textDark }]}>Format Naskah Dinas</Text>
+          <View style={styles.rowCompactGap}>
+            <TouchableOpacity
+              testID="naskah-reset-default-btn"
+              onPress={() => applyTemplateDefaults(activeTemplate)}
+              style={[styles.miniChip, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+            >
+              <Text style={[styles.miniChipText, { color: colors.accentFg }]}>Template Baku</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="naskah-clear-btn"
+              onPress={handleClearForm}
+              style={[styles.miniChip, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+            >
+              <Text style={[styles.miniChipText, { color: colors.textSecondary }]}>Kosongkan</Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+
+        <TouchableOpacity
+          testID="naskah-open-tpl-modal-btn"
+          onPress={() => setTplModalVisible(true)}
+          activeOpacity={0.85}
+          style={[
+            styles.tplSelectorCard,
+            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+            shadowXs,
+          ]}
+        >
+          <View
+            style={[
+              styles.tplIconBox,
+              { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+            ]}
+          >
+            <Ionicons name={activeTemplateMeta.icon} size={18} color={colors.accentFg} />
+          </View>
+          <View style={styles.tplTextWrap}>
+            <View style={styles.tplTitleRow}>
+              <Text style={[styles.tplName, { color: colors.textDark }]} numberOfLines={1}>
+                {activeTemplateMeta.name}
+              </Text>
+              <Text style={[styles.tplHal, { color: colors.accentFg }]}>{activeTemplateMeta.halLabel}</Text>
+            </View>
+            <Text style={[styles.tplDesc, { color: colors.textMuted }]} numberOfLines={1}>
+              {activeTemplateMeta.description}
+            </Text>
+          </View>
+          <View
+            style={[
+              styles.miniChip,
+              styles.rowCompactGap,
+              { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+            ]}
+          >
+            <Text style={[styles.miniChipText, { color: colors.accentFg }]}>Ganti</Text>
+            <Ionicons name="chevron-down" size={13} color={colors.accentFg} />
+          </View>
+        </TouchableOpacity>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={styles.tplQuickStrip}
+        >
           {FAVORITE_TEMPLATES.map((tpl) => {
             const active = activeTemplate === tpl.id;
             return (
@@ -2371,251 +4122,628 @@ function SuratNaskahFormBody({
                 onPress={() => handleSelectTemplate(tpl.id)}
                 activeOpacity={0.85}
                 style={[
-                  styles.tplCard,
+                  styles.tplQuickPill,
                   {
-                    backgroundColor: active ? colors.accentSoft : colors.cardBg,
+                    backgroundColor: active ? colors.accentSolid : colors.cardBg,
                     borderColor: active ? colors.accentSolid : colors.glassBorder,
                   },
-                  shadowXs,
                 ]}
               >
-                <View style={styles.tplCardHead}>
-                  <View
-                    style={[
-                      styles.tplIconBox,
-                      {
-                        backgroundColor: active ? colors.accentSolid : colors.surfaceMuted,
-                        borderColor: active ? colors.accentSolid : colors.glassBorder,
-                      },
-                    ]}
-                  >
-                    <Ionicons
-                      name={tpl.icon}
-                      size={18}
-                      color={active ? colors.accentOnSolid : colors.accentFg}
-                    />
-                  </View>
-                  <View style={styles.tplTextWrap}>
-                    <View style={styles.tplTitleRow}>
-                      <Text style={[styles.tplName, { color: colors.textDark }]}>{tpl.name}</Text>
-                      <Text style={[styles.tplHal, { color: colors.accentFg }]}>{tpl.halLabel}</Text>
-                    </View>
-                    <Text style={[styles.tplDesc, { color: colors.textMuted }]} numberOfLines={2}>
-                      {tpl.description}
-                    </Text>
-                  </View>
-                </View>
+                <Ionicons
+                  name={tpl.icon}
+                  size={14}
+                  color={active ? colors.accentOnSolid : colors.accentFg}
+                />
+                <Text
+                  style={[
+                    styles.tplQuickPillText,
+                    { color: active ? colors.accentOnSolid : colors.textDark },
+                  ]}
+                >
+                  {tpl.name}
+                </Text>
               </TouchableOpacity>
             );
           })}
+        </ScrollView>
+
+        {/* Quick Export & Share Bar */}
+        <GlassCard
+          style={[styles.quickExportCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+        >
+          <Text style={[styles.helperSmallText, { color: colors.textSecondary, fontWeight: "700" }]}>
+            Ekspor &amp; Bagikan Langsung (Web Format A4)
+          </Text>
+          <View style={styles.chipWrap}>
+            <TouchableOpacity
+              testID="naskah-quick-pdf-btn"
+              disabled={exportingKey !== null}
+              onPress={() => void handleQuickExport("pdf", "download")}
+              style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+            >
+              <Ionicons name="download-outline" size={14} color={colors.textDark} />
+              <Text style={[styles.inlineAddText, { color: colors.textDark }]}>Unduh PDF</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="naskah-quick-word-btn"
+              disabled={exportingKey !== null}
+              onPress={() => void handleQuickExport("word", "download")}
+              style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+            >
+              <Ionicons name="document-text-outline" size={14} color={colors.textDark} />
+              <Text style={[styles.inlineAddText, { color: colors.textDark }]}>Unduh Word</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="naskah-quick-share-pdf-btn"
+              disabled={exportingKey !== null}
+              onPress={() => void handleQuickExport("pdf", "share")}
+              style={[styles.inlineAddBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+            >
+              <Ionicons name="share-social-outline" size={14} color={colors.accentFg} />
+              <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Share PDF</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID="naskah-quick-share-word-btn"
+              disabled={exportingKey !== null}
+              onPress={() => void handleQuickExport("word", "share")}
+              style={[styles.inlineAddBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+            >
+              <Ionicons name="share-outline" size={14} color={colors.accentFg} />
+              <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Share Word</Text>
+            </TouchableOpacity>
+          </View>
+        </GlassCard>
+
+        {/* Main vs Lampiran Tabs */}
+        <View style={[styles.segmentBar, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+          <TouchableOpacity
+            testID="naskah-tab-main"
+            onPress={() => setActiveEditorTab("main")}
+            style={[
+              styles.segmentItem,
+              activeEditorTab === "main" ? { backgroundColor: colors.accentSolid } : undefined,
+            ]}
+          >
+            <Text
+              style={[
+                styles.segmentLabel,
+                { color: activeEditorTab === "main" ? colors.accentOnSolid : colors.textSecondary },
+              ]}
+            >
+              Naskah Utama
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            testID="naskah-tab-lampiran"
+            onPress={() => setActiveEditorTab("lampiran")}
+            style={[
+              styles.segmentItem,
+              activeEditorTab === "lampiran" ? { backgroundColor: colors.accentSolid } : undefined,
+            ]}
+          >
+            <Text
+              style={[
+                styles.segmentLabel,
+                { color: activeEditorTab === "lampiran" ? colors.accentOnSolid : colors.textSecondary },
+              ]}
+            >
+              {lampiranPage?.enabled ? "Lampiran (Aktif)" : "Lampiran"}
+            </Text>
+          </TouchableOpacity>
         </View>
 
-        {/* Form Fields */}
-        <GlassCard
-          style={[styles.formCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
-        >
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Nomor Naskah *</Text>
-            <TextInput
-              testID="naskah-input-nomor"
-              style={inputStyle}
-              value={nomor}
-              onChangeText={setNomor}
-              placeholderTextColor={colors.textMuted}
-            />
-          </View>
-
-          <View style={styles.row2}>
-            <View style={styles.col}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Tanggal Naskah</Text>
-              <TextInput
-                testID="naskah-input-tanggal"
-                style={inputStyle}
-                value={kotaTanggal}
-                onChangeText={setKotaTanggal}
-                placeholder="21 November 2026"
-                placeholderTextColor={colors.textMuted}
-              />
-            </View>
-            <View style={styles.col}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Lampiran</Text>
-              <TextInput
-                style={inputStyle}
-                value={lampiran}
-                onChangeText={setLampiran}
-                placeholder="-"
-                placeholderTextColor={colors.textMuted}
-              />
-            </View>
-          </View>
-
-          <Text style={[styles.label, { color: colors.textSecondary }]}>Sifat</Text>
-          <View style={styles.chipWrap}>
-            {SIFAT_OPTIONS.map((opt) => {
-              const active = sifat === opt;
-              return (
+        {activeEditorTab === "lampiran" ? (
+          <GlassCard
+            style={[styles.formCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+          >
+            {!lampiranPage?.enabled ? (
+              <View style={{ alignItems: "center", gap: 10, paddingVertical: 14 }}>
+                <Ionicons name="documents-outline" size={32} color={colors.accentFg} />
+                <Text style={[styles.tplName, { color: colors.textDark, textAlign: "center" }]}>
+                  Belum Ada Halaman Lampiran
+                </Text>
+                <Text style={[styles.tplDesc, { color: colors.textMuted, textAlign: "center" }]}>
+                  Tambahkan halaman lampiran khusus (A4 Portrait / Landscape) sesuai tata naskah Permen 1/2025.
+                </Text>
                 <TouchableOpacity
-                  key={opt}
-                  onPress={() => setSifat(opt)}
-                  style={[
-                    styles.chip,
-                    {
-                      backgroundColor: active ? colors.accentSolid : colors.surfaceMuted,
-                      borderColor: active ? colors.accentSolid : colors.glassBorder,
-                    },
-                  ]}
-                  activeOpacity={0.8}
+                  testID="naskah-lampiran-add-btn"
+                  onPress={enableLampiran}
+                  style={[styles.primaryFullBtn, { backgroundColor: colors.accentSolid, paddingHorizontal: 18 }]}
                 >
-                  <Text style={[styles.chipText, { color: active ? colors.accentOnSolid : colors.textSecondary }]}>
-                    {opt}
+                  <Ionicons name="add-circle-outline" size={18} color={colors.accentOnSolid} />
+                  <Text style={[styles.primaryFullBtnText, { color: colors.accentOnSolid }]}>
+                    Tambah Halaman Lampiran
                   </Text>
                 </TouchableOpacity>
-              );
-            })}
-          </View>
+              </View>
+            ) : (
+              <>
+                <View style={styles.recentHeader}>
+                  <Text style={[styles.tplName, { color: colors.textDark }]}>Pengaturan Lampiran</Text>
+                  <TouchableOpacity
+                    testID="naskah-lampiran-remove-btn"
+                    onPress={() => setLampiranPage(null)}
+                    style={[styles.miniChip, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
+                  >
+                    <Text style={[styles.miniChipText, { color: colors.dangerFg }]}>Hapus Lampiran</Text>
+                  </TouchableOpacity>
+                </View>
 
-          {isInternalDoc ? (
-            <>
-              <View style={styles.field}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Yth. (Tujuan Internal) *</Text>
-                <TextInput
-                  testID="naskah-input-yth"
-                  style={[...inputStyle, styles.textArea]}
-                  value={yth}
-                  onChangeText={setYth}
-                  placeholder="Contoh: Kepala Subbagian Tata Usaha"
-                  placeholderTextColor={colors.textMuted}
-                  multiline
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Orientasi Kertas</Text>
+                <View style={styles.chipWrap}>
+                  {(
+                    [
+                      { key: "portrait", label: "A4 Portrait (Berdiri)" },
+                      { key: "landscape", label: "A4 Landscape (Melebar)" },
+                    ] as const
+                  ).map((ori) => {
+                    const active = lampiranPage.orientation === ori.key;
+                    return (
+                      <TouchableOpacity
+                        key={ori.key}
+                        testID={`naskah-lampiran-ori-${ori.key}`}
+                        onPress={() =>
+                          setLampiranPage((prev) => (prev ? { ...prev, orientation: ori.key } : prev))
+                        }
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: active ? colors.accentSolid : colors.surfaceMuted,
+                            borderColor: active ? colors.accentSolid : colors.glassBorder,
+                          },
+                        ]}
+                      >
+                        <Text style={[styles.chipText, { color: active ? colors.accentOnSolid : colors.textSecondary }]}>
+                          {ori.label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <View style={styles.field}>
+                  <View style={styles.recentHeader}>
+                    <Text style={[styles.label, { color: colors.textSecondary }]}>Judul Header Kanan Atas</Text>
+                    <TouchableOpacity
+                      onPress={() =>
+                        setLampiranPage((prev) =>
+                          prev
+                            ? {
+                                ...prev,
+                                headerTitle: getDefaultLampiranHeaderTitle(activeTemplate),
+                              }
+                            : prev
+                        )
+                      }
+                    >
+                      <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Default</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <TextInput
+                    testID="naskah-lampiran-header-title"
+                    style={inputStyle}
+                    value={lampiranPage.headerTitle || ""}
+                    onChangeText={(val) =>
+                      setLampiranPage((prev) => (prev ? { ...prev, headerTitle: val } : prev))
+                    }
+                    placeholder={getDefaultLampiranHeaderTitle(activeTemplate)}
+                    placeholderTextColor={colors.textMuted}
+                  />
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Judul Isi Tengah (Opsional)</Text>
+                  <TextInput
+                    testID="naskah-lampiran-body-title"
+                    style={inputStyle}
+                    value={lampiranPage.bodyTitle || ""}
+                    onChangeText={(val) =>
+                      setLampiranPage((prev) => (prev ? { ...prev, bodyTitle: val } : prev))
+                    }
+                    placeholder="Contoh: DAFTAR PESERTA / RINCIAN ANGGARAN"
+                    placeholderTextColor={colors.textMuted}
+                  />
+                </View>
+
+                <TouchableOpacity
+                  testID="naskah-lampiran-show-ttd"
+                  onPress={() =>
+                    setLampiranPage((prev) =>
+                      prev ? { ...prev, showSignature: !prev.showSignature } : prev
+                    )
+                  }
+                  style={[
+                    styles.checkToggleRow,
+                    { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                  ]}
+                >
+                  <Ionicons
+                    name={lampiranPage.showSignature ? "checkbox" : "square-outline"}
+                    size={20}
+                    color={lampiranPage.showSignature ? colors.accentFg : colors.textMuted}
+                  />
+                  <Text style={[styles.chipText, { color: colors.textDark, flex: 1 }]}>
+                    Tampilkan blok tanda tangan pejabat di akhir Lampiran
+                  </Text>
+                </TouchableOpacity>
+
+                <ParagrafListEditor
+                  items={lampiranPage.paragraf}
+                  onChange={(nextItems) =>
+                    setLampiranPage((prev) => (prev ? { ...prev, paragraf: nextItems } : prev))
+                  }
+                  testIdPrefix="lampiran"
+                  emptyPlaceholder="Ketik isi atau tambahkan tabel lampiran..."
                 />
+              </>
+            )}
+          </GlassCard>
+        ) : (
+          <GlassCard
+            style={[styles.formCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+          >
+            {/* Penomoran Segmented */}
+            <Text style={[styles.label, { color: colors.textSecondary }]}>Format Nomor Naskah</Text>
+            <View style={styles.chipWrap}>
+              <TouchableOpacity
+                testID="naskah-nomor-mode-baku"
+                onPress={() => {
+                  const meta = FAVORITE_TEMPLATES.find((t) => t.id === activeTemplate) || FAVORITE_TEMPLATES[0];
+                  setNomor(buildDefaultNomor(meta));
+                }}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: nomorSegments.mode === "baku" ? colors.accentSolid : colors.surfaceMuted,
+                    borderColor: nomorSegments.mode === "baku" ? colors.accentSolid : colors.glassBorder,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: nomorSegments.mode === "baku" ? colors.accentOnSolid : colors.textSecondary },
+                  ]}
+                >
+                  Pola Nomor Baku
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                testID="naskah-nomor-mode-srikandi"
+                onPress={() => setNomor("${nomor_naskah}")}
+                style={[
+                  styles.chip,
+                  {
+                    backgroundColor: nomorSegments.mode === "srikandi" ? colors.accentSolid : colors.surfaceMuted,
+                    borderColor: nomorSegments.mode === "srikandi" ? colors.accentSolid : colors.glassBorder,
+                  },
+                ]}
+              >
+                <Text
+                  style={[
+                    styles.chipText,
+                    { color: nomorSegments.mode === "srikandi" ? colors.accentOnSolid : colors.textSecondary },
+                  ]}
+                >
+                  {"Nomor Naskah (${nomor_naskah})"}
+                </Text>
+              </TouchableOpacity>
+            </View>
+
+            {nomorSegments.mode === "baku" ? (
+              <View style={styles.row2}>
+                <View style={styles.col}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Awalan / No.</Text>
+                  <TextInput
+                    testID="naskah-input-prefix"
+                    style={inputStyle}
+                    value={nomorSegments.prefix}
+                    onChangeText={(val) => setNomor(buildNomorFromSegments(val, nomorSegments.klasifikasi))}
+                    placeholder="S.888"
+                    placeholderTextColor={colors.textMuted}
+                  />
+                </View>
+                <View style={styles.col}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Kode Klasifikasi</Text>
+                  <TextInput
+                    testID="naskah-input-klasifikasi"
+                    style={inputStyle}
+                    value={nomorSegments.klasifikasi}
+                    onChangeText={(val) => setNomor(buildNomorFromSegments(nomorSegments.prefix, val))}
+                    placeholder="KSA.01.05"
+                    placeholderTextColor={colors.textMuted}
+                  />
+                </View>
               </View>
-              <View style={styles.field}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Dari</Text>
-                <TextInput
-                  testID="naskah-input-dari"
-                  style={inputStyle}
-                  value={dari}
-                  onChangeText={setDari}
-                  placeholder="Pejabat pengirim naskah"
-                  placeholderTextColor={colors.textMuted}
-                />
-              </View>
-            </>
-          ) : (
+            ) : null}
+
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>Nomor Naskah Lengkap *</Text>
+              <TextInput
+                testID="naskah-input-nomor"
+                style={inputStyle}
+                value={nomor}
+                onChangeText={setNomor}
+                placeholderTextColor={colors.textMuted}
+              />
+            </View>
+
             <View style={styles.row2}>
-              <View style={[styles.col, { flex: 1.4 }]}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Kepada Yth. *</Text>
+              <View style={styles.col}>
+                <View style={styles.recentHeader}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Tanggal Naskah</Text>
+                  <TouchableOpacity
+                    testID="naskah-date-today-btn"
+                    onPress={() => setKotaTanggal(getTodayIndoDate())}
+                  >
+                    <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Hari Ini</Text>
+                  </TouchableOpacity>
+                </View>
                 <TextInput
-                  testID="naskah-input-tujuan"
+                  testID="naskah-input-tanggal"
                   style={inputStyle}
-                  value={tujuanKepada}
-                  onChangeText={setTujuanKepada}
-                  placeholder="Instansi / pejabat tujuan"
+                  value={kotaTanggal}
+                  onChangeText={setKotaTanggal}
+                  placeholder="21 November 2026"
                   placeholderTextColor={colors.textMuted}
                 />
               </View>
               <View style={styles.col}>
-                <Text style={[styles.label, { color: colors.textSecondary }]}>Di</Text>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Lampiran</Text>
                 <TextInput
+                  testID="naskah-input-lampiran"
                   style={inputStyle}
-                  value={tujuanDi}
-                  onChangeText={setTujuanDi}
-                  placeholder="Samarinda"
+                  value={lampiran}
+                  onChangeText={setLampiran}
+                  placeholder="-"
                   placeholderTextColor={colors.textMuted}
                 />
               </View>
             </View>
-          )}
 
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Perihal / Hal *</Text>
-            <TextInput
-              testID="naskah-input-perihal"
-              style={inputStyle}
-              value={perihal}
-              onChangeText={setPerihal}
-              placeholder="Pokok perihal naskah dinas"
-              placeholderTextColor={colors.textMuted}
-            />
-          </View>
+            {!isInternalDoc ? (
+              <>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Sifat</Text>
+                <View style={styles.chipWrap}>
+                  {SIFAT_OPTIONS.map((opt) => {
+                    const active = sifat === opt;
+                    return (
+                      <TouchableOpacity
+                        key={opt}
+                        onPress={() => setSifat(opt)}
+                        style={[
+                          styles.chip,
+                          {
+                            backgroundColor: active ? colors.accentSolid : colors.surfaceMuted,
+                            borderColor: active ? colors.accentSolid : colors.glassBorder,
+                          },
+                        ]}
+                        activeOpacity={0.8}
+                      >
+                        <Text style={[styles.chipText, { color: active ? colors.accentOnSolid : colors.textSecondary }]}>
+                          {opt}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </>
+            ) : null}
 
-          <View style={styles.recentHeader}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Isi Naskah (Paragraf)</Text>
-            <TouchableOpacity
-              testID="naskah-add-paragraph-btn"
-              onPress={() => setParagraf((prev) => [...prev, ""])}
-              style={[styles.inlineAddBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
-            >
-              <Ionicons name="add" size={14} color={colors.accentFg} />
-              <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Paragraf</Text>
-            </TouchableOpacity>
-          </View>
-          {paragraf.map((pText, idx) => (
-            <View key={`naskah-p-${idx}`} style={styles.paragraphRow}>
+            {isInternalDoc ? (
+              <>
+                <View style={styles.field}>
+                  <View style={styles.recentHeader}>
+                    <Text style={[styles.label, { color: colors.textSecondary }]}>Yth. (Tujuan Internal) *</Text>
+                    <TouchableOpacity
+                      testID="naskah-add-yth-btn"
+                      onPress={() => setYthList((prev) => [...prev, ""])}
+                      style={[
+                        styles.inlineAddBtn,
+                        { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                      ]}
+                    >
+                      <Ionicons name="add" size={14} color={colors.accentFg} />
+                      <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Tujuan</Text>
+                    </TouchableOpacity>
+                  </View>
+                  <View style={styles.chipWrap}>
+                    {YTH_PRESETS.map((preset) => (
+                      <TouchableOpacity
+                        key={preset}
+                        onPress={() =>
+                          setYthList((prev) => {
+                            if (prev.length === 1 && !prev[0].trim()) return [preset];
+                            if (prev.includes(preset)) return prev;
+                            return [...prev, preset];
+                          })
+                        }
+                        style={[styles.miniChip, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+                      >
+                        <Text style={[styles.miniChipText, { color: colors.textSecondary }]}>+ {preset}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  {ythList.map((ythItem, idx) => (
+                    <View key={`yth-${idx}`} style={styles.paragraphRow}>
+                      <TextInput
+                        testID={idx === 0 ? "naskah-input-yth" : `naskah-input-yth-${idx}`}
+                        style={[...inputStyle, { flex: 1 }]}
+                        value={ythItem}
+                        onChangeText={(val) =>
+                          setYthList((prev) => prev.map((it, i) => (i === idx ? val : it)))
+                        }
+                        placeholder={
+                          idx === 0
+                            ? "Contoh: Kepala Subbagian Tata Usaha"
+                            : `Tujuan internal ${idx + 1}...`
+                        }
+                        placeholderTextColor={colors.textMuted}
+                      />
+                      {ythList.length > 1 ? (
+                        <TouchableOpacity
+                          onPress={() => setYthList((prev) => prev.filter((_, i) => i !== idx))}
+                          style={[
+                            styles.dangerActionBtn,
+                            { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                          ]}
+                        >
+                          <Ionicons name="trash-outline" size={15} color={colors.dangerFg} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  ))}
+                </View>
+
+                <View style={styles.field}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Dari</Text>
+                  <TextInput
+                    testID="naskah-input-dari"
+                    style={inputStyle}
+                    value={dari}
+                    onChangeText={setDari}
+                    placeholder="Pejabat pengirim naskah"
+                    placeholderTextColor={colors.textMuted}
+                  />
+                </View>
+              </>
+            ) : (
+              <View style={styles.row2}>
+                <View style={[styles.col, { flex: 1.4 }]}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Kepada Yth. *</Text>
+                  <TextInput
+                    testID="naskah-input-tujuan"
+                    style={inputStyle}
+                    value={tujuanKepada}
+                    onChangeText={setTujuanKepada}
+                    placeholder="Instansi / pejabat tujuan"
+                    placeholderTextColor={colors.textMuted}
+                  />
+                </View>
+                <View style={styles.col}>
+                  <Text style={[styles.label, { color: colors.textSecondary }]}>Di</Text>
+                  <TextInput
+                    testID="naskah-input-di"
+                    style={inputStyle}
+                    value={tujuanDi}
+                    onChangeText={setTujuanDi}
+                    placeholder="Samarinda"
+                    placeholderTextColor={colors.textMuted}
+                  />
+                </View>
+              </View>
+            )}
+
+            <View style={styles.field}>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>Perihal / Hal *</Text>
               <TextInput
-                testID={`naskah-paragraph-${idx}`}
-                style={[...inputStyle, styles.textArea, { flex: 1 }]}
-                value={pText}
-                onChangeText={(val) => updateParagraph(idx, val)}
-                placeholder={`Paragraf ${idx + 1}...`}
+                testID="naskah-input-perihal"
+                style={inputStyle}
+                value={perihal}
+                onChangeText={setPerihal}
+                placeholder="Pokok perihal naskah dinas"
                 placeholderTextColor={colors.textMuted}
-                multiline
               />
-              {paragraf.length > 1 ? (
+            </View>
+
+            <ParagrafListEditor
+              items={paragraf}
+              onChange={setParagraf}
+              testIdPrefix="naskah"
+              emptyPlaceholder="Ketik isi naskah... (dukung **tebal** dan *miring*)"
+            />
+
+            {/* Pejabat Penandatangan */}
+            <View style={styles.recentHeader}>
+              <Text style={[styles.label, { color: colors.textSecondary }]}>Pejabat Penandatangan</Text>
+              <TouchableOpacity
+                testID="naskah-pick-employee-btn"
+                onPress={() => void handleOpenEmployeePicker()}
+                style={[styles.inlineAddBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+              >
+                <Ionicons name="people-outline" size={14} color={colors.accentFg} />
+                <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Pilih Pegawai</Text>
+              </TouchableOpacity>
+            </View>
+
+            {!isInternalDoc ? (
+              <View style={styles.field}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Jabatan Penandatangan</Text>
+                <TextInput
+                  testID="naskah-input-jabatan"
+                  style={inputStyle}
+                  value={jabatanPenandatangan}
+                  onChangeText={setJabatanPenandatangan}
+                  placeholder="Kepala Balai,"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+            ) : null}
+
+            <View style={styles.row2}>
+              <View style={styles.col}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Nama Penandatangan</Text>
+                <TextInput
+                  testID="naskah-input-nama-ttd"
+                  style={inputStyle}
+                  value={namaPenandatangan}
+                  onChangeText={setNamaPenandatangan}
+                  placeholder="Nama & gelar pejabat"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+              <View style={styles.col}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>NIP Penandatangan</Text>
+                <TextInput
+                  testID="naskah-input-nip-ttd"
+                  style={inputStyle}
+                  value={nipPenandatangan}
+                  onChangeText={setNipPenandatangan}
+                  placeholder="NIP (opsional)"
+                  placeholderTextColor={colors.textMuted}
+                />
+              </View>
+            </View>
+
+            {/* Tembusan Multi-row */}
+            <View style={styles.field}>
+              <View style={styles.recentHeader}>
+                <Text style={[styles.label, { color: colors.textSecondary }]}>Tembusan (Opsional)</Text>
                 <TouchableOpacity
-                  onPress={() => removeParagraph(idx)}
-                  style={[styles.dangerActionBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
+                  testID="naskah-add-tembusan-btn"
+                  onPress={() => setTembusanList((prev) => [...prev, ""])}
+                  style={[styles.inlineAddBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
                 >
-                  <Ionicons name="trash-outline" size={15} color={colors.dangerFg} />
+                  <Ionicons name="add" size={14} color={colors.accentFg} />
+                  <Text style={[styles.inlineAddText, { color: colors.accentFg }]}>Tembusan</Text>
                 </TouchableOpacity>
-              ) : null}
+              </View>
+              {tembusanList.map((tItem, idx) => (
+                <View key={`temb-${idx}`} style={styles.paragraphRow}>
+                  <TextInput
+                    testID={`naskah-tembusan-${idx}`}
+                    style={[...inputStyle, { flex: 1 }]}
+                    value={tItem}
+                    onChangeText={(val) =>
+                      setTembusanList((prev) => prev.map((it, i) => (i === idx ? val : it)))
+                    }
+                    placeholder={`Tembusan ${idx + 1}...`}
+                    placeholderTextColor={colors.textMuted}
+                  />
+                  <TouchableOpacity
+                    onPress={() => setTembusanList((prev) => prev.filter((_, i) => i !== idx))}
+                    style={[
+                      styles.dangerActionBtn,
+                      { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                    ]}
+                  >
+                    <Ionicons name="trash-outline" size={15} color={colors.dangerFg} />
+                  </TouchableOpacity>
+                </View>
+              ))}
             </View>
-          ))}
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Jabatan Penandatangan</Text>
-            <TextInput
-              style={inputStyle}
-              value={jabatanPenandatangan}
-              onChangeText={setJabatanPenandatangan}
-              placeholder="Kepala Balai,"
-              placeholderTextColor={colors.textMuted}
-            />
-          </View>
-          <View style={styles.row2}>
-            <View style={styles.col}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>Nama Penandatangan</Text>
-              <TextInput
-                style={inputStyle}
-                value={namaPenandatangan}
-                onChangeText={setNamaPenandatangan}
-                placeholder="Nama & gelar pejabat"
-                placeholderTextColor={colors.textMuted}
-              />
-            </View>
-            <View style={styles.col}>
-              <Text style={[styles.label, { color: colors.textSecondary }]}>NIP Penandatangan</Text>
-              <TextInput
-                style={inputStyle}
-                value={nipPenandatangan}
-                onChangeText={setNipPenandatangan}
-                placeholder="NIP (opsional)"
-                placeholderTextColor={colors.textMuted}
-              />
-            </View>
-          </View>
-
-          <View style={styles.field}>
-            <Text style={[styles.label, { color: colors.textSecondary }]}>Tembusan (1 baris = 1 item)</Text>
-            <TextInput
-              style={[...inputStyle, styles.textArea]}
-              value={tembusanText}
-              onChangeText={setTembusanText}
-              placeholder="Opsional: daftar tembusan..."
-              placeholderTextColor={colors.textMuted}
-              multiline
-            />
-          </View>
-        </GlassCard>
+          </GlassCard>
+        )}
 
         <View style={styles.splitBtnRow}>
           <TouchableOpacity
@@ -2658,36 +4786,155 @@ function SuratNaskahFormBody({
         </View>
       </ScrollView>
 
-      {/* Naskah Preview & Print Web A4 Modal */}
+      {/* Modal Pilih Format / Template Naskah Dinas */}
+      <Modal
+        visible={tplModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setTplModalVisible(false)}
+      >
+        <View style={styles.empModalOverlay}>
+          <View style={[styles.empModalCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+            <View style={styles.recentHeader}>
+              <Text style={[styles.tplName, { color: colors.textDark }]}>
+                Pilih Format Naskah Dinas ({FAVORITE_TEMPLATES.length})
+              </Text>
+              <TouchableOpacity onPress={() => setTplModalVisible(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              testID="naskah-tpl-search-input"
+              style={inputStyle}
+              value={tplQuery}
+              onChangeText={setTplQuery}
+              placeholder="Cari jenis atau kode naskah..."
+              placeholderTextColor={colors.textMuted}
+            />
+            <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={{ gap: 8 }}>
+              {filteredTemplates.length === 0 ? (
+                <Text style={[styles.tplDesc, { color: colors.textMuted, paddingVertical: 14, textAlign: "center" }]}>
+                  Format naskah tidak ditemukan.
+                </Text>
+              ) : (
+                filteredTemplates.map((tpl) => {
+                  const active = activeTemplate === tpl.id;
+                  return (
+                    <TouchableOpacity
+                      key={tpl.id}
+                      testID={`naskah-modal-tpl-${tpl.id}`}
+                      onPress={() => {
+                        handleSelectTemplate(tpl.id);
+                        setTplModalVisible(false);
+                      }}
+                      activeOpacity={0.85}
+                      style={[
+                        styles.tplCard,
+                        {
+                          backgroundColor: active ? colors.accentSoft : colors.surfaceMuted,
+                          borderColor: active ? colors.accentSolid : colors.glassBorder,
+                        },
+                      ]}
+                    >
+                      <View style={styles.tplCardHead}>
+                        <View
+                          style={[
+                            styles.tplIconBox,
+                            {
+                              backgroundColor: active ? colors.accentSolid : colors.cardBg,
+                              borderColor: active ? colors.accentSolid : colors.glassBorder,
+                            },
+                          ]}
+                        >
+                          <Ionicons
+                            name={tpl.icon}
+                            size={18}
+                            color={active ? colors.accentOnSolid : colors.accentFg}
+                          />
+                        </View>
+                        <View style={styles.tplTextWrap}>
+                          <View style={styles.tplTitleRow}>
+                            <Text style={[styles.tplName, { color: colors.textDark }]}>{tpl.name}</Text>
+                            <Text style={[styles.tplHal, { color: colors.accentFg }]}>{tpl.halLabel}</Text>
+                          </View>
+                          <Text style={[styles.tplDesc, { color: colors.textMuted }]} numberOfLines={2}>
+                            {tpl.description}
+                          </Text>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })
+              )}
+            </ScrollView>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Modal Pilih Pegawai Penandatangan */}
+      <Modal
+        visible={empModalVisible}
+        transparent
+        animationType="slide"
+        onRequestClose={() => setEmpModalVisible(false)}
+      >
+        <View style={styles.empModalOverlay}>
+          <View style={[styles.empModalCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+            <View style={styles.recentHeader}>
+              <Text style={[styles.tplName, { color: colors.textDark }]}>Pilih Pejabat Penandatangan</Text>
+              <TouchableOpacity onPress={() => setEmpModalVisible(false)}>
+                <Ionicons name="close" size={22} color={colors.textSecondary} />
+              </TouchableOpacity>
+            </View>
+            <TextInput
+              testID="naskah-emp-search-input"
+              style={inputStyle}
+              value={empQuery}
+              onChangeText={setEmpQuery}
+              placeholder="Cari nama, NIP, atau jabatan..."
+              placeholderTextColor={colors.textMuted}
+            />
+            {empLoading ? (
+              <ActivityIndicator style={{ marginVertical: 20 }} color={colors.accentSolid} />
+            ) : filteredEmployees.length === 0 ? (
+              <Text style={[styles.tplDesc, { color: colors.textMuted, paddingVertical: 14, textAlign: "center" }]}>
+                Data pegawai tidak ditemukan. Isi manual pada formulir penandatangan.
+              </Text>
+            ) : (
+              <ScrollView style={{ maxHeight: 320 }}>
+                {filteredEmployees.map((emp) => {
+                  const empName = String(emp.full_name || emp.name || emp.nama || "-");
+                  const empPos = String(emp.jabatan || emp.position || emp.unit_kerja || "");
+                  return (
+                    <TouchableOpacity
+                      key={String(emp.id)}
+                      onPress={() => {
+                        setNamaPenandatangan(empName);
+                        if (emp.nip) setNipPenandatangan(String(emp.nip));
+                        if (!isInternalDoc && empPos) setJabatanPenandatangan(`${empPos.replace(/,+$/, "")},`);
+                        setEmpModalVisible(false);
+                      }}
+                      style={[styles.empOptionRow, { borderBottomColor: colors.glassBorder }]}
+                    >
+                      <Text style={[styles.tplName, { color: colors.textDark }]}>{empName}</Text>
+                      <Text style={[styles.tplDesc, { color: colors.textMuted }]}>
+                        {[emp.nip ? `NIP ${emp.nip}` : "", empPos].filter(Boolean).join(" • ")}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </ScrollView>
+            )}
+          </View>
+        </View>
+      </Modal>
+
+      {/* Naskah Preview, Export (PDF/Word), Print & Share Modal */}
       <SuratHtmlPreviewModal
         visible={previewVisible}
         title={`Pratinjau ${getTemplateLabel(activeTemplate)}`}
         subtitle={nomor || "Format A4 Permen Kehutanan 1/2025"}
-        documentData={
-          previewVisible
-            ? {
-                templateType: activeTemplate,
-                nomor,
-                kotaTanggal,
-                sifat,
-                lampiran,
-                perihal,
-                tujuanKepada,
-                tujuanDi,
-                yth,
-                dari,
-                paragraf,
-                jabatanPenandatangan,
-                namaPenandatangan,
-                nipPenandatangan,
-                tembusan: tembusanText
-                  .split("\n")
-                  .map((line) => line.trim())
-                  .filter(Boolean)
-                  .map((text, idx) => ({ id: String(idx + 1), text })),
-              }
-            : null
-        }
+        documentData={previewVisible ? buildCurrentDocumentInput() : null}
         modalTestID="naskah-preview-modal"
         closeBtnTestID="naskah-preview-close-btn"
         printBtnTestID="naskah-print-btn"
@@ -3265,14 +5512,95 @@ const styles = StyleSheet.create({
   previewModalSub: { color: "#dcfce7", fontSize: 11.5, marginTop: 2 },
   previewViewer: { flex: 1, backgroundColor: "#0f172a" },
   previewWebView: { flex: 1, backgroundColor: "#0f172a" },
-  previewBottomBar: { padding: 14, borderTopWidth: 1 },
+  previewBottomBar: { padding: 12, borderTopWidth: 1, gap: 8 },
+  previewActionRow: { flexDirection: "row", alignItems: "center", gap: 8 },
   previewPrintBtn: {
-    height: 48,
-    borderRadius: 14,
+    height: 44,
+    borderRadius: 12,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    gap: 8,
+    gap: 6,
+    paddingHorizontal: 10,
   },
-  previewPrintBtnText: { fontSize: 14, fontWeight: "800" },
+  previewPrintBtnText: { fontSize: 13.5, fontWeight: "800" },
+  previewSecondaryBtn: {
+    flex: 1,
+    height: 40,
+    borderRadius: 12,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 5,
+    paddingHorizontal: 8,
+  },
+  previewSecondaryBtnText: { fontSize: 12.5, fontWeight: "700" },
+  rowCompactGap: { flexDirection: "row", alignItems: "center", gap: 6 },
+  quickExportCard: { padding: 12, borderRadius: 16, borderWidth: 1, gap: 8 },
+  subEditorCard: { padding: 10, borderRadius: 14, borderWidth: 1, gap: 8 },
+  helperSmallText: { fontSize: 11.5, lineHeight: 16 },
+  miniPillBtn: {
+    flex: 1,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  miniChip: { paddingHorizontal: 8, paddingVertical: 4, borderRadius: 8, borderWidth: 1 },
+  miniChipText: { fontSize: 11, fontWeight: "700" },
+  blockToolbar: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
+  blockToolbarActions: { flexDirection: "row", alignItems: "center", gap: 6 },
+  miniIconBtn: {
+    width: 26,
+    height: 26,
+    borderRadius: 7,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  tableRowBox: { padding: 8, borderRadius: 10, borderWidth: 1, gap: 6 },
+  checkToggleRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  empModalOverlay: {
+    flex: 1,
+    backgroundColor: "rgba(15, 23, 42, 0.55)",
+    justifyContent: "center",
+    padding: 18,
+  },
+  empModalCard: { padding: 16, borderRadius: 18, borderWidth: 1, gap: 10 },
+  empOptionRow: { paddingVertical: 10, borderBottomWidth: StyleSheet.hairlineWidth, gap: 2 },
+  paragraphTextArea: {
+    minHeight: 156,
+    fontSize: 14.5,
+    lineHeight: 21,
+    paddingVertical: 12,
+    textAlignVertical: "top",
+  },
+  tplSelectorCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    padding: 12,
+    borderRadius: 16,
+    borderWidth: 1,
+  },
+  tplQuickStrip: { flexDirection: "row", alignItems: "center", gap: 8, paddingVertical: 2 },
+  tplQuickPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 999,
+    borderWidth: 1,
+  },
+  tplQuickPillText: { fontSize: 12.5, fontWeight: "700" },
 });

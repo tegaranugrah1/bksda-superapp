@@ -4,7 +4,9 @@ import renderer, { act } from "react-test-renderer";
 import SuratTabs from "../SuratTabs";
 import { SuratMasukHistoryScreen } from "@/features/surat/SuratMasukHistoryScreen";
 import { SuratMasukInputScreen } from "@/features/surat/SuratMasukInputScreen";
+import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
+import * as Sharing from "expo-sharing";
 import {
   SuratKeluarScreen,
   SuratMoreScreen,
@@ -67,7 +69,14 @@ jest.mock("expo-sharing", () => ({
 }));
 
 jest.mock("expo-file-system/legacy", () => ({
-  deleteAsync: jest.fn(),
+  cacheDirectory: "file:///cache/",
+  documentDirectory: "file:///docs/",
+  EncodingType: { UTF8: "utf8", Base64: "base64" },
+  getInfoAsync: jest.fn(async () => ({ exists: true, isDirectory: false, size: 1024 })),
+  makeDirectoryAsync: jest.fn(async () => undefined),
+  copyAsync: jest.fn(async () => undefined),
+  writeAsStringAsync: jest.fn(async () => undefined),
+  deleteAsync: jest.fn(async () => undefined),
 }));
 
 jest.mock("@/features/surat-tugas/screens/logoBksdaBase64", () => ({
@@ -83,6 +92,7 @@ jest.mock("@/components/DocumentHtmlView", () => {
 
 jest.mock("@/assets/headerNewBase64", () => ({
   HEADER_NEW_BASE64: "data:image/png;base64,KOP",
+  KOP_BKSDA_ALAMAT_BASE64: "data:image/png;base64,KOP_BKSDA_ALAMAT",
 }));
 
 jest.mock("@react-navigation/bottom-tabs", () => {
@@ -544,7 +554,7 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     const keluarDocHtml = keluarPreview.findByType("DocHtml" as any);
     expect(keluarDocHtml.props.html).toContain("NOTA DINAS");
     expect(keluarDocHtml.props.html).toContain("Isi nota dinas");
-    expect(keluarDocHtml.props.html).toContain("data:image/png;base64,KOP");
+    expect(keluarDocHtml.props.html).toContain("data:image/png;base64,KOP_BKSDA_ALAMAT");
     await act(async () => {
       keluarTree.root.findByProps({ testID: "surat-keluar-print-btn" }).props.onPress();
     });
@@ -612,9 +622,19 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     });
     expect(naskahTree.root.findByProps({ testID: "naskah-input-nomor" }).props.value).toContain("M.105/");
 
-    // Switch to Nota Dinas and fill fields
+    // Switch to Nota Dinas, test ${nomor_naskah} toggle, then fill fields
     act(() => {
       naskahTree.root.findByProps({ testID: "naskah-tpl-nota_dinas" }).props.onPress();
+    });
+    expect(naskahTree.root.findByProps({ testID: "naskah-input-nomor" }).props.value).toContain("ND.246/");
+
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-nomor-mode-srikandi" }).props.onPress();
+    });
+    expect(naskahTree.root.findByProps({ testID: "naskah-input-nomor" }).props.value).toBe("${nomor_naskah}");
+
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-nomor-mode-baku" }).props.onPress();
     });
     expect(naskahTree.root.findByProps({ testID: "naskah-input-nomor" }).props.value).toContain("ND.246/");
 
@@ -623,7 +643,22 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
       naskahTree.root.findByProps({ testID: "naskah-input-perihal" }).props.onChangeText("Usulan Cuti Pegawai");
     });
 
-    // Open live Web A4 preview modal & trigger print
+    // Switch to Lampiran tab, enable landscape attachment with title and table
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-tab-lampiran" }).props.onPress();
+    });
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-lampiran-add-btn" }).props.onPress();
+    });
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-lampiran-ori-landscape" }).props.onPress();
+      naskahTree.root
+        .findByProps({ testID: "naskah-lampiran-body-title" })
+        .props.onChangeText("DAFTAR PESERTA RAPAT");
+      naskahTree.root.findByProps({ testID: "lampiran-add-table-btn" }).props.onPress();
+    });
+
+    // Open live Web A4 preview modal & trigger print + Share PDF + Share Word
     act(() => {
       naskahTree.root.findByProps({ testID: "naskah-preview-open-btn" }).props.onPress();
     });
@@ -632,8 +667,11 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     expect(naskahDocHtml.props.html).toContain("NOTA DINAS");
     expect(naskahDocHtml.props.html).toContain("Kepala Subbagian TU");
     expect(naskahDocHtml.props.html).toContain("Usulan Cuti Pegawai");
-    expect(naskahDocHtml.props.html).toContain("data:image/png;base64,KOP");
+    expect(naskahDocHtml.props.html).toContain("data:image/png;base64,KOP_BKSDA_ALAMAT");
     expect(naskahDocHtml.props.html).toContain("pkpknl-page");
+    expect(naskahDocHtml.props.html).toContain("LAMPIRAN NOTA DINAS");
+    expect(naskahDocHtml.props.html).toContain("DAFTAR PESERTA RAPAT");
+    expect(naskahDocHtml.props.html).toContain("pkpknl-lampiran-landscape");
 
     await act(async () => {
       naskahTree.root.findByProps({ testID: "naskah-print-btn" }).props.onPress();
@@ -641,6 +679,32 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     expect(Print.printToFileAsync).toHaveBeenCalledWith({
       html: expect.stringContaining("Usulan Cuti Pegawai"),
     });
+
+    await act(async () => {
+      naskahTree.root.findByProps({ testID: "naskah-share-pdf-btn" }).props.onPress();
+    });
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(
+      expect.stringContaining(".pdf"),
+      expect.objectContaining({ mimeType: "application/pdf" })
+    );
+
+    await act(async () => {
+      naskahTree.root.findByProps({ testID: "naskah-share-word-btn" }).props.onPress();
+    });
+    expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(
+      expect.stringContaining(".doc"),
+      expect.stringContaining("DAFTAR PESERTA RAPAT"),
+      expect.any(Object)
+    );
+    expect(FileSystem.writeAsStringAsync).toHaveBeenCalledWith(
+      expect.stringContaining(".doc"),
+      expect.stringContaining("data:image/png;base64,KOP_BKSDA_ALAMAT"),
+      expect.any(Object)
+    );
+    expect(Sharing.shareAsync).toHaveBeenCalledWith(
+      expect.stringContaining(".doc"),
+      expect.objectContaining({ mimeType: "application/msword" })
+    );
 
     act(() => {
       naskahTree.root.findByProps({ testID: "naskah-preview-close-btn" }).props.onPress();
@@ -661,6 +725,11 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
           templateType: "nota_dinas",
           yth: "Kepala Subbagian TU",
           perihal: "Usulan Cuti Pegawai",
+          lampiranPage: expect.objectContaining({
+            enabled: true,
+            orientation: "landscape",
+            bodyTitle: "DAFTAR PESERTA RAPAT",
+          }),
         }),
       })
     );
