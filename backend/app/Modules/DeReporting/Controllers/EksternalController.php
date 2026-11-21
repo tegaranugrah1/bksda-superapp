@@ -11,6 +11,13 @@ use Illuminate\Support\Str;
 
 class EksternalController extends Controller
 {
+    private function ensureCanManageExternalReports(Request $request): void
+    {
+        $user = $request->user();
+        if (! $user || (! $user->isAdminFor('dereporting') && $user->dereporting_role !== 'operator')) {
+            abort(403, 'Hanya Admin atau Operator DeReporting yang dapat mengakses laporan masyarakat.');
+        }
+    }
 
     /**
      * GET /api/dereporting/eksternals
@@ -18,14 +25,17 @@ class EksternalController extends Controller
      */
     public function index(Request $request)
     {
+        $this->ensureCanManageExternalReports($request);
         $query = Ekternal::latest();
 
         // Fitur Pencarian Cerdas untuk Operator
         if ($request->filled('search')) {
             $search = $request->search;
-            $query->where('judul_laporan', 'LIKE', "%{$search}%")
-                ->orWhere('nama_pelapor', 'LIKE', "%{$search}%")
-                ->orWhere('instansi', 'LIKE', "%{$search}%");
+            $query->where(function ($q) use ($search) {
+                $q->where('judul_laporan', 'LIKE', "%{$search}%")
+                    ->orWhere('nama_pelapor', 'LIKE', "%{$search}%")
+                    ->orWhere('instansi', 'LIKE', "%{$search}%");
+            });
         }
 
         // Filter Berdasarkan Status (Cari yang 'Menunggu Tinjauan')
@@ -44,8 +54,9 @@ class EksternalController extends Controller
      * GET /api/dereporting/eksternals/{id}
      * Membaca Rincian Satu Laporan Masyarakat
      */
-    public function show(string $id)
+    public function show(Request $request, string $id)
     {
+        $this->ensureCanManageExternalReports($request);
         $report = Ekternal::findOrFail($id);
 
         return response()->json(['data' => $report]);
@@ -95,6 +106,7 @@ class EksternalController extends Controller
      */
     public function updateStatus(Request $request, string $id)
     {
+        $this->ensureCanManageExternalReports($request);
         $request->validate([
             'status' => 'required|in:Menunggu Tinjauan,Diterima,Ditolak',
         ]);
@@ -112,8 +124,9 @@ class EksternalController extends Controller
      * GET /api/dereporting/eksternals/{id}/download
      * ADMIN ONLY: Pintu ekstraksi berkas masyarakat yang aman
      */
-    public function downloadFile(string $id)
+    public function downloadFile(Request $request, string $id)
     {
+        $this->ensureCanManageExternalReports($request);
         $report = Ekternal::findOrFail($id);
 
         if (! $report->file_path || ! Storage::exists($report->file_path)) {
@@ -130,8 +143,9 @@ class EksternalController extends Controller
      * DELETE /api/dereporting/eksternals/{id}
      * ADMIN ONLY: Menghapus Laporan Eksternal (SoftDeletes)
      */
-    public function destroy(string $id)
+    public function destroy(Request $request, string $id)
     {
+        $this->ensureCanManageExternalReports($request);
         $report = Ekternal::findOrFail($id);
 
         // File fisik tetap tersimpan untuk keperluan Audit Forensik (SoftDeletes)

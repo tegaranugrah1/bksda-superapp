@@ -6,6 +6,9 @@ use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 use Laravel\Sanctum\Sanctum;
 
 $defaultDomains = 'localhost,localhost:3000,localhost:8081,localhost:19006,127.0.0.1,127.0.0.1:8000,127.0.0.1:8081,127.0.0.1:19006,::1,bksdakaltim.net,www.bksdakaltim.net,api.bksdakaltim.net,bksdakaltim.web.id,www.bksdakaltim.web.id,api.bksdakaltim.web.id';
+if (env('APP_ENV', 'production') !== 'production') {
+    $defaultDomains .= ',192.168.100.183,192.168.100.183:3000,192.168.100.183:8081,192.168.100.176,192.168.100.176:3000,192.168.100.176:8081';
+}
 
 return [
 

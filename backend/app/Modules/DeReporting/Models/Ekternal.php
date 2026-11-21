@@ -13,6 +13,8 @@ class Ekternal extends Model
 
     protected $table = 'dr_ekternals';
 
+    protected $hidden = ['ip_address'];
+
     protected $fillable = [
         'nama_pelapor',
         'instansi',

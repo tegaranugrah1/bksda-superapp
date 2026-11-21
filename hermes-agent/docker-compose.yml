@@ -5,7 +5,7 @@ services:
     restart: always
     environment:
       - POSTGRES_USER=evolution
-      - POSTGRES_PASSWORD=evolution_secret_2026
+      - POSTGRES_PASSWORD=${POSTGRES_PASSWORD:?Set a strong postgres password}
       - POSTGRES_DB=evolution
     volumes:
       - /opt/hermes/data/postgres:/var/lib/postgresql/data
@@ -16,9 +16,7 @@ services:
     image: redis:7.2-alpine
     container_name: hermes-redis
     restart: always
-    command: redis-server --appendonly yes
-    ports:
-      - "6379:6379"
+    command: redis-server --appendonly yes --requirepass ${REDIS_PASSWORD:?Set a strong redis password}
     volumes:
       - /opt/hermes/data/redis:/data
     networks:
@@ -36,7 +34,7 @@ services:
       - LOG_LEVEL=ERROR,WARN,INFO
       - AUTHENTICATION_API_KEY=${EVOLUTION_API_KEY:?Set a unique gateway API key}
       - DATABASE_PROVIDER=postgresql
-      - DATABASE_CONNECTION_URI=postgresql://evolution:evolution_secret_2026@postgres:5432/evolution?schema=public
+      - DATABASE_CONNECTION_URI=postgresql://evolution:${POSTGRES_PASSWORD:?Set a strong postgres password}@postgres:5432/evolution?schema=public
       - DATABASE_CLIENT_NAME=evolution_exchange
       - DATABASE_SAVE_DATA_INSTANCE=true
       - DATABASE_SAVE_DATA_NEW_MESSAGE=true
@@ -44,7 +42,7 @@ services:
       - DATABASE_SAVE_DATA_CONTACTS=true
       - DATABASE_SAVE_DATA_CHATS=true
       - CACHE_REDIS_ENABLED=true
-      - CACHE_REDIS_URI=redis://redis:6379/1
+      - CACHE_REDIS_URI=redis://:${REDIS_PASSWORD:?Set a strong redis password}@redis:6379/1
       - WEBHOOK_GLOBAL_ENABLED=true
       - WEBHOOK_GLOBAL_URL=http://hermes-assistant:3000/webhook/evolution
       - WEBHOOK_EVENTS_MESSAGES_UPSERT=true
@@ -78,6 +76,7 @@ services:
       - EVOLUTION_INSTANCE_NAME=bksda-assistant
       - REDIS_HOST=redis
       - REDIS_PORT=6379
+      - REDIS_PASSWORD=${REDIS_PASSWORD:?Set a strong redis password}
     volumes:
       - /opt/hermes/data/logs:/app/logs
     networks:

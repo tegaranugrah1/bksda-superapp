@@ -1,0 +1,13 @@
+.env
+.env.*
+!.env.example
+.git
+.gitignore
+.next
+node_modules
+*.log
+*.sql
+*.zip
+*.pem
+*.key
+tests

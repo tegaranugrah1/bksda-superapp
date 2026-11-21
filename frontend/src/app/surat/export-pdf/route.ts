@@ -114,15 +114,47 @@ async function authorizeSuratRequest(request: NextRequest): Promise<{ ok: true }
   return { ok: false, status: 401 };
 }
 
+function stripTagBlocksLinear(html: string, tag: string): string {
+  const lower = html.toLowerCase();
+  const openToken = `<${tag}`;
+  const closeToken = `</${tag}>`;
+  let out = "";
+  let cursor = 0;
+
+  while (cursor < html.length) {
+    const start = lower.indexOf(openToken, cursor);
+    if (start === -1) {
+      out += html.slice(cursor);
+      break;
+    }
+    const nextChar = lower[start + openToken.length];
+    if (nextChar && !/[\s/>]/.test(nextChar)) {
+      out += html.slice(cursor, start + openToken.length);
+      cursor = start + openToken.length;
+      continue;
+    }
+    out += html.slice(cursor, start);
+    const close = lower.indexOf(closeToken, start + openToken.length);
+    if (close === -1) {
+      // Unclosed dangerous tag: stop before it instead of backtracking.
+      break;
+    }
+    cursor = close + closeToken.length;
+  }
+
+  return out;
+}
+
 function sanitizeHtmlForPdf(rawHtml: string): string {
-  return rawHtml
-    .replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, "")
-    .replace(/<(iframe|object|embed|base|form)\b[^>]*>[\s\S]*?<\/\1>/gi, "")
-    .replace(/<(iframe|object|embed|base|link|form)\b[^>]*\/?>/gi, "")
-    .replace(/<\/form>/gi, "")
-    .replace(/<meta\b[^>]*http-equiv\s*=[^>]*>/gi, "")
-    .replace(/\son[a-z]+\s*=\s*(?:"[^"]*"|'[^']*'|[^\s>]+)/gi, "")
-    .replace(/javascript\s*:/gi, "");
+  let cleaned = rawHtml;
+  for (const tag of ["script", "iframe", "object", "embed", "form"]) {
+    cleaned = stripTagBlocksLinear(cleaned, tag);
+  }
+  return cleaned
+    .replace(/<\/?(?:script|iframe|object|embed|base|link|form)\b/gi, "<span data-blocked-tag")
+    .replace(/<meta\b/gi, "<span data-blocked-meta")
+    .replace(/([\s/])on([a-z]+\s*=)/gi, "$1data-blocked-on$2")
+    .replace(/javascript\s*:/gi, "blocked:");
 }
 
 function sanitizePdfFilename(rawName: unknown): string {

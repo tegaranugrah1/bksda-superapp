@@ -6,14 +6,19 @@ use Illuminate\Support\Facades\Route;
 
 // Protected SPJ Management API
 Route::middleware(['auth:sanctum', 'module.access:keuangan'])->prefix('keuangan/spj')->group(function () {
-    Route::get('/', [SpjController::class, 'index']);
-    Route::post('/', [SpjController::class, 'store']);
-    Route::post('/export-excel', [SpjController::class, 'exportExcel']);
-    Route::get('/{id}/export-excel', [SpjController::class, 'exportExcelById']);
-    Route::get('/{id}', [SpjController::class, 'show']);
-    Route::put('/{id}', [SpjController::class, 'update']);
-    Route::delete('/{id}', [SpjController::class, 'destroy']);
-    Route::patch('/{id}/status', [SpjController::class, 'updateStatus']);
+    Route::middleware('throttle:120,1')->group(function () {
+        Route::get('/', [SpjController::class, 'index']);
+        Route::post('/export-excel', [SpjController::class, 'exportExcel']);
+        Route::get('/{id}/export-excel', [SpjController::class, 'exportExcelById']);
+        Route::get('/{id}', [SpjController::class, 'show']);
+    });
+
+    Route::middleware(['role:admin,super_admin', 'throttle:30,1'])->group(function () {
+        Route::post('/', [SpjController::class, 'store']);
+        Route::put('/{id}', [SpjController::class, 'update']);
+        Route::delete('/{id}', [SpjController::class, 'destroy']);
+        Route::patch('/{id}/status', [SpjController::class, 'updateStatus']);
+    });
 });
 
 // Protected Visum SPD Settings & Templates API (Requires Login & Keuangan Access)

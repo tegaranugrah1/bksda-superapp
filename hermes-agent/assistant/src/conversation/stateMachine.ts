@@ -20,7 +20,8 @@ export class ConversationStateMachine {
   constructor() {
     const host = process.env.REDIS_HOST || 'redis';
     const port = parseInt(process.env.REDIS_PORT || '6379', 10);
-    this.redis = new Redis({ host, port });
+    const password = process.env.REDIS_PASSWORD || undefined;
+    this.redis = new Redis({ host, port, password });
     this.superapp = new SuperAppClient();
     this.gateway = new EvolutionGateway();
     this.nlu = new GeminiNluService();

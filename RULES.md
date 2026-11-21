@@ -204,3 +204,13 @@
 | 11.4 | Wajib update `docs/HANDOFF.md` saat mulai & selesai mengerjakan issue |
 | 11.5 | Model murah (Flash/Kimi/Ollama) untuk task simple, model mahal (Opus) untuk task complex |
 | 11.6 | Jika token habis: commit WIP → update HANDOFF.md → gunakan Recovery Prompt |
+
+---
+
+## 12. Checklist Wajib Sebelum `git push` / PR / `merge` & Deploy Produksi
+
+1. **Rotasi secret pada environment server produksi (Dokploy & VM Hermes) SEBELUM redeploy:**
+   - Set variabel baru untuk `APP_KEY`, `DB_PASSWORD`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, dan `RUSTFS_PASSWORD` di Dokploy (karena fallback default di `docker-compose.dokploy.yml` sudah dihapus / wajib diset).
+   - Tambahkan `POSTGRES_PASSWORD` dan `REDIS_PASSWORD` di `.env` server `hermes-agent` sebelum me-restart `docker compose`.
+2. **Verifikasi bucket policy RustFS:** Pastikan bucket policy RustFS untuk prefix `private/*` dan `surat-tugas/*` tidak memiliki akses *anonymous public read*.
+3. **Referensi audit:** Lihat [SECURITY_AUDIT_REPORT.md](docs/SECURITY_AUDIT_REPORT.md) (Bagian 4).

@@ -62,22 +62,56 @@ class AgentSuratTugasController extends Controller
             'sumber_dana' => 'nullable|string|max:255',
         ]);
 
+        $maksud = strip_tags(trim($validated['maksud_tujuan']));
+        $tempat = strip_tags(trim($validated['tempat_tujuan']));
+
+        $activeEmployees = ! empty($validated['personil_nips'])
+            ? Employee::effectiveActive()->whereIn('nip', $validated['personil_nips'])->get(['id', 'nip'])
+            : collect();
+
+        $creatorId = $activeEmployees->isNotEmpty()
+            ? \App\Models\User::whereIn('username', $activeEmployees->pluck('nip'))->value('id')
+            : null;
+
+        // Idempotency guard 10 menit untuk mencegah draf ST ganda akibat retry webhook
+        $recentDuplicate = AssignmentLetter::where('status', 'DRAFT')
+            ->where('maksud_tujuan', $maksud)
+            ->where('tempat_tujuan', $tempat)
+            ->whereDate('tanggal_mulai', $validated['tanggal_mulai'])
+            ->whereDate('tanggal_selesai', $validated['tanggal_selesai'])
+            ->when($creatorId !== null, fn ($q) => $q->where('created_by', $creatorId))
+            ->where('created_at', '>=', Carbon::now()->subMinutes(10))
+            ->first();
+
+        if ($recentDuplicate) {
+            return response()->json([
+                'status' => 'success',
+                'message' => 'Draf Surat Tugas serupa sudah tercatat sebelumnya dan siap ditinjau pimpinan di SuperApp.',
+                'data' => [
+                    'id' => $recentDuplicate->id,
+                    'status' => $recentDuplicate->status,
+                    'maksud_tujuan' => $recentDuplicate->maksud_tujuan,
+                    'tempat_tujuan' => $recentDuplicate->tempat_tujuan,
+                    'tanggal_mulai' => $recentDuplicate->tanggal_mulai,
+                    'tanggal_selesai' => $recentDuplicate->tanggal_selesai,
+                ],
+            ], 200);
+        }
+
         $letter = AssignmentLetter::create([
-            'maksud_tujuan' => strip_tags(trim($validated['maksud_tujuan'])),
-            'tempat_tujuan' => strip_tags(trim($validated['tempat_tujuan'])),
+            'maksud_tujuan' => $maksud,
+            'tempat_tujuan' => $tempat,
             'tanggal_mulai' => $validated['tanggal_mulai'],
             'tanggal_selesai' => $validated['tanggal_selesai'],
             'status' => 'DRAFT',
             'sumber_dana' => $validated['sumber_dana'] ?? 'DIPA BKSDA Kalimantan Timur',
             'sertakan_laporan' => true,
+            'created_by' => $creatorId,
         ]);
 
-        // Attach personil jika NIP diberikan
-        if (!empty($validated['personil_nips'])) {
-            $employeeIds = Employee::whereIn('nip', $validated['personil_nips'])->pluck('id')->toArray();
-            if (!empty($employeeIds)) {
-                $letter->employees()->sync($employeeIds);
-            }
+        // Attach personil aktif jika NIP diberikan
+        if ($activeEmployees->isNotEmpty()) {
+            $letter->employees()->sync($activeEmployees->pluck('id')->all());
         }
 
         return response()->json([

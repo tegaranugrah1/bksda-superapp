@@ -20,7 +20,7 @@ return [
     'allowed_origins_patterns' => array_values(array_filter([
         '#^https?://([a-z0-9-]+\.)*bksdakaltim\.(net|web\.id)(:[0-9]+)?$#',
         env('APP_ENV', 'production') !== 'production'
-            ? '#^http://(localhost|127\.0\.0\.1)(:\d+)?$#'
+            ? '#^http://(localhost|127\.0\.0\.1|192\.168\.100\.(183|176))(:\d+)?$#'
             : null,
         (bool) env('CORS_ALLOW_PRIVATE_NETWORK', false)
             ? '#^http://(192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.\d+\.\d+\.\d+)(:\d+)?$#'

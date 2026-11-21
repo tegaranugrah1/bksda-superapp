@@ -134,7 +134,7 @@ class FormBuilderController extends Controller
     {
         $form = DynamicForm::findOrFail($id);
         $user = $request->user();
-        if ($user && !in_array($user->role, ['admin', 'super_admin']) && (int)$form->created_by !== (int)$user->id) {
+        if ($user && ! $user->isAdminFor('dereporting') && (int)$form->created_by !== (int)$user->id) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk mengedit formulir ini.'], 403);
         }
 
@@ -185,7 +185,7 @@ class FormBuilderController extends Controller
     {
         $form = DynamicForm::findOrFail($id);
         $user = $request->user();
-        if ($user && !in_array($user->role, ['admin', 'super_admin']) && (int)$form->created_by !== (int)$user->id) {
+        if ($user && ! $user->isAdminFor('dereporting') && (int)$form->created_by !== (int)$user->id) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk menghapus formulir ini.'], 403);
         }
         $form->delete();
@@ -203,7 +203,7 @@ class FormBuilderController extends Controller
     {
         $original = DynamicForm::findOrFail($id);
         $user = $request->user();
-        if ($user && !in_array($user->role, ['admin', 'super_admin']) && !$original->is_active && (int)$original->created_by !== (int)$user->id) {
+        if ($user && ! $user->isAdminFor('dereporting') && !$original->is_active && (int)$original->created_by !== (int)$user->id) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk menduplikasi formulir ini.'], 403);
         }
 
@@ -245,7 +245,7 @@ class FormBuilderController extends Controller
     {
         $form = DynamicForm::findOrFail($id);
         $user = $request->user();
-        if ($user && !in_array($user->role, ['admin', 'super_admin']) && (int)$form->created_by !== (int)$user->id) {
+        if ($user && ! $user->isAdminFor('dereporting') && (int)$form->created_by !== (int)$user->id) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk melihat tanggapan formulir ini.'], 403);
         }
 
@@ -272,7 +272,7 @@ class FormBuilderController extends Controller
     {
         $form = DynamicForm::findOrFail($id);
         $user = $request->user();
-        if ($user && !in_array($user->role, ['admin', 'super_admin']) && (int)$form->created_by !== (int)$user->id) {
+        if ($user && ! $user->isAdminFor('dereporting') && (int)$form->created_by !== (int)$user->id) {
             abort(403, 'Anda tidak memiliki hak untuk mengekspor tanggapan formulir ini.');
         }
         $responses = DynamicFormResponse::where('form_id', $form->id)->oldest()->get();
@@ -292,10 +292,16 @@ class FormBuilderController extends Controller
             // Menulis UTF-8 BOM agar Microsoft Excel membaca karakter dengan benar
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
 
+            $safeCell = static function (mixed $value): string {
+                $str = (string) $value;
+
+                return preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $str) === 1 ? "'" . $str : $str;
+            };
+
             // Header kolom
             $headerRow = ['No', 'Tanggal Masuk', 'Alamat IP'];
             foreach ($fields as $field) {
-                $headerRow[] = $field['label'] ?? 'Pertanyaan';
+                $headerRow[] = $safeCell($field['label'] ?? 'Pertanyaan');
             }
             $headerRow[] = 'Link Folder Drive';
             fputcsv($handle, $headerRow);
@@ -333,7 +339,7 @@ class FormBuilderController extends Controller
                             if (! empty($gps['address_hint'])) {
                                 $locStr .= " ({$gps['address_hint']})";
                             }
-                            $row[] = $locStr;
+                            $row[] = $safeCell($locStr);
                         } else {
                             $row[] = '-';
                         }
@@ -341,10 +347,7 @@ class FormBuilderController extends Controller
                         $val = $answers[$fieldId] ?? '-';
                         $valStr = is_array($val) ? implode(', ', $val) : (string) $val;
                         // Neutralize CSV Formula Injection (CWE-1236)
-                        if (preg_match('/^[=+\-@\t\r]/', $valStr)) {
-                            $valStr = "'".$valStr;
-                        }
-                        $row[] = $valStr;
+                        $row[] = $safeCell($valStr);
                     }
                 }
 
@@ -367,7 +370,7 @@ class FormBuilderController extends Controller
     {
         $resp = DynamicFormResponse::with('form')->findOrFail($responseId);
         $user = $request->user();
-        if ($user && !in_array($user->role, ['admin', 'super_admin']) && (int)($resp->form?->created_by) !== (int)$user->id) {
+        if ($user && ! $user->isAdminFor('dereporting') && (int)($resp->form?->created_by) !== (int)$user->id) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk mengunduh lampiran ini.'], 403);
         }
         $filePaths = $resp->file_paths ?? [];
@@ -813,7 +816,7 @@ class FormBuilderController extends Controller
     {
         $form = DynamicForm::with('driveFolder')->findOrFail($id);
         $user = $request->user();
-        if ($user && !in_array($user->role, ['admin', 'super_admin']) && (int)$form->created_by !== (int)$user->id) {
+        if ($user && ! $user->isAdminFor('dereporting') && (int)$form->created_by !== (int)$user->id) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk melihat statistik formulir ini.'], 403);
         }
 
@@ -951,13 +954,15 @@ class FormBuilderController extends Controller
             }
         }
 
-        // Galeri foto terbaru dari DriveFile
-        $recentFiles = \App\Models\DriveFile::where('source_module', 'dereporting')
-            ->where('folder_id', $form->drive_folder_id)
-            ->whereNull('deleted_at')
-            ->latest()
-            ->take(24)
-            ->get(['id', 'name', 'mime_type', 'size_bytes', 's3_key', 'created_at']);
+        // Galeri foto terbaru dari DriveFile (hanya bila form sudah memiliki folder Drive agar null tidak membocorkan item lain)
+        $recentFiles = $form->drive_folder_id
+            ? \App\Models\DriveFile::where('source_module', 'dereporting')
+                ->where('folder_id', $form->drive_folder_id)
+                ->whereNull('deleted_at')
+                ->latest()
+                ->take(24)
+                ->get(['id', 'name', 'mime_type', 'size_bytes', 'created_at'])
+            : collect();
 
         // Timeline tren respon 30 hari terakhir
         $timeline = [];

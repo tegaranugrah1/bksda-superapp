@@ -19,7 +19,7 @@ class InternalController extends Controller
     public function index(Request $request)
     {
         $user = $request->user();
-        $isAdmin = in_array($user->role, ['admin', 'super_admin']) || $user->hasPermission('dereporting.view_all');
+        $isAdmin = $user->isAdminFor('dereporting') || $user->hasPermission('dereporting.view_all');
         $userEmployee = $user->employee;
         $userUrusanNames = $userEmployee ? $userEmployee->matchingUrusanNames() : [];
         $lowerUrusans = array_map(fn ($v) => strtolower(trim($v)), $userUrusanNames);
@@ -305,7 +305,7 @@ class InternalController extends Controller
         $report = Internal::with('recipients')->findOrFail($id);
         $user = $request->user();
 
-        if (! $this->userCanAccessReport($user, $report)) {
+        if (! $user || ! $this->userCanReviewReport($user, $report)) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk meninjau laporan ini.'], 403);
         }
 
@@ -334,7 +334,7 @@ class InternalController extends Controller
         $report = Internal::findOrFail($id);
         $user = $request->user();
 
-        if ($user && ! in_array($user->role, ['admin', 'super_admin']) && (int) $report->user_id !== (int) $user->id) {
+        if ($user && ! $user->isAdminFor('dereporting') && (int) $report->user_id !== (int) $user->id) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk menghapus laporan ini.'], 403);
         }
 
@@ -378,12 +378,48 @@ class InternalController extends Controller
     }
 
     /**
+     * Helper Keamanan: Memeriksa apakah user berhak MENINJAU / memberi review_status pada laporan.
+     * Mencegah self-approval oleh pengunggah non-admin maupun manipulasi laporan scope 'all' oleh non-reviewer.
+     */
+    private function userCanReviewReport(User $user, Internal $report): bool
+    {
+        if ($user->isAdminFor('dereporting') || $user->hasPermission('dereporting.view_all')) {
+            return true;
+        }
+
+        if ((int) $report->user_id === (int) $user->id) {
+            return false;
+        }
+
+        if ($user->dereporting_role === 'operator' && (int) $user->dereporting_bidang_id === (int) $report->bidang_id) {
+            return true;
+        }
+
+        $userEmployee = $user->employee;
+        $lowerUrusans = $userEmployee
+            ? array_map(fn ($v) => strtolower(trim($v)), $userEmployee->matchingUrusanNames())
+            : [];
+
+        foreach ($report->recipients as $recipient) {
+            if ($recipient->recipient_type === 'user' && (int) $recipient->user_id === (int) $user->id) {
+                return true;
+            }
+            if ($recipient->recipient_type === 'urusan' && ! empty($lowerUrusans)
+                && in_array(strtolower(trim((string) ($recipient->urusan_name ?? ''))), $lowerUrusans, true)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    /**
      * Helper Keamanan: Memeriksa apakah user berhak mengakses laporan (Need-to-Know Basis)
      */
     private function userCanAccessReport(User $user, Internal $report): bool
     {
         // 1. Super Admin & Pimpinan dengan permission dereporting.view_all
-        if (in_array($user->role, ['admin', 'super_admin']) || $user->hasPermission('dereporting.view_all')) {
+        if ($user->isAdminFor('dereporting') || $user->hasPermission('dereporting.view_all')) {
             return true;
         }
 

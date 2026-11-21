@@ -485,11 +485,24 @@ class EmployeeController extends Controller
      * POST /api/kepegawaian/employees/{id}/restore
      * Pulihkan data pegawai yang telah di-soft-delete menjadi aktif kembali.
      */
-    public function restore($id): JsonResponse
+    public function restore(Request $request, $id): JsonResponse
     {
         $employee = Employee::onlyTrashed()->findOrFail($id);
+        $currentUser = $request->user();
+
+        $nip = trim((string) $employee->nip);
+        $targetUser = $nip !== '' ? User::withTrashed()->where('username', $nip)->first() : null;
+        if ($targetUser && $targetUser->role === 'super_admin' && $currentUser?->role !== 'super_admin') {
+            return response()->json([
+                'message' => 'Hanya Super Admin yang dapat memulihkan data akun Super Admin.',
+            ], 403);
+        }
+
+        $shouldBeActive = $employee->inactive_reason === null
+            || ($employee->inactive_effective_date && $employee->inactive_effective_date->toDateString() > now()->toDateString());
+
         $employee->restore();
-        $employee->update(['is_active' => true]);
+        $employee->update(['is_active' => $shouldBeActive]);
 
         return response()->json([
             'message' => 'Data pegawai berhasil dipulihkan.',

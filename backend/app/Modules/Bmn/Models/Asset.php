@@ -133,11 +133,11 @@ class Asset extends Model
 
     public function canEmployeeView(Employee $employee, bool $isPublicPhoto): bool
     {
-        if ($this->hasActiveLoanForEmployee($employee)) {
-            return $isPublicPhoto;
+        if ($this->isOwnedByEmployee($employee)) {
+            return true;
         }
 
-        return $this->isOwnedByEmployee($employee);
+        return $isPublicPhoto && $this->hasActiveLoanForEmployee($employee);
     }
 
     /**

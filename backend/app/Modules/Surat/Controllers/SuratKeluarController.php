@@ -28,7 +28,7 @@ class SuratKeluarController extends Controller
 
     public function index(Request $request): JsonResponse
     {
-        $query = SuratKeluar::with(['penandatangan', 'creator'])
+        $query = SuratKeluar::with(['penandatangan:id,nip,nama_lengkap,jabatan,pangkat_golongan,satuan_kerja,resor,location_id,is_active', 'creator:id,name,username,role'])
             ->orderBy('id', 'desc');
 
         if ($this->isScopedToOwnLetters($request)) {
@@ -104,13 +104,13 @@ class SuratKeluarController extends Controller
 
         return response()->json([
             'message' => 'Surat Keluar berhasil disimpan.',
-            'data' => $suratKeluar->load(['penandatangan', 'creator']),
+            'data' => $suratKeluar->load(['penandatangan:id,nip,nama_lengkap,jabatan,pangkat_golongan,satuan_kerja,resor,location_id,is_active', 'creator:id,name,username,role']),
         ], 201);
     }
 
     public function show(Request $request, int $id): JsonResponse
     {
-        $suratKeluar = $this->findAuthorizedSuratKeluar($request, $id)->load(['penandatangan', 'creator']);
+        $suratKeluar = $this->findAuthorizedSuratKeluar($request, $id)->load(['penandatangan:id,nip,nama_lengkap,jabatan,pangkat_golongan,satuan_kerja,resor,location_id,is_active', 'creator:id,name,username,role']);
 
         return response()->json([
             'data' => $suratKeluar,
@@ -155,7 +155,7 @@ class SuratKeluarController extends Controller
 
         return response()->json([
             'message' => 'Surat Keluar berhasil diperbarui.',
-            'data' => $suratKeluar->fresh(['penandatangan', 'creator']),
+            'data' => $suratKeluar->fresh(['penandatangan:id,nip,nama_lengkap,jabatan,pangkat_golongan,satuan_kerja,resor,location_id,is_active', 'creator:id,name,username,role']),
         ]);
     }
 

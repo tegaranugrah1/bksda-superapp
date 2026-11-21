@@ -27,12 +27,17 @@ class RestrictAgentClientIp
         // This allowlist trusts the socket peer; forwarded headers are client input.
         $clientIp = $request->server('REMOTE_ADDR');
 
-        // Allow if IP is whitelisted OR if valid internal secret key is provided (e.g. for reverse-proxy / test)
+        $hasConfiguredKey = is_string($internalKey) && $internalKey !== '';
         $isIpAllowed = in_array($clientIp, $allowedIps, true);
-        $isKeyValid = is_string($internalKey) && $internalKey !== ''
-            && !empty($providedKey) && hash_equals($internalKey, (string) $providedKey);
+        $isKeyValid = $hasConfiguredKey
+            && !empty($providedKey)
+            && hash_equals($internalKey, (string) $providedKey);
 
-        if (!$isIpAllowed && !$isKeyValid) {
+        $authorized = $hasConfiguredKey
+            ? $isKeyValid
+            : (! app()->environment('production') && $isIpAllowed);
+
+        if (! $authorized) {
             return response()->json([
                 'status' => 'error',
                 'message' => 'Akses ditolak: IP klien atau token agen internal tidak valid.',

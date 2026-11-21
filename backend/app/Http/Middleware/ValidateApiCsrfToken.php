@@ -31,8 +31,15 @@ class ValidateApiCsrfToken extends ValidateCsrfToken
 
     protected function inExceptArray($request)
     {
-        if ($request->bearerToken() !== null) {
-            return true;
+        $bearer = $request->bearerToken();
+        if ($bearer !== null) {
+            $sessionCookie = (string) config('session.cookie');
+            if ($sessionCookie === '' || ! $request->cookies->has($sessionCookie)) {
+                return true;
+            }
+            if (\Laravel\Sanctum\PersonalAccessToken::findToken($bearer) !== null) {
+                return true;
+            }
         }
 
         return parent::inExceptArray($request);

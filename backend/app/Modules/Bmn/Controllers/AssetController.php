@@ -40,8 +40,15 @@ class AssetController extends Controller
             $query->onlyTrashed();
         }
 
-        $query->applyCatalogFilters($request->all())
-            ->applyCatalogSort($request->input('sort'));
+        $filters = $request->query();
+        $user = $request->user();
+        if ($user && $user->role !== 'super_admin' && ! in_array('bmn', $user->access_modules ?? [], true)) {
+            $ownEmployeeId = \App\Modules\Kepegawaian\Models\Employee::where('nip', $user->username)->value('id');
+            $filters['employee_id'] = $ownEmployeeId ?: -1;
+        }
+
+        $query->applyCatalogFilters($filters)
+            ->applyCatalogSort($request->query('sort'));
 
         $perPage = $this->resolvePerPage($request, default: 10, mobileMax: 100, webMax: 2000);
         $assets = $query->paginate($perPage);

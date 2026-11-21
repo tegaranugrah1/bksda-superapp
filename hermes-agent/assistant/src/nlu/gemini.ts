@@ -86,7 +86,7 @@ Kaidah penting:
     // Panggil Gemini API dengan retry exponential backoff
     for (let attempt = 1; attempt <= 2; attempt++) {
       try {
-        const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent?key=${this.apiKey}`;
+        const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent`;
         const payload = {
           contents: [
             {
@@ -103,7 +103,10 @@ Kaidah penting:
           }
         };
 
-        const res = await axios.post(url, payload, { timeout: 10000 });
+        const res = await axios.post(url, payload, {
+          timeout: 10000,
+          headers: { 'x-goog-api-key': this.apiKey },
+        });
         const candidate = res.data?.candidates?.[0]?.content?.parts?.[0]?.text;
         if (candidate) {
           const parsed = JSON.parse(candidate);

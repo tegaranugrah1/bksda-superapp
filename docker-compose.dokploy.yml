@@ -5,7 +5,7 @@ services:
     environment:
       POSTGRES_DB: bksda_superapp
       POSTGRES_USER: bksda_prod
-      POSTGRES_PASSWORD: ${DB_PASSWORD:-BksdaProd2026!}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set for production}
     volumes:
       - db-data:/var/lib/postgresql/data
     healthcheck:
@@ -44,15 +44,15 @@ services:
       FRONTEND_URL: ${FRONTEND_URL:-https://bksdakaltim.web.id}
       SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-bksdakaltim.web.id,www.bksdakaltim.web.id,api.bksdakaltim.web.id,bksdakaltim.net,api.bksdakaltim.net,192.168.100.203,localhost,localhost:3000}
       CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://bksdakaltim.web.id,https://www.bksdakaltim.web.id,http://bksdakaltim.web.id,https://bksdakaltim.net,http://192.168.100.203,http://localhost:3000}
-      SESSION_SECURE_COOKIE: "false"
+      SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
       SESSION_DOMAIN: ${SESSION_DOMAIN:-.bksdakaltim.web.id}
-      APP_KEY: ${APP_KEY:-base64:c3wogjv1cxVZ071Pkv2Yorbse2L2KgbA9ix9cxvjE6k=}
+      APP_KEY: ${APP_KEY:?APP_KEY must be set for production}
       DB_CONNECTION: pgsql
       DB_HOST: db
       DB_PORT: 5432
       DB_DATABASE: bksda_superapp
       DB_USERNAME: bksda_prod
-      DB_PASSWORD: ${DB_PASSWORD:-BksdaProd2026!}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set for production}
       FILESYSTEM_DISK: s3
       AWS_ACCESS_KEY_ID: ${RUSTFS_USER:-bksda_admin}
       AWS_SECRET_ACCESS_KEY: ${RUSTFS_PASSWORD:?RUSTFS_PASSWORD must be set for production}
@@ -69,8 +69,8 @@ services:
       QUEUE_CONNECTION: database
       BROADCAST_CONNECTION: reverb
       REVERB_APP_ID: ${REVERB_APP_ID:-bksda-superapp}
-      REVERB_APP_KEY: ${REVERB_APP_KEY:-bksda-reverb-key}
-      REVERB_APP_SECRET: ${REVERB_APP_SECRET:-bksda-reverb-secret}
+      REVERB_APP_KEY: ${REVERB_APP_KEY:?REVERB_APP_KEY must be set for production}
+      REVERB_APP_SECRET: ${REVERB_APP_SECRET:?REVERB_APP_SECRET must be set for production}
       REVERB_HOST: reverb
       REVERB_PORT: 8080
       REVERB_SCHEME: http
@@ -98,13 +98,13 @@ services:
       APP_DEBUG: "false"
       APP_URL: ${APP_URL:-https://api.bksdakaltim.web.id}
       FRONTEND_URL: ${FRONTEND_URL:-https://bksdakaltim.web.id}
-      APP_KEY: ${APP_KEY:-base64:c3wogjv1cxVZ071Pkv2Yorbse2L2KgbA9ix9cxvjE6k=}
+      APP_KEY: ${APP_KEY:?APP_KEY must be set for production}
       DB_CONNECTION: pgsql
       DB_HOST: db
       DB_PORT: 5432
       DB_DATABASE: bksda_superapp
       DB_USERNAME: bksda_prod
-      DB_PASSWORD: ${DB_PASSWORD:-BksdaProd2026!}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set for production}
       FILESYSTEM_DISK: s3
       AWS_ACCESS_KEY_ID: ${RUSTFS_USER:-bksda_admin}
       AWS_SECRET_ACCESS_KEY: ${RUSTFS_PASSWORD:?RUSTFS_PASSWORD must be set for production}
@@ -120,8 +120,8 @@ services:
       QUEUE_CONNECTION: database
       BROADCAST_CONNECTION: reverb
       REVERB_APP_ID: ${REVERB_APP_ID:-bksda-superapp}
-      REVERB_APP_KEY: ${REVERB_APP_KEY:-bksda-reverb-key}
-      REVERB_APP_SECRET: ${REVERB_APP_SECRET:-bksda-reverb-secret}
+      REVERB_APP_KEY: ${REVERB_APP_KEY:?REVERB_APP_KEY must be set for production}
+      REVERB_APP_SECRET: ${REVERB_APP_SECRET:?REVERB_APP_SECRET must be set for production}
       REVERB_HOST: reverb
       REVERB_PORT: 8080
       REVERB_SCHEME: http
@@ -143,19 +143,19 @@ services:
       APP_NAME: "BKSDA SuperApp Reverb"
       APP_ENV: production
       APP_DEBUG: "false"
-      APP_KEY: ${APP_KEY:-base64:c3wogjv1cxVZ071Pkv2Yorbse2L2KgbA9ix9cxvjE6k=}
+      APP_KEY: ${APP_KEY:?APP_KEY must be set for production}
       DB_CONNECTION: pgsql
       DB_HOST: db
       DB_PORT: 5432
       DB_DATABASE: bksda_superapp
       DB_USERNAME: bksda_prod
-      DB_PASSWORD: ${DB_PASSWORD:-BksdaProd2026!}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set for production}
       CACHE_STORE: database
       CACHE_PREFIX: ${CACHE_PREFIX:-bksda-superapp-cache-}
       BROADCAST_CONNECTION: reverb
       REVERB_APP_ID: ${REVERB_APP_ID:-bksda-superapp}
-      REVERB_APP_KEY: ${REVERB_APP_KEY:-bksda-reverb-key}
-      REVERB_APP_SECRET: ${REVERB_APP_SECRET:-bksda-reverb-secret}
+      REVERB_APP_KEY: ${REVERB_APP_KEY:?REVERB_APP_KEY must be set for production}
+      REVERB_APP_SECRET: ${REVERB_APP_SECRET:?REVERB_APP_SECRET must be set for production}
       REVERB_HOST: 0.0.0.0
       REVERB_PORT: 8080
       REVERB_SCHEME: http
@@ -179,13 +179,13 @@ services:
       APP_DEBUG: "false"
       APP_URL: ${APP_URL:-https://api.bksdakaltim.web.id}
       FRONTEND_URL: ${FRONTEND_URL:-https://bksdakaltim.web.id}
-      APP_KEY: ${APP_KEY:-base64:c3wogjv1cxVZ071Pkv2Yorbse2L2KgbA9ix9cxvjE6k=}
+      APP_KEY: ${APP_KEY:?APP_KEY must be set for production}
       DB_CONNECTION: pgsql
       DB_HOST: db
       DB_PORT: 5432
       DB_DATABASE: bksda_superapp
       DB_USERNAME: bksda_prod
-      DB_PASSWORD: ${DB_PASSWORD:-BksdaProd2026!}
+      DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set for production}
       FILESYSTEM_DISK: s3
       AWS_ACCESS_KEY_ID: ${RUSTFS_USER:-bksda_admin}
       AWS_SECRET_ACCESS_KEY: ${RUSTFS_PASSWORD:?RUSTFS_PASSWORD must be set for production}
@@ -201,8 +201,8 @@ services:
       QUEUE_CONNECTION: database
       BROADCAST_CONNECTION: reverb
       REVERB_APP_ID: ${REVERB_APP_ID:-bksda-superapp}
-      REVERB_APP_KEY: ${REVERB_APP_KEY:-bksda-reverb-key}
-      REVERB_APP_SECRET: ${REVERB_APP_SECRET:-bksda-reverb-secret}
+      REVERB_APP_KEY: ${REVERB_APP_KEY:?REVERB_APP_KEY must be set for production}
+      REVERB_APP_SECRET: ${REVERB_APP_SECRET:?REVERB_APP_SECRET must be set for production}
       REVERB_HOST: reverb
       REVERB_PORT: 8080
       REVERB_SCHEME: http

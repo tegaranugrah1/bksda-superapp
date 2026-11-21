@@ -133,10 +133,7 @@ export function PowerOfAttorneyDocument({
   ktpUrl,
 }: PowerOfAttorneyDocumentProps) {
   const formattedDate = formatIndonesianDate(documentDate);
-  const isHardi =
-    firstParty?.nip?.replace(/\s+/g, "") === "197202011997031008" ||
-    firstParty?.name?.toLowerCase().includes("hardi");
-  const finalKtpUrl = ktpUrl ? (resolveApiUrl(ktpUrl) || ktpUrl) : (isHardi ? "/ktp-hardi.jpeg" : null);
+  const finalKtpUrl = ktpUrl ? (resolveApiUrl(ktpUrl) || ktpUrl) : null;
 
   return (
     <div id={documentId}>

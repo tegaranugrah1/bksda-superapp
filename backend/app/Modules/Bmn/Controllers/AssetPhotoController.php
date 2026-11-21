@@ -324,7 +324,19 @@ class AssetPhotoController extends Controller
             ];
         }
 
+        $user = request()->user();
+        $employee = $user ? \App\Modules\Kepegawaian\Models\Employee::where('nip', $user->username)->first() : null;
+        $canIncludePrivateDocs = $user && (
+            $user->role === 'super_admin'
+            || $user->isAdminFor('bmn')
+            || $user->hasPermission('bmn.asset.update')
+            || ($employee && $asset->isOwnedByEmployee($employee))
+        );
+
         foreach (self::VALID_TYPES as $type) {
+            if (! $canIncludePrivateDocs && in_array($type, ['bpkb_1', 'bpkb_2', 'bpkb_3', 'bpkb_4', 'stnk_1', 'stnk_2'], true)) {
+                continue;
+            }
             $column = "foto_{$type}_path";
             if ($asset->$column && Storage::disk()->exists($asset->$column)) {
                 $ext = pathinfo($asset->$column, PATHINFO_EXTENSION);

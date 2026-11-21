@@ -32,6 +32,17 @@ class ItemExport implements FromCollection, WithHeadings, WithMapping
         ];
     }
 
+    private function safeCell(mixed $value): string
+    {
+        if ($value === null || $value === '' || $value === '-') {
+            return (string) ($value ?? '-');
+        }
+
+        $str = (string) $value;
+
+        return preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $str) === 1 ? "'{$str}" : $str;
+    }
+
     public function map($item): array
     {
         $currentStock = $item->stocks->sum('quantity');
@@ -42,10 +53,10 @@ class ItemExport implements FromCollection, WithHeadings, WithMapping
 
         return [
             $item->id,
-            $item->category->nama_kategori ?? '-',
-            $item->kode_barang,
-            $item->nama_barang,
-            $item->satuan,
+            $this->safeCell($item->category->nama_kategori ?? '-'),
+            $this->safeCell($item->kode_barang),
+            $this->safeCell($item->nama_barang),
+            $this->safeCell($item->satuan),
             $currentStock,
             $item->min_stock,
             $status,

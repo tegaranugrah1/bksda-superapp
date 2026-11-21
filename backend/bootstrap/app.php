@@ -22,8 +22,9 @@ return Application::configure(basePath: dirname(__DIR__))
         'middleware' => ['api', 'auth:sanctum'],
     ])
     ->withMiddleware(function (Middleware $middleware): void {
-        // Percayai semua proxy reverse (Dokploy / Nginx) untuk mengamankan SSL HTTPS & IP
-        $middleware->trustProxies(at: '*');
+        // Percayai reverse proxy internal/konfigurasi agar X-Forwarded-For eksternal tidak bisa di-spoof
+        $trustedProxies = env('TRUSTED_PROXIES', '127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16');
+        $middleware->trustProxies(at: $trustedProxies === '*' ? '*' : array_map('trim', explode(',', (string) $trustedProxies)));
 
         // Mengaktifkan stateful API middleware agar cookie session Sanctum aktif untuk SPA
         $middleware->statefulApi();

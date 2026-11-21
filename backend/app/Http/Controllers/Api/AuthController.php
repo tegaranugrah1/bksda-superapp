@@ -1016,13 +1016,36 @@ class AuthController extends Controller
      */
     public function disable2Fa(Request $request): JsonResponse
     {
-        $request->validate(['current_password' => ['required', 'string']]);
         $user = $request->user();
+        $hasConfirmed2Fa = $user->two_factor_confirmed_at !== null && $user->two_factor_secret;
+
+        $request->validate([
+            'current_password' => ['required', 'string'],
+            'code' => [$hasConfirmed2Fa ? 'required' : 'nullable', 'string'],
+        ]);
 
         if (! Hash::check($request->current_password, $user->password)) {
             throw ValidationException::withMessages([
                 'current_password' => ['Kata sandi saat ini tidak cocok.'],
             ]);
+        }
+
+        if ($hasConfirmed2Fa) {
+            $rawCode = trim(str_replace([' ', '-'], '', (string) $request->code));
+            $replayKey = "totp_used:{$user->id}:{$rawCode}";
+            $codeValid = \App\Support\Security\Totp::verify($user->two_factor_secret, $rawCode)
+                && Cache::add($replayKey, true, 90);
+
+            if (! $codeValid && ! empty($user->two_factor_recovery_codes)) {
+                $hashedAttempt = hash('sha256', strtoupper($rawCode));
+                $codeValid = in_array($hashedAttempt, (array) $user->two_factor_recovery_codes, true);
+            }
+
+            if (! $codeValid) {
+                throw ValidationException::withMessages([
+                    'code' => ['Kode verifikasi 2FA atau recovery code tidak valid.'],
+                ]);
+            }
         }
 
         $user->update([

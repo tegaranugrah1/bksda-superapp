@@ -87,6 +87,15 @@ interface InteractiveMapProps {
 
 const STORAGE = process.env.NEXT_PUBLIC_STORAGE_URL;
 
+function escapeHtml(value: unknown): string {
+    return String(value ?? "")
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(/"/g, "&quot;")
+        .replace(/'/g, "&#39;");
+}
+
 export default function KawasanMap({ center, markers = [], height = "500px" }: InteractiveMapProps) {
     const mapRef = useRef<HTMLDivElement>(null);
     const mapInstanceRef = useRef<L.Map | null>(null);
@@ -134,7 +143,7 @@ export default function KawasanMap({ center, markers = [], height = "500px" }: I
             const icon = createColoredIcon(MARKER_COLORS.default);
             L.marker([center.lat, center.lng], { icon })
                 .addTo(map)
-                .bindPopup(`<strong>${center.nama}</strong>`)
+                .bindPopup(`<strong>${escapeHtml(center.nama)}</strong>`)
                 .openPopup();
         }
 
@@ -150,20 +159,22 @@ export default function KawasanMap({ center, markers = [], height = "500px" }: I
             markers.forEach(m => {
                 const color = MARKER_COLORS[m.tipe_kawasan || ""] || MARKER_COLORS.default;
                 const icon = createColoredIcon(color);
+                const safeThumb = m.thumbnail_path ? escapeHtml(`${STORAGE}/${m.thumbnail_path.replace(/^\/+/, "")}`) : "";
+                const safeSlug = encodeURIComponent(String(m.slug || ""));
 
                 const popupHtml = `
                     <div style="width: 220px; font-family: system-ui, sans-serif;">
-                        ${m.thumbnail_path
-                            ? `<img src="${STORAGE}/${m.thumbnail_path}" style="width:100%; height:100px; object-fit:cover; border-radius:8px; margin-bottom:8px;" />`
+                        ${safeThumb
+                            ? `<img src="${safeThumb}" style="width:100%; height:100px; object-fit:cover; border-radius:8px; margin-bottom:8px;" />`
                             : ""}
                         <p style="font-size:10px; color:#16a34a; font-weight:800; text-transform:uppercase; margin:0;">
-                            ${m.tipe_kawasan || "Kawasan Konservasi"}
+                            ${escapeHtml(m.tipe_kawasan || "Kawasan Konservasi")}
                         </p>
                         <p style="font-size:14px; font-weight:900; color:#111; margin:4px 0;">
-                            ${m.nama}
+                            ${escapeHtml(m.nama)}
                         </p>
-                        ${m.luas_ha ? `<p style="font-size:11px; color:#888; margin:0;">📐 ${Number(m.luas_ha).toLocaleString()} Hektar</p>` : ""}
-                        <a href="/kawasan/${m.slug}"
+                        ${m.luas_ha ? `<p style="font-size:11px; color:#888; margin:0;">📐 ${escapeHtml(Number(m.luas_ha).toLocaleString())} Hektar</p>` : ""}
+                        <a href="/kawasan/${safeSlug}"
                            style="display:block; text-align:center; background:#16a34a; color:white; padding:6px; border-radius:8px; font-size:12px; font-weight:700; margin-top:8px; text-decoration:none;">
                             Lihat Detail →
                         </a>

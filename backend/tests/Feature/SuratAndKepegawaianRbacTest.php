@@ -700,7 +700,7 @@ class SuratAndKepegawaianRbacTest extends TestCase
             ->assertJsonPath('data.module_roles.bmn', 'admin');
 
         $mixedUserA->refresh();
-        $this->assertCount(0, $mixedUserA->tokens()->get(), 'Existing tokens must be revoked when module_roles change');
+        $this->assertCount(1, $mixedUserA->tokens()->get(), 'Ordinary IAM edits keep active tokens alive while RBAC is enforced per request');
         $this->assertSame('admin', $mixedUserA->roleFor('surat'));
         $this->assertSame('user', $mixedUserA->roleFor('kepegawaian'));
         $this->assertSame('user', $mixedUserA->roleFor('surat_tugas'));

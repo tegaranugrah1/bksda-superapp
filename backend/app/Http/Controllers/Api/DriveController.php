@@ -464,6 +464,13 @@ class DriveController extends Controller
         $isMultipart = ! empty($validated['is_multipart']) || $size > (50 * 1024 * 1024); // > 50MB auto multipart
         $expiresAt = now()->addHours(2);
 
+        // Bersihkan sesi upload kedaluwarsa (maks 10 per request) agar objek S3 yatim ikut terhapus
+        DriveUpload::where('status', 'initiated')
+            ->where('expires_at', '<=', now())
+            ->limit(10)
+            ->get()
+            ->each(fn (DriveUpload $expired) => $this->cleanupFailedUpload($expired));
+
         $quotaError = null;
         $createdUpload = null;
 
@@ -523,12 +530,13 @@ class DriveController extends Controller
         } catch (\Throwable $e) {
             // Fallback to single presigned upload if multipart fails
             $presignedUrl = Storage::disk('drive_signer')->temporaryUploadUrl($s3Key, $expiresAt);
+            $targetUrl = is_array($presignedUrl) ? ($presignedUrl['url'] ?? '') : (string) $presignedUrl;
 
             return response()->json([
                 'upload_id' => $uploadId,
                 's3_key' => $s3Key,
                 'is_multipart' => false,
-                'presigned_url' => $presignedUrl,
+                'presigned_url' => $targetUrl,
             ]);
         }
 
@@ -581,8 +589,9 @@ class DriveController extends Controller
 
         $claimError = null;
         $upload = null;
+        $expiredUpload = null;
 
-        DB::transaction(function () use ($validated, $user, &$claimError, &$upload) {
+        DB::transaction(function () use ($validated, $user, &$claimError, &$upload, &$expiredUpload) {
             $locked = DriveUpload::where('id', $validated['upload_id'])->lockForUpdate()->first();
             if (! $locked) {
                 $claimError = ['message' => 'Sesi upload tidak ditemukan.', 'code' => 404];
@@ -598,12 +607,17 @@ class DriveController extends Controller
             }
             if ($locked->expires_at && $locked->expires_at->isPast()) {
                 $locked->update(['status' => 'aborted']);
+                $expiredUpload = $locked;
                 $claimError = ['message' => 'Sesi upload telah kedaluwarsa.', 'code' => 410];
                 return;
             }
             $locked->update(['status' => 'completing']);
             $upload = $locked;
         });
+
+        if ($expiredUpload !== null) {
+            $this->cleanupFailedUpload($expiredUpload);
+        }
 
         if ($claimError !== null) {
             return response()->json(['message' => $claimError['message']], $claimError['code']);
@@ -665,10 +679,11 @@ class DriveController extends Controller
 
         // Magic bytes + allowlist MIME/extension validation (cegah active content/HTML/SVG/executable menyamar)
         $detectedMime = 'application/octet-stream';
+        $headerBytes = '';
         try {
             $stream = Storage::disk('drive')->readStream($upload->s3_key);
             if ($stream) {
-                $headerBytes = fread($stream, 4096);
+                $headerBytes = (string) fread($stream, 4096);
                 fclose($stream);
                 $finfo = finfo_open(FILEINFO_MIME_TYPE);
                 $detectedMime = finfo_buffer($finfo, $headerBytes) ?: 'application/octet-stream';
@@ -678,6 +693,7 @@ class DriveController extends Controller
             // Fallback extension detection
         }
 
+        $hasActiveTags = preg_match('/<(?:!doctype\s+html|html|script|svg|\?php)\b/i', $headerBytes) === 1;
         $blockedExts = ['html', 'htm', 'xhtml', 'svg', 'svgz', 'xml', 'php', 'phtml', 'phar', 'exe', 'msi', 'bat', 'cmd', 'ps1', 'vbs', 'sh', 'js', 'mjs'];
         $allowedMimes = [
             'application/pdf',
@@ -693,7 +709,7 @@ class DriveController extends Controller
             'application/octet-stream', 'application/cdfv2',
         ];
         $ext = strtolower(pathinfo((string) $upload->filename, PATHINFO_EXTENSION));
-        if (in_array($ext, $blockedExts, true) || ! in_array(strtolower($detectedMime), $allowedMimes, true)) {
+        if ($hasActiveTags || in_array($ext, $blockedExts, true) || ! in_array(strtolower($detectedMime), $allowedMimes, true)) {
             $this->cleanupFailedUpload($upload);
             return response()->json(['message' => 'Berkas mengandung tipe konten berbahaya dan ditolak sistem.'], 422);
         }

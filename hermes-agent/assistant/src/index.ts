@@ -62,6 +62,11 @@ app.get('/api/qr-live', requireOperator, async (req: Request, res: Response) => 
 
 // Halaman web live scan QR khusus BKSDA Kaltim (Auto Refresh)
 app.get('/qr', requireOperator, (req: Request, res: Response) => {
+  res.set({
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+  });
   const html = `<!DOCTYPE html>
 <html lang="id">
 <head>
@@ -242,7 +247,7 @@ app.get('/qr', requireOperator, (req: Request, res: Response) => {
           return;
         }
 
-        if (data.base64) {
+        if (typeof data.base64 === 'string' && data.base64.startsWith('data:image/')) {
           img.src = data.base64;
           loader.style.display = 'none';
           status.innerText = 'Kode QR aktif. Memperbarui otomatis tiap 12 detik.';

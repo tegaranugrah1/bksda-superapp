@@ -55,7 +55,16 @@ class DriveAccess
         }
 
         $modules = $user->access_modules ?? [];
-        return is_array($modules) && in_array('drive', $modules, true);
+        if (! is_array($modules) || ! in_array('drive', $modules, true)) {
+            return false;
+        }
+
+        $moduleRoles = is_array($user->module_roles) ? $user->module_roles : [];
+        if (isset($moduleRoles['drive'])) {
+            return $moduleRoles['drive'] === 'admin';
+        }
+
+        return empty($moduleRoles) || $user->isAdminFor('drive');
     }
 
     public static function unitRole(User $user, DriveUnit $unit): ?string

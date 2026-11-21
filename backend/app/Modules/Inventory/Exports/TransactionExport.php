@@ -41,18 +41,29 @@ class TransactionExport implements FromCollection, WithHeadings, WithMapping
         ];
     }
 
+    private function safeCell(mixed $value): string
+    {
+        if ($value === null || $value === '' || $value === '-') {
+            return (string) ($value ?? '-');
+        }
+
+        $str = (string) $value;
+
+        return preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $str) === 1 ? "'{$str}" : $str;
+    }
+
     public function map($trx): array
     {
         return [
             $trx->id,
             $trx->created_at->format('Y-m-d H:i'),
             strtoupper($trx->type),
-            $trx->office->nama_kantor ?? '-',
-            $trx->item->nama_barang ?? '-',
+            $this->safeCell($trx->office->nama_kantor ?? '-'),
+            $this->safeCell($trx->item->nama_barang ?? '-'),
             $trx->quantity,
-            $trx->recipient->nama ?? '-',
-            $trx->admin->name ?? '-',
-            $trx->keterangan ?? '-',
+            $this->safeCell($trx->recipient->nama ?? '-'),
+            $this->safeCell($trx->admin->name ?? '-'),
+            $this->safeCell($trx->keterangan ?? '-'),
         ];
     }
 }

@@ -1,6 +1,15 @@
 import type { NextConfig } from "next";
 import path from "path";
 
+const isDev = process.env.NODE_ENV !== "production";
+
+const devConnectSources = isDev
+    ? "http://localhost:8000 http://127.0.0.1:8000 http://localhost:9000 http://localhost:9002 http://192.168.100.183:8000 http://192.168.100.183:9000 http://192.168.100.183:9002 http://192.168.100.176:8000 ws://localhost:8080 ws://127.0.0.1:8080 ws://192.168.100.183:8080 ws://192.168.100.183:3000 ws://192.168.100.183:8081"
+    : "";
+
+const prodConnectSources =
+    "https://*.bksdakaltim.web.id wss://*.bksdakaltim.web.id https://bksdakaltim.web.id https://bksdakaltim.net https://www.bksdakaltim.net https://api.bksdakaltim.net wss://api.bksdakaltim.net https://storage.bksdakaltim.net https://*.supabase.co";
+
 const contentSecurityPolicy = [
     "default-src 'self'",
     "base-uri 'self'",
@@ -11,7 +20,7 @@ const contentSecurityPolicy = [
     "style-src 'self' 'unsafe-inline'",
     "img-src 'self' data: blob: http: https:",
     "font-src 'self' data: https:",
-    "connect-src 'self' ws: wss: http: https: http://localhost:8000 http://127.0.0.1:8000 https://*.bksdakaltim.web.id https://bksdakaltim.web.id https://bksdakaltim.net https://www.bksdakaltim.net https://api.bksdakaltim.net https://storage.bksdakaltim.net https://*.supabase.co",
+    `connect-src 'self' ${devConnectSources} ${prodConnectSources}`.replace(/\s+/g, " ").trim(),
     "frame-src 'self' blob: data: https://www.youtube.com https://www.youtube-nocookie.com",
     "media-src 'self' blob: https:",
     "worker-src 'self' blob:",

@@ -406,5 +406,11 @@ class DriveHierarchicalResorRBACTest extends TestCase
         $this->assertTrue(DriveAccess::isDriveAdmin($user), 'User dengan access_modules drive harus menjadi Drive Admin');
         $this->assertTrue(DriveAccess::canReadFolder($user, $this->folderResor01));
         $this->assertTrue(DriveAccess::canReadFolder($user, $this->folderResor02));
+
+        // 4. module_roles ['drive' => 'user'] membatasi user ke resor penempatannya saja (bukan Drive Admin)
+        $user->update(['access_modules' => ['drive'], 'module_roles' => ['drive' => 'user']]);
+        DriveAccess::clearCache($user);
+        $this->assertFalse(DriveAccess::isDriveAdmin($user), 'User dengan module_roles drive=user tidak boleh menjadi Drive Admin');
+        $this->assertFalse(DriveAccess::canReadFolder($user, $this->folderResor01));
     }
 }

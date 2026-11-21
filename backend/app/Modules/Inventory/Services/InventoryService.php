@@ -17,16 +17,19 @@ class InventoryService
     public function stockIn(array $data): StockTransaction
     {
         return DB::transaction(function () use ($data) {
-            // 1. Cari Kartu Stok di Kantor tersebut, atau buat baru jika belum ada barangnya sama sekali
-            $stock = InventoryStock::firstOrCreate(
-                [
+            // 1. Kunci baris stok di Kantor tersebut agar penambahan stok aman dari race condition
+            $stock = InventoryStock::where('office_id', $data['office_id'])
+                ->where('item_id', $data['item_id'])
+                ->lockForUpdate()
+                ->first();
+
+            if (! $stock) {
+                $stock = InventoryStock::create([
                     'office_id' => $data['office_id'],
                     'item_id' => $data['item_id'],
-                ],
-                [
                     'quantity' => 0, // Inisiasi jumlah 0 jika ini barang baru datang
-                ]
-            );
+                ]);
+            }
 
             // 2. Tambahkan fisik barang
             $stock->quantity += $data['quantity'];

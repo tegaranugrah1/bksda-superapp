@@ -5,6 +5,7 @@ jest.mock('expo-secure-store', () => ({
   setItemAsync: jest.fn(),
   getItemAsync: jest.fn(),
   deleteItemAsync: jest.fn(),
+  WHEN_UNLOCKED_THIS_DEVICE_ONLY: 2,
 }));
 
 describe('tokenStorage', () => {
@@ -14,7 +15,9 @@ describe('tokenStorage', () => {
 
   it('exposes setToken which stores value securely', async () => {
     await setToken('test_token');
-    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('auth_token', 'test_token');
+    expect(SecureStore.setItemAsync).toHaveBeenCalledWith('auth_token', 'test_token', {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    });
   });
 
   it('exposes getToken which retrieves value securely', async () => {

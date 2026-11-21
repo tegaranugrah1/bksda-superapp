@@ -25,7 +25,9 @@ export async function setToken(token: string): Promise<void> {
       }
       return;
     }
-    await SecureStore.setItemAsync(TOKEN_KEY, token);
+    await SecureStore.setItemAsync(TOKEN_KEY, token, {
+      keychainAccessible: SecureStore.WHEN_UNLOCKED_THIS_DEVICE_ONLY,
+    });
   } catch (error) {
     console.error('Failed to set secure token:', error);
     throw new Error('Gagal menyimpan token keamanan');
