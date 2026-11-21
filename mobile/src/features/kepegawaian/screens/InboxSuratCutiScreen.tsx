@@ -18,6 +18,8 @@ import * as DocumentPicker from "expo-document-picker";
 import { NavigationContext, NavigationRouteContext, useFocusEffect } from "@react-navigation/native";
 import { apiClient } from "@/lib/api/client";
 import { AuthContext } from "@/features/auth/AuthProvider";
+import { getSessionVersion } from "@/lib/auth/tokenStorage";
+import { sanitizeDocumentFilename } from "@/lib/files/documentSanitize";
 import { useForegroundRefresh } from "@/hooks/useForegroundRefresh";
 import { useReverbRefresh } from "@/hooks/useReverbRefresh";
 import { formatDateIndo } from "@/features/dashboard/portalHelpers";
@@ -33,6 +35,7 @@ import { EditCutiModal } from "../components/EditCutiModal";
 import {
   KepegawaianShell,
   KepegawaianTransitionView,
+  canWriteKepegawaian,
   resolveEmployeeCategory,
   useKepegawaianTheme,
 } from "../KepegawaianShell";
@@ -152,14 +155,26 @@ async function appendUploadAsset(
   field: string,
   asset: DocumentPicker.DocumentPickerAsset
 ) {
+  const safeName = sanitizeDocumentFilename(asset.name, `${field}.pdf`);
   if (Platform.OS === "web") {
-    const fileObj: Blob = (asset as { file?: Blob }).file ?? (await fetch(asset.uri).then((res) => res.blob()));
-    formData.append(field, fileObj, asset.name || `${field}.pdf`);
+    let fileObj = (asset as { file?: Blob }).file;
+    if (!fileObj) {
+      const uri = String(asset.uri || "");
+      if (!/^(?:blob:|data:)/i.test(uri)) {
+        throw new Error("Sumber berkas lokal tidak valid.");
+      }
+      const res = await fetch(uri);
+      if (!res.ok) {
+        throw new Error("Gagal membaca berkas lokal.");
+      }
+      fileObj = await res.blob();
+    }
+    formData.append(field, fileObj, safeName);
     return;
   }
   formData.append(field, {
     uri: asset.uri,
-    name: asset.name || `${field}.pdf`,
+    name: safeName,
     type: asset.mimeType || "application/pdf",
   } as any);
 }
@@ -169,17 +184,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   const route = React.useContext(NavigationRouteContext);
   const auth = React.useContext(AuthContext);
   const user = auth?.user;
-  const isSuperAdmin = user?.role === "super_admin" || user?.role === "superadmin";
-  const kepegawaianModRole = (user as { module_roles?: Record<string, string> } | null)?.module_roles?.kepegawaian;
-  const canWrite =
-    auth === undefined ||
-    Boolean(
-      user &&
-        (isSuperAdmin ||
-          (kepegawaianModRole
-            ? ["admin", "super_admin", "superadmin"].includes(kepegawaianModRole)
-            : user.role === "admin"))
-    );
+  const canWrite = auth === undefined || canWriteKepegawaian(user);
 
   const { colors, r, shadowXs, shadowLg, bottomInset } = useKepegawaianTheme();
   const portalStyles = useMemo(() => createPortalStyles(r), [r]);
@@ -281,6 +286,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   const [catatSubmitting, setCatatSubmitting] = useState(false);
   const [catatError, setCatatError] = useState<string | null>(null);
   const catatManualDaysRef = useRef(false);
+  const fetchSeqRef = useRef(0);
 
   const goToPage = useCallback((nextPage: number) => {
     setPage(nextPage);
@@ -288,6 +294,9 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   }, []);
 
   const fetchLeaveRequests = useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
+    const sessionVersion = getSessionVersion();
+    const isStale = () => seq !== fetchSeqRef.current || sessionVersion !== getSessionVersion();
     const statusParam =
       selectedFilter === "Pengajuan"
         ? "PENGAJUAN"
@@ -306,6 +315,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
           ...(selectedYear !== "all" ? { year: selectedYear } : {}),
         },
       });
+      if (isStale()) return;
       setLoadError(null);
 
       const payload = response.data;
@@ -357,10 +367,13 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
         setPage(nextLastPage);
       }
     } catch {
+      if (isStale()) return;
       setLoadError("Gagal memuat daftar permohonan cuti.");
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!isStale()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, [page, searchQuery, selectedFilter, selectedYear]);
 

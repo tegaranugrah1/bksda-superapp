@@ -16,6 +16,7 @@ import { GlassCard } from "../../components/ui/GlassCard";
 import {
   KepegawaianShell,
   KepegawaianTransitionView,
+  canWriteKepegawaian,
   useKepegawaianTheme,
   resolveEmployeeCategory,
   splitEmployeePlacement,
@@ -26,6 +27,7 @@ import { EmployeeDetailModal } from "./EmployeeDetailModal";
 import { EmployeeAccessModal } from "./EmployeeAccessModal";
 import { useAuth } from "../auth/AuthProvider";
 import { apiClient } from "../../lib/api/client";
+import { getSessionVersion } from "../../lib/auth/tokenStorage";
 
 type EmployeeFilterKey = "all" | "pns" | "pppk" | "mmp" | "inactive" | "trashed";
 
@@ -90,11 +92,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
   const [accessModalVisible, setAccessModalVisible] = useState(false);
 
   const isSuperAdmin = user?.role === "super_admin" || user?.role === "superadmin";
-  const kepegawaianModRole = (user as { module_roles?: Record<string, string> } | null)?.module_roles?.kepegawaian;
-  const canViewTrashed =
-    isSuperAdmin ||
-    user?.role === "admin" ||
-    ["admin", "super_admin", "superadmin"].includes(String(kepegawaianModRole || ""));
+  const canViewTrashed = canWriteKepegawaian(user);
   const effectiveFilter: EmployeeFilterKey = !canViewTrashed && activeFilter === "trashed" ? "all" : activeFilter;
   const isTrashedView = canViewTrashed && effectiveFilter === "trashed";
 
@@ -105,6 +103,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
 
   const fetchEmployeeData = useCallback(async () => {
     const reqSeq = ++requestSeqRef.current;
+    const sessionVersion = getSessionVersion();
     try {
       setIsLoading(true);
       const statusParam =
@@ -122,7 +121,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           ...(debouncedSearch ? { search: debouncedSearch } : {}),
         },
       });
-      if (reqSeq !== requestSeqRef.current) return;
+      if (reqSeq !== requestSeqRef.current || sessionVersion !== getSessionVersion()) return;
       setLoadError(null);
       const meta = response.data?.meta;
       const nextLastPage = typeof meta?.last_page === "number" ? Math.max(1, meta.last_page) : null;
@@ -163,12 +162,12 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
         setEmployees([]);
       }
     } catch {
-      if (reqSeq !== requestSeqRef.current) return;
+      if (reqSeq !== requestSeqRef.current || sessionVersion !== getSessionVersion()) return;
       setEmployees([]);
       setServerLastPage(null);
       setLoadError("Gagal memuat daftar pegawai dari server.");
     } finally {
-      if (reqSeq === requestSeqRef.current) {
+      if (reqSeq === requestSeqRef.current && sessionVersion === getSessionVersion()) {
         setIsLoading(false);
       }
     }

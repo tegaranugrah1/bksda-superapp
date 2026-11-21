@@ -272,4 +272,22 @@ describe("KepegawaianScreen employee card list & filters", () => {
     alertSpy.mockRestore();
     act(() => tree.unmount());
   });
+
+  it("hides Terhapus filter when global admin is scoped to viewer in kepegawaian module", async () => {
+    (useAuth as jest.Mock).mockReturnValue({
+      user: { id: 10, role: "admin", module_roles: { kepegawaian: "viewer" } },
+    });
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <KepegawaianScreen />
+        </ThemeProvider>
+      );
+    });
+
+    expect(tree.root.findAllByProps({ testID: "employee-filter-trashed" })).toHaveLength(0);
+    act(() => tree.unmount());
+  });
 });

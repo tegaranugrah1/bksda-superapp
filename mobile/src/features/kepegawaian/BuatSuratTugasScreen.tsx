@@ -27,6 +27,7 @@ import {
   SAFE_DOCUMENT_DATA_URL_RE,
   escapeHtml,
   safeBase64DocumentToBlob,
+  sanitizeDocumentFilename,
 } from "../../lib/files/documentSanitize";
 import { protectDocumentHtml } from "../../lib/files/documentHtml";
 import { downloadAssignmentFile } from "../../lib/files/download";
@@ -1278,7 +1279,10 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       if (typeof dataUrl !== "string" || !SAFE_DOCUMENT_DATA_URL_RE.test(dataUrl)) {
         throw new Error("Format dokumen dasar tidak didukung.");
       }
-      const fileName = res.data?.file_name || res.data?.data?.file_name || fallbackName;
+      const fileName = sanitizeDocumentFilename(
+        res.data?.file_name || res.data?.data?.file_name,
+        fallbackName
+      );
       const mimeType = String(res.data?.mime_type || res.data?.data?.mime_type || "application/pdf");
       let blobUrl: string | null = null;
       if (Platform.OS === "web" && typeof URL !== "undefined") {

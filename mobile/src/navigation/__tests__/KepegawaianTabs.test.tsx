@@ -226,6 +226,17 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     expect(text).not.toContain("Opname Fisik ATK");
     expect(text).not.toContain("150");
 
+    if (!capturedTabScreens.SuratTugas) {
+      let mountTree: any;
+      await act(async () => {
+        mountTree = renderer.create(
+          <ThemeProvider>
+            <KepegawaianTabs navigation={mockOuterNav} />
+          </ThemeProvider>
+        );
+      });
+      act(() => mountTree.unmount());
+    }
     const SuratTugasHub = capturedTabScreens.SuratTugas;
     expect(SuratTugasHub).toBeDefined();
 
@@ -442,6 +453,74 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     act(() => {
       hubTree.unmount();
       dashTree.unmount();
+    });
+  });
+
+  it("hides force-delete action on trashed ST when global admin is viewer in kepegawaian module", async () => {
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "kepegawaian",
+      isSuperAdmin: () => false,
+      isAdmin: () => true,
+      can: () => false,
+      user: {
+        id: 8,
+        role: "admin",
+        access_modules: ["kepegawaian"],
+        module_roles: { kepegawaian: "viewer" },
+      },
+    });
+    (apiClient.get as jest.Mock).mockImplementation((url: string) => {
+      if (url.includes("trashed=true")) {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                id: 888,
+                status: "draft",
+                nomor_surat: "ST.888/K.18/TU/2026",
+                maksud_tujuan: "Patroli",
+                tempat_tujuan: "Berau",
+                tanggal_mulai: "2026-11-20",
+                tanggal_selesai: "2026-11-20",
+                deleted_at: "2026-11-20T00:00:00Z",
+                employees: [],
+              },
+            ],
+          },
+        });
+      }
+      return Promise.resolve({ data: { data: [] } });
+    });
+
+    if (!capturedTabScreens.SuratTugas) {
+      let mountTree: any;
+      await act(async () => {
+        mountTree = renderer.create(
+          <ThemeProvider>
+            <KepegawaianTabs navigation={mockOuterNav} />
+          </ThemeProvider>
+        );
+      });
+      act(() => mountTree.unmount());
+    }
+    const SuratTugasHub = capturedTabScreens.SuratTugas;
+    let hubTree: any;
+    await act(async () => {
+      hubTree = renderer.create(
+        <ThemeProvider>
+          <SuratTugasHub navigation={mockTabNav} route={{ params: { initialFilter: "trashed" } }} />
+        </ThemeProvider>
+      );
+    });
+
+    await act(async () => {
+      hubTree.root.findByProps({ testID: "inbox-st-card-888" }).props.onPress();
+    });
+    expect(hubTree.root.findByProps({ testID: "st-detail-modal" }).props.visible).toBe(true);
+    expect(hubTree.root.findAllByProps({ testID: "st-detail-force-delete-btn" })).toHaveLength(0);
+
+    act(() => {
+      hubTree.unmount();
     });
   });
 });

@@ -14,6 +14,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { useAnimateUiProgress } from "../../components/motion/AnimateUi";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { apiClient } from "../../lib/api/client";
+import { getSessionVersion } from "../../lib/auth/tokenStorage";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useReverbRefresh } from "../../hooks/useReverbRefresh";
 import { KepegawaianShell, cleanSuratTugasMaksud, useKepegawaianTheme } from "./KepegawaianShell";
@@ -33,6 +34,7 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
+  const fetchSeqRef = React.useRef(0);
   const chartProgress = useAnimateUiProgress({ duration: 600, enabled: !loading });
 
   // Metrics Data State (truthful empty initial values, never fabricated headcounts)
@@ -57,11 +59,15 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
   >([]);
 
   const fetchDashboardData = useCallback(async (silent = false) => {
+    const seq = ++fetchSeqRef.current;
+    const sessionVersion = getSessionVersion();
+    const isStale = () => seq !== fetchSeqRef.current || sessionVersion !== getSessionVersion();
     try {
       if (!silent) {
         setLoading(true);
       }
       const res = await apiClient.get("/kepegawaian/dashboard-stats");
+      if (isStale()) return;
       const d = res.data?.data;
       setLoadError(null);
       if (d) {
@@ -106,12 +112,15 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
         }
       }
     } catch {
+      if (isStale()) return;
       if (!silent) {
         setLoadError("Gagal memuat statistik kepegawaian. Tarik ke bawah untuk mencoba lagi.");
       }
     } finally {
-      setLoading(false);
-      setRefreshing(false);
+      if (!isStale()) {
+        setLoading(false);
+        setRefreshing(false);
+      }
     }
   }, []);
 

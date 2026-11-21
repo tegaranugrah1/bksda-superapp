@@ -22,6 +22,7 @@ import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { EmployeeAccessModal } from "./EmployeeAccessModal";
 import {
   KepegawaianShell,
+  canWriteKepegawaian,
   useKepegawaianTheme,
   resolveEmployeeCategory,
   splitEmployeePlacement,
@@ -400,12 +401,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
   const [isSubmittingEdit, setIsSubmittingEdit] = useState(false);
 
   const isSuperAdmin = user?.role === "super_admin" || user?.role === "superadmin";
-  const kepegawaianModRole = (user as { module_roles?: Record<string, string> } | null)?.module_roles?.kepegawaian;
-  const canWrite =
-    isSuperAdmin ||
-    (kepegawaianModRole
-      ? ["admin", "super_admin", "superadmin"].includes(kepegawaianModRole)
-      : user?.role === "admin");
+  const canWrite = canWriteKepegawaian(user);
 
   const actorUsername = user?.username ? String(user.username).trim() : "";
 

@@ -80,6 +80,16 @@ export function cleanSuratTugasMaksud(text?: string | null): string {
   return clean;
 }
 
+export function canWriteKepegawaian(
+  user?: { role?: string | null; module_roles?: Record<string, string> | null } | null
+): boolean {
+  if (!user) return false;
+  if (user.role === "super_admin" || user.role === "superadmin") return true;
+  const modRole = user.module_roles?.kepegawaian;
+  if (modRole) return ["admin", "super_admin", "superadmin"].includes(modRole);
+  return user.role === "admin";
+}
+
 const KEPEGAWAIAN_SURFACES: Record<"light" | "dark", Partial<ThemeColors>> = {
   light: {
     bgDark: "#eff6ff",

@@ -1085,6 +1085,7 @@ export function buildOfficialBksdaSuratTugasWordMhtml(params: {
     ${lampiranSection}
   `;
 
+  const safeBodyHtml = bodyContentHtml.split(boundary).join("");
   return `MIME-Version: 1.0
 Content-Type: multipart/related; boundary="${boundary}"
 
@@ -1150,7 +1151,7 @@ Content-Type: text/html; charset="utf-8"
 </head>
 <body>
   <div class="Section1">
-    ${bodyContentHtml}
+    ${safeBodyHtml}
   </div>
 </body>
 </html>

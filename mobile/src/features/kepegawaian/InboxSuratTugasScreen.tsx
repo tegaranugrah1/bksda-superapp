@@ -22,6 +22,7 @@ import { BuatSuratTugasScreen } from "./BuatSuratTugasScreen";
 import {
   KepegawaianShell,
   KepegawaianTransitionView,
+  canWriteKepegawaian,
   cleanSuratTugasMaksud,
   useKepegawaianTheme,
 } from "./KepegawaianShell";
@@ -136,10 +137,9 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   onCountChange,
 }) => {
   const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
-  const { isAdmin, isSuperAdmin, user } = usePermissions();
-  const canForceDelete = Boolean(
-    isSuperAdmin?.() || isAdmin?.() || user?.role === "super_admin" || user?.role === "admin"
-  );
+  const { user } = usePermissions();
+  const canForceDelete = canWriteKepegawaian(user);
+  const fetchSeqRef = React.useRef(0);
 
   const [searchQuery, setSearchQuery] = useState("");
   const [selectedStatusFilter, setSelectedStatusFilter] = useState<InboxStFilter>(initialFilter);
@@ -414,6 +414,9 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   }, []);
 
   const fetchSuratTugas = React.useCallback(async () => {
+    const seq = ++fetchSeqRef.current;
+    const sessionVersion = getSessionVersion();
+    const isStale = () => seq !== fetchSeqRef.current || sessionVersion !== getSessionVersion();
     setIsLoading(true);
     try {
       let rawList: any[] = [];
@@ -424,6 +427,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
             rawList = response.data.data;
           }
         } catch {}
+        if (isStale()) return;
         const apiList = rawList.map(mapApiLetterToItem);
         setTrashedList(apiList);
       } else {
@@ -434,6 +438,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           }
         } catch {}
 
+        if (isStale()) return;
         if (rawList.length === 0) {
           try {
             const myRes = await apiClient.get<any>("/surat-tugas/my");
@@ -441,6 +446,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
               rawList = myRes.data.data;
             }
           } catch {}
+          if (isStale()) return;
         }
 
         const apiList = rawList.map(mapApiLetterToItem);
@@ -454,6 +460,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
 
       try {
         const countsRes = await apiClient.get<any>("/surat-tugas/status-counts");
+        if (isStale()) return;
         const cData = countsRes?.data?.data || countsRes?.data;
         if (cData && typeof cData.all === "number") {
           setServerCounts({
@@ -469,10 +476,11 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
         // Fallback to client-derived counts when status-counts endpoint is unavailable
       }
     } catch {
+      if (isStale()) return;
       if (isTrashTab) setTrashedList([]);
       else setStList([]);
     } finally {
-      setIsLoading(false);
+      if (!isStale()) setIsLoading(false);
     }
   }, [isTrashTab, mapApiLetterToItem]);
 

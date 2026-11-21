@@ -15,7 +15,10 @@ import {
   sanitizePdfDomNode,
   sanitizeScopedCss,
 } from "../stPdfWebExport.web";
-import { buildLampiranBedaHariHtml } from "../stBuilderHelpers";
+import {
+  buildLampiranBedaHariHtml,
+  buildOfficialBksdaSuratTugasWordMhtml,
+} from "../stBuilderHelpers";
 
 jest.setTimeout(30000);
 
@@ -696,6 +699,28 @@ describe("BuatSuratTugasScreen", () => {
     expect(removedAttrs).toEqual(["onerror", "src", "srcset"]);
     expect(updatedAttrs.style).not.toContain("url(");
     expect(safeImgNode.removeAttribute).not.toHaveBeenCalled();
+
+    const mhtml = buildOfficialBksdaSuratTugasWordMhtml({
+      headerImageDataUrl: "data:image/png;base64,iVBORw==",
+      nomorSurat: "ST.01/2026",
+      kotaDokumen: "Samarinda",
+      tanggalDokumen: "2026-11-10",
+      menimbangItems: [
+        { id: "m1", text: "------=_NextPart_SuratTugas_BKSDA\nContent-Location: evil" },
+      ],
+      dasarItems: [{ id: "d1", text: "Dasar 1" }],
+      selectedEmployees: [{ id: "1", name: "Budi", nip: "1985", position: "Staf" }],
+      untukItems: [{ id: "u1", text: "Tugas 1" }],
+      tembusanItems: [],
+      ttdNama: "Kepala",
+      ttdNip: "1974",
+      isBedaHariTemplate: false,
+      defaultMulai: "2026-11-10",
+      defaultSelesai: "2026-11-10",
+    });
+    expect(mhtml.match(/------=_NextPart_SuratTugas_BKSDA/g)).toHaveLength(3);
+    const bodyPart = mhtml.split('<div class="Section1">')[1]?.split("</div>")[0] ?? "";
+    expect(bodyPart).not.toContain("----=_NextPart_SuratTugas_BKSDA");
 
     act(() => {
       tree.unmount();
