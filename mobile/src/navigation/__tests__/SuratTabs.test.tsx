@@ -1,0 +1,671 @@
+/* eslint-disable @typescript-eslint/no-require-imports */
+import React from "react";
+import renderer, { act } from "react-test-renderer";
+import SuratTabs from "../SuratTabs";
+import { SuratMasukHistoryScreen } from "@/features/surat/SuratMasukHistoryScreen";
+import { SuratMasukInputScreen } from "@/features/surat/SuratMasukInputScreen";
+import * as Print from "expo-print";
+import {
+  SuratKeluarScreen,
+  SuratMoreScreen,
+  SuratNaskahDinasScreen,
+} from "@/features/surat/SuratScreens";
+import { usePermissions, isModuleAdmin } from "@/lib/permissions";
+import { apiClient } from "@/lib/api/client";
+import { ThemeProvider } from "@/theme/ThemeContext";
+
+jest.setTimeout(30000);
+
+let capturedTabBar: ((props: any) => React.ReactNode) | null = null;
+const mockTabNav = { navigate: jest.fn(), goBack: jest.fn(), canGoBack: () => false };
+
+jest.mock("@/lib/permissions", () => {
+  const actual = jest.requireActual("@/lib/permissions");
+  return {
+    ...actual,
+    usePermissions: jest.fn(),
+  };
+});
+
+jest.mock("@/lib/api/client", () => ({
+  apiClient: {
+    get: jest.fn(),
+    post: jest.fn(),
+    put: jest.fn(),
+    delete: jest.fn(),
+  },
+}));
+
+jest.mock("@/lib/auth/tokenStorage", () => ({
+  getSessionVersion: () => 1,
+}));
+
+jest.mock("@/hooks/useForegroundRefresh", () => ({
+  useForegroundRefresh: jest.fn(),
+}));
+
+jest.mock("@/components/motion/AnimateUi", () => ({
+  AnimateUiScreen: ({ children }: any) => children,
+  useAnimateUiProgress: () => 1,
+}));
+
+jest.mock("@/components/ui/GlassCard", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return {
+    GlassCard: ({ children, ...rest }: any) => React.createElement(View, rest, children),
+  };
+});
+
+jest.mock("expo-print", () => ({
+  printToFileAsync: jest.fn(async () => ({ uri: "file:///mock/disposisi.pdf" })),
+}));
+
+jest.mock("expo-sharing", () => ({
+  isAvailableAsync: jest.fn(async () => true),
+  shareAsync: jest.fn(async () => undefined),
+}));
+
+jest.mock("expo-file-system/legacy", () => ({
+  deleteAsync: jest.fn(),
+}));
+
+jest.mock("@/features/surat-tugas/screens/logoBksdaBase64", () => ({
+  logoBksdaBase64: "data:image/png;base64,AAAA",
+}));
+
+jest.mock("@/components/DocumentHtmlView", () => {
+  const React = require("react");
+  return {
+    DocumentHtmlView: (props: any) => React.createElement("DocHtml", props),
+  };
+});
+
+jest.mock("@/assets/headerNewBase64", () => ({
+  HEADER_NEW_BASE64: "data:image/png;base64,KOP",
+}));
+
+jest.mock("@react-navigation/bottom-tabs", () => {
+  const React = require("react");
+  return {
+    createBottomTabNavigator: () => ({
+      Navigator: ({ children, tabBar }: any) => {
+        capturedTabBar = tabBar;
+        return React.createElement("TabNavigator", null, children);
+      },
+      Screen: ({ name }: any) => React.createElement("TabScreen", { name }),
+    }),
+  };
+});
+
+jest.mock("@react-navigation/native", () => {
+  const React = require("react");
+  return {
+    NavigationContext: React.createContext(null),
+    NavigationRouteContext: React.createContext(null),
+    useFocusEffect: (cb: () => void) => {
+      React.useEffect(() => cb(), [cb]);
+    },
+    useNavigation: () => mockTabNav,
+    useRoute: () => ({ params: {} }),
+  };
+});
+
+function flattenText(node: any): string {
+  if (typeof node === "string" || typeof node === "number") return String(node);
+  if (!node || !node.children) return "";
+  return node.children.map(flattenText).join(" ");
+}
+
+describe("SuratTabs & Modul Persuratan Mobile", () => {
+  const mockParentNav = { navigate: jest.fn() };
+  const mockOuterNav = {
+    navigate: jest.fn(),
+    getParent: () => mockParentNav,
+  };
+
+  beforeEach(() => {
+    jest.clearAllMocks();
+    capturedTabBar = null;
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "surat",
+      isSuperAdmin: () => false,
+      isAdmin: () => true,
+      isModuleAdmin: (mod: string) => mod === "surat",
+      can: () => false,
+      user: {
+        id: 1,
+        role: "admin",
+        access_modules: ["surat"],
+        module_roles: { surat: "admin" },
+      },
+    });
+    (apiClient.get as jest.Mock).mockRejectedValue(new Error("offline"));
+  });
+
+  it("verifies module-scoped admin helper honors module_roles and super_admin", () => {
+    expect(
+      isModuleAdmin(
+        { id: 1, name: "A", username: "u", email: "a@b", role: "user", access_modules: ["surat"], module_roles: { surat: "admin" }, permissions: [], is_active: true, employee: null },
+        "surat"
+      )
+    ).toBe(true);
+    expect(
+      isModuleAdmin(
+        { id: 2, name: "B", username: "u2", email: "b@b", role: "admin", access_modules: ["surat", "bmn"], module_roles: { surat: "user", bmn: "admin" }, permissions: [], is_active: true, employee: null },
+        "surat"
+      )
+    ).toBe(false);
+    expect(
+      isModuleAdmin(
+        { id: 3, name: "C", username: "u3", email: "c@b", role: "super_admin", access_modules: [], permissions: [], is_active: true, employee: null },
+        "surat"
+      )
+    ).toBe(true);
+  });
+
+  it("redirects to Dashboard when surat module permission is missing", () => {
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: () => false,
+      isAdmin: () => false,
+      isModuleAdmin: () => false,
+      user: { id: 2, role: "user", access_modules: [] },
+    });
+
+    let tree: any;
+    act(() => {
+      tree = renderer.create(<SuratTabs navigation={mockOuterNav} />);
+    });
+
+    expect(mockParentNav.navigate).toHaveBeenCalledWith("Dashboard");
+    expect(tree.toJSON()).toBeNull();
+    act(() => tree.unmount());
+  });
+
+  it("renders 5-slot Portal Forest Green bottom nav and opens Quick Actions for Admin vs User", () => {
+    // 1. Admin mode: 3 quick actions in '+' modal
+    let adminTree: any;
+    act(() => {
+      adminTree = renderer.create(
+        <ThemeProvider>
+          <SuratTabs navigation={mockOuterNav} />
+        </ThemeProvider>
+      );
+    });
+
+    expect(capturedTabBar).not.toBeNull();
+
+    let navTree: any;
+    act(() => {
+      navTree = renderer.create(
+        <ThemeProvider>
+          <>
+            {capturedTabBar!({
+              state: { index: 0, routes: [{ name: "Beranda" }] },
+              navigation: mockTabNav,
+            })}
+          </>
+        </ThemeProvider>
+      );
+    });
+
+    expect(navTree.root.findByProps({ testID: "surat-bottom-nav" })).toBeTruthy();
+    expect(navTree.root.findByProps({ testID: "surat-tab-Beranda" })).toBeTruthy();
+    expect(navTree.root.findByProps({ testID: "surat-tab-Masuk" })).toBeTruthy();
+    expect(navTree.root.findByProps({ testID: "surat-tab-Keluar" })).toBeTruthy();
+    expect(navTree.root.findByProps({ testID: "surat-tab-Lainnya" })).toBeTruthy();
+
+    const fab = navTree.root.findByProps({ testID: "surat-fab-btn" });
+    expect(JSON.stringify(fab.props.style)).toContain("#1e5433");
+
+    // Open quick action modal from '+' FAB
+    act(() => {
+      fab.props.onPress();
+    });
+
+    expect(adminTree.root.findByProps({ testID: "quick-action-tata-naskah" })).toBeTruthy();
+    expect(adminTree.root.findByProps({ testID: "quick-action-surat-keluar" })).toBeTruthy();
+    expect(adminTree.root.findByProps({ testID: "quick-action-surat-masuk" })).toBeTruthy();
+
+    act(() => {
+      adminTree.root.findByProps({ testID: "quick-action-tata-naskah" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratNaskahForm");
+
+    // Bottom bar hidden on detail/form routes
+    for (const hiddenRoute of ["SuratMasukForm", "SuratKeluarForm", "SuratNaskahForm", "SuratLaporan"]) {
+      let hiddenNavTree: any;
+      act(() => {
+        hiddenNavTree = renderer.create(
+          <ThemeProvider>
+            <>
+              {capturedTabBar!({
+                state: { index: 0, routes: [{ name: hiddenRoute }] },
+                navigation: mockTabNav,
+              })}
+            </>
+          </ThemeProvider>
+        );
+      });
+      expect(hiddenNavTree.root.findAllByProps({ testID: "surat-bottom-nav" })).toHaveLength(0);
+      act(() => hiddenNavTree.unmount());
+    }
+
+    act(() => {
+      navTree.unmount();
+      adminTree.unmount();
+    });
+
+    // 2. Regular user mode: only 2 quick actions (Surat Masuk hidden)
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "surat",
+      isSuperAdmin: () => false,
+      isAdmin: () => false,
+      isModuleAdmin: () => false,
+      can: () => false,
+      user: {
+        id: 2,
+        role: "user",
+        access_modules: ["surat"],
+        module_roles: { surat: "user" },
+      },
+    });
+
+    let userTree: any;
+    act(() => {
+      userTree = renderer.create(
+        <ThemeProvider>
+          <SuratTabs navigation={mockOuterNav} />
+        </ThemeProvider>
+      );
+    });
+
+    let userNavTree: any;
+    act(() => {
+      userNavTree = renderer.create(
+        <ThemeProvider>
+          <>
+            {capturedTabBar!({
+              state: { index: 0, routes: [{ name: "Beranda" }] },
+              navigation: mockTabNav,
+            })}
+          </>
+        </ThemeProvider>
+      );
+    });
+
+    act(() => {
+      userNavTree.root.findByProps({ testID: "surat-fab-btn" }).props.onPress();
+    });
+
+    expect(userTree.root.findByProps({ testID: "quick-action-tata-naskah" })).toBeTruthy();
+    expect(userTree.root.findByProps({ testID: "quick-action-surat-keluar" })).toBeTruthy();
+    expect(userTree.root.findAllByProps({ testID: "quick-action-surat-masuk" })).toHaveLength(0);
+
+    act(() => {
+      userNavTree.unmount();
+      userTree.unmount();
+    });
+  });
+
+  it("shows restricted state on Masuk tab for regular users and full CRUD + Disposisi for admin", async () => {
+    // 1. Regular user view
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "surat",
+      isSuperAdmin: () => false,
+      isAdmin: () => false,
+      isModuleAdmin: () => false,
+    });
+
+    let userScreen: any;
+    await act(async () => {
+      userScreen = renderer.create(
+        <ThemeProvider>
+          <SuratMasukHistoryScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    expect(userScreen.root.findByProps({ testID: "surat-masuk-restricted-card" })).toBeTruthy();
+    expect(flattenText(userScreen.toJSON())).toContain("Akses Khusus Admin Persuratan");
+    act(() => {
+      userScreen.root.findByProps({ testID: "surat-masuk-go-keluar-btn" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("Keluar");
+    act(() => userScreen.unmount());
+
+    // 2. Admin view with records
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "surat",
+      isSuperAdmin: () => false,
+      isAdmin: () => true,
+      isModuleAdmin: () => true,
+    });
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      data: {
+        data: [
+          {
+            id: 12,
+            no_agenda: "102",
+            no_surat: "S.12/K.18/2026",
+            tanggal_agenda: "2026-11-21",
+            asal_surat: "Dinas Kehutanan",
+            isi_ringkas: "Koordinasi Pengamanan Hutan",
+            sifat_json: ["Penting"],
+            disposisi: { diteruskan_json: ["1. Ka Sub Bag TU"], instruksi_json: ["Tindak Lanjuti"] },
+          },
+        ],
+        meta: { total: 1 },
+      },
+    });
+    (apiClient.delete as jest.Mock).mockResolvedValue({ data: { message: "Deleted" } });
+
+    let adminScreen: any;
+    await act(async () => {
+      adminScreen = renderer.create(
+        <ThemeProvider>
+          <SuratMasukHistoryScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    expect(adminScreen.root.findByProps({ testID: "surat-masuk-card-12" })).toBeTruthy();
+
+    // Before checking any letter, batch print button is disabled
+    const batchBtnBefore = adminScreen.root.findByProps({ testID: "surat-masuk-batch-print-btn" });
+    expect(batchBtnBefore.props.disabled).toBe(true);
+
+    // Tick checkbox for item #12, then press batch print
+    act(() => {
+      adminScreen.root.findByProps({ testID: "surat-masuk-check-12" }).props.onPress();
+    });
+    const batchBtnAfter = adminScreen.root.findByProps({ testID: "surat-masuk-batch-print-btn" });
+    expect(batchBtnAfter.props.disabled).toBe(false);
+    expect(flattenText(batchBtnAfter)).toMatch(/Cetak Disposisi \(\s*1\s*\)/);
+
+    act(() => {
+      batchBtnAfter.props.onPress();
+    });
+    const previewModal = adminScreen.root.findByProps({ testID: "disposisi-print-preview-modal" });
+    const docHtmlNode = previewModal.findByType("DocHtml" as any);
+    const previewHtml: string = docHtmlNode.props.html;
+    expect(previewHtml).toContain("LEMBAR DISPOSISI");
+    expect(previewHtml).toContain("BKSDA KALTIM");
+    expect(previewHtml).toContain("Logo Kemenhut");
+    expect(previewHtml).toContain("Logo BKSDA");
+    expect(previewHtml).toContain("DITERUSKAN KEPADA YTH");
+    expect(previewHtml).toContain("Untuk Diselesaikan");
+    expect(previewHtml).toContain("Harap Saran/Pertimbangan");
+    expect(previewHtml).toContain("Untuk Diketahui/dipergunakan seperlunya");
+    expect(previewHtml).toContain("Bahas dengan saya");
+    expect(previewHtml).toContain("Ka Sub Bag TU");
+    expect(previewHtml).toContain("Kepala Balai");
+    expect(previewHtml).not.toContain("Ahmad Subagja");
+    expect(previewHtml).toContain("102");
+    expect(previewHtml).toContain("Sisi Kanan Kosong");
+
+    // Toggle position from Kiri -> Kanan for odd/single surat
+    act(() => {
+      adminScreen.root.findByProps({ testID: "disposisi-pos-kanan" }).props.onPress();
+    });
+    const kananHtml: string = adminScreen.root
+      .findByProps({ testID: "disposisi-print-preview-modal" })
+      .findByType("DocHtml" as any).props.html;
+    expect(kananHtml).toContain("Sisi Kiri Kosong");
+    expect(kananHtml).toContain("right-scaled");
+
+    await act(async () => {
+      adminScreen.root.findByProps({ testID: "disposisi-print-execute-btn" }).props.onPress();
+    });
+    expect(Print.printToFileAsync).toHaveBeenCalledWith({
+      html: expect.stringContaining("LEMBAR DISPOSISI"),
+    });
+    expect(Print.printToFileAsync).toHaveBeenCalledWith({
+      html: expect.stringContaining("Logo Kemenhut"),
+    });
+    expect(Print.printToFileAsync).toHaveBeenCalledWith({
+      html: expect.stringContaining("right-scaled"),
+    });
+
+    act(() => {
+      adminScreen.root.findByProps({ testID: "disposisi-preview-close-btn" }).props.onPress();
+    });
+
+    // Edit
+    act(() => {
+      adminScreen.root.findByProps({ testID: "surat-masuk-edit-12" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratMasukForm", {
+      item: expect.objectContaining({ id: 12 }),
+    });
+
+    // Delete via ConfirmModal
+    act(() => {
+      adminScreen.root.findByProps({ testID: "surat-masuk-delete-12" }).props.onPress();
+    });
+    await act(async () => {
+      adminScreen.root.findByProps({ accessibilityLabel: "Ya, Hapus" }).props.onPress();
+    });
+    expect(apiClient.delete).toHaveBeenCalledWith("/surat-masuk/12");
+
+    act(() => adminScreen.unmount());
+  });
+
+  it("supports single-entry Web-matching SuratMasukInputScreen with Simpan & Input Lagi workflow and no Print button", async () => {
+    (apiClient.get as jest.Mock)
+      .mockResolvedValueOnce({ data: { data: { next_agenda: "1004" } } })
+      .mockResolvedValueOnce({ data: { data: { next_agenda: "1005" } } });
+    (apiClient.post as jest.Mock).mockResolvedValue({ data: { data: { id: 901 } } });
+
+    let inputTree: any;
+    await act(async () => {
+      inputTree = renderer.create(
+        <ThemeProvider>
+          <SuratMasukInputScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    const bodyText = flattenText(inputTree.toJSON());
+    expect(bodyText).toContain("1. IDENTITAS AGENDA (ATAS)");
+    expect(bodyText).toContain("2. INFORMASI NASKAH SURAT");
+    expect(bodyText).toContain("3. DAFTAR PENERUS (DITERUSKAN KEPADA YTH)");
+    expect(inputTree.root.findByProps({ testID: "surat-masuk-input-agenda" }).props.value).toBe("1004");
+    expect(inputTree.root.findByProps({ testID: "surat-masuk-recipient-0" }).props.value).toBe("1. Ka Sub Bag TU");
+    expect(inputTree.root.findByProps({ testID: "surat-masuk-recipient-8" }).props.value).toBe("9. PPK FOLU NC 2030");
+    // No Print button on input screen (printing is on Masuk tab after checking)
+    expect(inputTree.root.findAllByProps({ testID: "surat-masuk-preview-btn" })).toHaveLength(0);
+
+    // Fill letter fields and press Simpan & Input Lagi
+    act(() => {
+      inputTree.root.findByProps({ testID: "surat-masuk-input-nosurat" }).props.onChangeText("36/APEKLI/VII/2026");
+      inputTree.root.findByProps({ testID: "surat-masuk-input-perihal" }).props.onChangeText("Permohonan Evaluasi");
+      inputTree.root.findByProps({ testID: "surat-masuk-input-asal" }).props.onChangeText("Apekli");
+      inputTree.root.findByProps({ testID: "surat-masuk-input-lampiran" }).props.onChangeText("1 Berkas");
+    });
+
+    await act(async () => {
+      inputTree.root.findByProps({ testID: "surat-masuk-save-again-btn" }).props.onPress();
+    });
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/surat-masuk",
+      expect.objectContaining({
+        no_agenda: "1004",
+        no_surat: "36/APEKLI/VII/2026",
+        isi_ringkas: "Permohonan Evaluasi",
+        asal_surat: "Apekli",
+        lampiran: "1 Berkas",
+      })
+    );
+    expect(mockTabNav.navigate).not.toHaveBeenCalledWith("Masuk");
+    expect(inputTree.root.findByProps({ testID: "surat-masuk-save-success-banner" })).toBeTruthy();
+    expect(inputTree.root.findByProps({ testID: "surat-masuk-input-agenda" }).props.value).toBe("1005");
+    expect(inputTree.root.findByProps({ testID: "surat-masuk-input-nosurat" }).props.value).toBe("");
+
+    act(() => inputTree.unmount());
+  });
+
+  it("supports filtering, preview, edit, and delete on SuratKeluarScreen and exposes Lainnya menus", async () => {
+    (apiClient.get as jest.Mock).mockResolvedValue({
+      data: {
+        data: [
+          {
+            id: 21,
+            no_surat: "ND.10/K.18/TU/PEG.09.01/B/11/2026",
+            tanggal_surat: "2026-11-21",
+            tujuan_surat: "Kepala Seksi Wilayah I",
+            perihal: "Rapat Evaluasi",
+            template_type: "nota_dinas",
+            status: "draft",
+            document_payload: { templateType: "nota_dinas", paragraf: ["Isi nota dinas"] },
+          },
+        ],
+        meta: { total: 1 },
+      },
+    });
+    (apiClient.delete as jest.Mock).mockResolvedValue({ data: { message: "Deleted" } });
+
+    let keluarTree: any;
+    await act(async () => {
+      keluarTree = renderer.create(
+        <ThemeProvider>
+          <SuratKeluarScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    expect(keluarTree.root.findByProps({ testID: "surat-keluar-card-21" })).toBeTruthy();
+
+    act(() => {
+      keluarTree.root.findByProps({ testID: "surat-keluar-preview-21" }).props.onPress();
+    });
+    const keluarPreview = keluarTree.root.findByProps({ testID: "surat-keluar-preview-modal" });
+    const keluarDocHtml = keluarPreview.findByType("DocHtml" as any);
+    expect(keluarDocHtml.props.html).toContain("NOTA DINAS");
+    expect(keluarDocHtml.props.html).toContain("Isi nota dinas");
+    expect(keluarDocHtml.props.html).toContain("data:image/png;base64,KOP");
+    await act(async () => {
+      keluarTree.root.findByProps({ testID: "surat-keluar-print-btn" }).props.onPress();
+    });
+    expect(Print.printToFileAsync).toHaveBeenCalledWith({
+      html: expect.stringContaining("Isi nota dinas"),
+    });
+    act(() => {
+      keluarTree.root.findByProps({ testID: "surat-keluar-preview-close-btn" }).props.onPress();
+    });
+
+    act(() => {
+      keluarTree.root.findByProps({ testID: "surat-keluar-edit-21" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratNaskahForm", {
+      item: expect.objectContaining({ id: 21 }),
+    });
+
+    act(() => {
+      keluarTree.root.findByProps({ testID: "surat-keluar-delete-21" }).props.onPress();
+    });
+    await act(async () => {
+      keluarTree.root.findByProps({ accessibilityLabel: "Ya, Hapus" }).props.onPress();
+    });
+    expect(apiClient.delete).toHaveBeenCalledWith("/surat/surat-keluar/21");
+
+    act(() => keluarTree.unmount());
+
+    let moreTree: any;
+    act(() => {
+      moreTree = renderer.create(
+        <ThemeProvider>
+          <SuratMoreScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+    expect(moreTree.root.findByProps({ testID: "surat-more-laporan" })).toBeTruthy();
+    expect(moreTree.root.findByProps({ testID: "surat-more-naskah" })).toBeTruthy();
+    expect(moreTree.root.findByProps({ testID: "surat-more-settings" })).toBeTruthy();
+    act(() => {
+      moreTree.root.findByProps({ testID: "surat-more-laporan" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratLaporan");
+    act(() => moreTree.unmount());
+  });
+
+  it("renders 3 favorite Permen 1/2025 templates in SuratNaskahDinasScreen and submits template_type & document_payload", async () => {
+    (apiClient.post as jest.Mock).mockResolvedValue({ data: { data: { id: 88 } } });
+
+    let naskahTree: any;
+    await act(async () => {
+      naskahTree = renderer.create(
+        <ThemeProvider>
+          <SuratNaskahDinasScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    expect(naskahTree.root.findByProps({ testID: "naskah-tpl-surat_dinas" })).toBeTruthy();
+    expect(naskahTree.root.findByProps({ testID: "naskah-tpl-nota_dinas" })).toBeTruthy();
+    expect(naskahTree.root.findByProps({ testID: "naskah-tpl-memorandum" })).toBeTruthy();
+
+    // Switch to Memorandum
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-tpl-memorandum" }).props.onPress();
+    });
+    expect(naskahTree.root.findByProps({ testID: "naskah-input-nomor" }).props.value).toContain("M.105/");
+
+    // Switch to Nota Dinas and fill fields
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-tpl-nota_dinas" }).props.onPress();
+    });
+    expect(naskahTree.root.findByProps({ testID: "naskah-input-nomor" }).props.value).toContain("ND.246/");
+
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-input-yth" }).props.onChangeText("Kepala Subbagian TU");
+      naskahTree.root.findByProps({ testID: "naskah-input-perihal" }).props.onChangeText("Usulan Cuti Pegawai");
+    });
+
+    // Open live Web A4 preview modal & trigger print
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-preview-open-btn" }).props.onPress();
+    });
+    const naskahPreview = naskahTree.root.findByProps({ testID: "naskah-preview-modal" });
+    const naskahDocHtml = naskahPreview.findByType("DocHtml" as any);
+    expect(naskahDocHtml.props.html).toContain("NOTA DINAS");
+    expect(naskahDocHtml.props.html).toContain("Kepala Subbagian TU");
+    expect(naskahDocHtml.props.html).toContain("Usulan Cuti Pegawai");
+    expect(naskahDocHtml.props.html).toContain("data:image/png;base64,KOP");
+    expect(naskahDocHtml.props.html).toContain("pkpknl-page");
+
+    await act(async () => {
+      naskahTree.root.findByProps({ testID: "naskah-print-btn" }).props.onPress();
+    });
+    expect(Print.printToFileAsync).toHaveBeenCalledWith({
+      html: expect.stringContaining("Usulan Cuti Pegawai"),
+    });
+
+    act(() => {
+      naskahTree.root.findByProps({ testID: "naskah-preview-close-btn" }).props.onPress();
+    });
+
+    await act(async () => {
+      naskahTree.root.findByProps({ testID: "naskah-save-draft-btn" }).props.onPress();
+    });
+
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/surat/surat-keluar",
+      expect.objectContaining({
+        template_type: "nota_dinas",
+        status: "draft",
+        tujuan_surat: "Kepala Subbagian TU",
+        perihal: "Usulan Cuti Pegawai",
+        document_payload: expect.objectContaining({
+          templateType: "nota_dinas",
+          yth: "Kepala Subbagian TU",
+          perihal: "Usulan Cuti Pegawai",
+        }),
+      })
+    );
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("Keluar");
+
+    act(() => naskahTree.unmount());
+  });
+});

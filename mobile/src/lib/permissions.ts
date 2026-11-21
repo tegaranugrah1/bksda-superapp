@@ -19,6 +19,20 @@ export function isAdmin(user: User | null): boolean {
 }
 
 /**
+ * Checks if the user has admin authority for a specific module (or superadmin globally).
+ */
+export function isModuleAdmin(user: User | null, module: string): boolean {
+  if (!user) return false;
+  if (isSuperAdmin(user)) return true;
+  if (user.module_roles && typeof user.module_roles === 'object') {
+    const modRole = user.module_roles[module];
+    if (modRole === 'admin') return true;
+    if (modRole === 'user') return false;
+  }
+  return isAdmin(user);
+}
+
+/**
  * Checks if the user has access to a specific module (e.g. 'bmn', 'kepegawaian').
  * Superadmins are granted access to all modules automatically.
  * Fails closed if the module data is missing.
@@ -49,6 +63,7 @@ export function usePermissions() {
   return {
     isSuperAdmin: () => isSuperAdmin(user),
     isAdmin: () => isAdmin(user),
+    isModuleAdmin: (module: string) => isModuleAdmin(user, module),
     hasModule: (module: string) => hasModule(user, module),
     can: (permission: string) => can(user, permission),
     user,

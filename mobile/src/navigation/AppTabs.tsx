@@ -6,7 +6,7 @@ import DashboardScreen from "../features/dashboard/screens/DashboardScreen";
 import BmnDetailScreen from "../features/bmn/screens/BmnDetailScreen";
 import BmnFormScreen from "../features/bmn/screens/BmnFormScreen";
 import BmnPhotoCaptureScreen from "../features/bmn/screens/BmnPhotoCaptureScreen";
-import { SuratMasukHistoryScreen } from "../features/surat/SuratMasukHistoryScreen";
+import SuratTabs from "./SuratTabs";
 import { InventoryStockScreen } from "../features/inventory/InventoryStockScreen";
 import ProfileScreen from "../features/profile/screens/ProfileScreen";
 import { KepegawaianScreen } from "../features/kepegawaian/KepegawaianScreen";
@@ -55,7 +55,7 @@ export default function AppTabs() {
   return (
     <Tab.Navigator
       screenLayout={({ children, route }) =>
-        ["Dashboard", "KepegawaianMain", "BmnMain", "Bmn"].includes(route.name)
+        ["Dashboard", "KepegawaianMain", "BmnMain", "Bmn", "Surat"].includes(route.name)
           ? <>{children}</>
           : <AnimateUiScreen style={{ flex: 1 }}>{children}</AnimateUiScreen>
       }
@@ -74,7 +74,7 @@ export default function AppTabs() {
       <Tab.Screen name="BmnDetail" component={BmnDetailScreen} />
       <Tab.Screen name="BmnForm" component={BmnFormScreen} />
       <Tab.Screen name="BmnPhotoCapture" component={BmnPhotoCaptureScreen} />
-      <Tab.Screen name="Surat" component={SuratMasukHistoryScreen} />
+      <Tab.Screen name="Surat" component={SuratTabs} />
       <Tab.Screen name="Inventory" component={InventoryStockScreen} />
       <Tab.Screen name="Profile" component={ProfileScreen} />
       <Tab.Screen name="KepegawaianMain" component={KepegawaianTabs} />

@@ -6,15 +6,18 @@ interface GlassCardProps {
   children: React.ReactNode;
   style?: StyleProp<ViewStyle>;
   highlighted?: boolean;
+  testID?: string;
 }
 
 export const GlassCard: React.FC<GlassCardProps> = ({
   children,
   style,
   highlighted = false,
+  testID,
 }) => {
   return (
     <View
+      testID={testID}
       style={[
         styles.card,
         highlighted && styles.highlightedCard,

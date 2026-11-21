@@ -18,6 +18,7 @@ export interface User {
   email: string;
   role: string;
   access_modules: string[];
+  module_roles?: Record<string, 'user' | 'admin'> | null;
   permissions: string[];
   is_active: boolean;
   employee: Employee | null;

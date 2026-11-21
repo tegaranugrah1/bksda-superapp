@@ -36,7 +36,7 @@ jest.mock('@react-navigation/bottom-tabs', () => {
 jest.mock('@/features/dashboard/screens/DashboardScreen', () => () => null);
 jest.mock('../BmnTabs', () => () => null);
 jest.mock('../KepegawaianTabs', () => () => null);
-jest.mock('@/features/surat/SuratMasukHistoryScreen', () => ({ SuratMasukHistoryScreen: () => null }));
+jest.mock('../SuratTabs', () => () => null);
 jest.mock('@/features/inventory/InventoryStockScreen', () => ({ InventoryStockScreen: () => null }));
 jest.mock('@/features/profile/screens/ProfileScreen', () => () => null);
 jest.mock('@/features/kepegawaian/KepegawaianScreen', () => ({ KepegawaianScreen: () => null }));

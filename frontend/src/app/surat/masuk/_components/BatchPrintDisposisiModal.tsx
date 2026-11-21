@@ -21,6 +21,7 @@ export function BatchPrintDisposisiModal({
   selectedSurat,
 }: BatchPrintDisposisiModalProps) {
   const [mounted, setMounted] = useState(false);
+  const [oddSheetPosition, setOddSheetPosition] = useState<"kiri" | "kanan">("kiri");
 
   useEffect(() => {
     setMounted(true);
@@ -126,17 +127,25 @@ export function BatchPrintDisposisiModal({
       `}</style>
 
       {/* Render all sheets for physical print */}
-      {sheets.map((sheet, idx) => (
-        <div key={idx} className="batch-clean-sheet">
-          <Disposisi2UpSheetGrid
-            leftData={sheet.left}
-            rightData={sheet.right || sheet.left}
-            leftCatatan={sheet.left.catatan || ""}
-            rightCatatan={sheet.right ? sheet.right.catatan || "" : ""}
-            showRight={Boolean(sheet.right)}
-          />
-        </div>
-      ))}
+      {sheets.map((sheet, idx) => {
+        const hasPair = Boolean(sheet.right);
+        const showLeft = hasPair || oddSheetPosition === "kiri";
+        const showRight = hasPair || oddSheetPosition === "kanan";
+        const singleCatatan = sheet.left.catatan || "";
+        return (
+          <div key={idx} className="batch-clean-sheet">
+            <Disposisi2UpSheetGrid
+              leftData={sheet.left}
+              rightData={sheet.right || sheet.left}
+              leftCatatan={singleCatatan}
+              rightCatatan={sheet.right ? (sheet.right.catatan || "") : singleCatatan}
+              showLeft={showLeft}
+              showRight={showRight}
+              rightScaled={!hasPair && oddSheetPosition === "kanan"}
+            />
+          </div>
+        );
+      })}
     </div>
   );
 
@@ -191,68 +200,110 @@ export function BatchPrintDisposisiModal({
           </div>
         </div>
 
-        {/* Odd Tail Info Note */}
+        {/* Odd Tail Info Note & Left/Right Position Toggle */}
         {selectedSurat.length % 2 !== 0 && (
-          <div className="mx-6 mt-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex items-center gap-2 text-xs text-amber-800 dark:text-amber-200">
-            <CheckCircle2 className="h-4 w-4 shrink-0 text-amber-600" />
-            <span>
-              Jumlah surat ganjil ({selectedSurat.length} surat). Lembar ke-{sheets.length} mencetak Surat Agenda #{sheets[sheets.length - 1]?.left.no_agenda} di sisi kiri saja, dan sisi kanan kosong agar separuh kertas dapat digunakan lagi.
-            </span>
+          <div className="mx-6 mt-4 p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800/50 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-amber-800 dark:text-amber-200">
+            <div className="flex items-start sm:items-center gap-2">
+              <CheckCircle2 className="h-4 w-4 shrink-0 text-amber-600 mt-0.5 sm:mt-0" />
+              <span>
+                {oddSheetPosition === "kiri"
+                  ? `Jumlah surat ganjil (${selectedSurat.length} surat). Lembar ke-${sheets.length} mencetak Surat Agenda #${sheets[sheets.length - 1]?.left.no_agenda} di sisi kiri saja, dan sisi kanan kosong agar separuh kertas dapat digunakan lagi.`
+                  : `Jumlah surat ganjil (${selectedSurat.length} surat). Lembar ke-${sheets.length} mencetak Surat Agenda #${sheets[sheets.length - 1]?.left.no_agenda} di sisi kanan saja, dan sisi kiri kosong untuk memakai sisa separuh kertas.`}
+              </span>
+            </div>
+
+            <div className="flex items-center gap-2 shrink-0">
+              <span className="font-semibold text-[var(--ds-fg)]">Posisi Cetak:</span>
+              <div className="inline-flex items-center rounded-lg border border-amber-300/80 dark:border-amber-700/60 bg-white dark:bg-zinc-900 p-0.5">
+                {(["kiri", "kanan"] as const).map((pos) => {
+                  const active = oddSheetPosition === pos;
+                  return (
+                    <button
+                      key={pos}
+                      type="button"
+                      aria-pressed={active}
+                      onClick={() => setOddSheetPosition(pos)}
+                      className={`px-3 py-1 rounded-md text-xs font-bold transition-colors ${
+                        active
+                          ? "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)]"
+                          : "text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)]"
+                      }`}
+                    >
+                      {pos === "kiri" ? "Sisi Kiri" : "Sisi Kanan"}
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
           </div>
         )}
 
         {/* Scrollable Screen Preview */}
         <div className="flex-1 overflow-y-auto p-4 sm:p-6 space-y-6 bg-[var(--ds-surface-muted)]">
-          {sheets.map((sheet, idx) => (
-            <div key={idx} className="space-y-2">
-              <div className="flex items-center justify-between px-1 text-xs font-semibold text-[var(--ds-fg-muted)]">
-                <span className="flex items-center gap-2 text-[var(--ds-fg)]">
-                  <FileText className="h-3.5 w-3.5 text-[var(--ds-accent-fg)]" />
-                  Lembar Ke-{sheet.sheetIndex} dari {sheets.length}
+          {sheets.map((sheet, idx) => {
+            const hasPair = Boolean(sheet.right);
+            const leftSheetData = hasPair || oddSheetPosition === "kiri" ? sheet.left : null;
+            const rightSheetData = hasPair ? sheet.right! : oddSheetPosition === "kanan" ? sheet.left : null;
+            const renderEmptySlot = (label: string) => (
+              <div className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg p-6 text-center text-zinc-400">
+                <span className="text-xs font-semibold uppercase tracking-wider block">
+                  {label}
                 </span>
-                <span>
-                  Kiri: #{sheet.left.no_agenda} {sheet.right ? `| Kanan: #${sheet.right.no_agenda}` : "| Kanan: (Kosong)"}
+                <span className="text-xs text-zinc-400 mt-1">
+                  (Disimpan untuk pencetakan berikutnya)
                 </span>
               </div>
+            );
 
-              {/* Screen Preview Container */}
-              <div className="overflow-x-auto">
-                <div className="min-w-[880px] rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-white p-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-3">
-                  {/* Left */}
-                  <div className="w-full h-full flex flex-col">
-                    <LembarDisposisiSheet
-                      data={sheet.left}
-                      catatanDisposisi={sheet.left.catatan || ""}
-                    />
-                  </div>
+            return (
+              <div key={idx} className="space-y-2">
+                <div className="flex items-center justify-between px-1 text-xs font-semibold text-[var(--ds-fg-muted)]">
+                  <span className="flex items-center gap-2 text-[var(--ds-fg)]">
+                    <FileText className="h-3.5 w-3.5 text-[var(--ds-accent-fg)]" />
+                    Lembar Ke-{sheet.sheetIndex} dari {sheets.length}
+                  </span>
+                  <span>
+                    {leftSheetData ? `Kiri: #${leftSheetData.no_agenda}` : "Kiri: (Kosong)"} |{" "}
+                    {rightSheetData ? `Kanan: #${rightSheetData.no_agenda}` : "Kanan: (Kosong)"}
+                  </span>
+                </div>
 
-                  {/* Cut Line */}
-                  <div className="relative flex items-center justify-center w-5 h-full overflow-hidden">
-                    <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 border-l border-dashed border-zinc-300 dark:border-zinc-700" />
-                  </div>
-
-                  {/* Right */}
-                  {sheet.right ? (
+                {/* Screen Preview Container */}
+                <div className="overflow-x-auto">
+                  <div className="min-w-[880px] rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-white p-3 grid grid-cols-[minmax(0,1fr)_auto_minmax(0,1fr)] items-stretch gap-3">
+                    {/* Left */}
                     <div className="w-full h-full flex flex-col">
-                      <LembarDisposisiSheet
-                        data={sheet.right}
-                        catatanDisposisi={sheet.right.catatan || ""}
-                      />
+                      {leftSheetData ? (
+                        <LembarDisposisiSheet
+                          data={leftSheetData}
+                          catatanDisposisi={leftSheetData.catatan || ""}
+                        />
+                      ) : (
+                        renderEmptySlot("Sisi Kiri Kosong")
+                      )}
                     </div>
-                  ) : (
-                    <div className="w-full h-full flex flex-col items-center justify-center border-2 border-dashed border-zinc-200 dark:border-zinc-800 rounded-lg p-6 text-center text-zinc-400">
-                      <span className="text-xs font-semibold uppercase tracking-wider block">
-                        Sisi Kanan Kosong
-                      </span>
-                      <span className="text-xs text-zinc-400 mt-1">
-                        (Disimpan untuk pencetakan berikutnya)
-                      </span>
+
+                    {/* Cut Line */}
+                    <div className="relative flex items-center justify-center w-5 h-full overflow-hidden">
+                      <div className="absolute inset-y-0 left-1/2 -translate-x-1/2 border-l border-dashed border-zinc-300 dark:border-zinc-700" />
                     </div>
-                  )}
+
+                    {/* Right */}
+                    <div className="w-full h-full flex flex-col">
+                      {rightSheetData ? (
+                        <LembarDisposisiSheet
+                          data={rightSheetData}
+                          catatanDisposisi={rightSheetData.catatan || ""}
+                        />
+                      ) : (
+                        renderEmptySlot("Sisi Kanan Kosong")
+                      )}
+                    </div>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </KepegawaianDialog>
 
