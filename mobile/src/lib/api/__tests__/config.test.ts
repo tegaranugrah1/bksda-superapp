@@ -29,6 +29,22 @@ describe('config', () => {
     const { config } = require('../config');
     expect(config.apiUrl).toMatch(/^http:\/\/[^/]+:8000\/api$/);
   });
+
+  it('replaces loopback EXPO_PUBLIC_API_URL host with Metro dev host in development', () => {
+    const { NativeModules } = require('react-native');
+    const prevSourceCode = NativeModules.SourceCode;
+    NativeModules.SourceCode = { scriptURL: 'http://192.168.100.183:8081/index.bundle?platform=android' };
+    try {
+      process.env.EXPO_PUBLIC_API_URL = 'http://127.0.0.1:8000/api';
+      process.env.EXPO_PUBLIC_APP_ENV = 'development';
+
+      const { config } = require('../config');
+      expect(config.apiUrl).toBe('http://192.168.100.183:8000/api');
+    } finally {
+      NativeModules.SourceCode = prevSourceCode;
+    }
+  });
+
   it('rejects production HTTP and missing native production configuration', () => {
     process.env.EXPO_PUBLIC_APP_ENV = 'production';
     process.env.EXPO_PUBLIC_API_URL = 'http://api.test/api';
