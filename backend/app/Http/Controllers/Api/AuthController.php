@@ -569,6 +569,10 @@ class AuthController extends Controller
     {
         $user = User::findOrFail($id);
 
+        if (! $user->is_active) {
+            abort(403, 'Akun pengguna tidak aktif.');
+        }
+
         if (! hash_equals((string) $hash, sha1((string) $user->getEmailForVerification()))) {
             abort(403, 'Tautan verifikasi tidak sah atau telah kedaluwarsa.');
         }
@@ -638,7 +642,7 @@ class AuthController extends Controller
 
         $user = User::where('email', strtolower(trim((string) $request->email)))->first();
 
-        if ($user && $user->hasDeliverableEmail() && NotificationSetting::emailEnabled('email_master_enabled')) {
+        if ($user && $user->is_active && $user->hasDeliverableEmail() && NotificationSetting::emailEnabled('email_master_enabled')) {
             Password::sendResetLink(['email' => $user->email]);
         }
 
@@ -659,8 +663,21 @@ class AuthController extends Controller
             'password' => ['required', 'string', 'min:8', 'confirmed'],
         ]);
 
+        $email = strtolower(trim((string) $request->input('email')));
+        $targetUser = User::where('email', $email)->first();
+        if ($targetUser && ! $targetUser->is_active) {
+            throw ValidationException::withMessages([
+                'email' => [__(Password::INVALID_USER)],
+            ]);
+        }
+
         $status = Password::reset(
-            $request->only('email', 'password', 'password_confirmation', 'token'),
+            [
+                'email' => $email,
+                'password' => $request->input('password'),
+                'password_confirmation' => $request->input('password_confirmation'),
+                'token' => $request->input('token'),
+            ],
             function (User $user, string $password) {
                 $user->forceFill([
                     'password' => Hash::make($password),

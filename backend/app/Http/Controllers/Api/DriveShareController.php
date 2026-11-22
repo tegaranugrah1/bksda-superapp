@@ -278,16 +278,17 @@ class DriveShareController extends Controller
      */
     public function candidates(Request $request): JsonResponse
     {
-        $search = trim((string) $request->query('search', ''));
+        $search = mb_substr(trim((string) $request->query('search', '')), 0, 100);
         $query = User::query()
             ->where('is_active', true)
-            ->select(['id', 'name', 'email']);
+            ->select(['id', 'name', 'email', 'username']);
 
         if ($search !== '') {
-            $escaped = addcslashes($search, '%_');
-            $query->where(function ($q) use ($escaped) {
-                $q->where('name', 'like', "%{$escaped}%")
-                  ->orWhere('email', 'like', "%{$escaped}%");
+            $escaped = addcslashes($search, '%_\\');
+            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $query->where(function ($q) use ($escaped, $likeOp) {
+                $q->where('name', $likeOp, "%{$escaped}%")
+                  ->orWhere('email', $likeOp, "%{$escaped}%");
             });
         }
 

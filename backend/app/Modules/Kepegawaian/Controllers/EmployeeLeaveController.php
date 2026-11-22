@@ -75,12 +75,31 @@ class EmployeeLeaveController extends Controller
         });
     }
 
+    private function ensureNotSelfLeaveMutation(Request $request, Employee $employee): ?JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || $user->role === 'super_admin') {
+            return null;
+        }
+
+        if (trim((string) $employee->nip) !== '' && trim((string) $employee->nip) === trim((string) $user->username)) {
+            return response()->json([
+                'message' => 'Anda tidak diperbolehkan mengubah saldo atau penetapan cuti milik Anda sendiri.',
+            ], 403);
+        }
+
+        return null;
+    }
+
     /**
      * Store or Update Leave Balance for employee
      */
     public function store(Request $request, int $employeeId): JsonResponse
     {
         $employee = Employee::findOrFail($employeeId);
+        if ($denied = $this->ensureNotSelfLeaveMutation($request, $employee)) {
+            return $denied;
+        }
 
         if ($employee->is_mmp) {
             return response()->json([
@@ -88,7 +107,7 @@ class EmployeeLeaveController extends Controller
             ], 422);
         }
 
-        if (! $employee->is_active) {
+        if (! $employee->isEffectiveActive()) {
             return response()->json([
                 'message' => 'Pegawai berstatus nonaktif tidak memiliki hak cuti kepegawaian baru.',
             ], 422);
@@ -151,6 +170,9 @@ class EmployeeLeaveController extends Controller
     public function storeRecord(Request $request, int $employeeId): JsonResponse
     {
         $employee = Employee::findOrFail($employeeId);
+        if ($denied = $this->ensureNotSelfLeaveMutation($request, $employee)) {
+            return $denied;
+        }
 
         if ($employee->is_mmp) {
             return response()->json([
@@ -158,7 +180,7 @@ class EmployeeLeaveController extends Controller
             ], 422);
         }
 
-        if (! $employee->is_active) {
+        if (! $employee->isEffectiveActive()) {
             return response()->json([
                 'message' => 'Pegawai berstatus nonaktif tidak memiliki hak cuti kepegawaian baru.',
             ], 422);
@@ -337,6 +359,9 @@ class EmployeeLeaveController extends Controller
     public function updateRecord(Request $request, int $employeeId, int $requestId): JsonResponse
     {
         $employee = Employee::findOrFail($employeeId);
+        if ($denied = $this->ensureNotSelfLeaveMutation($request, $employee)) {
+            return $denied;
+        }
 
         if ($employee->is_mmp) {
             return response()->json([
@@ -344,7 +369,7 @@ class EmployeeLeaveController extends Controller
             ], 422);
         }
 
-        if (! $employee->is_active) {
+        if (! $employee->isEffectiveActive()) {
             return response()->json([
                 'message' => 'Pegawai berstatus nonaktif tidak memiliki hak cuti kepegawaian baru.',
             ], 422);
@@ -537,6 +562,11 @@ class EmployeeLeaveController extends Controller
      */
     public function destroyRecord(Request $request, int $employeeId, int $requestId): JsonResponse
     {
+        $employee = Employee::find($employeeId);
+        if ($employee && ($denied = $this->ensureNotSelfLeaveMutation($request, $employee))) {
+            return $denied;
+        }
+
         $leaveReq = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::where('employee_id', $employeeId)->findOrFail($requestId);
 
         DB::beginTransaction();

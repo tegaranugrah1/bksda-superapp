@@ -22,7 +22,7 @@
 
 ---
 
-## 2. Daftar Ringkas Temuan (Total: 50 Temuan Terbukti — Putaran 1, 2, 3, 4, & 5)
+## 2. Daftar Ringkas Temuan (Total: 56 Temuan Terbukti — Putaran 1 s.d. 6)
 
 | ID | Tingkat Risiko | Nama Masalah | Komponen | Status |
 | :--- | :--- | :--- | :--- | :--- |
@@ -76,6 +76,12 @@
 | **SEC-48** | **HIGH** | Bypass Kolom Upload/User, Skema URI Berbahaya (`javascript:`/`data:`), & SQL Crash Pencarian Admin CMS (`AdminCrudTrait`, `WebsiteController`) | Backend CMS | **FIXED** |
 | **SEC-49** | **MEDIUM-HIGH** | `PesanController::index` Tanpa Guard `isAdminFor('cms')` & Model `Pesan` Bocorkan `ip_address` Pengirim | Backend CMS | **FIXED** |
 | **SEC-50** | **MEDIUM** | Inkonsistensi `effectiveActive()`, Akun User Nonaktif di `PhoneSanitizerService`, & Kolisi Cache Idempotency di `AgentLeaveController` | Backend Agent WA | **FIXED** |
+| **SEC-51** | **HIGH** | Self-Approval Upload/Hapus Scan, Update, & Hapus Cuti + Mutasi Saldo Cuti Sendiri & Cek Status Pegawai Nonaktif Lokal | Backend Kepegawaian | **FIXED** |
+| **SEC-52** | **HIGH** | Edit Draft Surat Tugas Milik Pengguna Lain, Kebocoran `keterangan`/Status/PDF Terhapus, & Input Pencarian/Filter Tak Dibatasi | Backend Surat Tugas | **FIXED** |
+| **SEC-53** | **MEDIUM** | Verifikasi Email & Reset Password Masih Memproses Akun `User` Nonaktif + Normalisasi Huruf Besar Email | Backend Auth | **FIXED** |
+| **SEC-54** | **MEDIUM** | Relasi `employee` Tidak Termuat di Kandidat Share Drive (`username` Terlewat) & `assignManager()` Terima Folder Pribadi/Akun Nonaktif | Backend BKSDA Drive | **FIXED** |
+| **SEC-55** | **MEDIUM** | Eager-Load `employee` Tanpa Pembatasan `EMPLOYEE_SAFE_COLUMNS` & Ketiadaan Cek Bentrok Cuti Aktif di `adminUpdate()` | Backend Kepegawaian | **FIXED** |
+| **SEC-56** | **MEDIUM** | Konstruksi HTML/Inline Script `document.write()` dengan `<title>` Tak Ter-Escape & Duplikasi Helper Cetak di `report-utils.ts` | Frontend BMN Reports | **FIXED** |
 
 ---
 
@@ -481,6 +487,42 @@
 - **Penjelasan Bahasa Indonesia Sederhana:** `PhoneSanitizerService::findEmployeeByPhone()` serta `AgentLeaveController::{getLeaveBalance,submitLeaveRequest}` masih memakai `where('is_active', true)` mentah daripada scope `effectiveActive()`, belum menolak pegawai yang akun `User`-nya dinonaktifkan (`is_active = false`), dan kunci cache `agent_idem_{key}` di `submitLeaveRequest()` tidak terikat ke ID pegawai.
 - **Perbaikan yang Diterapkan:** Menggunakan scope `effectiveActive()` dan `isEffectiveActive()`, menolak pegawai bila `$employee->user && ! $employee->user->is_active` pada `findEmployeeByPhone()`, serta menyertakan `$employee->id` dalam kunci cache idempotency (`agent_idem_{employee_id}_{key}`).
 
+### SEC-51 — Self-Approval Upload/Hapus Scan, Update, & Hapus Cuti + Mutasi Saldo Cuti Sendiri & Cek Status Pegawai Nonaktif Lokal
+- **Tingkat Risiko:** **HIGH** *(Authorization & Self-Approval Bypass)*
+- **Lokasi:** [EmployeeLeaveRequestController.php](file:///e:/bksda-superapp/backend/app/Modules/Kepegawaian/Controllers/EmployeeLeaveRequestController.php) & [EmployeeLeaveController.php](file:///e:/bksda-superapp/backend/app/Modules/Kepegawaian/Controllers/EmployeeLeaveController.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** Guard anti self-approval sebelumnya belum diterapkan pada aksi lanjutan `adminUploadScan()`, `adminDeleteScan()`, `adminUpdate()`, dan `adminDestroy()` di `EmployeeLeaveRequestController`, maupun mutasi saldo/rekam cuti (`store()`, `storeRecord()`, `updateRecord()`, `destroyRecord()`) di `EmployeeLeaveController`. Selain itu, `myStore()` serta beberapa endpoint saldo cuti masih mengecek `$employee->is_active` secara mentah daripada `$employee->isEffectiveActive()`.
+- **Perbaikan yang Diterapkan:** Menambahkan `ensureNotSelfApproval()` pada `adminUploadScan()`, `adminDeleteScan()`, `adminUpdate()`, dan `adminDestroy()`; menambahkan `ensureNotSelfLeaveMutation(Request $request, Employee $employee)` pada `store()`, `storeRecord()`, `updateRecord()`, dan `destroyRecord()`; serta mengganti pengecekan `$employee->is_active` dengan `$employee->isEffectiveActive()`.
+
+### SEC-52 — Edit Draft Surat Tugas Milik Pengguna Lain, Kebocoran `keterangan`/Status/PDF Terhapus, & Filter Pencarian Tak Dibatasi
+- **Tingkat Risiko:** **HIGH** *(Broken Object-Level Authorization, Data Exposure, & Query Hardening)*
+- **Lokasi:** [AssignmentLetterController.php](file:///e:/bksda-superapp/backend/app/Modules/SuratTugas/Controllers/AssignmentLetterController.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** Pada `AssignmentLetterController`, non-admin selain pembuat dapat memodifikasi `draft` surat tugas melalui `update()`, `show()` belum membatasi status `PORTAL_VISIBLE_STATUSES` dan tetap mengekspos `keterangan` ke non-admin/non-creator, `downloadPdf()` belum memblokir non-admin atas data terhapus serta belum menyertakan header anti-cache/referrer pada stream PDF, dan input pencarian/filter `myLetters()`/`index()` belum dibatasi maupun di-escape.
+- **Perbaikan yang Diterapkan:** Memblokir non-admin/non-creator mengedit `draft` milik pengguna lain di `update()`, menegakkan `PORTAL_VISIBLE_STATUSES` & menyembunyikan `keterangan` untuk non-admin/non-creator di `show()`, memblokir `downloadPdf()` non-admin untuk rekaman trashed (`404`) + menyertakan header `Cache-Control: private, no-store, max-age=0` dan `Referrer-Policy: no-referrer` pada `inline`/`download`, serta membatasi pencarian (`mb_substr(..., 0, 100)`), meng-escape `%_\\`, dan memvalidasi format `Y-m-d` (`date_from`/`date_to`) dan integer (`employee_id`) di `index()`.
+
+### SEC-53 — Verifikasi Email & Reset Password Masih Memproses Akun `User` Nonaktif + Normalisasi Huruf Besar Email
+- **Tingkat Risiko:** **MEDIUM** *(Authentication Lifecycle Bypass)*
+- **Lokasi:** [AuthController.php](file:///e:/bksda-superapp/backend/app/Http/Controllers/Api/AuthController.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** Endpoint `verifyEmail()`, `forgotPassword()`, dan `resetPassword()` pada `AuthController` masih mengizinkan pemrosesan terhadap akun `User` yang berstatus nonaktif (`! $user->is_active`), serta `resetPassword()` belum menormalkan alamat email menjadi huruf kecil sebelum pencocokan.
+- **Perbaikan yang Diterapkan:** Menambahkan guard `! $user->is_active` (`abort(403)`) pada `verifyEmail()`, mensyaratkan `$user->is_active` pada `forgotPassword()`, serta menormalkan email menjadi huruf kecil dan menolak `User` nonaktif pada `resetPassword()`.
+
+### SEC-54 — Relasi `employee` Terlewat di Kandidat Share Drive (`username`) & `assignManager()` Terima Folder Pribadi/Akun Nonaktif
+- **Tingkat Risiko:** **MEDIUM** *(Access Scope & Broken Relation Filtering)*
+- **Lokasi:** [DriveShareController.php](file:///e:/bksda-superapp/backend/app/Http/Controllers/Api/DriveShareController.php) & [DriveController.php](file:///e:/bksda-superapp/backend/app/Http/Controllers/Api/DriveController.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** Query `candidates()` di `DriveShareController` memilih `['id', 'name', 'email']` tanpa menyertakan kolom kunci relasi `'username'` sehingga relasi `employee` tidak termuat dengan benar untuk filter `isEffectiveActive()`, sementara pencarian `LIKE` belum di-escape/dibatasi. Di `DriveController::assignManager()`, folder pribadi (`unit_id === null`) dan target pengguna nonaktif masih dapat diproses.
+- **Perbaikan yang Diterapkan:** Menambahkan `'username'` pada `select(['id', 'name', 'email', 'username'])` di `DriveShareController::candidates()` serta membatasi panjang pencarian (100 karakter), meng-escape `%_\\`, dan memakai `ilike`/`like`; di `DriveController::assignManager()`, memblokir folder pribadi (`$folder->unit_id === null` -> `422`) dan mewajibkan `User` aktif (`is_active = true`) beserta `Employee` aktif (`isEffectiveActive()`, atau `422`).
+
+### SEC-55 — Eager-Load `employee` Tanpa `EMPLOYEE_SAFE_COLUMNS` & Ketiadaan Cek Bentrok Cuti Aktif di `adminUpdate()`
+- **Tingkat Risiko:** **MEDIUM** *(Excessive Data Exposure & Business Logic Integrity)*
+- **Lokasi:** [EmployeeLeaveRequestController.php](file:///e:/bksda-superapp/backend/app/Modules/Kepegawaian/Controllers/EmployeeLeaveRequestController.php)
+- **Penjelasan Bahasa Indonesia Sederhana:** Sepuluh titik endpoint/respon pada `EmployeeLeaveRequestController` memuat seluruh kolom model `Employee` secara langsung tanpa pembatasan kolom aman, dan `adminUpdate()` memungkinkan perubahan rentang tanggal cuti tanpa mengecek bentrok dengan cuti aktif lain.
+- **Perbaikan yang Diterapkan:** Mendefinisikan `private const EMPLOYEE_SAFE_COLUMNS = 'employee:id,nama_lengkap,nip,jabatan,pangkat_golongan,satuan_kerja,resor,location_id,is_active';` dan menerapkannya pada `myStore`, `adminIndex`, `adminShow`, `adminUpdateStatus`, `adminApprove`, `adminUploadScan`, `adminDeleteScan`, `adminUpdate`, `previewSuratIzin`, dan `generateSuratIzin`, serta menambahkan pengecekan tumpang-tindih cuti aktif di dalam `adminUpdate()`.
+
+### SEC-56 — Konstruksi HTML/Inline Script `document.write()` dengan `<title>` Tak Ter-Escape & Duplikasi Helper Cetak di `report-utils.ts`
+- **Tingkat Risiko:** **MEDIUM** *(DOM Injection Hardening & Code Duplication)*
+- **Lokasi:** [report-utils.ts](file:///e:/bksda-superapp/frontend/src/app/bmn/reports/_lib/report-utils.ts) & [print-window.ts](file:///e:/bksda-superapp/frontend/src/lib/print-window.ts)
+- **Penjelasan Bahasa Indonesia Sederhana:** Audit *REA* + `/ponytail-audit` menemukan bahwa `printReportDocumentWindow()` di `report-utils.ts` menyusun markup HTML string mentah melalui `document.write(...)` dengan interpolasi `<title>${title}</title>` dan blok `<script>` inline alih-alih memakai utilitas aman `openPrintWindow()` & `cloneHtmlWithResolvedImages()` yang sudah tersedia.
+- **Perbaikan yang Diterapkan:** Mengimpor `{ cloneHtmlWithResolvedImages, openPrintWindow } from "@/lib/print-window"` dan merefaktor `printReportDocumentWindow()` agar sepenuhnya mendelegasikan pembukaan dan pencetakan ke `openPrintWindow()` + `cloneHtmlWithResolvedImages()` (`+11/-69` baris termasuk import, atau `-58` baris bersih).
+
 ---
 
 ## 4. Hasil Audit Over-Engineering & Bloat (`/ponytail-audit`)
@@ -496,8 +538,9 @@ Audit kompleksitas dan duplikasi seluruh repositori berdasarkan pola kode aktual
 7. `shrink:` Satukan helper `getCookie(name)` yang sebelumnya ditulis ganda antara `auth-store.ts` dan `api.ts` *(sudah diterapkan langsung di Pass 4, `-10` baris)*. [frontend/src/lib/auth-store.ts#L52, frontend/src/lib/api.ts#L2]
 8. `native:` Pindahkan `@tanstack/react-query-devtools` dari `dependencies` ke `devDependencies` dan hapus paket `playwright` penuh karena SSR PDF & skrip E2E sudah memakai `playwright-core` + Chrome lokal. [frontend/package.json#L17, #L56]
 9. `delete:` Hapus assignment ganda `if (closeAfterPrint) printWindow.onafterprint` di `triggerPrint()` *(sudah diterapkan langsung di Pass 3, `-4` baris)*. [frontend/src/lib/print-window.ts#L96-L102]
+10. `shrink:` Hapus konstruksi HTML/script `document.write()` duplikat pada `printReportDocumentWindow()` di `report-utils.ts` dan delegasikan ke `openPrintWindow()` + `cloneHtmlWithResolvedImages()` di `print-window.ts` *(sudah diterapkan langsung di Pass 6, `+11/-69` baris atau `-58` baris bersih)*. [frontend/src/app/bmn/reports/_lib/report-utils.ts, frontend/src/lib/print-window.ts]
 
-`net: -248 lines, -2 deps possible (plus -28 lines pada Pass 3 & 4 serta -12 baris pada WebsiteController & konsolidasi helper CMS/BMN pada Pass 5).`
+`net: -248 lines, -2 deps possible (plus -28 lines pada Pass 3 & 4, -12 baris pada WebsiteController & konsolidasi helper CMS/BMN pada Pass 5, serta -58 baris bersih pada report-utils.ts di Pass 6).`
 
 ---
 

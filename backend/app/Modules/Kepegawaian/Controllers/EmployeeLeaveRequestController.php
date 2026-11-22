@@ -19,6 +19,8 @@ use Illuminate\Validation\Rule;
 
 class EmployeeLeaveRequestController extends Controller
 {
+    private const EMPLOYEE_SAFE_COLUMNS = 'employee:id,nama_lengkap,nip,jabatan,pangkat_golongan,satuan_kerja,resor,location_id,is_active';
+
     /**
      * Get Leave Requests for logged-in user (Portal)
      */
@@ -172,7 +174,7 @@ class EmployeeLeaveRequestController extends Controller
         try {
             $employee = Employee::lockForLeaveUpdate($employee->id);
 
-            if (! $employee->is_active) {
+            if (! $employee->isEffectiveActive()) {
                 DB::rollBack();
                 return response()->json(['message' => 'Pegawai berstatus nonaktif tidak dapat mengajukan cuti.'], 422);
             }
@@ -303,7 +305,7 @@ class EmployeeLeaveRequestController extends Controller
 
             return response()->json([
                 'message' => 'Pengajuan Cuti berhasil disimpan!',
-                'data' => $leaveReq->load('employee'),
+                'data' => $leaveReq->load(self::EMPLOYEE_SAFE_COLUMNS),
             ], 201);
         } catch (\Illuminate\Validation\ValidationException|\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             DB::rollBack();
@@ -322,7 +324,7 @@ class EmployeeLeaveRequestController extends Controller
      */
     public function adminIndex(Request $request): JsonResponse
     {
-        $query = EmployeeLeaveRequest::with(['employee', 'suratKeluar'])
+        $query = EmployeeLeaveRequest::with([self::EMPLOYEE_SAFE_COLUMNS, 'suratKeluar'])
             ->orderBy('tanggal_mulai', 'desc')
             ->orderBy('id', 'desc');
 
@@ -396,7 +398,7 @@ class EmployeeLeaveRequestController extends Controller
      */
     public function adminShow(int $id): JsonResponse
     {
-        $leaveReq = EmployeeLeaveRequest::with(['employee', 'suratKeluar'])->findOrFail($id);
+        $leaveReq = EmployeeLeaveRequest::with([self::EMPLOYEE_SAFE_COLUMNS, 'suratKeluar'])->findOrFail($id);
         return response()->json(['data' => $leaveReq]);
     }
 
@@ -520,7 +522,7 @@ class EmployeeLeaveRequestController extends Controller
 
             return response()->json([
                 'message' => 'Status pengajuan cuti berhasil diperbarui',
-                'data' => $leaveReq->fresh('employee'),
+                'data' => $leaveReq->fresh(self::EMPLOYEE_SAFE_COLUMNS),
             ]);
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             DB::rollBack();
@@ -639,7 +641,7 @@ class EmployeeLeaveRequestController extends Controller
 
             return response()->json([
                 'message' => 'Permohonan cuti berhasil disetujui.',
-                'data' => $leaveReq->fresh('employee'),
+                'data' => $leaveReq->fresh(self::EMPLOYEE_SAFE_COLUMNS),
             ]);
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             DB::rollBack();
@@ -665,6 +667,9 @@ class EmployeeLeaveRequestController extends Controller
     public function adminUploadScan(Request $request, int $id): JsonResponse
     {
         $leaveReq = EmployeeLeaveRequest::findOrFail($id);
+        if ($denied = $this->ensureNotSelfApproval($request, $leaveReq)) {
+            return $denied;
+        }
 
         $request->validate([
             'file_scan_formulir' => 'nullable|file|mimes:pdf,jpg,jpeg,png|extensions:pdf,jpg,jpeg,png|max:10240',
@@ -714,7 +719,7 @@ class EmployeeLeaveRequestController extends Controller
 
         return response()->json([
             'message' => 'Berkas scan surat cuti berhasil diunggah.',
-            'data' => $leaveReq->fresh('employee'),
+            'data' => $leaveReq->fresh(self::EMPLOYEE_SAFE_COLUMNS),
         ]);
     }
 
@@ -730,6 +735,10 @@ class EmployeeLeaveRequestController extends Controller
         DB::beginTransaction();
         try {
             $leaveReq = EmployeeLeaveRequest::findOrFail($id);
+            if ($denied = $this->ensureNotSelfApproval($request, $leaveReq)) {
+                DB::rollBack();
+                return $denied;
+            }
             Employee::lockForLeaveUpdate($leaveReq->employee_id);
             $leaveReq = EmployeeLeaveRequest::lockForUpdate()->findOrFail($id);
 
@@ -762,7 +771,7 @@ class EmployeeLeaveRequestController extends Controller
 
             return response()->json([
                 'message' => 'Berkas scan cuti berhasil dihapus.',
-                'data' => $leaveReq->fresh('employee'),
+                'data' => $leaveReq->fresh(self::EMPLOYEE_SAFE_COLUMNS),
             ]);
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             DB::rollBack();
@@ -1022,6 +1031,9 @@ class EmployeeLeaveRequestController extends Controller
     public function adminUpdate(Request $request, int $id): JsonResponse
     {
         $leaveReq = EmployeeLeaveRequest::findOrFail($id);
+        if ($denied = $this->ensureNotSelfApproval($request, $leaveReq)) {
+            return $denied;
+        }
 
         $validated = $request->validate([
             'nomor_pengajuan' => 'nullable|string|max:255',
@@ -1067,6 +1079,27 @@ class EmployeeLeaveRequestController extends Controller
                 return $periodCheck;
             }
             $newJumlahHari = $periodCheck;
+
+            if (! in_array(strtoupper((string) $leaveReq->status), ['DITOLAK', 'REJECTED', 'BATAL'], true)) {
+                $overlap = EmployeeLeaveRequest::where('employee_id', $leaveReq->employee_id)
+                    ->where('id', '!=', $id)
+                    ->whereIn('status', ['PENGAJUAN', 'DISETUJUI', 'PENDING', 'APPROVED', 'pengajuan', 'disetujui', 'pending', 'approved'])
+                    ->where(function ($q) use ($validated) {
+                        $q->whereBetween('tanggal_mulai', [$validated['tanggal_mulai'], $validated['tanggal_selesai']])
+                            ->orWhereBetween('tanggal_selesai', [$validated['tanggal_mulai'], $validated['tanggal_selesai']])
+                            ->orWhere(function ($sub) use ($validated) {
+                                $sub->where('tanggal_mulai', '<=', $validated['tanggal_mulai'])
+                                    ->where('tanggal_selesai', '>=', $validated['tanggal_selesai']);
+                            });
+                    })->exists();
+
+                if ($overlap) {
+                    DB::rollBack();
+                    return response()->json([
+                        'message' => 'Pegawai sudah memiliki permohonan cuti aktif lain pada rentang tanggal tersebut.',
+                    ], 422);
+                }
+            }
 
             $oldJumlahHari = $leaveReq->jumlah_hari;
             $oldIsTahunan = $leaveReq->isAnnual();
@@ -1114,7 +1147,7 @@ class EmployeeLeaveRequestController extends Controller
 
             return response()->json([
                 'message' => 'Pengajuan cuti berhasil diperbarui',
-                'data' => $leaveReq->fresh('employee'),
+                'data' => $leaveReq->fresh(self::EMPLOYEE_SAFE_COLUMNS),
             ]);
         } catch (\Illuminate\Validation\ValidationException|\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             DB::rollBack();
@@ -1134,6 +1167,9 @@ class EmployeeLeaveRequestController extends Controller
     public function adminDestroy(int $id): JsonResponse
     {
         $leaveReq = EmployeeLeaveRequest::findOrFail($id);
+        if ($denied = $this->ensureNotSelfApproval(request(), $leaveReq)) {
+            return $denied;
+        }
 
         DB::beginTransaction();
         try {
@@ -1306,7 +1342,7 @@ class EmployeeLeaveRequestController extends Controller
 
     public function previewSuratIzin(int $id): JsonResponse
     {
-        $leaveReq = EmployeeLeaveRequest::with('employee')->findOrFail($id);
+        $leaveReq = EmployeeLeaveRequest::with(self::EMPLOYEE_SAFE_COLUMNS)->findOrFail($id);
 
         $currentYear = Carbon::now()->year;
         $currentMonth = Carbon::now()->format('m');
@@ -1412,7 +1448,7 @@ class EmployeeLeaveRequestController extends Controller
      */
     public function generateSuratIzin(Request $request, int $id): JsonResponse
     {
-        $leaveReq = EmployeeLeaveRequest::with('employee')->findOrFail($id);
+        $leaveReq = EmployeeLeaveRequest::with(self::EMPLOYEE_SAFE_COLUMNS)->findOrFail($id);
         if ($denied = $this->ensureNotSelfApproval($request, $leaveReq)) {
             return $denied;
         }
@@ -1435,7 +1471,7 @@ class EmployeeLeaveRequestController extends Controller
         DB::beginTransaction();
         try {
             Employee::lockForLeaveUpdate($leaveReq->employee_id);
-            $leaveReq = EmployeeLeaveRequest::with('employee')->lockForUpdate()->findOrFail($id);
+            $leaveReq = EmployeeLeaveRequest::with(self::EMPLOYEE_SAFE_COLUMNS)->lockForUpdate()->findOrFail($id);
             $oldStatus = strtoupper($leaveReq->status);
             $newStatus = 'DISETUJUI';
             $isTahunan = $leaveReq->isAnnual();
@@ -1574,7 +1610,7 @@ class EmployeeLeaveRequestController extends Controller
 
             return response()->json([
                 'message' => 'Surat Izin Cuti Resmi berhasil diterbitkan!',
-                'data' => $leaveReq->fresh(['employee', 'suratKeluar']),
+                'data' => $leaveReq->fresh([self::EMPLOYEE_SAFE_COLUMNS, 'suratKeluar']),
                 'surat_keluar_id' => $suratKeluar->id,
             ]);
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {

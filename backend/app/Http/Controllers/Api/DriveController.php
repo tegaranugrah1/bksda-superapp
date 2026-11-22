@@ -1233,6 +1233,10 @@ class DriveController extends Controller
         }
 
         $folder = DriveFolder::findOrFail($id);
+        if ($folder->unit_id === null) {
+            return response()->json(['message' => 'Penunjukan manager hanya berlaku untuk folder unit kerja.'], 422);
+        }
+
         $validated = $request->validate([
             'user_id' => ['nullable', 'integer', 'exists:users,id'],
             'nip' => ['nullable', 'string', 'max:50'],
@@ -1244,11 +1248,21 @@ class DriveController extends Controller
 
         $newManager = null;
         if (! empty($validated['user_id'])) {
-            $newManager = \App\Models\User::findOrFail($validated['user_id']);
+            $newManager = \App\Models\User::where('is_active', true)->find($validated['user_id']);
+            if (! $newManager || ($newManager->employee && ! $newManager->employee->isEffectiveActive())) {
+                return response()->json(['message' => 'Pengguna atau pegawai target sudah tidak aktif.'], 422);
+            }
         } elseif (! empty($validated['nip'])) {
-            $newManager = \App\Models\User::where('username', trim($validated['nip']))->first();
+            $nip = trim((string) $validated['nip']);
+            $newManager = \App\Models\User::where('username', $nip)->first();
+            if ($newManager && (! $newManager->is_active || ($newManager->employee && ! $newManager->employee->isEffectiveActive()))) {
+                return response()->json(['message' => 'Akun pengguna atau pegawai target sudah tidak aktif.'], 422);
+            }
             if (! $newManager) {
-                $emp = \App\Modules\Kepegawaian\Models\Employee::where('nip', trim($validated['nip']))->firstOrFail();
+                $emp = \App\Modules\Kepegawaian\Models\Employee::effectiveActive()->where('nip', $nip)->first();
+                if (! $emp) {
+                    return response()->json(['message' => 'Pegawai aktif dengan NIP tersebut tidak ditemukan.'], 422);
+                }
                 $newManager = \App\Models\User::create([
                     'name' => $emp->nama_lengkap,
                     'username' => $emp->nip,

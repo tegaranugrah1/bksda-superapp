@@ -54,7 +54,7 @@ class AssignmentLetterController extends Controller
             ->whereIn(DB::raw('LOWER(status)'), AssignmentLetter::PORTAL_VISIBLE_STATUSES);
 
         if ($search = ($request->query('search') ?? $request->query('q'))) {
-            $s = addcslashes((string) $search, '%_');
+            $s = addcslashes(mb_substr(trim((string) $search), 0, 100), '%_\\');
             $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
             $query->where(function ($q) use ($s, $likeOp) {
                 $q->where('tempat_tujuan', $likeOp, "%{$s}%")
@@ -239,7 +239,7 @@ class AssignmentLetterController extends Controller
         $query = AssignmentLetter::with(['creator:id,name', 'approver:id,name', 'employees:id,nama_lengkap,nip,jabatan,pangkat_golongan,satuan_kerja']);
 
         if ($search = ($request->query('search') ?? $request->query('q'))) {
-            $s = addcslashes((string) $search, '%_');
+            $s = addcslashes(mb_substr(trim((string) $search), 0, 100), '%_\\');
             $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
             $query->where(function ($q) use ($s, $likeOp) {
                 $q->where('tempat_tujuan', $likeOp, "%{$s}%")
@@ -270,17 +270,26 @@ class AssignmentLetterController extends Controller
         }
 
         if ($dateFrom = $request->query('date_from')) {
-            $query->whereDate('tanggal_mulai', '>=', $dateFrom);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $dateFrom) === 1) {
+                $query->whereDate('tanggal_mulai', '>=', $dateFrom);
+            }
         }
 
         if ($dateTo = $request->query('date_to')) {
-            $query->whereDate('tanggal_selesai', '<=', $dateTo);
+            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $dateTo) === 1) {
+                $query->whereDate('tanggal_selesai', '<=', $dateTo);
+            }
         }
 
-        if ($employeeId = $request->query('employee_id')) {
-            $query->whereHas('employees', function ($q) use ($employeeId) {
-                $q->where('kpg_employees.id', $employeeId);
-            });
+        if ($request->filled('employee_id')) {
+            $employeeId = filter_var($request->query('employee_id'), FILTER_VALIDATE_INT);
+            if ($employeeId === false) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->whereHas('employees', function ($q) use ($employeeId) {
+                    $q->where('kpg_employees.id', $employeeId);
+                });
+            }
         }
 
         if ($request->query('trashed') === 'true') {
@@ -619,7 +628,17 @@ class AssignmentLetterController extends Controller
             return response()->json(['message' => 'Anda tidak memiliki otorisasi untuk melihat Surat Tugas ini.'], 403);
         }
 
+        $user = $request->user();
+        $isAdmin = (bool) $user?->isAdminFor('surat_tugas');
+        $isCreator = $user && (int) $surat->created_by === (int) $user->id;
+        if (! $isAdmin && ! $isCreator && ! in_array(strtolower((string) $surat->status), AssignmentLetter::PORTAL_VISIBLE_STATUSES, true)) {
+            return response()->json(['message' => 'Dokumen Surat Tugas belum diterbitkan secara resmi.'], 403);
+        }
+
         if (! $this->isMobileRequest($request)) {
+            if (! $isAdmin && ! $isCreator) {
+                $surat->makeHidden(['keterangan']);
+            }
             $surat->setAttribute('sumber_dana_label', $this->resolveSumberDanaLabel($surat));
         }
 
@@ -645,11 +664,15 @@ class AssignmentLetterController extends Controller
         if (! $this->authorizeAccess($surat, $request)) {
             return response()->json(['message' => 'Anda tidak memiliki otorisasi untuk merubah Surat Tugas ini.'], 403);
         }
+        if (! $isAdmin && (int) $surat->created_by !== (int) $user->id && strtolower((string) $surat->status) === 'draft') {
+            return response()->json(['message' => 'Anda tidak memiliki otorisasi untuk mengubah draft Surat Tugas milik pengguna lain.'], 403);
+        }
 
         DB::beginTransaction();
         try {
             $surat = AssignmentLetter::lockForUpdate()->findOrFail($cleanId);
             abort_unless($this->authorizeAccess($surat, $request), 403, 'Anda tidak memiliki otorisasi untuk merubah Surat Tugas ini.');
+            abort_if(! $isAdmin && (int) $surat->created_by !== (int) $user->id && strtolower((string) $surat->status) === 'draft', 403, 'Anda tidak memiliki otorisasi untuk mengubah draft Surat Tugas milik pengguna lain.');
             $previousEmployees = $surat->employees()->pluck('kpg_employees.id')->all();
             $previousNotificationState = $this->letterNotificationState($surat);
             $this->authorizeOfficialRevision($surat, $user);
@@ -1122,6 +1145,10 @@ $count = 0;
 
         $user = $request->user();
         $isAdmin = (bool) $user?->isAdminFor('surat_tugas');
+        if (! $isAdmin && $surat->trashed()) {
+            return response()->json(['message' => 'Data surat tugas tidak ditemukan.'], 404);
+        }
+
         $isCreator = $user && (int) $surat->created_by === (int) $user->id;
         if (! $isAdmin && ! $isCreator && ! in_array(strtolower((string) $surat->status), ['approved', 'completed', 'published', 'diterbitkan'])) {
             return response()->json([
@@ -1147,12 +1174,16 @@ $count = 0;
             return response(Storage::disk('local')->get($surat->file_surat_path), 200, [
                 'Content-Type' => $mime,
                 'Content-Disposition' => 'inline; filename="' . $filename . '"',
+                'Cache-Control' => 'private, no-store, max-age=0',
                 'X-Content-Type-Options' => 'nosniff',
+                'Referrer-Policy' => 'no-referrer',
             ]);
         }
 
         return Storage::disk('local')->download($surat->file_surat_path, $filename, [
+            'Cache-Control' => 'private, no-store, max-age=0',
             'X-Content-Type-Options' => 'nosniff',
+            'Referrer-Policy' => 'no-referrer',
         ]);
     }
 

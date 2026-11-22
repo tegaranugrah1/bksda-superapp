@@ -1,4 +1,5 @@
 import { toast } from "sonner";
+import { cloneHtmlWithResolvedImages, openPrintWindow } from "@/lib/print-window";
 import type { HandoverParty, HandoverItem } from "../_components/HandoverAgreementDocument";
 
 export interface EmployeeOption {
@@ -345,73 +346,14 @@ export function printReportDocumentWindow({
     return;
   }
 
-  const printWindow = window.open("", "_blank");
-  if (!printWindow) return;
-
-  const scriptTag = withAutoCloseScript
-    ? `
-      <script>
-        window.onload = function() {
-          window.print();
-          window.onafterprint = function() {
-            window.close();
-          };
-        };
-      </script>
-    `
-    : "";
-
-  printWindow.document.write(`
-    <html>
-      <head>
-        <title>${title}</title>
-        <style>${styles}</style>
-      </head>
-      <body>
-        ${printContent.innerHTML}
-        ${scriptTag}
-      </body>
-    </html>
-  `);
-  printWindow.document.close();
-
-  if (waitForImages) {
-    const images = printWindow.document.getElementsByTagName("img");
-    for (let i = 0; i < images.length; i++) {
-      const src = images[i].getAttribute("src");
-      if (src && !/^https?:\/\//i.test(src) && !src.startsWith("data:")) {
-        images[i].setAttribute("src", `${window.location.origin}${src.startsWith("/") ? "" : "/"}${src}`);
-      }
-    }
-
-    let loaded = 0;
-    const total = images.length;
-    const doPrint = () => {
-      printWindow.focus();
-      printWindow.print();
-    };
-
-    if (total === 0) {
-      setTimeout(doPrint, 300);
-    } else {
-      for (let i = 0; i < total; i++) {
-        if (images[i].complete) {
-          loaded++;
-        } else {
-          images[i].onload = images[i].onerror = () => {
-            loaded++;
-            if (loaded >= total) doPrint();
-          };
-        }
-      }
-      if (loaded >= total) {
-        setTimeout(doPrint, 300);
-      }
-    }
-  } else {
-    printWindow.focus();
-    if (!withAutoCloseScript) {
-      setTimeout(() => printWindow.print(), 500);
-    }
-  }
+  openPrintWindow({
+    title,
+    bodyHtml: waitForImages
+      ? cloneHtmlWithResolvedImages(printContent)
+      : printContent.innerHTML,
+    styles,
+    delayMs: waitForImages ? 300 : 500,
+    waitForImages,
+    closeAfterPrint: withAutoCloseScript,
+  });
 }
