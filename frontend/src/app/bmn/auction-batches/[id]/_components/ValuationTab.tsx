@@ -269,7 +269,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
   return (
     <div className="space-y-6">
       {/* Overview stats */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-2xl shadow-xs">
         <div>
           <h2 className="text-sm font-bold text-[var(--ds-fg)] font-sans">
             Penetapan Nilai Taksiran
@@ -297,7 +297,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
       {/* Mobile Stacked Cards (< sm) */}
       <div className="sm:hidden space-y-3">
         {assets.length === 0 ? (
-          <div className="p-8 text-center text-[var(--ds-fg-muted)] text-xs bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800">
+          <div className="p-8 text-center text-[var(--ds-fg-muted)] text-xs bg-[var(--ds-surface)] rounded-2xl border border-slate-200/80 dark:border-zinc-800">
             Belum ada aset dalam paket lelang ini.
           </div>
         ) : (
@@ -308,7 +308,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
             return (
               <div
                 key={asset.id}
-                className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 space-y-3 shadow-xs"
+                className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 space-y-3 shadow-xs"
               >
                 <div className="flex items-start justify-between gap-2">
                   <div>
@@ -401,7 +401,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
       </div>
 
       {/* Desktop Valuation Table (>= sm) */}
-      <div className="hidden sm:block overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
+      <div className="hidden sm:block overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left border-collapse">
             <thead>
@@ -537,7 +537,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
       {/* Worksheet Modal Dialog */}
       {activeAsset && isVehicleAsset(activeAsset) && (
         <Dialog open={!!activeAsset} onOpenChange={() => setActiveAsset(null)}>
-          <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-3rem)] rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-zinc-800 shadow-lg max-h-[94vh] overflow-y-auto">
+          <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[calc(100vw-2rem)] sm:max-w-[calc(100vw-3rem)] rounded-2xl p-4 sm:p-6 border border-slate-200/80 dark:border-zinc-800 shadow-lg max-h-[94vh] overflow-y-auto">
             <DialogHeader className="sr-only">
               <DialogTitle>Kertas Kerja Penaksiran Kendaraan</DialogTitle>
               <DialogDescription>
@@ -559,7 +559,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
 
       {activeAsset && !isVehicleAsset(activeAsset) && worksheetData && (
         <Dialog open={!!activeAsset} onOpenChange={() => setActiveAsset(null)}>
-          <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[calc(100vw-2rem)] sm:max-w-6xl rounded-3xl p-4 sm:p-6 border border-slate-200/80 dark:border-zinc-800 shadow-lg max-h-[92vh] overflow-y-auto">
+          <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[calc(100vw-2rem)] sm:max-w-6xl rounded-2xl p-4 sm:p-6 border border-slate-200/80 dark:border-zinc-800 shadow-lg max-h-[92vh] overflow-y-auto">
             <DialogHeader>
               <DialogTitle className="text-xl font-bold text-[var(--ds-fg)]">
                 Kertas Kerja Penaksiran Aset
@@ -571,7 +571,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
 
             <div className="space-y-6 py-3 text-sm">
               {/* Asset Info Card */}
-              <div className="overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)]">
+              <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)]">
                 <div className="grid grid-cols-1 divide-y divide-slate-200/70 dark:divide-zinc-800 sm:grid-cols-2 sm:divide-x sm:divide-y-0 lg:grid-cols-4">
                   {getAssetSummaryItems(activeAsset).map((item) => (
                     <div key={item.label} className="min-w-0 px-4 py-4">
@@ -596,7 +596,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
                 </h3>
                 <div className="grid grid-cols-1 lg:grid-cols-3 gap-4">
                   {/* Comparable 1 */}
-                  <div className="border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 space-y-4 bg-[var(--ds-surface)]">
+                  <div className="border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 space-y-4 bg-[var(--ds-surface)]">
                     <p className="font-bold text-sm text-[var(--ds-fg)]">Listing Pembanding 1</p>
                     <div className="space-y-3">
                       <div>
@@ -647,7 +647,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
                   </div>
 
                   {/* Comparable 2 */}
-                  <div className="border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 space-y-4 bg-[var(--ds-surface)]">
+                  <div className="border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 space-y-4 bg-[var(--ds-surface)]">
                     <p className="font-bold text-sm text-[var(--ds-fg)]">Listing Pembanding 2</p>
                     <div className="space-y-3">
                       <div>
@@ -698,7 +698,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
                   </div>
 
                   {/* Comparable 3 */}
-                  <div className="border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 space-y-4 bg-[var(--ds-surface)]">
+                  <div className="border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 space-y-4 bg-[var(--ds-surface)]">
                     <p className="font-bold text-sm text-[var(--ds-fg)]">Listing Pembanding 3</p>
                     <div className="space-y-3">
                       <div>
@@ -751,7 +751,7 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
               </div>
 
               {/* Factors */}
-              <div className="border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 bg-[var(--ds-surface-muted)] grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
+              <div className="border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 bg-[var(--ds-surface-muted)] grid grid-cols-1 md:grid-cols-2 gap-4 items-center">
                 <div>
                   <label className="text-sm font-semibold text-[var(--ds-fg-secondary)]">
                     Faktor Penaksiran / Kondisi Objektif
@@ -773,11 +773,11 @@ export function ValuationTab({ batch, readOnly, onRefetch, checklist, onGoToPreD
               </div>
 
               {/* Calculated Result */}
-              <div className="bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] rounded-3xl p-4 flex flex-col sm:flex-row gap-4 sm:justify-between sm:items-center">
+              <div className="bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] rounded-2xl p-4 flex flex-col sm:flex-row gap-4 sm:justify-between sm:items-center">
                 <div>
-                  <h4 className="font-bold text-[var(--ds-accent-fg)] text-sm">
+                  <h3 className="font-bold text-[var(--ds-accent-fg)] text-sm">
                     Hasil Penaksiran Nilai
-                  </h4>
+                  </h3>
                   <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
                     (Rata-rata Harga Komparasi Terkoreksi) x Faktor Penaksiran
                   </p>

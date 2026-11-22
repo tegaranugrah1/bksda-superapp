@@ -85,7 +85,7 @@ export function TagFilterCombobox({
           type="button"
           aria-label="Filter tag aset"
           aria-expanded={open}
-          className={cn("bmn-button bmn-secondary h-9 px-3 text-xs rounded-lg flex items-center gap-2 shrink-0", className)}
+          className={cn("bmn-button bmn-secondary min-h-11 h-11 px-3 text-xs rounded-lg flex items-center gap-2 shrink-0", className)}
         >
           <TagIcon className="w-4 h-4" />
           <span className="truncate max-w-[160px]">{singleSelectedTag?.label || (activeCount > 0 ? `Filter Tag (${activeCount})` : "Semua Tag")}</span>
@@ -96,11 +96,11 @@ export function TagFilterCombobox({
       <PopoverContent
         data-module="bmn"
         aria-label="Filter tag aset"
-        className="bmn-assets-ui bmn-popover w-72 p-0 rounded-lg shadow-lg border border-slate-200/80 dark:border-zinc-800"
+        className="bmn-assets-ui bmn-popover w-72 p-0 rounded-2xl shadow-lg border border-slate-200/80 dark:border-zinc-800"
         align="start"
       >
         {/* Search input */}
-        <div className="flex items-center border-b border-slate-200/70 dark:border-zinc-800 px-3 py-2">
+        <div className="flex items-center border-b border-slate-200/70 dark:border-zinc-800 px-3 py-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ds-accent-fg)]">
           <Search className="w-4 h-4 text-[var(--ds-fg-muted)] mr-2 shrink-0" />
           <input
             type="text"
@@ -116,7 +116,7 @@ export function TagFilterCombobox({
               type="button"
               aria-label="Bersihkan pencarian tag"
               onClick={() => setSearch("")}
-              className="text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] p-1"
+              className="min-h-8 min-w-8 flex items-center justify-center text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] p-1 rounded"
             >
               <X className="w-3 h-3" />
             </button>

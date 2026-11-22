@@ -11,7 +11,7 @@
   flex-direction: column;
   background: var(--ds-surface);
   border: 1px solid var(--ds-border-subtle);
-  border-radius: 24px;
+  border-radius: 16px;
   overflow: hidden;
   box-shadow: 0 1px 2px 0 rgba(15, 23, 42, 0.06);
 }
@@ -42,7 +42,7 @@
 }
 .bmn-assets-ui.bmn-photo-dialog { max-width: min(960px, calc(100vw - 2rem)); max-height: 90dvh; overflow-y: auto; }
 .bmn-photo-full { display: block; width: 100%; height: min(65dvh, 680px); object-fit: contain; background: var(--ds-surface-muted); border-radius: 8px; }
-.bmn-grid-panel > .bmn-pagination { margin-top: 16px; border: 1px solid var(--ds-border-subtle); border-radius: 24px; background: var(--ds-surface); }
+.bmn-grid-panel > .bmn-pagination { margin-top: 16px; border: 1px solid var(--ds-border-subtle); border-radius: 16px; background: var(--ds-surface); }
 
 .bmn-assets-ui {
   color: var(--ds-fg);
@@ -74,7 +74,7 @@
 }
 
 .bmn-assets-ui .bmn-button {
-  min-height: 36px;
+  min-height: 44px;
 }
 
 .bmn-assets-ui .bmn-primary {
@@ -133,7 +133,7 @@
 }
 
 .bmn-assets-ui .bmn-filter {
-  min-height: 36px;
+  min-height: 44px;
   white-space: nowrap;
 }
 .bmn-assets-ui .bmn-filter:hover { color: var(--ds-accent-fg); }

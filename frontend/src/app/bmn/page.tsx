@@ -106,27 +106,27 @@ function KpiCard({
   return (
     <div
       className={cn(
-        "bmn-metric-card relative overflow-hidden bg-[var(--ds-surface)] border rounded-3xl p-4 shadow-xs transition-colors",
+        "bmn-metric-card relative overflow-hidden bg-[var(--ds-surface)] border rounded-2xl p-4 shadow-xs transition-colors",
         color === "rose"
           ? "border-[var(--ds-status-danger-border)] hover:border-rose-300 dark:hover:border-rose-700"
           : "border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-accent-soft-border)]"
       )}
     >
       <div className="flex items-start justify-between gap-2">
-        <div className="overflow-hidden">
+        <div className="min-w-0 flex-1">
           <span className={cn("text-xs font-bold tracking-wider uppercase", style.labelColor)}>
             {label}
           </span>
-          <div className="mt-2 flex items-baseline gap-2">
-            <h3
+          <div className="mt-2 flex flex-wrap items-baseline gap-2">
+            <p
               className={cn(
-                "font-extrabold tracking-tight truncate tabular-nums",
-                label === "NILAI PEROLEHAN" ? "text-xl xl:text-2xl" : "text-2xl",
+                "font-extrabold tracking-tight tabular-nums break-words",
+                label === "NILAI PEROLEHAN" ? "text-lg xl:text-xl leading-tight" : "text-2xl",
                 color === "rose" ? "text-[var(--ds-status-danger-fg)]" : "text-[var(--ds-fg)]"
               )}
             >
               {value}
-            </h3>
+            </p>
             {unit && (
               <span className={cn("text-xs font-semibold px-2 py-1 rounded-full border shrink-0", style.badge)}>
                 {unit}
@@ -175,22 +175,23 @@ export default function BmnDashboardPage() {
   const rusakRinganPct = totalAssets > 0 ? (rusakRingan / totalAssets) * 100 : 0;
   const rusakBeratPct = totalAssets > 0 ? (rusakBerat / totalAssets) * 100 : 0;
   const activeLoans = data?.active_loans_count ?? 0;
-  const totalAlerts =
+  const stnkAlertCount =
     (data?.stnk_alerts?.expired?.length || 0) +
     (data?.stnk_alerts?.expiring_soon?.length || 0) +
     (data?.stnk_alerts?.plat_expired?.length || 0) +
-    (data?.stnk_alerts?.plat_expiring_soon?.length || 0) +
-    (data?.overdue_loans?.length || 0);
+    (data?.stnk_alerts?.plat_expiring_soon?.length || 0);
+  const overdueLoanCount = data?.overdue_loans?.length || 0;
+  const totalAlerts = stnkAlertCount + overdueLoanCount;
 
   if (isLoading) {
     return (
       <div className="p-6 md:p-8 space-y-6 animate-pulse motion-reduce:animate-none max-w-[1600px] mx-auto" role="status" aria-label="Memuat dashboard BMN">
-        <div className="h-20 bg-[var(--ds-surface-muted)] rounded-3xl" />
+        <div className="h-20 bg-[var(--ds-surface-muted)] rounded-2xl" />
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-          {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-[var(--ds-surface-muted)] rounded-3xl" />)}
+          {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-[var(--ds-surface-muted)] rounded-2xl" />)}
         </div>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
-          {[1, 2, 3].map(i => <div key={i} className="lg:col-span-4 h-96 bg-[var(--ds-surface-muted)] rounded-3xl" />)}
+          {[1, 2, 3].map(i => <div key={i} className="lg:col-span-4 h-96 bg-[var(--ds-surface-muted)] rounded-2xl" />)}
         </div>
       </div>
     );
@@ -198,8 +199,7 @@ export default function BmnDashboardPage() {
 
   return (
     <div data-module="bmn" className="bmn-dashboard-enter max-w-[1600px] w-full mx-auto p-4 sm:p-6 space-y-6 font-sans">
-      {/* 1. Unified Clean Enterprise Header Bar (Patokan: Dashboard Kepegawaian) */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-4">
           <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
             <Package className="w-5 h-5" />
@@ -217,14 +217,14 @@ export default function BmnDashboardPage() {
         <div className="flex flex-wrap items-center gap-3 shrink-0">
           <Link
             href="/bmn/assets"
-            className="bmn-motion-action bmn-hover-link flex items-center gap-2 px-4 py-2 bg-[var(--ds-surface-raised)] hover:bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] hover:border-[var(--ds-border-control)] text-[var(--ds-secondary-fg)] font-bold text-xs rounded-lg shadow-xs transition-colors cursor-pointer"
+            className="bmn-motion-action bmn-hover-link min-h-11 flex items-center gap-2 px-4 py-2.5 bg-[var(--ds-surface-raised)] hover:bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] hover:border-[var(--ds-border-control)] text-[var(--ds-secondary-fg)] font-bold text-xs rounded-lg shadow-xs transition-colors cursor-pointer"
           >
             <Package className="w-4 h-4 text-[var(--ds-accent-fg)]" />
             <span>Daftar Aset</span>
           </Link>
           <Link
             href="/bmn/loans"
-            className="bmn-motion-action bmn-hover-link flex items-center gap-2 px-4 py-2 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] active:bg-[var(--ds-accent-active)] text-[color:var(--ds-accent-on-solid)] font-bold text-xs rounded-lg transition-colors cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-accent-fg)]"
+            className="bmn-motion-action bmn-hover-link min-h-11 flex items-center gap-2 px-4 py-2.5 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] active:bg-[var(--ds-accent-active)] text-[color:var(--ds-accent-on-solid)] font-bold text-xs rounded-lg transition-colors cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-accent-fg)]"
           >
             <HandCoins className="w-4 h-4" />
             <span>Peminjaman Aset</span>
@@ -308,7 +308,7 @@ export default function BmnDashboardPage() {
       {/* BENTO GRID ROW 1: Kondisi Aset, Peringatan STNK, & Distribusi per Jenis */}
       <section aria-label="Grafik Kondisi dan Peringatan Aset" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Card: Kondisi Aset BMN (Col 4) */}
-        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
               <div className="flex items-center gap-2">
@@ -325,7 +325,7 @@ export default function BmnDashboardPage() {
               <p className="text-xs font-bold tracking-wider text-[var(--ds-fg-muted)] uppercase">Aset berkondisi baik</p>
               <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1 mt-1">
                 <span className="text-2xl font-extrabold text-[var(--ds-fg)] tracking-tight tabular-nums">
-                  {totalAssets > 0 ? `${baikPct.toFixed(1)}%` : "—"}
+                  {totalAssets > 0 ? `${baikPct.toFixed(1)}%` : "-"}
                 </span>
                 <span className="text-xs font-semibold text-[var(--ds-fg-muted)] tabular-nums">
                   {baik.toLocaleString("id-ID")} dari {totalAssets.toLocaleString("id-ID")} unit
@@ -381,7 +381,7 @@ export default function BmnDashboardPage() {
                 <div className="flex items-center gap-3">
                   <span className="w-3 h-3 rounded-full bg-[var(--ds-accent-solid)] shrink-0" />
                   <div>
-                    <h4 className="text-xs font-bold text-[var(--ds-fg)]">Baik</h4>
+                    <h3 className="text-xs font-bold text-[var(--ds-fg)]">Baik</h3>
                     <p className="text-xs text-[var(--ds-fg-muted)]">Siap digunakan untuk operasional</p>
                   </div>
                 </div>
@@ -398,7 +398,7 @@ export default function BmnDashboardPage() {
                 <div className="flex items-center gap-3">
                   <span className="w-3 h-3 rounded-full bg-amber-400 shrink-0" />
                   <div>
-                    <h4 className="text-xs font-bold text-[var(--ds-fg)]">Rusak Ringan</h4>
+                    <h3 className="text-xs font-bold text-[var(--ds-fg)]">Rusak Ringan</h3>
                     <p className="text-xs text-[var(--ds-fg-muted)]">Perlu perbaikan atau servis berkala</p>
                   </div>
                 </div>
@@ -415,7 +415,7 @@ export default function BmnDashboardPage() {
                 <div className="flex items-center gap-3">
                   <span className="w-3 h-3 rounded-full bg-rose-500 shrink-0" />
                   <div>
-                    <h4 className="text-xs font-bold text-[var(--ds-fg)]">Rusak Berat</h4>
+                    <h3 className="text-xs font-bold text-[var(--ds-fg)]">Rusak Berat</h3>
                     <p className="text-xs text-[var(--ds-fg-muted)]">Usulan penghapusan / lelang BMN</p>
                   </div>
                 </div>
@@ -438,14 +438,20 @@ export default function BmnDashboardPage() {
         </div>
 
         {/* Card: Peringatan STNK & Plat (Col 4) */}
-        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-[var(--ds-status-danger-bg)] rounded-lg text-[var(--ds-status-danger-fg)]">
                   <ShieldAlert className="w-4 h-4" />
                 </div>
-                <h2 className="font-bold text-[var(--ds-fg)] text-sm tracking-tight">Peringatan STNK & Plat</h2>
+                <h2 className="font-bold text-[var(--ds-fg)] text-sm tracking-tight">
+                  {overdueLoanCount > 0 && stnkAlertCount > 0
+                    ? "STNK, Plat & Pinjaman"
+                    : overdueLoanCount > 0
+                      ? "Peringatan Peminjaman"
+                      : "Peringatan STNK & Plat"}
+                </h2>
               </div>
               {totalAlerts > 0 ? (
                 <span className="inline-flex items-center px-2 py-1 rounded-full text-xs font-bold bg-[var(--ds-status-danger-bg)] text-[var(--ds-status-danger-fg)] border border-[var(--ds-status-danger-border)] tabular-nums">
@@ -458,7 +464,7 @@ export default function BmnDashboardPage() {
               )}
             </div>
 
-            {/* Vehicle Warnings Scrollable List */}
+            {/* Vehicle & Loan Warnings Scrollable List */}
             <div className="mt-4 space-y-3 max-h-[340px] overflow-y-auto p-1 pt-2 custom-scrollbar">
               {totalAlerts > 0 ? (
                 <>
@@ -473,9 +479,9 @@ export default function BmnDashboardPage() {
                             <Car className="w-4 h-4" />
                           </div>
                           <div>
-                            <h4 className="text-xs font-bold text-[var(--ds-fg)]">
+                            <h3 className="text-xs font-bold text-[var(--ds-fg)]">
                               {v.nama_barang} <span className="font-normal text-[var(--ds-fg-muted)]">({v.merk})</span>
-                            </h4>
+                            </h3>
                             <p className="text-xs font-mono font-bold text-[var(--ds-fg-secondary)] mt-1">
                               {v.no_polisi || "Tanpa Polisi"}
                             </p>
@@ -503,9 +509,9 @@ export default function BmnDashboardPage() {
                             <Car className="w-4 h-4" />
                           </div>
                           <div>
-                            <h4 className="text-xs font-bold text-[var(--ds-fg)]">
+                            <h3 className="text-xs font-bold text-[var(--ds-fg)]">
                               {v.nama_barang} <span className="font-normal text-[var(--ds-fg-muted)]">({v.merk})</span>
-                            </h4>
+                            </h3>
                             <p className="text-xs font-mono font-bold text-[var(--ds-accent-fg)] mt-1">
                               {v.no_polisi || "Tanpa Polisi"}
                             </p>
@@ -533,9 +539,9 @@ export default function BmnDashboardPage() {
                             <Car className="w-4 h-4" />
                           </div>
                           <div>
-                            <h4 className="text-xs font-bold text-[var(--ds-fg)]">
+                            <h3 className="text-xs font-bold text-[var(--ds-fg)]">
                               {v.nama_barang} <span className="font-normal text-[var(--ds-fg-muted)]">({v.merk})</span>
-                            </h4>
+                            </h3>
                             <p className="text-xs font-mono font-bold text-[var(--ds-accent-fg)] mt-1">
                               {v.no_polisi || "Tanpa Polisi"}
                             </p>
@@ -561,9 +567,9 @@ export default function BmnDashboardPage() {
                             <Car className="w-4 h-4" />
                           </div>
                           <div>
-                            <h4 className="text-xs font-bold text-[var(--ds-fg)]">
+                            <h3 className="text-xs font-bold text-[var(--ds-fg)]">
                               {v.nama_barang} <span className="font-normal text-[var(--ds-fg-muted)]">({v.merk})</span>
-                            </h4>
+                            </h3>
                             <p className="text-xs font-mono font-bold text-[var(--ds-accent-fg)] mt-1">
                               {v.no_polisi || "Tanpa Polisi"}
                             </p>
@@ -585,9 +591,9 @@ export default function BmnDashboardPage() {
                         className="bmn-motion-action bmn-hover-link p-3 bg-[var(--ds-status-danger-bg)] border border-[var(--ds-status-danger-border)] rounded-lg flex items-center justify-between transition-colors"
                       >
                         <div className="min-w-0">
-                          <h4 className="text-xs font-bold text-[var(--ds-fg)] truncate">
+                          <h3 className="text-xs font-bold text-[var(--ds-fg)] truncate">
                             {loan.asset || "Pinjaman BMN"}
-                          </h4>
+                          </h3>
                           <p className="text-xs text-[var(--ds-fg-muted)] truncate mt-1">
                             {loan.borrower || "Pegawai"}
                           </p>
@@ -617,21 +623,31 @@ export default function BmnDashboardPage() {
           </div>
 
           <div className="mt-4 pt-3 border-t border-slate-200/70 dark:border-zinc-800 flex items-center justify-between text-xs font-medium">
-            <span className="text-[var(--ds-fg-muted)]">
-              {totalAlerts > 0 ? `${totalAlerts} kendaraan perlu perhatian` : "Semua unit aman"}
+            <span className="text-[var(--ds-fg-muted)] tabular-nums">
+              {stnkAlertCount > 0 && overdueLoanCount > 0
+                ? `${stnkAlertCount} kendaraan, ${overdueLoanCount} pinjaman`
+                : stnkAlertCount > 0
+                  ? `${stnkAlertCount} kendaraan perlu perhatian`
+                  : overdueLoanCount > 0
+                    ? `${overdueLoanCount} pinjaman lewat jatuh tempo`
+                    : "Semua unit aman"}
             </span>
             <Link
-              href="/bmn/assets"
+              href={stnkAlertCount === 0 && overdueLoanCount > 0 ? "/bmn/loans" : "/bmn/assets"}
               className="text-[var(--ds-status-danger-fg)] hover:underline font-semibold inline-flex items-center gap-1"
             >
-              Proses Perpanjangan STNK
+              {stnkAlertCount === 0 && overdueLoanCount > 0
+                ? "Tinjau Peminjaman"
+                : stnkAlertCount > 0 && overdueLoanCount > 0
+                  ? "Tinjau Aset & Pinjaman"
+                  : "Proses Perpanjangan STNK"}
               <ArrowRight className="w-4 h-4" />
             </Link>
           </div>
         </div>
 
         {/* Card: Distribusi per Jenis BMN (Col 4) */}
-        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
               <div className="flex items-center gap-2">
@@ -653,11 +669,11 @@ export default function BmnDashboardPage() {
                   const pct = (item.total / maxCount) * 100;
                   return (
                     <div key={i} className="group">
-                      <div className="flex items-center justify-between text-xs mb-1">
-                        <span className="font-semibold text-[var(--ds-fg-secondary)] truncate max-w-[150px]" title={item.jenis_bmn}>
+                      <div className="flex items-center justify-between gap-2 text-xs mb-1">
+                        <span className="font-semibold text-[var(--ds-fg-secondary)] min-w-0 flex-1 pr-2 truncate" title={item.jenis_bmn}>
                           {item.jenis_bmn}
                         </span>
-                        <div className="text-right">
+                        <div className="text-right shrink-0">
                           <span className="font-extrabold text-[var(--ds-fg)] tabular-nums">{item.total}</span>
                           <span className="text-xs text-[var(--ds-fg-muted)] ml-2 tabular-nums">
                             {formatRupiah(item.total_nilai)}
@@ -696,7 +712,7 @@ export default function BmnDashboardPage() {
       {/* BENTO GRID ROW 2: Top Lokasi Ruang, Aktivitas Terbaru, & Akses Cepat Modul */}
       <section aria-label="Lokasi Ruang, Aktivitas dan Akses Cepat" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
         {/* Card: Top Lokasi Ruang (Col 4) */}
-        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
               <div className="flex items-center gap-2">
@@ -753,7 +769,7 @@ export default function BmnDashboardPage() {
         </div>
 
         {/* Card: Aktivitas Terbaru (Col 4) */}
-        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
               <div className="flex items-center gap-2">
@@ -774,9 +790,9 @@ export default function BmnDashboardPage() {
                   {data.recent_transactions.slice(0, 5).map((tx, i) => (
                     <div
                       key={i}
-                      className="flex items-start justify-between p-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] transition-colors"
+                      className="flex items-start justify-between gap-2 p-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] transition-colors"
                     >
-                      <div className="flex items-center gap-3">
+                      <div className="flex items-center gap-3 min-w-0">
                         <div className="w-8 h-8 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
                           {tx.type === "loan" ? (
                             <HandCoins className="w-4 h-4" />
@@ -786,10 +802,10 @@ export default function BmnDashboardPage() {
                             <Laptop className="w-4 h-4" />
                           )}
                         </div>
-                        <div>
-                          <h4 className="text-xs font-bold text-[var(--ds-fg)] truncate max-w-[140px]">
+                        <div className="min-w-0">
+                          <h3 className="text-xs font-bold text-[var(--ds-fg)] truncate">
                             {tx.asset || "Aset BMN"}
-                          </h4>
+                          </h3>
                           <p className="text-xs text-[var(--ds-fg-muted)]">
                             {tx.type === "loan"
                               ? `Dipinjam: ${tx.borrower || "Pegawai"}`
@@ -827,7 +843,7 @@ export default function BmnDashboardPage() {
         </div>
 
         {/* Card: Akses Cepat Modul (Col 4) */}
-        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
               <div className="flex items-center gap-2">

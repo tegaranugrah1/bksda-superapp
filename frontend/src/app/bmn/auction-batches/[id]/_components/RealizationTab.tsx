@@ -345,7 +345,7 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
   return (
     <div className="space-y-6">
       {/* Top Banner / Tab Action Bar */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-2xl shadow-xs">
         <div>
           <h2 className="text-sm font-bold text-[var(--ds-fg)]">
             Realisasi & Hasil Lelang
@@ -369,7 +369,7 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
       {/* -------------------- 1. REALISASI & PENCATATAN HASIL LELANG -------------------- */}
       {batch.status !== "REALISASI" && batch.status !== "BATAL" && (
         <div className="space-y-6">
-          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl shadow-xs p-6 space-y-4">
+          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl shadow-xs p-6 space-y-4">
             <h3 className="font-bold text-sm text-[var(--ds-fg)] flex items-center gap-2">
               <Gavel className="h-4 w-4 text-[var(--ds-accent-fg)]" />
               Hasil Pelaksanaan Lelang Pertama
@@ -480,11 +480,11 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
 
           {/* Subsequent Actions Block */}
           {firstResultsSaved && (
-            <div className="bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-6 space-y-4">
-              <h4 className="font-bold text-sm text-[var(--ds-fg)] flex items-center gap-2">
+            <div className="bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
+              <h3 className="font-bold text-sm text-[var(--ds-fg)] flex items-center gap-2">
                 <TrendingUp className="h-4 w-4 text-[var(--ds-fg-muted)]" />
                 Langkah Penyelesaian
-              </h4>
+              </h3>
 
               {hasUnsoldAssetsInFirst ? (
                 <div className="space-y-4">
@@ -546,10 +546,10 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
       {batch.status === "LELANG_ULANG" && (
         <div className="space-y-6">
           {/* Reauction details info */}
-          <div className="bg-[var(--ds-status-info-bg)] border border-[var(--ds-status-info-border)] p-4 rounded-3xl text-xs flex gap-3 items-start">
+          <div className="bg-[var(--ds-status-info-bg)] border border-[var(--ds-status-info-border)] p-4 rounded-2xl text-xs flex gap-3 items-start">
             <Calendar className="h-5 w-5 text-[var(--ds-status-info-fg)] shrink-0 mt-1" />
             <div>
-              <h4 className="font-bold text-[var(--ds-status-info-fg)]">Status: Lelang Ulang (Lelang II)</h4>
+              <h3 className="font-bold text-[var(--ds-status-info-fg)]">Status: Lelang Ulang (Lelang II)</h3>
               <p className="mt-1 leading-relaxed text-[var(--ds-fg-secondary)] tabular-nums">
                 Surat penetapan lelang ulang: <strong>{batch.no_surat_jadwal_ulang}</strong> • Tanggal pelaksanaan lelang ulang: <strong>{batch.tanggal_lelang_ulang ? formatDateLong(new Date(batch.tanggal_lelang_ulang)) : "-"}</strong>
               </p>
@@ -557,7 +557,7 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
           </div>
 
           {/* Reauction table */}
-          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-6 space-y-4 shadow-xs">
+          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-6 space-y-4 shadow-xs">
             <h3 className="font-bold text-sm text-[var(--ds-fg)] flex items-center gap-2">
               <Gavel className="h-4 w-4 text-[var(--ds-status-info-fg)]" />
               Hasil Pelaksanaan Lelang Kedua (Ulang)
@@ -654,8 +654,8 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
 
           {/* Finalize Action */}
           {reauctionResultsSaved && canFinalize && (
-            <div className="bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-6 space-y-4">
-              <h4 className="font-bold text-sm text-[var(--ds-fg)]">Finalisasi Akhir</h4>
+            <div className="bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-6 space-y-4">
+              <h3 className="font-bold text-sm text-[var(--ds-fg)]">Finalisasi Akhir</h3>
               <p className="text-xs text-[var(--ds-fg-muted)] leading-relaxed">
                 Hasil lelang ulang telah dicatat. Finalisasi realisasi sekarang untuk menghapus aset terjual dan memulihkan aset tidak terjual.
               </p>
@@ -675,10 +675,10 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
       {/* -------------------- 3. REALISASI (FINALIZED) VIEW -------------------- */}
       {batch.status === "REALISASI" && (
         <div className="space-y-6">
-          <div className="bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] p-4 rounded-3xl text-xs flex gap-3 items-center">
+          <div className="bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] p-4 rounded-2xl text-xs flex gap-3 items-center">
             <CheckCircle className="h-5 w-5 text-[var(--ds-accent-fg)] shrink-0" />
             <div>
-              <h4 className="font-bold text-[var(--ds-accent-fg)]">Realisasi Selesai</h4>
+              <h3 className="font-bold text-[var(--ds-accent-fg)]">Realisasi Selesai</h3>
               <p className="mt-1 leading-relaxed text-[var(--ds-fg-secondary)]">
                 Paket lelang ini telah difinalisasi. Penghapusan aset yang terjual telah dicatat secara hukum, dan aset yang tidak terjual telah dikembalikan ke status aktif.
               </p>
@@ -686,7 +686,7 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
           </div>
 
           {/* Outcomes list table */}
-          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-6 shadow-xs space-y-4">
+          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-6 shadow-xs space-y-4">
             <h3 className="font-bold text-sm text-[var(--ds-fg)]">Laporan Akhir Penjualan Aset</h3>
             <div className="overflow-x-auto border border-slate-200/70 dark:border-zinc-800 rounded-lg">
               <table className="bmn-wide-table w-full text-left">
@@ -776,10 +776,10 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
       {/* -------------------- 4. BATAL (CANCELLED) VIEW -------------------- */}
       {batch.status === "BATAL" && (
         <div className="space-y-6">
-          <div className="bg-[var(--ds-status-danger-bg)] border border-[var(--ds-status-danger-border)] p-4 rounded-3xl text-xs flex gap-3 items-start">
+          <div className="bg-[var(--ds-status-danger-bg)] border border-[var(--ds-status-danger-border)] p-4 rounded-2xl text-xs flex gap-3 items-start">
             <XCircle className="h-5 w-5 text-[var(--ds-status-danger-fg)] shrink-0 mt-1" />
             <div>
-              <h4 className="font-bold text-[var(--ds-status-danger-fg)]">Paket Dibatalkan</h4>
+              <h3 className="font-bold text-[var(--ds-status-danger-fg)]">Paket Dibatalkan</h3>
               <p className="mt-1 leading-relaxed text-[var(--ds-fg-secondary)]">
                 Proses lelang dibatalkan. Aset yang dibekukan telah dikembalikan ke status dinas semula.
               </p>
@@ -792,7 +792,7 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
           </div>
 
           {/* List of assets in cancelled batch */}
-          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-6 shadow-xs space-y-4">
+          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-6 shadow-xs space-y-4">
             <h3 className="font-bold text-sm text-[var(--ds-fg)]">Daftar Aset</h3>
             <div className="overflow-x-auto border border-slate-200/70 dark:border-zinc-800 rounded-lg">
               <table className="bmn-wide-table w-full text-left text-xs">
@@ -835,7 +835,7 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
 
       {/* Reauction Scheduling Dialog */}
       <Dialog open={isReauctionDialogOpen} onOpenChange={setIsReauctionDialogOpen}>
-        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-lg text-xs">
+        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg text-xs">
           <DialogHeader>
             <DialogTitle className="text-sm font-bold text-[var(--ds-fg)]">
               Jadwal Ulang Pelaksanaan Lelang (Lelang II)
@@ -902,7 +902,7 @@ export function RealizationTab({ batch, readOnly, onRefetch, formState }: Realiz
 
       {/* Cancel Batch Dialog */}
       <Dialog open={isCancelDialogOpen} onOpenChange={setIsCancelDialogOpen}>
-        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-lg text-xs">
+        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg text-xs">
           <DialogHeader>
             <DialogTitle className="text-sm font-bold flex items-center gap-2 text-[var(--ds-status-danger-fg)]">
               <XCircle className="h-5 w-5" />

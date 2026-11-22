@@ -188,7 +188,7 @@ export default function BmnAuctionCandidatesPage() {
 
       {/* Summary Tiles */}
       <div className="grid gap-4 sm:grid-cols-3">
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 shadow-xs">
           <p className="text-xs font-medium text-[var(--ds-fg-muted)] uppercase tracking-wider">
             Total Kandidat
           </p>
@@ -196,7 +196,7 @@ export default function BmnAuctionCandidatesPage() {
             {isLoading ? "-" : totalCandidates.toLocaleString("id-ID")}
           </p>
         </div>
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 shadow-xs">
           <p className="text-xs font-medium text-[var(--ds-fg-muted)] uppercase tracking-wider">
             Dipilih
           </p>
@@ -204,7 +204,7 @@ export default function BmnAuctionCandidatesPage() {
             {selectedIds.size.toLocaleString("id-ID")}
           </p>
         </div>
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 shadow-xs">
           <p className="text-xs font-medium text-[var(--ds-fg-muted)] uppercase tracking-wider">
             Nilai Perolehan Terpilih
           </p>
@@ -215,10 +215,10 @@ export default function BmnAuctionCandidatesPage() {
       </div>
 
       {/* Search and Filters */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <form onSubmit={handleSearchSubmit} className="flex gap-2">
           <div className="relative flex-1">
-            <Search className="absolute top-3 left-3 h-4 w-4 text-[var(--ds-fg-muted)]" />
+            <Search className="absolute top-3.5 left-3 h-4 w-4 text-[var(--ds-fg-muted)]" />
             <Input
               aria-label="Cari kandidat aset"
               type="text"
@@ -231,7 +231,7 @@ export default function BmnAuctionCandidatesPage() {
           <Button
             type="submit"
             variant="outline"
-            className="rounded-lg flex items-center gap-2"
+            className="rounded-lg flex items-center gap-2 min-h-11"
             disabled={isLoading || isFetching}
           >
             {isFetching ? <Loader2 className="h-4 w-4 animate-spin" /> : "Cari"}
@@ -240,7 +240,7 @@ export default function BmnAuctionCandidatesPage() {
       </div>
 
       {/* Candidates Table */}
-      <div className="overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
         <div className="overflow-x-auto">
           <table className={`${assets.length > 0 ? "bmn-wide-table" : ""} w-full text-left border-collapse`}>
             <thead className={assets.length > 0 ? "" : "hidden sm:table-header-group"}>
@@ -391,6 +391,7 @@ export default function BmnAuctionCandidatesPage() {
                               aria-expanded={isExpanded}
                               aria-controls={`candidate-warning-${asset.id}`}
                               title="Detail peringatan dokumen"
+                              className="min-h-11 min-w-11"
                             >
                               <Info className="h-4 w-4 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)]" />
                             </Button>
@@ -442,7 +443,7 @@ export default function BmnAuctionCandidatesPage() {
                   setPerPage(Number(e.target.value));
                   setPage(1);
                 }}
-                className="h-8 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-2 text-xs text-[var(--ds-fg-secondary)] outline-none"
+                className="min-h-11 h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-2 text-xs text-[var(--ds-fg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
               >
                 <option value={10}>10 / halaman</option>
                 <option value={50}>50 / halaman</option>
@@ -479,7 +480,7 @@ export default function BmnAuctionCandidatesPage() {
 
       {/* Create Batch Dialog Modal */}
       <Dialog open={isCreateDialogOpen} onOpenChange={setIsCreateDialogOpen}>
-        <DialogContent data-module="bmn" onCloseAutoFocus={(event) => { event.preventDefault(); createTrigger.current?.focus(); }} className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-lg">
+        <DialogContent data-module="bmn" onCloseAutoFocus={(event) => { event.preventDefault(); createTrigger.current?.focus(); }} className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg">
           <DialogHeader>
             <DialogTitle className="text-sm font-bold text-[var(--ds-fg)]">
               Buat Paket Lelang BMN

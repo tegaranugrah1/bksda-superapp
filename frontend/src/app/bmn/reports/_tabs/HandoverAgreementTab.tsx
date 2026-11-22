@@ -564,7 +564,7 @@ export function HandoverAgreementTab({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div>
           <h2 className="text-sm font-bold text-[var(--ds-fg)]">Generate BA Serah Terima</h2>
           <p className="text-xs text-[var(--ds-fg-muted)] tabular-nums">{fullHandoverNumber}</p>
@@ -595,7 +595,7 @@ export function HandoverAgreementTab({
         </div>
       </div>
 
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div className="mb-4">
           <h3 className="text-sm font-bold text-[var(--ds-fg)]">1. Tipe Serah Terima</h3>
           <p className="text-xs text-[var(--ds-fg-muted)]">
@@ -627,7 +627,7 @@ export function HandoverAgreementTab({
 
       <div className="grid grid-cols-1 2xl:grid-cols-[430px_minmax(0,1fr)] gap-6">
         <div className="order-3 space-y-4">
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <h3 className="mb-4 text-sm font-bold text-[var(--ds-fg)]">3. Detail Dokumen</h3>
             <div className="space-y-3">
               <label className="block">
@@ -689,7 +689,7 @@ export function HandoverAgreementTab({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <h3 className="mb-4 text-sm font-bold text-[var(--ds-fg)]">4. Para Pihak</h3>
             <div className="space-y-4">
               {([
@@ -807,7 +807,7 @@ export function HandoverAgreementTab({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <div className="mb-3 flex flex-wrap gap-2 items-center justify-between">
               <h3 className="text-sm font-bold text-[var(--ds-fg)]">5. Klausul Tanggung Jawab</h3>
               <button
@@ -830,7 +830,7 @@ export function HandoverAgreementTab({
             />
           </div>
 
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <div className="mb-3 flex flex-wrap gap-2 items-center justify-between">
               <h3 className="text-sm font-bold text-[var(--ds-fg)]">6. Konfigurasi Tanda Tangan</h3>
               <div className="flex flex-wrap rounded-lg border border-slate-200/80 dark:border-zinc-800 p-1 bg-[var(--ds-surface-muted)]">
@@ -911,7 +911,7 @@ export function HandoverAgreementTab({
         </div>
 
         <div className="contents">
-          <div className="order-2 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs 2xl:col-span-2">
+          <div className="order-2 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs 2xl:col-span-2">
             <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <h3 className="text-sm font-bold text-[var(--ds-fg)]">2. Barang Diserahterimakan</h3>
@@ -1032,7 +1032,7 @@ export function HandoverAgreementTab({
                         <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
                       </Button>
                     </PopoverTrigger>
-                    <PopoverContent data-module="bmn" aria-label="Pilih barang dari data BMN" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[680px] max-w-[calc(100vw-2rem)] p-0 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-lg" align="start">
+                    <PopoverContent data-module="bmn" aria-label="Pilih barang dari data BMN" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[680px] max-w-[calc(100vw-2rem)] p-0 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg" align="start">
                       <div className="flex max-h-125 flex-col">
                         <div className="flex items-center border-b border-slate-200/70 dark:border-zinc-800 px-3 py-2">
                           <Search className="mr-2 h-4 w-4 shrink-0 text-[var(--ds-fg-muted)]" />
@@ -1120,7 +1120,7 @@ export function HandoverAgreementTab({
                                       </span>
                                       {isSelected && (
                                         <span className="shrink-0 rounded-full bg-[var(--ds-accent-soft)] px-2 py-1 text-xs font-semibold text-[var(--ds-accent-fg)]">
-                                          ✓ Dipilih
+                                          Dipilih
                                         </span>
                                       )}
                                     </div>
@@ -1247,7 +1247,7 @@ export function HandoverAgreementTab({
             )}
           </div>
 
-          <div className="order-5 min-w-0 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="order-5 min-w-0 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <div className="mb-4">
               <h3 className="text-sm font-bold text-[var(--ds-fg)]">5. Preview Dokumen</h3>
               <p className="text-xs text-[var(--ds-fg-muted)] tabular-nums">{fullHandoverNumber}</p>

@@ -12,7 +12,7 @@ export interface PanitiaAnggota {
   nama: string;           // "Dheny Mardiono, S.Hut., M.Sc."
   nip: string;            // "19750314 199903 1 004"
   jabatanInstansi: string; // "Kepala Sub Bagian Tata Usaha"
-  jabatanKegiatan: string; // "Ketua" — this is the role in the committee
+  jabatanKegiatan: string; // "Ketua" - this is the role in the committee
 }
 
 const makeId = () => "id" + Math.random().toString(36).slice(2);

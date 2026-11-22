@@ -736,7 +736,7 @@ export function SkPenghentianDocument({
             </tbody>
           </table>
 
-          {/* KETIGA + TTD + Tembusan grouped — kalau TTD turun, KETIGA ikut turun */}
+          {/* KETIGA + TTD + Tembusan grouped - kalau TTD turun, KETIGA ikut turun */}
           <div className="sk-ketiga-group">
             <table className="sk-mengingat-table mt-0 w-full" style={{ borderCollapse: "collapse" }}>
               <tbody>
@@ -783,7 +783,7 @@ export function SkPenghentianDocument({
         </div>
       </article>
 
-      {/* ── HALAMAN 3 DST: Lampiran — Tabel Daftar Penghentian ── */}
+      {/* HALAMAN 3 DST: Lampiran - Tabel Daftar Penghentian */}
       <article
         className="sk-page sk-attachment-document sk-page-landscape mx-auto max-w-[297mm] bg-white px-12 py-6 text-black shadow-xl ring-1 ring-zinc-200"
         style={pageStyle}

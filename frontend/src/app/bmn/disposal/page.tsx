@@ -112,7 +112,7 @@ export default function BmnDisposalPage() {
   return (
     <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-8 space-y-6">
       {/* Enterprise Header Card */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs">
+      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-2xl shadow-xs">
         <div className="flex min-w-0 items-start sm:items-center gap-4">
           <div className="shrink-0 p-3 bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] rounded-lg border border-[var(--ds-accent-soft-border)]">
             <Trash2 className="w-6 h-6" />
@@ -146,7 +146,7 @@ export default function BmnDisposalPage() {
 
       {/* Bulk Actions */}
       {canWrite && selectedIds.size > 0 && (
-        <div className="flex flex-wrap items-center gap-3 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs">
+        <div className="flex flex-wrap items-center gap-3 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
           <span className="text-sm font-semibold text-[var(--ds-fg-secondary)] tabular-nums">{selectedIds.size} aset dipilih</span>
           {canDispose && <Button
             size="sm"
@@ -196,7 +196,7 @@ export default function BmnDisposalPage() {
         </div>
       )}
 
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className={`${assets.length > 0 ? "bmn-wide-table" : ""} w-full text-left`}>
             <thead>
@@ -259,7 +259,7 @@ export default function BmnDisposalPage() {
                       </td>
                     )}
                     <td className="px-4 py-3">
-                      <p className="text-xs font-semibold text-[var(--ds-fg)] tabular-nums">{asset.deleted_at ? new Date(asset.deleted_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "—"}</p>
+                      <p className="text-xs font-semibold text-[var(--ds-fg)] tabular-nums">{asset.deleted_at ? new Date(asset.deleted_at).toLocaleDateString("id-ID", { day: "numeric", month: "short", year: "numeric" }) : "-"}</p>
                     </td>
                     <td className="px-4 py-3">
                       <p className="text-sm font-semibold text-[var(--ds-fg)] max-w-[250px] truncate">{asset.nama_barang}</p>

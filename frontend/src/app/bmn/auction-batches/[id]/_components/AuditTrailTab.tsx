@@ -107,7 +107,7 @@ export function AuditTrailTab({ batchId }: AuditTrailTabProps) {
   return (
     <div className="space-y-6">
       {/* Title */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-2xl shadow-xs">
         <h2 className="text-sm font-bold text-[var(--ds-fg)] flex items-center gap-2">
           <History className="h-5 w-5 text-[var(--ds-accent-fg)]" />
           Riwayat Audit Aktivitas
@@ -118,7 +118,7 @@ export function AuditTrailTab({ batchId }: AuditTrailTabProps) {
       </div>
 
       {/* Audit Table */}
-      <div className="overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
         <div className="overflow-x-auto">
           <table className={`${events.length ? "bmn-wide-table" : ""} w-full text-left border-collapse`}>
             <thead className={events.length ? "" : "hidden sm:table-header-group"}>

@@ -312,7 +312,7 @@ export default function BmnAuctionBatchDetailPage({ params }: PageProps) {
             ))}
           </TabsList>
 
-          <div className="flex flex-col gap-3 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs sm:flex-row sm:items-center sm:justify-between">
             <div>
               <p className="text-xs font-semibold uppercase tracking-wide text-[var(--ds-fg-muted)] tabular-nums">
                 Langkah {activeTabIndex + 1} dari {workflowTabs.length}

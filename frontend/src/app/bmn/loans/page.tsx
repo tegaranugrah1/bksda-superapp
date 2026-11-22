@@ -190,14 +190,12 @@ export default function LoansPage() {
 
     return (
         <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 sm:p-6 space-y-6 text-[var(--ds-fg)]">
-            {/* 1. Unified Clean Enterprise Header Bar */}
-            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
                 <div className="flex items-start sm:items-center gap-4">
                     <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
                         <Handshake className="w-5 h-5" />
                     </div>
                     <div>
-
                         <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
                             Peminjaman Aset
                         </h1>
@@ -252,7 +250,7 @@ export default function LoansPage() {
             </div>
 
             {/* Table */}
-            <div className="overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
+            <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
                 <div className="p-4 border-b border-slate-200/70 dark:border-zinc-800 flex justify-between items-center">
                     <h2 className="font-semibold text-[var(--ds-fg)] text-sm tabular-nums">Riwayat Peminjaman ({pagination.total})</h2>
                 </div>
@@ -350,7 +348,7 @@ export default function LoansPage() {
                                                         <Button
                                                             variant="ghost"
                                                             size="icon"
-                                                            className="min-h-9 min-w-9 h-9 w-9 text-[var(--ds-accent-fg)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] rounded-lg cursor-pointer"
+                                                            className="min-h-11 min-w-11 h-11 w-11 text-[var(--ds-accent-fg)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] rounded-lg cursor-pointer"
                                                             title="Kembalikan Aset"
                                                             aria-label="Kembalikan Aset"
                                                             onClick={() => openReturnModal(r)}
@@ -361,7 +359,7 @@ export default function LoansPage() {
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
-                                                        className="min-h-9 min-w-9 h-9 w-9 text-[var(--ds-accent-fg)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] rounded-lg cursor-pointer"
+                                                        className="min-h-11 min-w-11 h-11 w-11 text-[var(--ds-accent-fg)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] rounded-lg cursor-pointer"
                                                         onClick={() => openEditModal(r)}
                                                         disabled={r.status === 'dikembalikan'}
                                                         title="Edit Peminjaman"
@@ -372,7 +370,7 @@ export default function LoansPage() {
                                                     <Button
                                                         variant="ghost"
                                                         size="icon"
-                                                        className="bmn-icon-danger min-h-9 min-w-9 h-9 w-9 text-[var(--ds-status-danger-fg)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] rounded-lg cursor-pointer"
+                                                        className="bmn-icon-danger min-h-11 min-w-11 h-11 w-11 text-[var(--ds-status-danger-fg)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] rounded-lg cursor-pointer"
                                                         title="Hapus Catatan"
                                                         aria-label="Hapus Catatan"
                                                         onClick={() => { setDeletingRecord(r); setIsDeleteModalOpen(true); }}
@@ -413,7 +411,7 @@ export default function LoansPage() {
 
             {/* Edit Modal */}
             <Dialog open={isEditModalOpen} onOpenChange={setIsEditModalOpen}>
-                <DialogContent onOpenAutoFocus={() => { dialogOpener.current = document.activeElement as HTMLElement | null; }} onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover rounded-3xl p-4 border border-slate-200/80 dark:border-zinc-800 shadow-lg sm:max-w-lg">
+                <DialogContent onOpenAutoFocus={() => { dialogOpener.current = document.activeElement as HTMLElement | null; }} onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover rounded-2xl p-4 border border-slate-200/80 dark:border-zinc-800 shadow-lg sm:max-w-lg">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2"><CalendarClock className="w-5 h-5 text-[var(--ds-status-info-fg)]" /> Edit Peminjaman</DialogTitle>
                         <DialogDescription>Perbarui detail peminjaman aset <strong>{editingRecord?.asset?.nama_barang}</strong>.</DialogDescription>
@@ -449,7 +447,7 @@ export default function LoansPage() {
 
             {/* Delete Modal */}
             <Dialog open={isDeleteModalOpen} onOpenChange={setIsDeleteModalOpen}>
-                <DialogContent onOpenAutoFocus={() => { dialogOpener.current = document.activeElement as HTMLElement | null; }} onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover rounded-3xl p-4 border border-slate-200/80 dark:border-zinc-800 shadow-lg sm:max-w-md">
+                <DialogContent onOpenAutoFocus={() => { dialogOpener.current = document.activeElement as HTMLElement | null; }} onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover rounded-2xl p-4 border border-slate-200/80 dark:border-zinc-800 shadow-lg sm:max-w-md">
                     <DialogHeader>
                         <DialogTitle className="flex items-center gap-2 text-[var(--ds-status-danger-fg)]"><Trash2 className="w-5 h-5" /> Hapus Peminjaman?</DialogTitle>
                         <DialogDescription>Hapus data peminjaman aset <strong>{deletingRecord?.asset?.nama_barang}</strong>? Tindakan ini tidak dapat dibatalkan.</DialogDescription>

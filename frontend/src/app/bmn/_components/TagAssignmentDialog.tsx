@@ -210,7 +210,7 @@ export function TagAssignmentDialog({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && onClose()}>
-      <DialogContent data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-3xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800">
+      <DialogContent data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-2xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800">
         <DialogHeader>
           <DialogTitle className="flex items-center gap-2 text-xl font-bold">
             <TagIcon className="w-5 h-5 text-[var(--ds-accent-fg)]" />
@@ -335,16 +335,18 @@ export function TagAssignmentDialog({
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ds-fg-muted)] pointer-events-none" />
                 <input
                   type="text"
+                  aria-label="Cari tag"
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari tag (nama atau deskripsi)..."
-                  className="w-full h-9 pl-9 pr-8 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg focus:outline-none focus:ring-1 focus:ring-[var(--ds-accent-fg)] placeholder:text-[var(--ds-fg-muted)]"
+                  className="w-full min-h-11 h-11 pl-9 pr-10 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 placeholder:text-[var(--ds-fg-muted)]"
                 />
                 {searchQuery && (
                   <button
                     type="button"
+                    aria-label="Bersihkan pencarian tag"
                     onClick={() => setSearchQuery("")}
-                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] p-1"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] p-2 rounded"
                   >
                     <X className="w-3 h-3" />
                   </button>

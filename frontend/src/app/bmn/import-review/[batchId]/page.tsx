@@ -486,7 +486,7 @@ export default function ImportReviewDetailPage({ params }: { params: Promise<{ b
   return (
     <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-6 space-y-6">
       {/* Enterprise Header Card */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 sm:p-6 rounded-3xl shadow-xs">
+      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 sm:p-6 rounded-2xl shadow-xs">
         <div className="flex min-w-0 flex-wrap items-center gap-4">
             <Button asChild variant="ghost" size="sm" className="rounded-lg">
           <Link href="/bmn/import-review">
@@ -579,7 +579,7 @@ export default function ImportReviewDetailPage({ params }: { params: Promise<{ b
       </div>
 
       {/* Identity Filters */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-end">
           <div className="min-w-0 flex-1">
             <label className="mb-2 block text-xs font-bold uppercase tracking-wide text-[var(--ds-fg-muted)]">
@@ -664,7 +664,7 @@ export default function ImportReviewDetailPage({ params }: { params: Promise<{ b
 
       {/* Selection Toolbar */}
       {canWrite && isPending && (filteredNewTotal > 0 || selectionSummary.filtered_updated > 0) && (
-        <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl px-4 py-3 shadow-xs space-y-3">
+        <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl px-4 py-3 shadow-xs space-y-3">
           <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
             <span className="text-sm text-[var(--ds-fg-secondary)] tabular-nums">
               Dipilih: <strong className="text-[var(--ds-fg)]">{selectionSummary.selected_new}</strong> baru, <strong className="text-[var(--ds-fg)]">{selectionSummary.selected_updated}</strong> update
@@ -818,7 +818,7 @@ export default function ImportReviewDetailPage({ params }: { params: Promise<{ b
       )}
 
       {/* Rows Table */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className={`${rows.length > 0 ? "bmn-wide-table" : ""} w-full text-sm`}>
             <thead className="bg-slate-50/70 dark:bg-zinc-800/30 border-b border-slate-200/70 dark:border-zinc-800">
@@ -938,7 +938,7 @@ export default function ImportReviewDetailPage({ params }: { params: Promise<{ b
       </div>
 
       {rowsPagination && rowsPagination.last_page > 1 && (
-        <div className="flex flex-col gap-3 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-4 py-3 text-sm text-[var(--ds-fg-secondary)] shadow-xs md:flex-row md:items-center md:justify-between">
+        <div className="flex flex-col gap-3 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-4 py-3 text-sm text-[var(--ds-fg-secondary)] shadow-xs md:flex-row md:items-center md:justify-between">
           <span className="tabular-nums">
             Menampilkan {rowsPagination.from || 0}-{rowsPagination.to || 0} dari {rowsPagination.total} baris hasil filter
           </span>
@@ -1065,11 +1065,11 @@ const DiffFields = React.memo(function DiffFields({
             {FIELD_LABELS[field] || field}:
           </span>
           <span className="text-[var(--ds-status-danger-fg)] line-through truncate max-w-[120px]">
-            {values.old != null && values.old !== "" ? String(values.old) : "—"}
+            {values.old != null && values.old !== "" ? String(values.old) : "-"}
           </span>
           <span className="text-[var(--ds-fg-muted)]">→</span>
           <span className="text-[var(--ds-accent-fg)] font-medium truncate max-w-[120px]">
-            {values.new != null && values.new !== "" ? String(values.new) : "—"}
+            {values.new != null && values.new !== "" ? String(values.new) : "-"}
           </span>
         </div>
       ))}
@@ -1106,7 +1106,7 @@ function SummaryCard({
       aria-pressed={active}
       onClick={onClick}
       className={cn(
-        "p-4 rounded-3xl border shadow-xs transition-colors duration-150 ease-out text-left hover:bg-[var(--ds-accent-soft)] hover:border-[var(--ds-accent-soft-border)]",
+        "p-4 rounded-2xl border shadow-xs transition-colors duration-150 ease-out text-left hover:bg-[var(--ds-accent-soft)] hover:border-[var(--ds-accent-soft-border)]",
         active
           ? "border-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]"
           : "border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg-secondary)]"

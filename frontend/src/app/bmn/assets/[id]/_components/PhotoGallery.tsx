@@ -411,7 +411,7 @@ export const PhotoGallery = forwardRef<PhotoGalleryRef, PhotoGalleryProps>(funct
   };
 
   return (
-    <section className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs">
+    <section className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
       {/* Header Deck Controls */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between pb-4 border-b border-slate-200/70 dark:border-zinc-800 gap-3">
         <div className="flex items-center gap-3">
@@ -420,9 +420,9 @@ export const PhotoGallery = forwardRef<PhotoGalleryRef, PhotoGalleryProps>(funct
           </div>
           <div>
             <div className="flex flex-wrap items-center gap-2">
-              <h3 className="text-sm font-bold text-[var(--ds-fg)] tracking-tight">
+              <h2 className="text-sm font-bold text-[var(--ds-fg)] tracking-tight">
                 Dokumentasi &amp; Bukti Fisik Aset
-              </h3>
+              </h2>
               <span className="px-3 py-1 rounded-full bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] text-xs font-semibold tabular-nums">
                 {filledCount} / 5 Terisi
               </span>
@@ -441,7 +441,7 @@ export const PhotoGallery = forwardRef<PhotoGalleryRef, PhotoGalleryProps>(funct
               size="sm"
               onClick={handleVerify}
               className={cn(
-                "h-8 text-xs gap-2 rounded-lg",
+                "min-h-11 h-11 text-xs gap-2 rounded-lg",
                 verifiedAt ? "text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)]" : ""
               )}
             >
@@ -455,7 +455,7 @@ export const PhotoGallery = forwardRef<PhotoGalleryRef, PhotoGalleryProps>(funct
               variant="outline"
               size="sm"
               onClick={handleDownloadAll}
-              className="h-8 text-xs gap-2 rounded-lg text-[var(--ds-fg-muted)]"
+              className="min-h-11 h-11 text-xs gap-2 rounded-lg text-[var(--ds-fg-muted)]"
             >
               <ZipIcon className="w-4 h-4 text-[var(--ds-fg-muted)]" />
               <span>Download Semua</span>
@@ -515,9 +515,9 @@ export const PhotoGallery = forwardRef<PhotoGalleryRef, PhotoGalleryProps>(funct
               <FileText className="w-4 h-4" />
             </span>
             <div>
-              <h4 className="text-sm font-bold text-[var(--ds-fg)] uppercase tracking-wider">
+              <h3 className="text-sm font-bold text-[var(--ds-fg)] uppercase tracking-wider">
                 Dokumen Legalitas Kendaraan (BPKB &amp; STNK)
-              </h4>
+              </h3>
               <p className="text-xs text-[var(--ds-fg-muted)]">
                 Pindaian dokumen kepemilikan dan pajak kendaraan bermotor
               </p>
@@ -549,13 +549,13 @@ export const PhotoGallery = forwardRef<PhotoGalleryRef, PhotoGalleryProps>(funct
             value={geotagInput}
             onChange={(e) => setGeotagInput(e.target.value)}
             placeholder="Tempel tautan Google Drive / Foto Geotag..."
-            className="flex-1 px-3 py-2 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] outline-none"
+            className="flex-1 min-h-11 px-3 py-2 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
           />
           <div className="flex items-center gap-2">
-            <Button size="sm" onClick={handleSaveGeotag} className="bmn-button bmn-primary text-xs rounded-lg">
+            <Button size="sm" onClick={handleSaveGeotag} className="bmn-button bmn-primary min-h-11 text-xs rounded-lg">
               Simpan Link
             </Button>
-            <Button size="sm" variant="outline" onClick={() => setShowGeotagInput(false)} className="h-8 text-xs rounded-lg">
+            <Button size="sm" variant="outline" onClick={() => setShowGeotagInput(false)} className="min-h-11 h-11 text-xs rounded-lg">
               Batal
             </Button>
           </div>
@@ -572,8 +572,8 @@ export const PhotoGallery = forwardRef<PhotoGalleryRef, PhotoGalleryProps>(funct
       />
 
       {uploading && (
-        <div className="mt-3 px-3 py-2 rounded-lg bg-[var(--ds-accent-soft)] text-xs text-[var(--ds-accent-fg)] font-medium flex items-center gap-2 motion-reduce:animate-none animate-pulse">
-          <span className="w-2 h-2 rounded-full bg-current motion-reduce:animate-none animate-ping"></span>
+        <div className="mt-3 px-3 py-2 rounded-lg bg-[var(--ds-accent-soft)] text-xs text-[var(--ds-accent-fg)] font-medium flex items-center gap-2">
+          <Upload className="w-4 h-4 shrink-0" aria-hidden="true" />
           Mengunggah {uploadKind === "document" ? "dokumen" : "foto"} {uploading}...
         </div>
       )}
@@ -712,7 +712,7 @@ function PhotoCardSlot({
             }}
             disabled={savingFrontLocation}
             placeholder="Ketik lokasi spesifik..."
-            className="mt-2 min-h-9 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-2 text-center text-xs font-medium text-[var(--ds-fg-muted)] outline-none"
+            className="mt-2 min-h-11 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-2 text-center text-xs font-medium text-[var(--ds-fg-muted)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
           />
         )}
         {isFrontView && !canWrite && frontLocationDraft && (
@@ -749,7 +749,7 @@ function VehicleDocumentCard({
   const previewUrl = resolveApiUrl(document?.preview_url);
 
   return (
-    <div className="overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
+    <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
       <button
         type="button"
         disabled={!document}
@@ -781,7 +781,7 @@ function VehicleDocumentCard({
       <div className="space-y-3 p-4">
         <div>
           <div className="flex items-center justify-between gap-3">
-            <h4 className="text-sm font-bold text-[var(--ds-fg)]">{slot.label}</h4>
+            <h3 className="text-sm font-bold text-[var(--ds-fg)]">{slot.label}</h3>
             {document && (
               <span className="rounded-lg bg-[var(--ds-surface-muted)] px-2 py-1 text-xs font-bold text-[var(--ds-fg-muted)]">
                 {isPdf ? "PDF" : "GAMBAR"}
@@ -796,22 +796,22 @@ function VehicleDocumentCard({
         <div className="flex flex-wrap gap-2">
           {document ? (
             <>
-              <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg gap-2 text-xs" onClick={onPreview}>
+              <Button type="button" variant="outline" size="sm" className="min-h-11 h-11 rounded-lg gap-2 text-xs" onClick={onPreview}>
                 <Eye className="h-4 w-4" /> Lihat
               </Button>
-              <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg gap-2 text-xs" onClick={onDownload}>
+              <Button type="button" variant="outline" size="sm" className="min-h-11 h-11 rounded-lg gap-2 text-xs" onClick={onDownload}>
                 <Download className="h-4 w-4" /> Unduh
               </Button>
               {canWrite && (
                 <>
-                  <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg gap-2 text-xs" onClick={onUpload}>
+                  <Button type="button" variant="outline" size="sm" className="min-h-11 h-11 rounded-lg gap-2 text-xs" onClick={onUpload}>
                     <Upload className="h-4 w-4" /> Ganti
                   </Button>
                   <Button
                     type="button"
                     variant="outline"
                     size="sm"
-                    className="bmn-button bmn-danger rounded-lg text-xs"
+                    className="bmn-button bmn-danger min-h-11 h-11 rounded-lg text-xs"
                     onClick={onDelete}
                   >
                     <Trash2 className="h-4 w-4" /> Hapus
@@ -820,7 +820,7 @@ function VehicleDocumentCard({
               )}
             </>
           ) : canWrite ? (
-            <Button type="button" variant="outline" size="sm" className="h-8 rounded-lg gap-2 text-xs" onClick={onUpload}>
+            <Button type="button" variant="outline" size="sm" className="min-h-11 h-11 rounded-lg gap-2 text-xs" onClick={onUpload}>
               <Upload className="h-4 w-4" /> Upload Dokumen
             </Button>
           ) : (
@@ -848,7 +848,7 @@ function Lightbox({ url, label, index, total, onClose, onPrev, onNext, onReturnF
       <DialogContent
         data-module="bmn"
         showCloseButton={false}
-        className="bmn-assets-ui bmn-detail-ui bmn-popover bmn-photo-dialog rounded-3xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800"
+        className="bmn-assets-ui bmn-detail-ui bmn-popover bmn-photo-dialog rounded-2xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800"
         onCloseAutoFocus={(event) => { event.preventDefault(); onReturnFocus(); }}
         onKeyDown={(event) => {
           if (total <= 1) return;

@@ -384,8 +384,7 @@ export default function BmnAssetsPage() {
 
   return (
     <div data-module="bmn" className="bmn-assets-ui bmn-assets-enter p-4 sm:p-6 space-y-6">
-      {/* 1. Unified Clean Enterprise Header Bar */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-4">
           <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
             <Package className="w-5 h-5" />
@@ -407,7 +406,7 @@ export default function BmnAssetsPage() {
                 <Download className="w-4 h-4" /> Export
               </Button>
             </PopoverTrigger>
-            <PopoverContent data-module="bmn" aria-label="Pilihan export aset" align="end" className="bmn-assets-ui bmn-popover w-60 p-1 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-lg">
+            <PopoverContent data-module="bmn" aria-label="Pilihan export aset" align="end" className="bmn-assets-ui bmn-popover w-60 p-1 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg">
               {hasActiveFilters && (
                 <p className="px-3 py-2 text-xs text-[var(--ds-accent-fg)]">Export sesuai filter aktif</p>
               )}
@@ -433,7 +432,7 @@ export default function BmnAssetsPage() {
             placeholder="Cari nama, kode, merk..."
             value={searchTerm}
             onChange={(e) => { setSearchTerm(e.target.value); setPageState(1); updateUrl({ search: e.target.value, page: 1 }); }}
-            className="w-full h-10 pl-9 pr-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)] focus:border-[var(--ds-accent-fg)]"
+            className="w-full min-h-11 h-11 pl-9 pr-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
           />
         </div>
         <div className="relative w-full sm:w-48">
@@ -444,7 +443,7 @@ export default function BmnAssetsPage() {
             placeholder="Cari NUP (baru/lama)..."
             value={nupTerm}
             onChange={(e) => { setNupTerm(e.target.value); setPageState(1); updateUrl({ nup: e.target.value, page: 1 }); }}
-            className="w-full h-10 pl-9 pr-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)] focus:border-[var(--ds-accent-fg)]"
+            className="w-full min-h-11 h-11 pl-9 pr-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
           />
         </div>
         <div className="flex flex-wrap gap-1 bg-[var(--ds-surface-muted)] p-1 rounded-lg">
@@ -483,7 +482,7 @@ export default function BmnAssetsPage() {
           aria-label="Filter jenis BMN"
           value={jenisFilter}
           onChange={(e) => { setJenisFilter(e.target.value); setPageState(1); updateUrl({ jenis_bmn: e.target.value, page: 1 }); }}
-          className="h-9 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)] max-w-[200px]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 max-w-[200px]"
         >
           <option value="Semua">Semua Jenis BMN</option>
           {assetTypes && assetTypes.length > 0 ? (
@@ -508,7 +507,7 @@ export default function BmnAssetsPage() {
           aria-label="Filter lokasi aset"
           value={lokasiFilter}
           onChange={(e) => { setLokasiFilter(e.target.value); setPageState(1); updateUrl({ lokasi_ruang: e.target.value, page: 1 }); }}
-          className="h-9 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)] max-w-[220px]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 max-w-[220px]"
         >
           <option value="Semua">Semua Lokasi</option>
           <optgroup label="Unit Kerja, Resor & Ruangan (Master Lokasi)">
@@ -568,7 +567,7 @@ export default function BmnAssetsPage() {
               updateUrl({ tahun: val, tahun_from: "", tahun_to: "", page: 1 });
             }
           }}
-          className="h-9 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
         >
           <option value="Semua">Semua Tahun</option>
           <option value="range">Rentang Tahun...</option>
@@ -592,7 +591,7 @@ export default function BmnAssetsPage() {
               updateUrl({ modified_preset: val, modified_from: "", modified_to: "", page: 1 });
             }
           }}
-          className="h-9 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
         >
           <option value="">Semua Waktu Diubah</option>
           <option value="today">Diubah Hari Ini</option>
@@ -609,7 +608,7 @@ export default function BmnAssetsPage() {
             setPageState(1);
             updateUrl({ sort: val, page: 1 });
           }}
-          className="h-9 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
         >
           <option value="updated_desc">Urut: Terbaru Diubah</option>
           <option value="created_desc">Urut: Terbaru Dibuat</option>
@@ -623,7 +622,7 @@ export default function BmnAssetsPage() {
           aria-expanded={showAdvancedFilters}
           onClick={() => setShowAdvancedFilters((prev) => !prev)}
           className={cn(
-            "bmn-button h-9 px-3 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 border cursor-pointer",
+            "bmn-button min-h-11 h-11 px-3 text-xs font-medium rounded-lg inline-flex items-center gap-1.5 border cursor-pointer",
             showAdvancedFilters || advancedActiveCount > 0
               ? "border-[var(--ds-accent-solid)] bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]"
               : "bmn-secondary border-slate-200/80 dark:border-zinc-800"
@@ -891,15 +890,15 @@ export default function BmnAssetsPage() {
       </div>
 
       {/* Both views share query, selection, filters and pagination. */}
-      <div aria-busy={isFetching || view === null} className={cn("relative", view === "table" ? "bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs" : "bmn-grid-panel")}>
+      <div aria-busy={isFetching || view === null} className={cn("relative", view === "table" ? "bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs" : "bmn-grid-panel")}>
         {isFetching && !isLoading && (
           <div className="absolute top-0 left-0 w-full h-1 bg-[var(--ds-surface-muted)] overflow-hidden z-10">
-            <div className="h-full bg-[var(--ds-accent-solid)] animate-pulse motion-reduce:animate-none w-1/3 rounded-r-full" />
+            <div className="h-full bg-[var(--ds-accent-solid)] w-1/3 rounded-r-full" />
           </div>
         )}
         {view === null ? (
           <div role="status" aria-label="Menyiapkan tampilan aset" className="bmn-asset-grid">
-            {[0, 1, 2, 3].map(i => <div key={i} className="h-72 rounded-3xl bg-[var(--ds-surface-muted)] animate-pulse motion-reduce:animate-none" />)}
+            {[0, 1, 2, 3].map(i => <div key={i} className="h-72 rounded-2xl bg-[var(--ds-surface-muted)] animate-pulse motion-reduce:animate-none" />)}
           </div>
         ) : view === "grid" ? (
           <>
@@ -910,7 +909,7 @@ export default function BmnAssetsPage() {
             )}
             {isLoading ? (
               <div role="status" aria-label="Memuat grid aset" className="bmn-asset-grid">
-                {[0, 1, 2, 3].map(i => <div key={i} className="h-72 rounded-3xl bg-[var(--ds-surface-muted)] animate-pulse motion-reduce:animate-none" />)}
+                {[0, 1, 2, 3].map(i => <div key={i} className="h-72 rounded-2xl bg-[var(--ds-surface-muted)] animate-pulse motion-reduce:animate-none" />)}
               </div>
             ) : response?.data?.length === 0 ? (
               <p role="status" className="p-10 text-center text-sm text-[var(--ds-fg-muted)]">Tidak ada data ditemukan</p>
@@ -1053,7 +1052,7 @@ export default function BmnAssetsPage() {
                         <Link
                           href={`/bmn/assets/${asset.id}`}
                           aria-label={`Lihat detail ${asset.nama_barang}`}
-                          className="bmn-icon-action min-h-9 min-w-9 flex items-center justify-center p-2 rounded-lg cursor-pointer"
+                          className="bmn-icon-action min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg cursor-pointer"
                         >
                           <Eye className="w-4 h-4" />
                         </Link>
@@ -1062,7 +1061,7 @@ export default function BmnAssetsPage() {
                             type="button"
                             onClick={() => handleDispose(asset.id)}
                             aria-label={`Dispose aset ${asset.nama_barang}`}
-                            className="bmn-icon-danger min-h-9 min-w-9 flex items-center justify-center p-2 rounded-lg cursor-pointer"
+                            className="bmn-icon-danger min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg cursor-pointer"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>
@@ -1084,7 +1083,7 @@ export default function BmnAssetsPage() {
               aria-label="Jumlah aset per halaman"
               value={perPage}
               onChange={(e) => { setPerPage(Number(e.target.value)); }}
-              className="h-8 px-2 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)]"
+              className="min-h-11 h-11 px-2 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
             >
               <option value={10}>10 / halaman</option>
               <option value={50}>50 / halaman</option>

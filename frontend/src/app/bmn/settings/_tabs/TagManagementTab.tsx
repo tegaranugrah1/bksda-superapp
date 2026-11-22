@@ -13,7 +13,7 @@ import {
   Search,
   Loader2,
   Package,
-  Sparkles,
+  Tags,
   Check,
   ChevronDown,
   ChevronRight,
@@ -273,7 +273,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
     <div className="space-y-6">
       {/* Quick Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between gap-3">
+        <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
               Total Tag
@@ -290,7 +290,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
           </div>
         </div>
 
-        <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between gap-3">
+        <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between gap-3">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
               Asosiasi Aset Terpasang
@@ -307,7 +307,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
           </div>
         </div>
 
-        <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between gap-3 sm:col-span-2 lg:col-span-1">
+        <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between gap-3 sm:col-span-2 lg:col-span-1">
           <div className="min-w-0">
             <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
               Hierarki Main &amp; Sub Tag
@@ -317,7 +317,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
             </p>
           </div>
           <div className="w-12 h-12 shrink-0 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] flex items-center justify-center">
-            <Sparkles className="w-6 h-6" />
+            <Tags className="w-6 h-6" />
           </div>
         </div>
       </div>
@@ -330,12 +330,12 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
             type="text"
             placeholder="Cari nama atau deskripsi tag..."
             aria-label="Cari tag"
-                  value={tagSearch}
+            value={tagSearch}
             onChange={(e) => {
               setTagSearch(e.target.value);
               setTagPage(1);
             }}
-            className="w-full pl-9 pr-4 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm"
+            className="w-full min-h-11 pl-9 pr-4 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm"
           />
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -345,7 +345,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
               variant="outline"
               size="sm"
               onClick={collapsedMainTagIds.size > 0 ? expandAllMainTags : collapseAllMainTags}
-              className="rounded-lg gap-2 text-xs h-9"
+              className="rounded-lg gap-2 text-xs min-h-11 h-11"
               title={collapsedMainTagIds.size > 0 ? "Tampilkan seluruh sub-tag" : "Sembunyikan seluruh sub-tag"}
             >
               {collapsedMainTagIds.size > 0 ? (
@@ -363,7 +363,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
             <Button
               onClick={handleOpenCreateTag}
               size="sm"
-              className="rounded-lg gap-2 text-xs h-9"
+              className="rounded-lg gap-2 text-xs min-h-11 h-11"
             >
               <Plus className="w-4 h-4" /> Tambah Tag Baru
             </Button>
@@ -372,7 +372,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
       </div>
 
       {/* Tags Table */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className={`${totalTagItems > 0 ? "bmn-wide-table" : ""} w-full text-left`}>
             <thead className={totalTagItems > 0 ? "" : "hidden sm:table-header-group"}>
@@ -464,8 +464,9 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
                               <button
                                 type="button"
                                 aria-expanded={!isCollapsed}
+                                aria-label={isCollapsed ? `Rentangkan ${tag.sub_tags_count} sub-tag untuk ${tag.label}` : `Ciutkan ${tag.sub_tags_count} sub-tag untuk ${tag.label}`}
                                 onClick={() => toggleCollapseMainTag(tag.id)}
-                                className="p-1 -ml-1 rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] transition-colors shrink-0"
+                                className="min-h-11 min-w-11 flex items-center justify-center p-2 -ml-2 rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] transition-colors shrink-0"
                                 title={isCollapsed ? `Rentangkan ${tag.sub_tags_count} sub-tag` : `Ciutkan ${tag.sub_tags_count} sub-tag`}
                               >
                                 {isCollapsed ? (
@@ -559,21 +560,29 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
                         <td className="px-4 py-3 text-center">
                           <div className="flex items-center justify-center gap-1">
                             <button
+                              type="button"
                               onClick={() => handleOpenEditTag(tag)}
+                              aria-label={`Edit Tag ${tag.label}`}
                               title="Edit Tag"
-                              className="bmn-icon-action p-2 rounded-lg"
+                              className="bmn-icon-action min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg"
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
                             <button
+                              type="button"
                               disabled={tags.some((item) => item.parent_id === tag.id) || (tag.sub_tags_count || 0) > 0}
                               onClick={() => handleDeleteTag(tag)}
+                              aria-label={
+                                (tag.sub_tags_count || 0) > 0
+                                  ? `Tidak dapat menghapus Main Tag ${tag.label} karena masih memiliki sub-tag`
+                                  : `Hapus Tag ${tag.label}`
+                              }
                               title={
                                 (tag.sub_tags_count || 0) > 0
                                   ? "Hapus sub-tag terlebih dahulu sebelum menghapus Main Tag ini"
                                   : "Hapus Tag"
                               }
-                              className="p-2 rounded-lg bmn-icon-danger transition-colors"
+                              className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg bmn-icon-danger transition-colors"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -601,7 +610,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
 
       {/* DIALOG: CREATE / EDIT TAG */}
       <Dialog open={isTagFormOpen} onOpenChange={setIsTagFormOpen}>
-        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); formTrigger.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-3xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800 max-h-[90dvh] overflow-y-auto">
+        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); formTrigger.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-2xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800 max-h-[90dvh] overflow-y-auto">
           <form onSubmit={handleSubmitTag}>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-xl font-bold">
@@ -694,7 +703,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
                         <option value="" disabled>-- Pilih Main Tag Induk --</option>
                         {availableParentTags.map((p) => (
                           <option key={p.id} value={p.id}>
-                            {p.label} {p.description ? `— ${p.description}` : ""}
+                            {p.label} {p.description ? `- ${p.description}` : ""}
                           </option>
                         ))}
                       </select>

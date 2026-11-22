@@ -30,14 +30,12 @@ export default function BmnMaintenancePage() {
 
   return (
     <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 sm:p-6 space-y-6 text-[var(--ds-fg)] ">
-      {/* 1. Unified Clean Enterprise Header Bar */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-4">
           <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
             <Wrench className="w-5 h-5" />
           </div>
           <div>
-
             <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
               Pemeliharaan Aset
             </h1>
@@ -48,7 +46,7 @@ export default function BmnMaintenancePage() {
         </div>
       </div>
 
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className={`${response?.data?.length ? "bmn-wide-table" : ""} w-full text-left`}>
             <thead>

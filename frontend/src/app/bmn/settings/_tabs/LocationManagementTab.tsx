@@ -280,19 +280,20 @@ export function LocationManagementTab({
   return (
     <div className="space-y-4">
       {/* Toolbar */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-3">
         <div className="flex flex-col sm:flex-row sm:items-center gap-3 flex-1">
           <div className="relative flex-1 max-w-md">
             <Search className="w-4 h-4 text-[var(--ds-fg-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
             <input
               type="text"
+              aria-label="Cari lokasi"
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
                 setPage(1);
               }}
               placeholder="Cari seksi, ruangan, resor, atau kode..."
-              className="w-full h-9 pl-9 pr-3 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-xs text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-solid)]/30"
+              className="w-full min-h-11 h-11 pl-9 pr-3 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-xs text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)]"
             />
           </div>
 
@@ -304,7 +305,7 @@ export function LocationManagementTab({
                 setUnitFilter(e.target.value);
                 setPage(1);
               }}
-              className="h-9 px-3 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-xs text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-solid)]/30"
+              className="min-h-11 h-11 px-3 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-xs text-[var(--ds-fg)]"
             >
               <option value="all">Semua Unit Induk</option>
               {parentUnits.map((p) => (
@@ -345,7 +346,7 @@ export function LocationManagementTab({
       </div>
 
       {/* Hierarchical Table */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
         {isLoading ? (
           <div className="p-10 text-center text-xs text-[var(--ds-fg-muted)] flex items-center justify-center gap-2">
             <Loader2 className="w-4 h-4 animate-spin" />
@@ -490,11 +491,12 @@ export function LocationManagementTab({
                                 type="button"
                                 variant="ghost"
                                 size="sm"
+                                aria-label={`Tambah sub lokasi di bawah ${loc.name}`}
                                 title="Tambah ruangan/resor di bawah unit ini"
                                 onClick={() =>
                                   openCreateModal(loc.location_type === "seksi" ? "resor" : "room", loc.id)
                                 }
-                                className="h-7 px-2 rounded-lg text-xs text-[var(--ds-accent-fg)]"
+                                className="min-h-11 px-3 rounded-lg text-xs text-[var(--ds-accent-fg)]"
                               >
                                 <Plus className="w-4 h-4 mr-1" />
                                 Sub
@@ -505,9 +507,10 @@ export function LocationManagementTab({
                                 type="button"
                                 variant="ghost"
                                 size="sm"
+                                aria-label={`Edit lokasi ${loc.name}`}
                                 title="Edit lokasi"
                                 onClick={() => openEditModal(loc)}
-                                className="h-7 w-7 p-0 rounded-lg"
+                                className="min-h-11 min-w-11 p-2 rounded-lg"
                               >
                                 <Pencil className="w-4 h-4" />
                               </Button>
@@ -518,9 +521,10 @@ export function LocationManagementTab({
                                 variant="ghost"
                                 size="sm"
                                 disabled={Boolean(blockedReason)}
+                                aria-label={blockedReason || `Hapus lokasi ${loc.name}`}
                                 title={blockedReason || "Hapus lokasi"}
                                 onClick={() => handleDelete(loc)}
-                                className="h-7 w-7 p-0 rounded-lg text-[var(--ds-status-danger-fg)] disabled:opacity-40"
+                                className="min-h-11 min-w-11 p-2 rounded-lg text-[var(--ds-status-danger-fg)] disabled:opacity-40"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </Button>
@@ -553,7 +557,7 @@ export function LocationManagementTab({
       {/* Create / Edit Modal */}
       <Dialog open={modalOpen} onOpenChange={setModalOpen}>
         <DialogContent
-          className="sm:max-w-lg rounded-3xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800"
+          className="sm:max-w-lg rounded-2xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800"
           onCloseAutoFocus={(e) => {
             e.preventDefault();
             returnFocusRef.current?.focus();

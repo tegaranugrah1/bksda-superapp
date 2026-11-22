@@ -45,7 +45,7 @@ export function RecentDocumentTable<T extends RecentDocumentItem>({
   onDelete,
 }: RecentDocumentTableProps<T>) {
   return (
-    <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+    <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
       {(title || loading) && (
         <div className="mb-4 flex items-center justify-between">
           <div>

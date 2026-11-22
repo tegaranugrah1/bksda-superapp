@@ -5,10 +5,10 @@ import { cn } from "@/lib/utils";
 
 export function DetailSection({ title, icon, children }: { title: string; icon: React.ReactNode; children: React.ReactNode }) {
   return (
-    <div className="bg-[var(--ds-surface)] rounded-3xl shadow-xs border border-slate-200/80 dark:border-zinc-800 overflow-hidden">
+    <div className="bg-[var(--ds-surface)] rounded-2xl shadow-xs border border-slate-200/80 dark:border-zinc-800 overflow-hidden">
       <div className="px-4 py-3 border-b border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30 flex items-center gap-3">
         <span className="p-2 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]">{icon}</span>
-        <h3 className="text-xs font-bold text-[var(--ds-fg)] uppercase tracking-wider">{title}</h3>
+        <h2 className="text-xs font-bold text-[var(--ds-fg)] uppercase tracking-wider">{title}</h2>
       </div>
       <div className="divide-y divide-slate-200/70 dark:divide-zinc-800">{children}</div>
     </div>
@@ -59,7 +59,7 @@ export function FormInputRow({
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder || `Isi ${label}...`}
-          className="w-full h-8 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)] outline-none"
+          className="w-full min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
         />
         {badge}
       </div>
@@ -95,7 +95,7 @@ export function FormSelectRow({
           aria-label={label}
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full h-8 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)] outline-none"
+          className="w-full min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
         >
           <option value="">{placeholder}</option>
           {options.map((opt) => (
@@ -129,7 +129,7 @@ export function FormCurrencyRow({
     <div className="flex items-center hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors duration-150">
       <div className="w-2/5 px-3 sm:px-5 py-3 text-xs font-semibold text-[var(--ds-fg-muted)]">{label}</div>
       <div className="w-3/5 min-w-0 break-words px-3 sm:px-5 py-2">
-        <div className="flex items-center h-8 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] bmn-currency-field">
+        <div className="flex items-center min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] bmn-currency-field focus-within:outline-2 focus-within:outline-[var(--ds-accent-fg)] focus-within:outline-offset-2">
           <span className="text-xs text-[var(--ds-fg-muted)] mr-2 font-medium">Rp</span>
           <input
             aria-label={label}
@@ -175,7 +175,7 @@ export function FormEmployeeRow({
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Pilih atau ketik nama pegawai..."
-          className="w-full h-8 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)] outline-none"
+          className="w-full min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
         />
         <datalist id={datalistId}>
           {employees.map((emp) => (

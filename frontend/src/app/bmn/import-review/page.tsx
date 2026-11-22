@@ -100,7 +100,7 @@ export default function ImportReviewPage() {
       </div>
 
       {canUpload ? (
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
         <h2 className="text-sm font-semibold text-[var(--ds-fg)] mb-4 flex items-center gap-2">
           <Upload className="w-4 h-4 text-[var(--ds-accent-fg)]" />
           Upload File Baru
@@ -115,7 +115,7 @@ export default function ImportReviewPage() {
               className="border-slate-200/80 dark:border-zinc-800 rounded-lg file:text-[var(--ds-accent-fg)] file:font-semibold"
             />
             <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-              Format: .xlsx / .xls / .csv — Maks 20MB. Kolom wajib: kode_barang, nup, nama_barang.
+              Format: .xlsx / .xls / .csv - Maks 20MB. Kolom wajib: kode_barang, nup, nama_barang.
             </p>
           </div>
           <Button
@@ -132,7 +132,7 @@ export default function ImportReviewPage() {
         </div>
       </div>
       ) : (
-        <div className="rounded-3xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-4 text-[var(--ds-status-warning-fg)]">
+        <div className="rounded-2xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-4 text-[var(--ds-status-warning-fg)]">
           <div className="flex items-start gap-3">
             <ShieldAlert className="mt-1 h-5 w-5 shrink-0" />
             <div>
@@ -146,7 +146,7 @@ export default function ImportReviewPage() {
       )}
 
       {/* Batch History */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
         <h2 className="text-sm font-semibold text-[var(--ds-fg)] mb-4 flex items-center gap-2">
           <FileSpreadsheet className="w-4 h-4 text-[var(--ds-accent-fg)]" />
           Riwayat Import

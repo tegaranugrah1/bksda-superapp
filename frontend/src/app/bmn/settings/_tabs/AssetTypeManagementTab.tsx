@@ -177,7 +177,7 @@ export function AssetTypeManagementTab({
     <div className="space-y-6">
       {/* Quick Metrics */}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
+        <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
               Total Jenis BMN
@@ -191,7 +191,7 @@ export function AssetTypeManagementTab({
           </div>
         </div>
 
-        <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
+        <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
           <div>
             <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
               Kategori Form Aset
@@ -205,7 +205,7 @@ export function AssetTypeManagementTab({
           </div>
         </div>
 
-        <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between sm:col-span-2 lg:col-span-1">
+        <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between sm:col-span-2 lg:col-span-1">
           <div>
             <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
               Aset Terklasifikasi
@@ -229,22 +229,22 @@ export function AssetTypeManagementTab({
               type="text"
               placeholder="Cari nama jenis BMN atau deskripsi..."
               aria-label="Cari jenis BMN"
-                  value={typeSearch}
+              value={typeSearch}
               onChange={(e) => {
                 setTypeSearch(e.target.value);
                 setTypePage(1);
               }}
-              className="w-full pl-9 pr-4 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm"
+              className="w-full min-h-11 pl-9 pr-4 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm"
             />
           </div>
           <select
             aria-label="Filter Kategori Form"
-                  value={categoryModeFilter}
+            value={categoryModeFilter}
             onChange={(e) => {
               setCategoryModeFilter(e.target.value);
               setTypePage(1);
             }}
-            className="h-9 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg-secondary)]"
+            className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg-secondary)]"
           >
             <option value="Semua">Semua Kategori Form</option>
             <option value="kendaraan">Kendaraan</option>
@@ -257,7 +257,7 @@ export function AssetTypeManagementTab({
           <Button
             onClick={handleOpenCreateType}
             size="sm"
-            className="rounded-lg gap-2 text-xs shrink-0"
+            className="min-h-11 rounded-lg gap-2 text-xs shrink-0"
           >
             <Plus className="w-4 h-4" /> Tambah Jenis BMN
           </Button>
@@ -265,7 +265,7 @@ export function AssetTypeManagementTab({
       </div>
 
       {/* Asset Types Table */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className={`${totalTypeItems > 0 ? "bmn-wide-table" : ""} w-full text-left`}>
             <thead className={totalTypeItems > 0 ? "" : "hidden sm:table-header-group"}>
@@ -344,7 +344,7 @@ export function AssetTypeManagementTab({
                     </td>
                     <td className="px-4 py-3">
                       <p className="text-xs text-[var(--ds-fg-muted)] max-w-sm truncate">
-                        {t.description || "—"}
+                        {t.description || "-"}
                       </p>
                     </td>
                     <td className="px-4 py-3 text-center">
@@ -363,22 +363,30 @@ export function AssetTypeManagementTab({
                       <td className="px-4 py-3 text-center">
                         <div className="flex items-center justify-center gap-1">
                           <button
+                            type="button"
                             onClick={() => handleOpenEditType(t)}
+                            aria-label={`Edit Jenis BMN ${t.name}`}
                             title="Edit Jenis BMN"
-                            className="bmn-icon-action p-2 rounded-lg"
+                            className="bmn-icon-action min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
                           <button
+                            type="button"
                             disabled={(t.assets_count || 0) > 0}
                             onClick={() => handleDeleteType(t)}
+                            aria-label={
+                              (t.assets_count || 0) > 0
+                                ? `Tidak dapat menghapus ${t.name} (${t.assets_count} aset terkait)`
+                                : `Hapus Jenis BMN ${t.name}`
+                            }
                             title={
                               (t.assets_count || 0) > 0
                                 ? `Tidak dapat dihapus (${t.assets_count} aset terkait)`
                                 : "Hapus Jenis BMN"
                             }
                             className={cn(
-                              "bmn-icon-danger p-2 rounded-lg",
+                              "bmn-icon-danger min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg",
                               (t.assets_count || 0) > 0
                                 ? "text-[var(--ds-fg-muted)] cursor-not-allowed"
                                 : "bmn-icon-danger"
@@ -409,7 +417,7 @@ export function AssetTypeManagementTab({
 
       {/* DIALOG: CREATE / EDIT JENIS BMN */}
       <Dialog open={isTypeFormOpen} onOpenChange={setIsTypeFormOpen}>
-        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); formTrigger.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-3xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800 max-h-[90dvh] overflow-y-auto">
+        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); formTrigger.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover sm:max-w-md rounded-2xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800 max-h-[90dvh] overflow-y-auto">
           <form onSubmit={handleSubmitType}>
             <DialogHeader>
               <DialogTitle className="flex items-center gap-2 text-xl font-bold">

@@ -127,7 +127,7 @@ export default function BmnAuctionBatchesListPage() {
   return (
     <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-6 space-y-6">
       {/* Enterprise Header Card */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 md:px-6 md:py-4 rounded-3xl shadow-xs">
+      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 md:px-6 md:py-4 rounded-2xl shadow-xs">
         <div className="flex items-center gap-4">
           <div className="p-3 bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] rounded-lg border border-[var(--ds-accent-soft-border)] shadow-xs">
             <Layers className="w-6 h-6" />
@@ -147,7 +147,7 @@ export default function BmnAuctionBatchesListPage() {
           </div>
         </div>
         {canCreate && (
-          <Button asChild className="w-full sm:w-auto bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold flex items-center justify-center gap-2 rounded-lg transition-colors duration-150 ease-out min-h-[40px] shadow-xs"><Link href="/bmn/auction-candidates">
+          <Button asChild className="w-full sm:w-auto bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold flex items-center justify-center gap-2 rounded-lg transition-colors duration-150 ease-out min-h-11 shadow-xs"><Link href="/bmn/auction-candidates">
               <Plus className="h-4 w-4" />
               Buat Paket Baru
             </Link></Button>
@@ -155,7 +155,7 @@ export default function BmnAuctionBatchesListPage() {
       </div>
 
       {/* Filters and Search */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <form onSubmit={handleSearchSubmit} className="flex flex-col sm:flex-row gap-3">
           <div className="relative flex-1">
             <Search className="absolute top-1/2 -translate-y-1/2 left-3 h-4 w-4 text-[var(--ds-fg-muted)]" />
@@ -173,7 +173,7 @@ export default function BmnAuctionBatchesListPage() {
               aria-label="Status paket lelang"
               value={statusFilter}
               onChange={handleStatusFilterChange}
-              className="h-9 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-sm text-[var(--ds-fg-secondary)] outline-none focus:ring-1 focus:ring-[var(--ds-accent-soft-border)] min-w-44"
+              className="min-h-11 h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-sm text-[var(--ds-fg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 min-w-44"
             >
               <option value="">Semua Status</option>
               <option value="DRAFT">Draft</option>
@@ -186,7 +186,7 @@ export default function BmnAuctionBatchesListPage() {
             <Button
               type="submit"
               variant="outline"
-              className="rounded-lg flex items-center gap-2 h-9"
+              className="rounded-lg flex items-center gap-2 min-h-11 h-11"
               disabled={isLoading || isFetching}
             >
               {isFetching ? <Loader2 className="h-4 w-4 animate-spin text-[var(--ds-accent-fg)]" /> : "Filter"}
@@ -196,7 +196,7 @@ export default function BmnAuctionBatchesListPage() {
       </div>
 
       {/* Batches Table */}
-      <div className="overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
         <div className="overflow-x-auto">
           <table className={`${batches.length ? "bmn-wide-table" : ""} w-full text-left border-collapse`}>
             <thead className={batches.length ? "" : "hidden sm:table-header-group"}>
@@ -318,7 +318,7 @@ export default function BmnAuctionBatchesListPage() {
                         <Button asChild
                             variant="ghost"
                             size="sm"
-                            className="text-[var(--ds-accent-fg)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] rounded-lg text-xs font-semibold flex items-center gap-2 min-h-[36px] px-3"
+                            className="text-[var(--ds-accent-fg)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] rounded-lg text-xs font-semibold flex items-center gap-2 min-h-11 px-3"
                           ><Link href={`/bmn/auction-batches/${batch.id}`}>
                             <Eye className="h-4 w-4" />
                             Lihat

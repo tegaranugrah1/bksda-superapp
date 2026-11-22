@@ -216,7 +216,7 @@ export default function BmnReportsPage() {
 
           {activeTab === "documents" && (
             <section className="grid grid-cols-1 xl:grid-cols-[280px_minmax(0,1fr)] gap-6">
-              <aside className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+              <aside className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
                 <div className="px-2 pb-3">
                   <p className="text-xs font-bold uppercase tracking-wide text-[var(--ds-fg-muted)]">Jenis Dokumen</p>
                 </div>
@@ -258,7 +258,7 @@ export default function BmnReportsPage() {
 
               <div className="space-y-6">
                 {editingDocument && (
-                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-4 shadow-xs">
+                  <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-4 shadow-xs">
                     <div className="flex items-center gap-3">
                       <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-lg bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)]">
                         <FileText className="h-5 w-5" />

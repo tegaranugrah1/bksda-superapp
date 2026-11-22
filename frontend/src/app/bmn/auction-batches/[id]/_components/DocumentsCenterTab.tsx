@@ -293,7 +293,7 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
 
   if (error || !context) {
     return (
-      <div className="flex h-60 flex-col items-center justify-center space-y-2 text-center p-4 bg-[var(--ds-status-danger-bg)] rounded-3xl border border-[var(--ds-status-danger-border)]">
+      <div className="flex h-60 flex-col items-center justify-center space-y-2 text-center p-4 bg-[var(--ds-status-danger-bg)] rounded-2xl border border-[var(--ds-status-danger-border)]">
         <AlertTriangle className="h-8 w-8 text-[var(--ds-status-danger-fg)]" />
         <h3 className="font-bold text-xs text-[var(--ds-fg)]">Gagal Memuat Dokumen</h3>
         <p className="text-xs text-[var(--ds-fg-muted)]">
@@ -307,7 +307,7 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
   // Check Schema Version
   if (context.metadata_schema_version && ![1, 2].includes(context.metadata_schema_version)) {
     return (
-      <div className="flex h-60 flex-col items-center justify-center space-y-2 text-center p-4 bg-[var(--ds-status-warning-bg)] rounded-3xl border border-[var(--ds-status-warning-border)]">
+      <div className="flex h-60 flex-col items-center justify-center space-y-2 text-center p-4 bg-[var(--ds-status-warning-bg)] rounded-2xl border border-[var(--ds-status-warning-border)]">
         <AlertTriangle className="h-8 w-8 text-[var(--ds-status-warning-fg)]" />
         <h3 className="font-bold text-xs text-[var(--ds-fg)]">Skema Metadata Tidak Didukung</h3>
         <p className="text-xs text-[var(--ds-fg-muted)] max-w-md tabular-nums">
@@ -503,7 +503,7 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
     const valuationItems = checklist.sections?.find((section) => section.key === "valuation")?.items ?? [];
     return (
       <div className="space-y-6">
-        <div className="rounded-3xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-4 text-[var(--ds-status-warning-fg)] shadow-xs">
+        <div className="rounded-2xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-4 text-[var(--ds-status-warning-fg)] shadow-xs">
           <div className="flex items-start gap-3">
             <AlertTriangle className="mt-1 h-5 w-5 shrink-0 text-[var(--ds-status-warning-fg)]" />
             <div>
@@ -514,7 +514,7 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
             </div>
           </div>
         </div>
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
           <h3 className="text-sm font-bold text-[var(--ds-fg)]">Checklist nilai taksiran</h3>
           <div className="mt-4 space-y-2">
             {valuationItems.map((item) => (
@@ -531,7 +531,7 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
 
   return (
     <div className="space-y-6">
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-2xl shadow-xs">
         <h2 className="text-sm font-bold text-[var(--ds-fg)]">
           {phaseTitle}
         </h2>
@@ -540,7 +540,7 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
         </p>
       </div>
 
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div className="grid gap-4 lg:grid-cols-[minmax(0,1fr)_minmax(320px,420px)] lg:items-start">
           <div>
             <p className="text-xs font-bold uppercase text-[var(--ds-fg-muted)]">Penandatangan & Panitia Dokumen</p>
@@ -574,7 +574,7 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
                 <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 text-[var(--ds-fg-muted)]" />
               </Button>
             </PopoverTrigger>
-            <PopoverContent data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[min(560px,calc(100vw-2rem))] p-0 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-lg" align="end">
+            <PopoverContent data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[min(560px,calc(100vw-2rem))] p-0 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg" align="end">
               <div className="border-b border-slate-200/70 dark:border-zinc-800 px-3 py-2">
                 <div className="flex items-center gap-2">
                   <Search className="h-4 w-4 shrink-0 text-[var(--ds-fg-muted)]" />
@@ -676,7 +676,7 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
               return (
                 <div
                   key={workflowKey}
-                  className="flex flex-col justify-between rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs"
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs"
                 >
                   <div>
                     <div className="flex flex-wrap items-center gap-2">

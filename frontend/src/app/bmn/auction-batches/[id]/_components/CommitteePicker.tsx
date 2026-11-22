@@ -87,7 +87,7 @@ export function CommitteePicker({
               <ChevronsUpDown className="h-4 w-4" />
             </Button>
           </PopoverTrigger>
-          <PopoverContent data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[min(620px,calc(100vw-2rem))] p-0 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-lg" align="end">
+          <PopoverContent data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[min(620px,calc(100vw-2rem))] p-0 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg" align="end">
             <div className="border-b border-slate-200/70 dark:border-zinc-800 px-3 py-2">
               <div className="flex items-center gap-2">
                 <Search className="h-4 w-4 shrink-0 text-[var(--ds-fg-muted)]" />

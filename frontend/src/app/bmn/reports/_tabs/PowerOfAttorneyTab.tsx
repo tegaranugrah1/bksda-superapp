@@ -435,7 +435,7 @@ export function PowerOfAttorneyTab({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div>
           <h2 className="text-sm font-bold text-[var(--ds-fg)]">Generate Surat Kuasa Kendaraan</h2>
           <p className="text-xs text-[var(--ds-fg-muted)] tabular-nums">
@@ -469,7 +469,7 @@ export function PowerOfAttorneyTab({
         </div>
       </div>
 
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-[var(--ds-fg)]">1. Pilih Penerima Kuasa (Pihak Kedua)</h3>
@@ -494,7 +494,7 @@ export function PowerOfAttorneyTab({
       </div>
 
       {!selectedEmployee ? (
-        <div className="rounded-3xl border border-dashed border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-8 text-center shadow-xs">
+        <div className="rounded-2xl border border-dashed border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-8 text-center shadow-xs">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]">
             <FileText className="w-6 h-6" />
           </div>
@@ -523,7 +523,7 @@ export function PowerOfAttorneyTab({
             onDelete={deletePowerOfAttorney}
           />
 
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-[var(--ds-fg)]">2. Pilih Kendaraan Kuasa</h3>
@@ -578,7 +578,7 @@ export function PowerOfAttorneyTab({
 
           <div className="grid grid-cols-1 2xl:grid-cols-[430px_minmax(0,1fr)] gap-6">
             <div className="space-y-4">
-              <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+              <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
                 <h3 className="mb-4 text-sm font-bold text-[var(--ds-fg)]">3. Detail Dokumen</h3>
                 <div className="space-y-3">
                   <div className="grid grid-cols-2 gap-3">
@@ -623,7 +623,7 @@ export function PowerOfAttorneyTab({
                 </div>
               </div>
 
-              <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+              <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
                 <h3 className="mb-4 text-sm font-bold text-[var(--ds-fg)]">4. Pihak Pertama (Pemberi Kuasa)</h3>
                 <div className="space-y-2">
                   <select
@@ -670,7 +670,7 @@ export function PowerOfAttorneyTab({
                 </div>
               </div>
 
-              <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+              <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
                 <h3 className="mb-4 text-sm font-bold text-[var(--ds-fg)]">5. Pihak Kedua (Penerima Kuasa)</h3>
                 <div className="space-y-2">
                   <input
@@ -715,7 +715,7 @@ export function PowerOfAttorneyTab({
               </div>
             </div>
 
-            <div className="min-w-0 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+            <div className="min-w-0 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-[var(--ds-fg)]">6. Preview Dokumen</h3>

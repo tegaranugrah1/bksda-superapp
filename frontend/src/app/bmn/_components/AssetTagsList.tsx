@@ -49,6 +49,7 @@ export function AssetTagsList({
           <PopoverTrigger asChild>
             <button
               type="button"
+              aria-label={`Lihat semua ${tags.length} tag`}
               title={`Lihat semua ${tags.length} tag`}
               className="inline-flex items-center px-2 py-1 rounded-full text-xs font-bold bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] border border-slate-200/80 dark:border-zinc-800 transition-colors cursor-pointer"
             >
@@ -57,7 +58,7 @@ export function AssetTagsList({
           </PopoverTrigger>
           <PopoverContent
             data-module="bmn"
-            className="bmn-assets-ui bmn-popover w-64 p-4 rounded-3xl shadow-lg border border-slate-200/80 dark:border-zinc-800"
+            className="bmn-assets-ui bmn-popover w-64 p-4 rounded-2xl shadow-lg border border-slate-200/80 dark:border-zinc-800"
             align="start"
           >
             <div className="flex items-center justify-between gap-2 text-xs font-bold text-[var(--ds-fg)] pb-2 border-b border-slate-200/70 dark:border-zinc-800 mb-3">

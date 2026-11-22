@@ -410,7 +410,7 @@ export function SkTimPenilaiDocument({
             PADA BALAI KONSERVASI SUMBER DAYA ALAM KALIMANTAN TIMUR
           </p>
 
-          {/* Susunan Tabel — 4 kolom */}
+          {/* Susunan Tabel - 4 kolom */}
           <table className="sktp-tabel" style={{ width: "100%", borderCollapse: "collapse", marginTop: "2rem", fontSize: "10pt" }}>
             <thead>
               <tr>

@@ -269,7 +269,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
     return (
       <div data-module="bmn" className="bmn-assets-ui bmn-detail-ui p-8 text-center max-w-md mx-auto mt-12">
         <Package className="w-12 h-12 mx-auto mb-3 text-[var(--ds-fg-muted)]" />
-        <h3 className="text-sm font-bold text-[var(--ds-fg)] mb-1">Aset tidak ditemukan</h3>
+        <h1 className="text-sm font-bold text-[var(--ds-fg)] mb-1">Aset tidak ditemukan</h1>
         <p className="text-xs text-[var(--ds-fg-muted)] mb-4">Aset mungkin telah dipindahkan atau dihapus dari sistem.</p>
         <Button asChild variant="outline" size="sm" className="rounded-lg gap-2"><Link href="/bmn/assets"><ArrowLeft className="w-4 h-4" /> Kembali ke Katalog</Link></Button>
       </div>
@@ -358,13 +358,14 @@ function AssetDetail({ assetId }: { assetId: string }) {
   return (
     <div data-module="bmn" className="bmn-assets-ui bmn-detail-ui min-h-screen bg-[var(--ds-canvas)]">
       {/* ==================== TOP OPERATIONAL COCKPIT BAR ==================== */}
-      <header className="sticky top-0 z-30 bg-[var(--ds-surface)] backdrop-blur-md px-4 sm:px-6 py-4 flex items-center justify-between border-b border-slate-200/70 dark:border-zinc-800 shadow-xs">
+      <header className="sticky top-0 z-30 bg-[var(--ds-surface)] px-4 sm:px-6 py-4 flex items-center justify-between border-b border-slate-200/70 dark:border-zinc-800 shadow-xs">
         {/* Navigation & Breadcrumbs */}
         <div className="flex items-center gap-2 sm:gap-3 text-xs flex-wrap min-w-0">
           <button
+            type="button"
             aria-label="Kembali ke Data Aset"
             onClick={() => router.back()}
-            className="inline-flex items-center gap-2 font-semibold text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors shrink-0"
+            className="min-h-11 px-2 inline-flex items-center gap-2 font-semibold text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors shrink-0 rounded-lg"
           >
             <ArrowLeft className="w-4 h-4" />
             <span className="hidden sm:inline">Kembali</span>
@@ -387,8 +388,9 @@ function AssetDetail({ assetId }: { assetId: string }) {
         <div className="flex items-center gap-2">
           {canWrite && !isEditMode && (
             <button
+              type="button"
               onClick={startEditMode}
-              className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 shadow-xs bmn-button bmn-primary"
+              className="min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 shadow-xs bmn-button bmn-primary"
             >
               <Pencil className="w-4 h-4" />
               <span>Edit Aset</span>
@@ -398,17 +400,19 @@ function AssetDetail({ assetId }: { assetId: string }) {
           {canWrite && isEditMode && (
             <>
               <button
+                type="button"
                 onClick={handleCancelEdit}
                 disabled={isSaving}
-                className="bmn-button bmn-secondary inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:bg-[var(--ds-surface-muted)] disabled:opacity-50"
+                className="bmn-button bmn-secondary min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:bg-[var(--ds-surface-muted)] disabled:opacity-50"
               >
                 <X className="w-4 h-4" />
                 <span>Batal</span>
               </button>
               <button
+                type="button"
                 onClick={handleSaveAll}
                 disabled={isSaving}
-                className="inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 shadow-xs bmn-button bmn-primary disabled:opacity-50"
+                className="min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 shadow-xs bmn-button bmn-primary disabled:opacity-50"
               >
                 {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
                 <span>Simpan Perubahan</span>
@@ -419,11 +423,11 @@ function AssetDetail({ assetId }: { assetId: string }) {
       </header>
 
       {/* ==================== MAIN WORKSPACE ==================== */}
-      <main className={cn("p-4 sm:p-6 max-w-7xl mx-auto w-full flex flex-col gap-6", isEditMode && "max-sm:pb-24")}>
+      <div className={cn("p-4 sm:p-6 max-w-7xl mx-auto w-full flex flex-col gap-6", isEditMode && "max-sm:pb-24")}>
         {/* ==================== SECTION 1: EXECUTIVE OPERATIONS COCKPIT (BENTO MATRIX) ==================== */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {/* TILE 1: Primary Geotag Visual Hero Box (Col 5) */}
-          <div className="lg:col-span-5 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 flex flex-col justify-between shadow-xs">
+          <div className="lg:col-span-5 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 flex flex-col justify-between shadow-xs">
             {heroDisplayUrl && !failedHeroUrls.includes(heroDisplayUrl) ? (
               <div className="relative rounded-lg overflow-hidden border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] flex-1 min-h-[360px] flex flex-col justify-between">
                 {/* Asset Hero Image */}
@@ -446,8 +450,10 @@ function AssetDetail({ assetId }: { assetId: string }) {
                   </span>
 
                   <button
+                    type="button"
+                    aria-label="Perbesar Tampilan Foto"
                     onClick={() => heroPhotoCandidate && galleryRef.current?.openLightbox(heroPhotoCandidate.key)}
-                    className="bmn-button bmn-secondary w-9 h-9 rounded-lg flex items-center justify-center transition-colors duration-150"
+                    className="bmn-button bmn-secondary min-h-11 min-w-11 rounded-lg flex items-center justify-center transition-colors duration-150"
                     title="Perbesar Tampilan Foto"
                   >
                     <Maximize2 className="w-4 h-4" />
@@ -470,7 +476,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
                           })}`
                         : "Belum diverifikasi BMN"}
                     </span>
-                    <span className="font-mono text-xs bg-[var(--ds-surface-muted)] px-2 py-1 rounded-full backdrop-blur-xs tabular-nums">
+                    <span className="font-mono text-xs bg-[var(--ds-surface-muted)] px-2 py-1 rounded-full tabular-nums">
                       KD: {asset.kode_barang}
                     </span>
                   </div>
@@ -482,7 +488,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
                 <div className="w-14 h-14 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] flex items-center justify-center mb-3">
                   <Camera className="w-7 h-7" />
                 </div>
-                <h4 className="text-sm font-bold text-[var(--ds-fg)]">{geotagKnownMissing || failedHeroUrls.length ? "Foto tidak dapat dimuat" : "Belum ada Foto Fisik"}</h4>
+                <h2 className="text-sm font-bold text-[var(--ds-fg)]">{geotagKnownMissing || failedHeroUrls.length ? "Foto tidak dapat dimuat" : "Belum ada Foto Fisik"}</h2>
                 <p className="text-xs text-[var(--ds-fg-muted)] mt-1 max-w-xs leading-relaxed">
                   {geotagKnownMissing || failedHeroUrls.length ? "Coba buka preview atau periksa foto pada dokumentasi di bawah." : "Foto fisik dan geotag belum diunggah untuk aset ini. Silakan unggah foto pada seksi dokumentasi di bawah."}
                 </p>
@@ -511,7 +517,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
           {/* TILE 2: Core Asset Identity & Metric Cluster (Col 7) */}
           <div className="lg:col-span-7 flex flex-col gap-4">
             {/* Sub-Tile 2A: Asset Title, Classification & Badges */}
-            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 flex flex-col justify-between flex-1 shadow-xs">
+            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 flex flex-col justify-between flex-1 shadow-xs">
               <div>
                 {/* Top Row: Code Badge, Status Flags */}
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
@@ -561,9 +567,9 @@ function AssetDetail({ assetId }: { assetId: string }) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-3 flex-wrap">
-                      <h2 className="text-2xl font-bold text-[var(--ds-fg)] tracking-tight leading-tight">
+                      <h1 className="text-2xl font-bold text-[var(--ds-fg)] tracking-tight leading-tight">
                         {asset.nama_barang}
-                      </h2>
+                      </h1>
                       {asset.jenis_bmn === "ALAT ANGKUTAN BERMOTOR" &&
                         currentData.no_polisi &&
                         currentData.no_polisi.trim() !== "" &&
@@ -611,7 +617,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
 
             {/* Sub-Tile 2B: Financial & Lifecycle Bento Matrix (3 Interconnected Metric Micro-Tiles) */}
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-              <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 flex flex-col justify-between shadow-xs">
+              <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 flex flex-col justify-between shadow-xs">
                 <div className="text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">
                   NILAI PEROLEHAN
                 </div>
@@ -621,7 +627,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
                 <div className="text-xs text-[var(--ds-fg-muted)]">Harga Awal Pengadaan</div>
               </div>
 
-              <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 flex flex-col justify-between shadow-xs">
+              <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 flex flex-col justify-between shadow-xs">
                 <div className="text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">
                   NILAI BUKU
                 </div>
@@ -631,7 +637,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
                 <div className="text-xs text-[var(--ds-fg-muted)]">Sisa Nilai Akuntansi</div>
               </div>
 
-              <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 flex flex-col justify-between shadow-xs">
+              <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 flex flex-col justify-between shadow-xs">
                 <div className="text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">
                   TAHUN PEROLEHAN
                 </div>
@@ -643,7 +649,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
             </div>
 
             {/* Sub-Tile 2C: Physical Location & Warehouse Custodian Bento Tile */}
-            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 flex items-center justify-between flex-wrap gap-3 shadow-xs">
+            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 flex items-center justify-between flex-wrap gap-3 shadow-xs">
               <div className="flex items-center gap-4">
                 <div className="w-10 h-10 rounded-lg bg-[var(--ds-surface-muted)] flex items-center justify-center text-[var(--ds-accent-fg)] shrink-0">
                   <Warehouse className="w-5 h-5" />
@@ -702,9 +708,9 @@ function AssetDetail({ assetId }: { assetId: string }) {
         />
 
         {/* ==================== SECTION 3: TECHNICAL & COMPLIANCE BENTO PANEL ==================== */}
-        <section className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 sm:p-6 shadow-xs">
+        <section className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 sm:p-6 shadow-xs">
           {/* Tab Navigation Bar with Sliding Indicator */}
-          <div role="tablist" aria-label="Informasi aset" className="flex items-center gap-2 border-b border-slate-200/70 dark:border-zinc-800 overflow-x-auto pb-3">
+          <div role="tablist" aria-label="Informasi aset" className="flex flex-wrap items-center gap-2 border-b border-slate-200/70 dark:border-zinc-800 pb-3">
             {tabs.map((tab) => {
               const isActive = activeTab === tab.key;
               return (
@@ -1184,7 +1190,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
             </AnimatePresence>
           </div>
         </section>
-      </main>
+      </div>
 
       {/* Dialog Atur Tag */}
       <TagAssignmentDialog
@@ -1209,18 +1215,20 @@ function AssetDetail({ assetId }: { assetId: string }) {
 
       {/* Sticky Mobile Edit Actions */}
       {canWrite && isEditMode && (
-        <div className="fixed bottom-0 left-0 right-0 z-40 sm:hidden bg-[var(--ds-surface)] backdrop-blur-md border-t border-slate-200/70 dark:border-zinc-800 p-3 flex items-center justify-between gap-3 shadow-lg">
+        <div className="fixed bottom-0 left-0 right-0 z-40 sm:hidden bg-[var(--ds-surface)] border-t border-slate-200/70 dark:border-zinc-800 p-3 flex items-center justify-between gap-3 shadow-lg">
           <button
+            type="button"
             onClick={handleCancelEdit}
             disabled={isSaving}
-            className="bmn-button bmn-secondary flex-1 py-2 rounded-lg text-xs font-semibold border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:bg-[var(--ds-secondary-hover)] disabled:opacity-50"
+            className="bmn-button bmn-secondary flex-1 min-h-11 py-2 rounded-lg text-xs font-semibold border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:bg-[var(--ds-secondary-hover)] disabled:opacity-50"
           >
             Batal
           </button>
           <button
+            type="button"
             onClick={handleSaveAll}
             disabled={isSaving}
-            className="flex-1 py-2 rounded-lg text-xs font-semibold bmn-button bmn-primary flex items-center justify-center gap-2 shadow-xs disabled:opacity-50"
+            className="flex-1 min-h-11 py-2 rounded-lg text-xs font-semibold bmn-button bmn-primary flex items-center justify-center gap-2 shadow-xs disabled:opacity-50"
           >
             {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
             Simpan Perubahan
@@ -1240,14 +1248,14 @@ function StnkCountdown({ tanggal, label }: { tanggal: string; label: string }) {
   if (diffDays < 0) {
     return (
       <span data-status="danger" className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold tabular-nums">
-        🚨 {label} expired {Math.abs(diffDays)} hari lalu
+        {label} expired {Math.abs(diffDays)} hari lalu
       </span>
     );
   }
   if (diffDays <= 30) {
     return (
       <span data-status="warning" className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-bold tabular-nums">
-        ⚠️ {diffDays} hari lagi
+        {diffDays} hari lagi
       </span>
     );
   }
@@ -1260,7 +1268,7 @@ function StnkCountdown({ tanggal, label }: { tanggal: string; label: string }) {
   }
   return (
     <span className="inline-flex items-center gap-1 px-2 py-1 rounded-full text-xs font-medium bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] tabular-nums">
-      ✓ {diffDays} hari lagi
+      {diffDays} hari lagi
     </span>
   );
 }
@@ -1288,7 +1296,7 @@ function HistoryTab({ updates, isEditMode }: { updates: HistoryUpdate[]; isEditM
       )}
 
       {updates.length === 0 ? (
-        <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-8 text-center">
+        <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-8 text-center">
           <History className="w-10 h-10 mx-auto mb-3 text-[var(--ds-fg-muted)]" />
           <p className="text-sm font-semibold text-[var(--ds-fg-muted)]">Belum ada riwayat perubahan data</p>
           <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
@@ -1296,13 +1304,13 @@ function HistoryTab({ updates, isEditMode }: { updates: HistoryUpdate[]; isEditM
           </p>
         </div>
       ) : (
-        <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+        <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
           <div className="px-4 py-3 border-b border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface-muted)] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <History className="w-4 h-4 text-[var(--ds-accent-fg)]" />
-              <h4 className="text-xs font-bold text-[var(--ds-fg)] uppercase tracking-wider">
+              <h2 className="text-xs font-bold text-[var(--ds-fg)] uppercase tracking-wider">
                 Riwayat Perubahan Data Aset (Asset Data Change History)
-              </h4>
+              </h2>
             </div>
             <span className="text-xs text-[var(--ds-fg-muted)] font-medium tabular-nums">{updates.length} log perubahan</span>
           </div>
@@ -1318,10 +1326,10 @@ function HistoryTab({ updates, isEditMode }: { updates: HistoryUpdate[]; isEditM
                       <span className="text-xs text-[var(--ds-fg-muted)]">oleh {update.author?.name || "System"}</span>
                     </div>
                     <div className="flex items-center gap-2 text-xs">
-                      <span className="text-[var(--ds-status-danger-fg)] line-through truncate max-w-[200px]">{update.old_value || "—"}</span>
+                      <span className="text-[var(--ds-status-danger-fg)] line-through truncate max-w-[200px]">{update.old_value || "-"}</span>
                       <span className="text-[var(--ds-fg-muted)]">→</span>
                       <span className="text-[var(--ds-accent-fg)] font-medium truncate max-w-[200px]">
-                        {update.new_value || "—"}
+                        {update.new_value || "-"}
                       </span>
                     </div>
                     {update.alasan_perubahan && (

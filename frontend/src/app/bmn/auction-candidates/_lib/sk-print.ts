@@ -323,7 +323,7 @@ export function runSkPagination(printWindow: Window, config: SkPaginationConfig)
 
     root.removeChild(mainDoc);
   } catch {
-    // Silently fail — print without continuation words
+    // Silently fail - print without continuation words
   }
   setTimeout(() => printWindow.print(), 300);
 }

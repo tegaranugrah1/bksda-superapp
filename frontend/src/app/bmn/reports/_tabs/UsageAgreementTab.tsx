@@ -359,7 +359,7 @@ export function UsageAgreementTab({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div>
           <h2 className="text-sm font-bold text-[var(--ds-fg)]">Generate BA Pemakaian BMN</h2>
           <p className="text-xs text-[var(--ds-fg-muted)] tabular-nums">
@@ -393,7 +393,7 @@ export function UsageAgreementTab({
         </div>
       </div>
 
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div className="mb-4 flex items-center justify-between gap-3">
           <div>
             <h3 className="text-sm font-bold text-[var(--ds-fg)]">1. Pilih Pegawai</h3>
@@ -418,7 +418,7 @@ export function UsageAgreementTab({
       </div>
 
       {!selectedEmployee ? (
-        <div className="rounded-3xl border border-dashed border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-8 text-center shadow-xs">
+        <div className="rounded-2xl border border-dashed border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-8 text-center shadow-xs">
           <div className="mx-auto mb-3 flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]">
             <Archive className="w-6 h-6" />
           </div>
@@ -447,7 +447,7 @@ export function UsageAgreementTab({
             onDelete={deleteHistoryAgreement}
           />
 
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <div className="mb-4 flex items-center justify-between">
               <div>
                 <h3 className="text-sm font-bold text-[var(--ds-fg)]">2. Pilih Aset Dipakai</h3>
@@ -484,7 +484,7 @@ export function UsageAgreementTab({
           </div>
 
           <div className="grid grid-cols-1 xl:grid-cols-[380px_minmax(0,1fr)] gap-6">
-            <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
               <h3 className="mb-4 text-sm font-bold text-[var(--ds-fg)]">3. Detail BA</h3>
               <div className="space-y-3">
                 <div className="grid grid-cols-2 gap-3">
@@ -570,7 +570,7 @@ export function UsageAgreementTab({
               </div>
             </div>
 
-            <div className="min-w-0 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+            <div className="min-w-0 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
               <div className="mb-4 flex items-center justify-between">
                 <div>
                   <h3 className="text-sm font-bold text-[var(--ds-fg)]">4. Preview Dokumen</h3>

@@ -236,7 +236,7 @@ export function AssetCatalogModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[96vw] max-w-full sm:max-w-[95vw] md:max-w-[92vw] lg:max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[92vh] max-h-[92vh] p-0 flex flex-col bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-lg">
+      <DialogContent data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[96vw] max-w-full sm:max-w-[95vw] md:max-w-[92vw] lg:max-w-6xl xl:max-w-7xl 2xl:max-w-[1440px] h-[92vh] max-h-[92vh] p-0 flex flex-col bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-lg">
         {/* Modal Header */}
         <DialogHeader className="px-6 py-4 border-b border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface-muted)] shrink-0">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
@@ -451,7 +451,7 @@ export function AssetCatalogModal({
                     <div className="p-3 flex-1 flex flex-col justify-between">
                       <div className="min-w-0">
                         <div className="mb-1">
-                          <h4
+                          <h3
                             className={cn(
                               "text-xs sm:text-sm font-bold line-clamp-1 leading-snug",
                               isSelected ? "text-[var(--ds-accent-fg)]" : "text-[var(--ds-fg)]"
@@ -459,7 +459,7 @@ export function AssetCatalogModal({
                             title={asset.nama_barang}
                           >
                             {asset.nama_barang}
-                          </h4>
+                          </h3>
                         </div>
                         {formatMerkTipe(asset.merk, asset.tipe, asset.merk_tipe) && (
                           <p

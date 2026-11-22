@@ -11,7 +11,7 @@ export default function BmnAssetsLoading() {
           <div className="h-10 w-36 bg-[var(--ds-surface-muted)] rounded-lg" />
         </div>
       </div>
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
         <div className="p-4 bg-slate-50/70 dark:bg-zinc-800/30 border-b border-slate-200/70 dark:border-zinc-800 flex gap-4">
           {[200, 180, 160, 160, 80].map((w, i) => (
             <div key={i} className="h-4 bg-[var(--ds-surface-muted)] rounded-sm" style={{ width: w }} />

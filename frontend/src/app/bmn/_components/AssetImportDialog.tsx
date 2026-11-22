@@ -84,7 +84,7 @@ export function AssetImportDialog({ onImportSuccess }: AssetImportDialogProps) {
           <Upload className="w-4 h-4 text-[var(--ds-accent-fg)]" /> Impor Excel
         </Button>
       </DialogTrigger>
-      <DialogContent data-module="bmn" className="bmn-assets-ui bmn-popover sm:max-w-[425px] rounded-3xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800">
+      <DialogContent data-module="bmn" className="bmn-assets-ui bmn-popover sm:max-w-[425px] rounded-2xl p-4 shadow-lg border border-slate-200/80 dark:border-zinc-800">
         <DialogHeader>
           <DialogTitle className="text-xl font-black flex items-center gap-2">
             <Upload className="w-5 h-5 text-[var(--ds-accent-fg)]" /> Impor Massal Aset
@@ -109,9 +109,9 @@ export function AssetImportDialog({ onImportSuccess }: AssetImportDialogProps) {
           </div>
 
           <div className="bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-lg space-y-2">
-            <h4 className="text-xs font-bold text-[var(--ds-accent-fg)] flex items-center gap-2 uppercase tracking-widest">
+            <h3 className="text-xs font-bold text-[var(--ds-accent-fg)] flex items-center gap-2 uppercase tracking-widest">
               <AlertCircle className="w-4 h-4" /> Aturan Format
-            </h4>
+            </h3>
             <ul className="text-xs text-[var(--ds-fg-muted)] list-disc list-inside space-y-1">
               <li>Header kolom wajib ada di baris pertama.</li>
               <li>Kolom wajib: <code className="text-[var(--ds-accent-fg)]">kode_barang</code>, <code className="text-[var(--ds-accent-fg)]">nup</code>, <code className="text-[var(--ds-accent-fg)]">nama_barang</code>.</li>

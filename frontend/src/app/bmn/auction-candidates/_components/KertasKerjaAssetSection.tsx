@@ -664,7 +664,7 @@ export function KertasKerjaAssetSection({
 
   return (
     <section id="kertas-kerja-preview" className="space-y-4">
-      <div className="sticky -top-4 z-20 flex flex-col gap-3 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 sm:flex-row sm:items-center sm:justify-between shadow-xs print:hidden">
+      <div className="sticky -top-4 z-20 flex flex-col gap-3 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 sm:flex-row sm:items-center sm:justify-between shadow-xs print:hidden">
         <div>
           <h2 className="text-xl font-bold text-[var(--ds-fg)]">Kertas Kerja Analisis Nilai Taksiran BMN</h2>
           <p className="text-sm text-[var(--ds-fg-muted)] tabular-nums">
@@ -688,12 +688,12 @@ export function KertasKerjaAssetSection({
               </Button>
 
               {isCopyOpen && (
-                <div className="absolute right-0 top-full mt-2 z-50 w-84 p-4 rounded-3xl shadow-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)]">
+                <div className="absolute right-0 top-full mt-2 z-50 w-84 p-4 rounded-2xl shadow-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)]">
                   <div className="mb-2">
-                    <h4 className="text-xs font-bold text-[var(--ds-fg)] flex items-center gap-2">
+                    <h3 className="text-xs font-bold text-[var(--ds-fg)] flex items-center gap-2">
                       <Copy className="h-4 w-4 text-[var(--ds-accent-fg)]" />
                       Salin Data Kertas Kerja
-                    </h4>
+                    </h3>
                     <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
                       Salin data komparasi pasar, panitia, &amp; kondisi dari aset yang sudah dinilai.
                     </p>
@@ -761,7 +761,7 @@ export function KertasKerjaAssetSection({
 
       <div className="grid gap-4 xl:grid-cols-[520px_minmax(0,1fr)] xl:items-start">
         <div className="space-y-4 print:hidden">
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">Identitas Aset</h3>
             <div className="grid gap-2 sm:grid-cols-2">
               <WorksheetInput label="Nama Objek" value={state.namaObjek} onChange={(value) => update("namaObjek", value)} />
@@ -797,7 +797,7 @@ export function KertasKerjaAssetSection({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">Fisik & Ringkasan</h3>
             <div className="grid gap-2">
               <WorksheetInput label="Warna" value={state.warna} onChange={(value) => update("warna", value)} />
@@ -902,7 +902,7 @@ export function KertasKerjaAssetSection({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <div className="flex items-center justify-between gap-3">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">Data Lelang</h3>
               <Button size="xs" variant="outline" className="rounded-lg gap-1" onClick={addLelangRow}>
@@ -940,7 +940,7 @@ export function KertasKerjaAssetSection({
             </div>
           </div>
 
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">Panitia Penaksir</h3>
             <div className="grid gap-3">
               <EmployeeSelectInput label="Ambil Pegawai 1" employees={employeeList} onSelect={(name) => update("panitia1", name)} />
@@ -955,7 +955,7 @@ export function KertasKerjaAssetSection({
 
         <div
           id="kertas-kerja-print-root"
-          className="overflow-x-auto xl:sticky xl:top-20 xl:max-h-[calc(94vh-100px)] xl:overflow-y-auto rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] p-4 shadow-xs print:border-none print:p-0 print:shadow-none print:overflow-visible scrollbar-thin"
+          className="overflow-x-auto xl:sticky xl:top-20 xl:max-h-[calc(94vh-100px)] xl:overflow-y-auto rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] p-4 shadow-xs print:border-none print:p-0 print:shadow-none print:overflow-visible scrollbar-thin"
         >
           <div className="kk-page mx-auto min-w-245 border border-zinc-900 bg-white text-black shadow-xl print:shadow-none">
             <style jsx global>{`

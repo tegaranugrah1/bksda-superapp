@@ -102,7 +102,7 @@ export const SK_PAGINATED_PRINT_CSS = `
     margin-bottom: 6px; text-align: center;
   }
   .sk-kop img { width: 196mm !important; max-width: 196mm !important; height: auto !important; display: block; margin: 0 auto; }
-  /* Judul SK — halaman 1 */
+  /* Judul SK - halaman 1 */
   .sk-title {
     width: 166mm; margin-left: auto; margin-right: auto;
     margin-top: 10px; text-align: center; font-weight: bold; line-height: 1.3;

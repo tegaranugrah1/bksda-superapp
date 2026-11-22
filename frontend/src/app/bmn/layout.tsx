@@ -96,6 +96,29 @@ export default function BmnLayout({ children }: { children: React.ReactNode }) {
     }
   }, [user, isRouteForbidden, router]);
 
+  useEffect(() => {
+    if (typeof document === "undefined") return;
+    const subTitle =
+      pathname.startsWith("/bmn/loans/create") ? "Ajukan Peminjaman" :
+      pathname.startsWith("/bmn/assets/") && pathname !== "/bmn/assets" ? "Detail Aset" :
+      pathname.startsWith("/bmn/import-review/") && pathname !== "/bmn/import-review" ? "Detail Import" :
+      pathname.startsWith("/bmn/auction-batches/") && pathname !== "/bmn/auction-batches" ? "Detail Paket Lelang" :
+      BMN_SIDEBAR_ITEMS.find((item) => item.href === "/bmn" ? pathname === "/bmn" : pathname === item.href || pathname.startsWith(item.href + "/"))?.label;
+    document.title = subTitle && subTitle !== "Dashboard" ? `${subTitle} - BMN` : "BMN - Barang Milik Negara";
+  }, [pathname]);
+
+  useEffect(() => {
+    if (!isOpen || typeof document === "undefined" || typeof document.addEventListener !== "function") return;
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape") {
+        setIsOpen(false);
+        menuTrigger.current?.focus();
+      }
+    };
+    document.addEventListener("keydown", onKeyDown);
+    return () => document.removeEventListener("keydown", onKeyDown);
+  }, [isOpen]);
+
   const visibleItems = BMN_SIDEBAR_ITEMS.filter((item) => {
     return hasPermission(item.permission);
   });
@@ -122,7 +145,7 @@ export default function BmnLayout({ children }: { children: React.ReactNode }) {
         {isOpen && (
           <div
             onClick={() => setIsOpen(false)}
-            className="md:hidden fixed inset-0 z-30 bg-black/50 backdrop-blur-xs animate-in fade-in duration-150"
+            className="md:hidden fixed inset-0 z-30 bg-black/50 animate-in fade-in duration-150"
           />
         )}
 
@@ -143,10 +166,10 @@ export default function BmnLayout({ children }: { children: React.ReactNode }) {
                 </div>
                 {!collapsed && (
                   <div className="min-w-0">
-                    <h2 className="font-bold text-sm text-[var(--ds-fg)] leading-tight truncate">
+                    <p className="font-bold text-sm text-[var(--ds-fg)] leading-tight">
                       BMN
-                    </h2>
-                    <p className="text-xs font-bold text-[var(--ds-accent-fg)] uppercase tracking-widest mt-1 truncate">
+                    </p>
+                    <p className="text-xs font-semibold text-[var(--ds-accent-fg)] leading-tight mt-0.5">
                       Barang Milik Negara
                     </p>
                   </div>
@@ -159,8 +182,9 @@ export default function BmnLayout({ children }: { children: React.ReactNode }) {
                   <button
                     type="button"
                     onClick={() => setCollapsed(true)}
+                    aria-label="Ciutkan Sidebar"
                     title="Ciutkan Sidebar"
-                    className="hidden md:flex p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
+                    className="hidden md:flex min-h-11 min-w-11 items-center justify-center p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
                   >
                     <PanelLeftClose className="w-4 h-4" />
                   </button>
@@ -171,11 +195,13 @@ export default function BmnLayout({ children }: { children: React.ReactNode }) {
             {collapsed ? (
               <div className="mt-2 hidden md:flex flex-col items-center gap-2">
                 <ThemeToggle />
+                <ModuleSwitcher collapsed />
                 <button
                   type="button"
                   onClick={() => setCollapsed(false)}
+                  aria-label="Perluas Sidebar"
                   title="Perluas Sidebar"
-                  className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
+                  className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
                 >
                   <PanelLeftOpen className="w-4 h-4" />
                 </button>
@@ -188,7 +214,7 @@ export default function BmnLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Navigasi Terkelompok */}
-          <nav className="flex-1 overflow-y-auto p-3 space-y-4 custom-scrollbar">
+          <nav className="flex-1 overflow-y-auto overflow-x-hidden p-3 space-y-4 custom-scrollbar">
             {GROUP_ORDER.map((groupName) => {
               const groupItems = visibleItems.filter((i) => i.group === groupName);
               if (groupItems.length === 0) return null;
@@ -268,7 +294,7 @@ export default function BmnLayout({ children }: { children: React.ReactNode }) {
                 </div>
               )}
             </div>
-            {!collapsed && <LogoutButton />}
+            {<LogoutButton collapsed={collapsed} />}
           </div>
         </aside>
 
@@ -282,8 +308,8 @@ export default function BmnLayout({ children }: { children: React.ReactNode }) {
               </div>
               <div>
                 <span className="font-bold text-sm text-[var(--ds-fg)] leading-none">BMN</span>
-                <span className="text-xs block font-bold text-[var(--ds-accent-fg)] uppercase tracking-wider">
-                  Katalog &amp; Aset
+                <span className="text-xs block font-semibold text-[var(--ds-accent-fg)]">
+                  Barang Milik Negara
                 </span>
               </div>
             </div>
@@ -296,20 +322,20 @@ export default function BmnLayout({ children }: { children: React.ReactNode }) {
                 aria-label="Toggle Menu BMN"
                 aria-expanded={isOpen}
                 aria-controls={sidebarId}
-                className="p-2 rounded-lg bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] text-[var(--ds-fg-secondary)] transition-colors cursor-pointer"
+                className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] text-[var(--ds-fg-secondary)] transition-colors cursor-pointer"
               >
                 <Menu className="w-5 h-5" />
               </button>
             </div>
           </header>
 
-          <main className="flex-1 overflow-y-auto bg-[var(--ds-canvas)]">
+          <main className="flex-1 min-w-0 max-w-full overflow-y-auto overflow-x-hidden bg-[var(--ds-canvas)]">
             <motion.div
               key={pathname}
               initial={false}
               animate={{ opacity: 1 }}
               transition={{ duration: reduced ? 0 : 0.12, ease: "easeOut" }}
-              className="min-h-full w-full"
+              className="min-h-full w-full min-w-0 max-w-full overflow-x-hidden"
             >
               {isRouteForbidden ? null : children}
             </motion.div>

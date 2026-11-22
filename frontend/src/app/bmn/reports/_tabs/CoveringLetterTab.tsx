@@ -369,7 +369,7 @@ export function CoveringLetterTab({
 
   return (
     <>
-      <div className="flex flex-wrap items-center justify-between gap-3 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div>
           <h2 className="text-sm font-bold text-[var(--ds-fg)]">Generate Surat Pengantar BMN</h2>
           <p className="text-xs text-[var(--ds-fg-muted)] tabular-nums">
@@ -405,7 +405,7 @@ export function CoveringLetterTab({
       <div className="grid grid-cols-1 lg:grid-cols-[370px_minmax(0,1fr)] xl:grid-cols-[390px_minmax(0,1fr)] gap-6 items-start">
         <div className="space-y-4">
           {/* 1. Detail Surat Pengantar */}
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)]">
                 1. Detail Surat Pengantar
@@ -522,7 +522,7 @@ export function CoveringLetterTab({
           </div>
 
           {/* 2. Tujuan Surat (Yth) */}
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)]">
               2. Tujuan Surat (Yth)
             </h3>
@@ -550,7 +550,7 @@ export function CoveringLetterTab({
           </div>
 
           {/* 3. Daftar Berkas yang Dikirim */}
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <div className="mb-3 flex flex-wrap gap-2 items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)]">
                 3. Daftar Berkas yang Dikirim
@@ -610,7 +610,7 @@ export function CoveringLetterTab({
           </div>
 
           {/* 4. Kalimat Penutup & Tanggal Terima */}
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <h3 className="mb-3 text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)]">
               4. Penutup & Tanggal Terima
             </h3>
@@ -649,7 +649,7 @@ export function CoveringLetterTab({
           </div>
 
           {/* 5. Konfigurasi Tanda Tangan */}
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
             <div className="mb-3 flex flex-wrap gap-2 items-center justify-between">
               <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)]">
                 5. Penandatangan
@@ -896,7 +896,7 @@ export function CoveringLetterTab({
         </div>
 
         {/* Preview Dokumen */}
-        <div className="min-w-0 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs sticky top-4">
+        <div className="min-w-0 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs sticky top-4">
           <div className="mb-3 flex flex-wrap gap-2 items-center justify-between">
             <div>
               <h3 className="text-sm font-bold text-[var(--ds-fg)]">6. Preview Dokumen</h3>

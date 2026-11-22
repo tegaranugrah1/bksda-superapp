@@ -224,7 +224,7 @@ export function DocumentHistoryTab({
 
   return (
     <section className="space-y-4">
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div className="mb-4 flex items-center gap-3">
           <div className="flex h-10 w-10 items-center justify-center rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]">
             <FileClock className="w-5 h-5" />
@@ -315,7 +315,7 @@ export function DocumentHistoryTab({
         </div>
       </div>
 
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div className="mb-3 flex items-center justify-between">
           <div>
             <h3 className="text-sm font-bold text-[var(--ds-fg)]">Daftar Riwayat Dokumen</h3>
@@ -492,7 +492,7 @@ export function DocumentHistoryTab({
       </div>
 
       {selectedHistoryAgreement && (
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-[var(--ds-fg)]">Preview Arsip BA</h3>
@@ -525,7 +525,7 @@ export function DocumentHistoryTab({
       )}
 
       {selectedHandoverAgreement && (
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-[var(--ds-fg)]">Preview Arsip BA Serah Terima</h3>
@@ -564,7 +564,7 @@ export function DocumentHistoryTab({
       )}
 
       {selectedPowerOfAttorney && (
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-[var(--ds-fg)]">Preview Arsip Surat Kuasa</h3>
@@ -609,7 +609,7 @@ export function DocumentHistoryTab({
       )}
 
       {selectedCoveringLetter && (
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
           <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
             <div>
               <h3 className="text-sm font-bold text-[var(--ds-fg)]">Preview Arsip Surat Pengantar</h3>

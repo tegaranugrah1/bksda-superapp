@@ -158,7 +158,7 @@ export function DocumentContentEditorModal({
 
   return (
     <Dialog open={open} onOpenChange={(nextOpen) => { if (!nextOpen && !isSaving) onClose(); }}>
-      <DialogContent data-module="bmn" showCloseButton={false} onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus(); }} className="bmn-assets-ui bmn-standard-ui bmn-popover flex flex-col w-[calc(100vw-2rem)] h-[94dvh] sm:max-w-[96vw] max-h-[96dvh] rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-lg bg-[var(--ds-surface)] p-0 gap-0 overflow-hidden">
+      <DialogContent data-module="bmn" showCloseButton={false} onCloseAutoFocus={(event) => { event.preventDefault(); opener.current?.focus(); }} className="bmn-assets-ui bmn-standard-ui bmn-popover flex flex-col w-[calc(100vw-2rem)] h-[94dvh] sm:max-w-[96vw] max-h-[96dvh] rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg bg-[var(--ds-surface)] p-0 gap-0 overflow-hidden">
         {/* Modal Topbar */}
         <div className="flex flex-wrap items-center justify-between gap-3 px-6 py-4 border-b border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface-muted)]">
           <div className="flex items-center gap-3 min-w-0">

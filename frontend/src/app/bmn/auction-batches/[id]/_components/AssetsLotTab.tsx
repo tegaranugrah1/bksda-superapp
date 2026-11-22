@@ -255,7 +255,7 @@ export function AssetsLotTab({ batch, readOnly, onRefetch, formState }: AssetsLo
   return (
     <div className="space-y-6">
       {/* Tab Actions */}
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs">
+      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-2xl shadow-xs">
         <div>
           <h2 className="text-sm font-bold text-[var(--ds-fg)]">
             Daftar Aset & Nomor Lot
@@ -276,7 +276,7 @@ export function AssetsLotTab({ batch, readOnly, onRefetch, formState }: AssetsLo
       </div>
 
       {/* Assets Table */}
-      <div className="overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
+      <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
         <div className="overflow-x-auto">
           <table className={`${localAssets.length ? "bmn-wide-table" : ""} w-full text-left border-collapse`}>
             <thead className={localAssets.length ? "" : "hidden sm:table-header-group"}>
@@ -352,7 +352,8 @@ export function AssetsLotTab({ batch, readOnly, onRefetch, formState }: AssetsLo
                                   size="icon-sm"
                                   disabled={index === 0 || updateOrderMutation.isPending}
                                   onClick={() => handleMoveUp(index)}
-                                  className="rounded-lg h-8 w-8"
+                                  className="rounded-lg min-h-11 min-w-11 h-11 w-11"
+                                  aria-label={`Naikkan urutan ${asset.nama_barang}`}
                                   title="Naikkan urutan"
                                 >
                                   <ArrowUp className="h-4 w-4" />
@@ -362,7 +363,8 @@ export function AssetsLotTab({ batch, readOnly, onRefetch, formState }: AssetsLo
                                   size="icon-sm"
                                   disabled={index === localAssets.length - 1 || updateOrderMutation.isPending}
                                   onClick={() => handleMoveDown(index)}
-                                  className="rounded-lg h-8 w-8"
+                                  className="rounded-lg min-h-11 min-w-11 h-11 w-11"
+                                  aria-label={`Turunkan urutan ${asset.nama_barang}`}
                                   title="Turunkan urutan"
                                 >
                                   <ArrowDown className="h-4 w-4" />
@@ -445,7 +447,8 @@ export function AssetsLotTab({ batch, readOnly, onRefetch, formState }: AssetsLo
                               size="icon-sm"
                               disabled={removeAssetMutation.isPending}
                               onClick={() => { if (!readOnly) removeAssetMutation.mutate(asset.id); }}
-                              className="bmn-icon-danger text-[var(--ds-status-danger-fg)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] rounded-lg"
+                              className="bmn-icon-danger min-h-11 min-w-11 text-[var(--ds-status-danger-fg)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] rounded-lg"
+                              aria-label={`Keluarkan ${asset.nama_barang} dari paket lelang`}
                               title="Keluarkan dari paket lelang"
                             >
                               <Trash2 className="h-4 w-4" />
@@ -497,7 +500,7 @@ export function AssetsLotTab({ batch, readOnly, onRefetch, formState }: AssetsLo
 
       {/* Add Assets Modal Dialog */}
       <Dialog open={isAddModalOpen} onOpenChange={setIsAddModalOpen}>
-        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-full sm:max-w-6xl max-w-[calc(100vw-2rem)] rounded-3xl flex flex-col max-h-[88vh] p-4 sm:p-6 gap-4 border border-slate-200/80 dark:border-zinc-800 shadow-lg">
+        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-full sm:max-w-6xl max-w-[calc(100vw-2rem)] rounded-2xl flex flex-col max-h-[88vh] p-4 sm:p-6 gap-4 border border-slate-200/80 dark:border-zinc-800 shadow-lg">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-[var(--ds-fg)]">
               Tambah Aset Baru
@@ -647,7 +650,7 @@ export function AssetsLotTab({ batch, readOnly, onRefetch, formState }: AssetsLo
 
       {/* Quick Edit Asset Modal */}
       <Dialog open={isQuickEditOpen} onOpenChange={setIsQuickEditOpen}>
-        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover max-w-md rounded-3xl p-4 border border-slate-200/80 dark:border-zinc-800 shadow-lg">
+        <DialogContent onCloseAutoFocus={(event) => { event.preventDefault(); dialogOpener.current?.focus(); }} data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover max-w-md rounded-2xl p-4 border border-slate-200/80 dark:border-zinc-800 shadow-lg">
           <DialogHeader>
             <DialogTitle className="text-sm font-bold text-[var(--ds-fg)]">
               Lengkapi Dokumen Aset
