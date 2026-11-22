@@ -58,12 +58,35 @@ interface NotificationBellProps {
 
 function formatRelativeTime(dateString: string): string {
   try {
-    const m = Math.floor((Date.now() - new Date(dateString).getTime()) / 60000);
+    const date = new Date(dateString);
+    const ts = date.getTime();
+    if (Number.isNaN(ts)) return dateString;
+    const m = Math.floor((Date.now() - ts) / 60000);
     if (m < 1) return "Baru saja";
-    if (m < 60) return `${m}m lalu`;
-    if (m < 1440) return `${Math.floor(m / 60)}j lalu`;
-    if (m < 10080) return `${Math.floor(m / 1440)}h lalu`;
-    return new Date(dateString).toLocaleDateString("id-ID", { day: "numeric", month: "short" });
+    if (m < 60) return `${m} menit lalu`;
+    if (m < 1440) return `${Math.floor(m / 60)} jam lalu`;
+    if (m < 10080) return `${Math.floor(m / 1440)} hari lalu`;
+    return date.toLocaleDateString("id-ID", {
+      day: "numeric",
+      month: "short",
+      ...(date.getFullYear() !== new Date().getFullYear() ? { year: "numeric" } : {}),
+    });
+  } catch {
+    return dateString;
+  }
+}
+
+function formatExactTime(dateString: string): string {
+  try {
+    const date = new Date(dateString);
+    if (Number.isNaN(date.getTime())) return dateString;
+    return date.toLocaleString("id-ID", {
+      day: "numeric",
+      month: "short",
+      year: "numeric",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
   } catch {
     return dateString;
   }
@@ -141,7 +164,10 @@ function NotificationRowItem({
               </Badge>
             )}
           </div>
-          <span className="text-xs text-[var(--ds-fg-muted)] shrink-0 flex items-center gap-1 tabular-nums">
+          <span
+            title={formatExactTime(item.created_at)}
+            className="text-xs text-[var(--ds-fg-muted)] shrink-0 whitespace-nowrap flex items-center gap-1 tabular-nums"
+          >
             <Clock aria-hidden="true" className="w-3 h-3" />
             {formatRelativeTime(item.created_at)}
           </span>
