@@ -16,6 +16,8 @@ class BukuController extends Controller
     /** Override index: Eager load jenis publikasi */
     public function index(Request $request)
     {
+        $this->ensureCmsAdmin($request);
+
         $query = Buku::with('jenis:id,nama')->latest();
 
         $this->applyCmsSearch($query, $request, ['judul']);

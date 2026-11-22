@@ -8,9 +8,12 @@ use App\Modules\Bmn\Requests\StoreAssetLoanRequest;
 use App\Modules\Bmn\Resources\AssetLoanResource;
 use App\Modules\Bmn\Services\LoanService;
 use App\Modules\Kepegawaian\Models\Employee;
+use DomainException;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class LoanController extends Controller
 {
@@ -39,7 +42,7 @@ class LoanController extends Controller
     public function store(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'asset_ids' => ['required', 'array', 'min:1'],
+            'asset_ids' => ['required', 'array', 'min:1', 'max:500'],
             'asset_ids.*' => ['required', 'uuid', 'exists:bmn_assets,id'],
             'borrower_employee_id' => ['required', 'exists:kpg_employees,id'],
             'loan_date' => ['required', 'date'],
@@ -62,8 +65,16 @@ class LoanController extends Controller
                 'message' => count($loans) . ' aset berhasil dipinjamkan.',
                 'data' => AssetLoanResource::collection($loans),
             ], 201);
-        } catch (Exception $e) {
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 400);
+        } catch (Exception $e) {
+            Log::warning('BMN loan store failed.', ['user_id' => $request->user()?->id, 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'message' => config('app.debug') ? $e->getMessage() : 'Gagal mencatat peminjaman aset BMN.',
+            ], 400);
         }
     }
 
@@ -86,8 +97,16 @@ class LoanController extends Controller
                 'message' => 'Aset berhasil diserahkan ke pegawai.',
                 'data' => new AssetLoanResource($loan),
             ], 201);
-        } catch (Exception $e) {
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (DomainException $e) {
             return response()->json(['error' => $e->getMessage()], 400);
+        } catch (Exception $e) {
+            Log::warning('BMN loan borrow failed.', ['user_id' => $request->user()?->id, 'asset_id' => $assetId, 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'error' => config('app.debug') ? $e->getMessage() : 'Gagal meminjamkan aset BMN.',
+            ], 400);
         }
     }
 
@@ -120,8 +139,16 @@ class LoanController extends Controller
                 'message' => 'Peminjaman berhasil diperbarui.',
                 'data' => new AssetLoanResource($loan),
             ]);
-        } catch (Exception $e) {
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 400);
+        } catch (Exception $e) {
+            Log::warning('BMN loan update failed.', ['user_id' => $request->user()?->id, 'loan_id' => $id, 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'message' => config('app.debug') ? $e->getMessage() : 'Gagal memperbarui peminjaman aset BMN.',
+            ], 400);
         }
     }
 
@@ -143,8 +170,16 @@ class LoanController extends Controller
                 'message' => 'Aset telah kembali ke gudang BKSDA.',
                 'data' => new AssetLoanResource($loan),
             ]);
-        } catch (Exception $e) {
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (DomainException $e) {
             return response()->json(['error' => $e->getMessage()], 400);
+        } catch (Exception $e) {
+            Log::warning('BMN loan return failed.', ['user_id' => $request->user()?->id, 'loan_id' => $loanId, 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'error' => config('app.debug') ? $e->getMessage() : 'Gagal mencatat pengembalian aset BMN.',
+            ], 400);
         }
     }
 
@@ -157,8 +192,16 @@ class LoanController extends Controller
             $this->loanService->deleteLoan($id);
 
             return response()->json(['message' => 'Peminjaman berhasil dihapus.']);
-        } catch (Exception $e) {
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (DomainException $e) {
             return response()->json(['message' => $e->getMessage()], 400);
+        } catch (Exception $e) {
+            Log::warning('BMN loan delete failed.', ['loan_id' => $id, 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'message' => config('app.debug') ? $e->getMessage() : 'Gagal menghapus catatan peminjaman aset BMN.',
+            ], 400);
         }
     }
 }

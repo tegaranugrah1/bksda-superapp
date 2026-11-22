@@ -4,9 +4,9 @@ namespace App\Modules\Kepegawaian\Controllers;
 
 use App\Http\Controllers\Controller;
 use App\Modules\Kepegawaian\Models\StTaskType;
+use App\Support\Security\LikePattern;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
-use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 use Illuminate\Validation\Rule;
 
@@ -42,8 +42,8 @@ class StTaskTypeController extends Controller
 
         $rawSearch = $request->input('search');
         if (is_string($rawSearch) && trim($rawSearch) !== '') {
-            $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], trim($rawSearch)) . '%';
-            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $pattern = LikePattern::contains($rawSearch);
+            $likeOp = LikePattern::operator();
             $query->where(function ($q) use ($pattern, $likeOp) {
                 $q->whereRaw("nama {$likeOp} ? ESCAPE '!'", [$pattern])
                     ->orWhereRaw("kode {$likeOp} ? ESCAPE '!'", [$pattern])

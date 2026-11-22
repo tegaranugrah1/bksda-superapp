@@ -5,7 +5,7 @@ namespace App\Modules\Inventory\Services;
 use App\Modules\Inventory\Models\InventoryStock;
 use App\Modules\Inventory\Models\Item;
 use App\Modules\Inventory\Models\StockTransaction;
-use Exception;
+use DomainException;
 use Illuminate\Support\Facades\DB;
 
 class InventoryService
@@ -66,13 +66,15 @@ class InventoryService
 
             // 2. Cek Eksistensi: Apakah barang tersebut memang ada di Kantor ini?
             if (! $stock) {
-                throw new Exception('Barang tidak ditemukan di Kantor/Penyimpanan yang dipilih.');
+                throw new DomainException('Barang tidak ditemukan di Kantor/Penyimpanan yang dipilih.');
             }
 
             // 3. Validasi Defisit: Apakah saldo cukup untuk dikeluarkan?
             if ($stock->quantity < $data['quantity']) {
                 $item = Item::find($data['item_id']);
-                throw new Exception("Stok tidak mencukupi! Sisa '{$item->nama_barang}' di kantor ini hanya {$stock->quantity} {$item->satuan}.");
+                $itemName = $item?->nama_barang ?? 'Barang';
+                $satuan = $item?->satuan ?? '';
+                throw new DomainException("Stok tidak mencukupi! Sisa '{$itemName}' di kantor ini hanya {$stock->quantity} {$satuan}.");
             }
 
             // 4. Kurangi fisik barang

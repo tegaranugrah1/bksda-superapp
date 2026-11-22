@@ -284,26 +284,28 @@ app.post('/webhook/evolution', requireServiceKey('EVOLUTION_WEBHOOK_KEY', 'X-Evo
     }
 
     const remoteJid = key?.remoteJid;
-    if (!remoteJid || remoteJid.includes('@g.us')) {
+    if (typeof remoteJid !== 'string' || !/^[0-9]{8,15}@s\.whatsapp\.net$/i.test(remoteJid)) {
       return;
     }
 
     let messageText = '';
     let messageType = 'text';
 
-    if (message?.conversation) {
+    if (typeof message?.conversation === 'string') {
       messageText = message.conversation;
-    } else if (message?.extendedTextMessage?.text) {
+    } else if (typeof message?.extendedTextMessage?.text === 'string') {
       messageText = message.extendedTextMessage.text;
     } else if (message?.audioMessage) {
       messageType = 'audio';
     } else if (message?.imageMessage) {
       messageType = 'image';
-      messageText = message.imageMessage?.caption || '';
+      messageText = typeof message.imageMessage?.caption === 'string' ? message.imageMessage.caption : '';
     } else if (message?.documentMessage) {
       messageType = 'document';
-      messageText = message.documentMessage?.caption || '';
+      messageText = typeof message.documentMessage?.caption === 'string' ? message.documentMessage.caption : '';
     }
+
+    messageText = messageText.slice(0, 2000);
 
     try {
       await stateMachine.handleIncomingMessage(remoteJid, messageText, messageType);

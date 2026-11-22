@@ -17,6 +17,8 @@ use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Modules\SuratTugas\Services\AssignmentLetterConflictService;
 use App\Services\PortalNotificationService;
+use App\Support\Security\LikePattern;
+use App\Support\Security\UploadValidationRules;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -53,13 +55,14 @@ class AssignmentLetterController extends Controller
             })
             ->whereIn(DB::raw('LOWER(status)'), AssignmentLetter::PORTAL_VISIBLE_STATUSES);
 
-        if ($search = ($request->query('search') ?? $request->query('q'))) {
-            $s = addcslashes(mb_substr(trim((string) $search), 0, 100), '%_\\');
-            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $query->where(function ($q) use ($s, $likeOp) {
-                $q->where('tempat_tujuan', $likeOp, "%{$s}%")
-                    ->orWhere('maksud_tujuan', $likeOp, "%{$s}%")
-                    ->orWhere('nomor_surat', $likeOp, "%{$s}%");
+        $rawSearch = $request->query('search') ?? $request->query('q');
+        if (is_string($rawSearch) && trim($rawSearch) !== '') {
+            $pattern = LikePattern::contains($rawSearch);
+            $likeOp = LikePattern::operator();
+            $query->where(function ($q) use ($pattern, $likeOp) {
+                $q->whereRaw("tempat_tujuan {$likeOp} ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("maksud_tujuan {$likeOp} ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("nomor_surat {$likeOp} ? ESCAPE '!'", [$pattern]);
             });
         }
 
@@ -176,6 +179,8 @@ class AssignmentLetterController extends Controller
 
             return Storage::disk('local')->download($surat->file_surat_path, $filename, [
                 'X-Content-Type-Options' => 'nosniff',
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'Referrer-Policy' => 'no-referrer',
             ]);
         }
 
@@ -187,12 +192,15 @@ class AssignmentLetterController extends Controller
         $content .= 'Tanggal: '.($surat->tanggal_mulai?->format('d-m-Y') ?: '-').' s/d '.($surat->tanggal_selesai?->format('d-m-Y') ?: '-')."\n";
         $content .= 'Status: '.strtoupper($surat->status)."\n";
 
-        $rawNomor = $surat->nomor_surat ? preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', (string) $surat->nomor_surat) : (string) $surat->id;
-        $filename = 'Surat-Tugas-'.$rawNomor.'.txt';
+        $rawNomor = $surat->nomor_surat ? (string) $surat->nomor_surat : (string) $surat->id;
+        $filename = UploadValidationRules::sanitizeFilename('Surat-Tugas-'.$rawNomor.'.txt', 'surat-tugas.txt');
 
         return response($content, 200, [
-            'Content-Type' => 'text/plain',
+            'Content-Type' => 'text/plain; charset=UTF-8',
             'Content-Disposition' => 'attachment; filename="'.$filename.'"',
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Referrer-Policy' => 'no-referrer',
         ]);
     }
 
@@ -238,47 +246,50 @@ class AssignmentLetterController extends Controller
 
         $query = AssignmentLetter::with(['creator:id,name', 'approver:id,name', 'employees:id,nama_lengkap,nip,jabatan,pangkat_golongan,satuan_kerja']);
 
-        if ($search = ($request->query('search') ?? $request->query('q'))) {
-            $s = addcslashes(mb_substr(trim((string) $search), 0, 100), '%_\\');
-            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $query->where(function ($q) use ($s, $likeOp) {
-                $q->where('tempat_tujuan', $likeOp, "%{$s}%")
-                    ->orWhere('maksud_tujuan', $likeOp, "%{$s}%")
-                    ->orWhere('nomor_surat', $likeOp, "%{$s}%")
-                    ->orWhereHas('employees', function ($eq) use ($s, $likeOp) {
-                        $eq->where('nama_lengkap', $likeOp, "%{$s}%")
-                            ->orWhere('nip', $likeOp, "%{$s}%");
+        $rawSearch = $request->query('search') ?? $request->query('q');
+        if (is_string($rawSearch) && trim($rawSearch) !== '') {
+            $pattern = LikePattern::contains($rawSearch);
+            $likeOp = LikePattern::operator();
+            $query->where(function ($q) use ($pattern, $likeOp) {
+                $q->whereRaw("tempat_tujuan {$likeOp} ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("maksud_tujuan {$likeOp} ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("nomor_surat {$likeOp} ? ESCAPE '!'", [$pattern])
+                    ->orWhereHas('employees', function ($eq) use ($pattern, $likeOp) {
+                        $eq->whereRaw("nama_lengkap {$likeOp} ? ESCAPE '!'", [$pattern])
+                            ->orWhereRaw("nip {$likeOp} ? ESCAPE '!'", [$pattern]);
                     });
             });
         }
 
-        if ($status = $request->query('status')) {
-            $query->where('status', $status);
+        $status = $request->query('status');
+        if (is_string($status) && trim($status) !== '') {
+            $query->where('status', trim($status));
         }
 
-        if ($templateType = $request->query('template_type')) {
-            $query->where('template_type', $templateType);
+        $templateType = $request->query('template_type');
+        if (is_string($templateType) && trim($templateType) !== '') {
+            $query->where('template_type', trim($templateType));
         }
 
-        if ($sumberDana = $request->query('sumber_dana')) {
-            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            if (in_array(strtolower($sumberDana), ['dipa', 'folu'])) {
-                $query->where('sumber_dana', $likeOp, "%{$sumberDana}%");
+        $sumberDana = $request->query('sumber_dana');
+        if (is_string($sumberDana) && trim($sumberDana) !== '') {
+            $likeOp = LikePattern::operator();
+            $cleanSumber = trim($sumberDana);
+            if (in_array(strtolower($cleanSumber), ['dipa', 'folu'], true)) {
+                $query->whereRaw("sumber_dana {$likeOp} ? ESCAPE '!'", [LikePattern::contains($cleanSumber)]);
             } else {
-                $query->where('sumber_dana', $sumberDana);
+                $query->where('sumber_dana', $cleanSumber);
             }
         }
 
-        if ($dateFrom = $request->query('date_from')) {
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $dateFrom) === 1) {
-                $query->whereDate('tanggal_mulai', '>=', $dateFrom);
-            }
+        $dateFrom = $request->query('date_from');
+        if (is_string($dateFrom) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateFrom) === 1) {
+            $query->whereDate('tanggal_mulai', '>=', $dateFrom);
         }
 
-        if ($dateTo = $request->query('date_to')) {
-            if (preg_match('/^\d{4}-\d{2}-\d{2}$/', (string) $dateTo) === 1) {
-                $query->whereDate('tanggal_selesai', '<=', $dateTo);
-            }
+        $dateTo = $request->query('date_to');
+        if (is_string($dateTo) && preg_match('/^\d{4}-\d{2}-\d{2}$/', $dateTo) === 1) {
+            $query->whereDate('tanggal_selesai', '<=', $dateTo);
         }
 
         if ($request->filled('employee_id')) {
@@ -530,7 +541,7 @@ class AssignmentLetterController extends Controller
                             'penandatangan_nip' => $validated['penandatangan_nip'] ?? $template?->default_signer_nip,
                         ]
                     );
-                    $reqSnapshot = $isPublicSubmit ? null : $request->input('template_snapshot');
+                    $reqSnapshot = $isPublicSubmit ? null : ($validated['template_snapshot'] ?? null);
                     if (is_array($reqSnapshot)) {
                         if ($baseSnapshot) {
                             $baseConfig = $baseSnapshot['configuration'] ?? [];
@@ -549,11 +560,11 @@ class AssignmentLetterController extends Controller
                 'tembusan' => $validated['tembusan'] ?? ($template?->configuration['tembusan_items'] ?? null),
                 'penandatangan_nama' => $validated['penandatangan_nama'] ?? $template?->default_signer_name,
                 'penandatangan_nip' => $validated['penandatangan_nip'] ?? $template?->default_signer_nip,
-                'nama_plh' => $request->input('nama_plh'),
-                'has_seksi_employee' => (bool) $request->input('has_seksi_employee', false),
-                'jumlah_buruh' => (int) $request->input('jumlah_buruh', 0),
-                'tanda_setuju' => $isPublicSubmit ? null : $request->input('tanda_setuju'),
-                'keterangan' => $request->input('keterangan'),
+                'nama_plh' => $validated['nama_plh'] ?? null,
+                'has_seksi_employee' => (bool) ($validated['has_seksi_employee'] ?? false),
+                'jumlah_buruh' => (int) ($validated['jumlah_buruh'] ?? 0),
+                'tanda_setuju' => $isPublicSubmit ? null : ($validated['tanda_setuju'] ?? null),
+                'keterangan' => $validated['keterangan'] ?? null,
                 'status' => $status,
                 'approved_by' => $status === 'approved'
                     ? (int) $authUser->id
@@ -760,14 +771,14 @@ class AssignmentLetterController extends Controller
             return response()->json(['message' => 'Anda tidak memiliki hak akses untuk mengubah status Surat Tugas.'], 403);
         }
 
-        $request->validate([
+        $validatedStatus = $request->validate([
             'status' => 'required|in:pending,approved,rejected,completed,PENDING,APPROVED,REJECTED,COMPLETED',
-            'nomor_surat' => 'nullable|string',
+            'nomor_surat' => 'nullable|string|max:255',
         ]);
 
-        $cleanStatus = strtolower($request->status);
+        $cleanStatus = strtolower($validatedStatus['status']);
         $notificationChanged = false;
-        $surat = DB::transaction(function () use ($cleanId, $cleanStatus, $request, $user, &$notificationChanged) {
+        $surat = DB::transaction(function () use ($cleanId, $cleanStatus, $request, $validatedStatus, $user, &$notificationChanged) {
             $surat = AssignmentLetter::lockForUpdate()->findOrFail($cleanId);
             if (strtolower((string) $surat->status) === 'draft' && ! $user->isAdminFor('surat_tugas') && (int) $surat->created_by !== (int) $user->id) {
                 abort(403, 'Draft milik pengguna lain tidak dapat diproses oleh approver.');
@@ -777,7 +788,7 @@ class AssignmentLetterController extends Controller
             $employees = $this->existingEmployees($surat);
             $updateData = ['status' => $cleanStatus];
             if ($request->has('nomor_surat')) {
-                $updateData['nomor_surat'] = $request->input('nomor_surat');
+                $updateData['nomor_surat'] = $validatedStatus['nomor_surat'] ?? null;
             }
             $this->validatePublication($surat, $updateData, $employees);
             if (in_array($cleanStatus, ['pending', 'approved', 'completed'], true)) {

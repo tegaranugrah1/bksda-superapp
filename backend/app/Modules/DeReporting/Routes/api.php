@@ -22,7 +22,7 @@ Route::get('/master/{type}', [MasterDataController::class, 'index'])->middleware
 Route::post('/eksternals/public', [EksternalController::class, 'storePublic'])->middleware('throttle:10,1');
 
 // 3. Formulir Dinamis Publik (Google Forms Style)
-Route::get('/public-forms/{slug}', [FormBuilderController::class, 'showPublic']);
+Route::get('/public-forms/{slug}', [FormBuilderController::class, 'showPublic'])->middleware('throttle:120,1');
 Route::post('/public-forms/{slug}/submit', [FormBuilderController::class, 'submitPublic'])->middleware('throttle:15,1');
 
 /*

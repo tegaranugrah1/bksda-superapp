@@ -23,6 +23,8 @@ trait AdminCrudTrait
      */
     public function index(Request $request)
     {
+        $this->ensureCmsAdmin($request);
+
         $query = $this->model::query()->latest();
         $this->applyCmsSearch($query, $request);
 
@@ -34,6 +36,9 @@ trait AdminCrudTrait
      */
     public function show(string $id)
     {
+        $this->ensureCmsAdmin(request());
+        $this->ensureValidUuid($id);
+
         $record = $this->model::findOrFail($id);
 
         return response()->json(['data' => $record]);
@@ -71,6 +76,7 @@ trait AdminCrudTrait
     public function update(Request $request, string $id)
     {
         $this->ensureCmsAdmin($request);
+        $this->ensureValidUuid($id);
 
         $record = $this->model::findOrFail($id);
         $data = $this->sanitizeCmsPayload($request, $record->getFillable());
@@ -95,6 +101,7 @@ trait AdminCrudTrait
     public function destroy(string $id)
     {
         $this->ensureCmsAdmin(request());
+        $this->ensureValidUuid($id);
 
         $record = $this->model::findOrFail($id);
 
@@ -111,7 +118,8 @@ trait AdminCrudTrait
 
     protected function applyCmsSearch($query, Request $request, array $columns = []): void
     {
-        if (! $request->filled('search')) {
+        $rawSearch = $request->query('search');
+        if (! is_string($rawSearch) || trim($rawSearch) === '') {
             return;
         }
 
@@ -125,7 +133,7 @@ trait AdminCrudTrait
         }
 
         $likeOp = LikePattern::operator();
-        $pattern = LikePattern::contains((string) $request->search);
+        $pattern = LikePattern::contains($rawSearch);
 
         $query->where(function ($q) use ($searchColumns, $likeOp, $pattern) {
             foreach ($searchColumns as $index => $col) {
@@ -133,6 +141,13 @@ trait AdminCrudTrait
                 $q->$method("{$col} {$likeOp} ? ESCAPE '!'", [$pattern]);
             }
         });
+    }
+
+    protected function ensureValidUuid(string $id): void
+    {
+        if (! Str::isUuid($id)) {
+            abort(404, 'Resource tidak ditemukan.');
+        }
     }
 
     protected function sanitizeCmsPayload(Request $request, array $fillable): array

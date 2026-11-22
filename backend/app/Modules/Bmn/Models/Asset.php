@@ -161,7 +161,7 @@ class Asset extends Model
      */
     public function scopeApplyCatalogFilters(Builder $query, array $filters): Builder
     {
-        $filled = static fn (string $key): bool => isset($filters[$key]) && trim((string) $filters[$key]) !== '';
+        $filled = static fn (string $key): bool => isset($filters[$key]) && is_scalar($filters[$key]) && trim((string) $filters[$key]) !== '';
 
         $connName = $query->getConnection()->getName();
         $likeOp = LikePattern::operator($connName);
@@ -192,7 +192,7 @@ class Asset extends Model
             $query->where(fn (Builder $q) => $q->where('nup', $nup)->orWhere('nup_lama', $nup));
         }
 
-        if (array_key_exists('employee_id', $filters) && ($filters['employee_id'] !== null && $filters['employee_id'] !== '')) {
+        if (array_key_exists('employee_id', $filters) && is_scalar($filters['employee_id']) && ($filters['employee_id'] !== null && $filters['employee_id'] !== '')) {
             $query->where('employee_id', $filters['employee_id']);
         }
 

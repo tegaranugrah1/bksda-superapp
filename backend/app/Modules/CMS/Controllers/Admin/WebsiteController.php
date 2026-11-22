@@ -16,7 +16,9 @@ class WebsiteController extends Controller
     /** Website bersifat Singleton — hanya 1 baris */
     public function show()
     {
-        $data = Website::first() ?? Website::firstOrCreate([], ['nama_instansi' => 'BKSDA']);
+        $this->ensureCmsAdmin(request());
+
+        $data = Website::first() ?? new Website(['nama_instansi' => 'BKSDA']);
 
         return response()->json(['data' => $data]);
     }

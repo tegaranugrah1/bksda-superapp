@@ -140,7 +140,8 @@ class PublicController extends Controller
      */
     public function menus(Request $request)
     {
-        $posisi = $request->query('posisi', 'header'); // header atau footer
+        $rawPosisi = $request->query('posisi', 'header');
+        $posisi = is_string($rawPosisi) && $rawPosisi !== '' ? $rawPosisi : 'header'; // header atau footer
 
         $menus = Menu::where('posisi', $posisi)
             ->where('is_active', true)
@@ -168,14 +169,16 @@ class PublicController extends Controller
             ->latest('published_at');
 
         // Filter per Kategori (jika pengunjung klik tab "Siaran Pers")
-        if ($request->filled('category_slug')) {
-            $query->whereHas('category', fn ($q) => $q->where('slug', $request->category_slug));
+        $rawCategorySlug = $request->query('category_slug');
+        if (is_string($rawCategorySlug) && trim($rawCategorySlug) !== '') {
+            $query->whereHas('category', fn ($q) => $q->where('slug', trim($rawCategorySlug)));
         }
 
         // Pencarian Judul
-        if ($request->filled('search')) {
+        $rawSearch = $request->query('search');
+        if (is_string($rawSearch) && trim($rawSearch) !== '') {
             $likeOp = \App\Support\Security\LikePattern::operator();
-            $pattern = \App\Support\Security\LikePattern::contains((string) $request->search);
+            $pattern = \App\Support\Security\LikePattern::contains($rawSearch);
             $query->whereRaw("judul {$likeOp} ? ESCAPE '!'", [$pattern]);
         }
 
@@ -281,8 +284,9 @@ class PublicController extends Controller
         $query = Tsl::where('is_published', true)
             ->select(['id', 'nama_lokal', 'nama_latin', 'slug', 'thumbnail_path', 'status_iucn', 'tipe']);
 
-        if ($request->filled('tipe')) {
-            $query->where('tipe', $request->tipe); // satwa atau tumbuhan
+        $rawTipe = $request->query('tipe');
+        if (is_string($rawTipe) && trim($rawTipe) !== '') {
+            $query->where('tipe', trim($rawTipe)); // satwa atau tumbuhan
         }
 
         return response()->json(['data' => $query->orderBy('nama_lokal')->paginate(16)]);
@@ -311,8 +315,9 @@ class PublicController extends Controller
             ->select(['id', 'judul', 'deskripsi', 'file_path', 'album'])
             ->latest();
 
-        if ($request->filled('album')) {
-            $query->where('album', $request->album);
+        $rawAlbum = $request->query('album');
+        if (is_string($rawAlbum) && trim($rawAlbum) !== '') {
+            $query->where('album', trim($rawAlbum));
         }
 
         return response()->json($query->paginate(20));
@@ -385,7 +390,12 @@ class PublicController extends Controller
             ->select(['id', 'jenis_id', 'judul', 'slug', 'nomor', 'tahun', 'file_path']);
 
         if ($request->filled('tahun')) {
-            $query->where('tahun', $request->tahun);
+            $tahun = filter_var($request->query('tahun'), FILTER_VALIDATE_INT);
+            if ($tahun === false) {
+                $query->whereRaw('1 = 0');
+            } else {
+                $query->where('tahun', $tahun);
+            }
         }
 
         return response()->json($query->latest()->paginate(15));
@@ -419,8 +429,9 @@ class PublicController extends Controller
     {
         $query = Category::select(['id', 'nama', 'slug', 'tipe'])->orderBy('urutan');
 
-        if ($request->filled('tipe')) {
-            $query->where('tipe', $request->tipe);
+        $rawTipe = $request->query('tipe');
+        if (is_string($rawTipe) && trim($rawTipe) !== '') {
+            $query->where('tipe', trim($rawTipe));
         }
 
         return response()->json(['data' => $query->get()]);

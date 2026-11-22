@@ -6,7 +6,8 @@ use App\Modules\Bmn\Models\Asset;
 use App\Modules\Bmn\Models\AssetLoan;
 use App\Modules\Bmn\Models\AssetUpdate;
 use App\Modules\Kepegawaian\Models\Employee;
-use Exception;
+use App\Support\Security\LikePattern;
+use DomainException;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 
@@ -25,28 +26,28 @@ class LoanService
 
         $query = AssetLoan::with(['asset', 'borrower']);
 
-        if (!empty($filters['status']) && $filters['status'] !== 'all') {
+        if (! empty($filters['status']) && is_string($filters['status']) && $filters['status'] !== 'all') {
             $query->where('status', $filters['status']);
         }
 
-        if (!empty($filters['employee_id'])) {
+        if (! empty($filters['employee_id']) && is_scalar($filters['employee_id'])) {
             $query->where('employee_id', (int) $filters['employee_id']);
         }
 
-        if (!empty($filters['search'])) {
-            $s = addcslashes((string) $filters['search'], '%_');
-            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $query->where(function ($q) use ($s, $likeOp) {
-                $q->where('purpose', $likeOp, "%{$s}%")
-                    ->orWhere('notes', $likeOp, "%{$s}%")
-                    ->orWhereHas('asset', function ($aq) use ($s, $likeOp) {
-                        $aq->where('nama_barang', $likeOp, "%{$s}%")
-                            ->orWhere('kode_barang', $likeOp, "%{$s}%")
-                            ->orWhere('nup', $likeOp, "%{$s}%");
+        if (! empty($filters['search']) && is_string($filters['search']) && trim($filters['search']) !== '') {
+            $pattern = LikePattern::contains($filters['search']);
+            $likeOp = LikePattern::operator();
+            $query->where(function ($q) use ($pattern, $likeOp) {
+                $q->whereRaw("purpose {$likeOp} ? ESCAPE '!'", [$pattern])
+                    ->orWhereRaw("notes {$likeOp} ? ESCAPE '!'", [$pattern])
+                    ->orWhereHas('asset', function ($aq) use ($pattern, $likeOp) {
+                        $aq->whereRaw("nama_barang {$likeOp} ? ESCAPE '!'", [$pattern])
+                            ->orWhereRaw("kode_barang {$likeOp} ? ESCAPE '!'", [$pattern])
+                            ->orWhereRaw("nup {$likeOp} ? ESCAPE '!'", [$pattern]);
                     })
-                    ->orWhereHas('borrower', function ($bq) use ($s, $likeOp) {
-                        $bq->where('nama_lengkap', $likeOp, "%{$s}%")
-                            ->orWhere('nip', $likeOp, "%{$s}%");
+                    ->orWhereHas('borrower', function ($bq) use ($pattern, $likeOp) {
+                        $bq->whereRaw("nama_lengkap {$likeOp} ? ESCAPE '!'", [$pattern])
+                            ->orWhereRaw("nip {$likeOp} ? ESCAPE '!'", [$pattern]);
                     });
             });
         }
@@ -67,10 +68,10 @@ class LoanService
 
                 // Check if asset already has an active loan
                 if ($asset->loans()->active()->exists()) {
-                    throw new Exception("Aset '{$asset->nama_barang}' sedang dalam peminjaman aktif.");
+                    throw new DomainException("Aset '{$asset->nama_barang}' sedang dalam peminjaman aktif.");
                 }
                 if ($asset->employee_id !== null) {
-                    throw new Exception("Aset '{$asset->nama_barang}' masih tercatat di bawah tanggung jawab pegawai lain.");
+                    throw new DomainException("Aset '{$asset->nama_barang}' masih tercatat di bawah tanggung jawab pegawai lain.");
                 }
 
                 $loanData = [
@@ -133,7 +134,7 @@ class LoanService
             $asset = Asset::lockForUpdate()->findOrFail($assetId);
 
             if ($asset->employee_id !== null) {
-                throw new Exception('Sistem menolak! Aset ini masih tercatat di bawah tanggung jawab pegawai lain.');
+                throw new DomainException('Sistem menolak! Aset ini masih tercatat di bawah tanggung jawab pegawai lain.');
             }
 
             $loan = AssetLoan::create([
@@ -182,7 +183,7 @@ class LoanService
             $loan = AssetLoan::lockForUpdate()->findOrFail($loanId);
 
             if ($loan->status === 'dikembalikan') {
-                throw new Exception('Peminjaman yang sudah dikembalikan tidak dapat diedit.');
+                throw new DomainException('Peminjaman yang sudah dikembalikan tidak dapat diedit.');
             }
 
             $updateData = [];
@@ -195,7 +196,7 @@ class LoanService
             $effectiveLoanDate = $updateData['tanggal_pinjam'] ?? $loan->tanggal_pinjam;
             $effectiveDueDate = array_key_exists('due_date', $updateData) ? $updateData['due_date'] : $loan->due_date;
             if ($effectiveDueDate && $effectiveLoanDate && strtotime((string) $effectiveDueDate) < strtotime((string) $effectiveLoanDate)) {
-                throw new Exception('Tanggal batas kembali (due date) tidak boleh mendahului tanggal peminjaman.');
+                throw new DomainException('Tanggal batas kembali (due date) tidak boleh mendahului tanggal peminjaman.');
             }
 
             $reassignedFrom = null;
@@ -205,7 +206,7 @@ class LoanService
             if (array_key_exists('employee_id', $updateData) && (int) $updateData['employee_id'] !== (int) $loan->employee_id) {
                 $asset = Asset::lockForUpdate()->findOrFail($loan->asset_id);
                 if ((int) $asset->employee_id !== (int) $loan->employee_id) {
-                    throw new Exception('Penanggung jawab aset sudah berubah. Periksa peminjaman yang masih berlaku.');
+                    throw new DomainException('Penanggung jawab aset sudah berubah. Periksa peminjaman yang masih berlaku.');
                 }
                 $reassignedFrom = (int) $loan->employee_id;
                 $reassignedTo = (int) $updateData['employee_id'];
@@ -260,7 +261,7 @@ class LoanService
             $loan = AssetLoan::lockForUpdate()->findOrFail($loanId);
 
             if ($loan->status === 'dikembalikan') {
-                throw new Exception('Buku catatan sudah ditutup. Aset ini sudah lama dikembalikan.');
+                throw new DomainException('Buku catatan sudah ditutup. Aset ini sudah lama dikembalikan.');
             }
 
             $loan->update([

@@ -5,6 +5,7 @@ namespace App\Modules\CMS\Controllers\Admin;
 use App\Http\Controllers\Controller;
 use App\Modules\CMS\Models\Pesan;
 use Illuminate\Http\Request;
+use Illuminate\Support\Str;
 
 class PesanController extends Controller
 {
@@ -30,6 +31,9 @@ class PesanController extends Controller
         if (! request()->user()?->isAdminFor('cms')) {
             abort(403, 'Hanya Admin CMS yang dapat mengelola pesan.');
         }
+        if (! Str::isUuid($id)) {
+            abort(404);
+        }
 
         $pesan = Pesan::findOrFail($id);
         $pesan->update(['is_read' => true]);
@@ -42,6 +46,9 @@ class PesanController extends Controller
     {
         if (! request()->user()?->isAdminFor('cms')) {
             abort(403, 'Hanya Admin CMS yang dapat mengelola pesan.');
+        }
+        if (! Str::isUuid($id)) {
+            abort(404);
         }
 
         Pesan::findOrFail($id)->delete();

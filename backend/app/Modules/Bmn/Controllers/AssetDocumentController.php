@@ -191,7 +191,9 @@ class AssetDocumentController extends Controller
     private function uploadErrorMessage(int $error): string
     {
         return match ($error) {
-            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => 'Dokumen melebihi batas upload server. Batas saat ini: upload_max_filesize='.ini_get('upload_max_filesize').', post_max_size='.ini_get('post_max_size').'.',
+            UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE => config('app.debug')
+                ? 'Dokumen melebihi batas upload server. Batas saat ini: upload_max_filesize='.ini_get('upload_max_filesize').', post_max_size='.ini_get('post_max_size').'.'
+                : 'Dokumen melebihi batas ukuran unggahan server.',
             UPLOAD_ERR_PARTIAL => 'Dokumen hanya terupload sebagian. Coba upload ulang atau gunakan koneksi/jalur upload langsung ke backend.',
             UPLOAD_ERR_NO_FILE => 'Pilih file dokumen terlebih dahulu.',
             UPLOAD_ERR_NO_TMP_DIR => 'Folder temporary upload server tidak tersedia.',

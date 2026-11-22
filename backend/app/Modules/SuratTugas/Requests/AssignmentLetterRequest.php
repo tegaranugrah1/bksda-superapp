@@ -94,16 +94,16 @@ class AssignmentLetterRequest extends FormRequest
 
         $rules = [
             'status' => 'nullable|in:draft,pending,approved,rejected,completed,published,diterbitkan,DRAFT,PENDING,APPROVED,REJECTED,COMPLETED,PUBLISHED,DITERBITKAN',
-            'nomor_surat' => 'nullable|string',
-            'kode_surat' => 'nullable|string',
+            'nomor_surat' => 'nullable|string|max:255',
+            'kode_surat' => 'nullable|string|max:100',
             'tanggal_surat' => 'nullable|date',
-            'maksud_tujuan' => 'nullable|string',
-            'dasar_hukum' => 'nullable|string',
+            'maksud_tujuan' => 'nullable|string|max:5000',
+            'dasar_hukum' => 'nullable|string|max:5000',
             'tanggal_mulai' => 'nullable|date',
             'tanggal_selesai' => 'nullable|date',
             'tempat_tujuan' => 'nullable|string|max:255',
-            'sumber_dana' => 'nullable|string',
-            'sumber_dana_other' => 'nullable|string',
+            'sumber_dana' => 'nullable|string|max:255',
+            'sumber_dana_other' => 'nullable|string|max:255',
             'template_type' => 'nullable|string|max:50',
             'template_id' => 'nullable|integer|exists:st_templates,id',
             'task_type_id' => 'nullable|integer|exists:st_task_types,id',
@@ -126,31 +126,7 @@ class AssignmentLetterRequest extends FormRequest
                 'required_with:employees',
                 'integer',
                 'exists:kpg_employees,id',
-                function ($attribute, $value, $fail) {
-                    if (empty($value)) return;
-                    $emp = \App\Modules\Kepegawaian\Models\Employee::find($value);
-                    if (! $emp) return;
-
-                    $authUser = auth('sanctum')->user() ?: $this->user();
-                    $canViewEmployeeDetails = $authUser?->is_active ?? false;
-                    $tglSelesai = $this->input('tanggal_selesai', $this->input('tanggal_mulai'));
-                    if (! $emp->is_active) {
-                        $fail($canViewEmployeeDetails
-                            ? "Pegawai '{$emp->nama_lengkap}' tidak dapat ditugaskan karena berstatus nonaktif."
-                            : 'Pegawai yang dipilih tidak tersedia untuk penugasan.');
-                        return;
-                    }
-
-                    if ($emp->inactive_effective_date && $tglSelesai) {
-                        $tmt = $emp->inactive_effective_date->toDateString();
-                        $endStr = \Illuminate\Support\Carbon::parse($tglSelesai)->toDateString();
-                        if ($endStr >= $tmt) {
-                            $fail($canViewEmployeeDetails
-                                ? "Pegawai '{$emp->nama_lengkap}' tidak dapat ditugaskan karena memiliki TMT nonaktif ({$tmt}) di dalam atau sebelum periode dinas."
-                                : 'Pegawai yang dipilih tidak tersedia pada periode penugasan.');
-                        }
-                    }
-                },
+                $this->activeEmployeeRule(),
             ],
             'employees.*.peran' => 'nullable|string|max:100',
             'employees.*.tanggal_mulai' => 'nullable|date',
@@ -159,7 +135,7 @@ class AssignmentLetterRequest extends FormRequest
             'has_seksi_employee' => 'nullable|boolean',
             'jumlah_buruh' => 'nullable|integer|min:0|max:100',
             'tanda_setuju' => 'nullable|string|max:50',
-            'keterangan' => 'nullable|string',
+            'keterangan' => 'nullable|string|max:5000',
             'template_snapshot' => 'nullable|array',
             'template_snapshot.id' => 'nullable|integer',
             'template_snapshot.code' => 'nullable|string|max:100',
@@ -180,7 +156,7 @@ class AssignmentLetterRequest extends FormRequest
         ];
 
         if (! $isDraft) {
-            $rules = array_replace($rules, self::requiredDocumentRules());
+            $rules = array_replace($rules, self::requiredDocumentRules($this->activeEmployeeRule()));
         }
 
         if ($this->isMethod('post') || $this->hasFile('file_surat')) {
@@ -190,15 +166,54 @@ class AssignmentLetterRequest extends FormRequest
         return $rules;
     }
 
-    public static function requiredDocumentRules(): array
+    private function activeEmployeeRule(): \Closure
+    {
+        return function (string $attribute, mixed $value, \Closure $fail): void {
+            if (empty($value)) {
+                return;
+            }
+            $emp = \App\Modules\Kepegawaian\Models\Employee::find($value);
+            if (! $emp) {
+                return;
+            }
+
+            $authUser = auth('sanctum')->user() ?: $this->user();
+            $canViewEmployeeDetails = $authUser?->is_active ?? false;
+            $tglSelesai = $this->input('tanggal_selesai', $this->input('tanggal_mulai'));
+            if (! $emp->is_active) {
+                $fail($canViewEmployeeDetails
+                    ? "Pegawai '{$emp->nama_lengkap}' tidak dapat ditugaskan karena berstatus nonaktif."
+                    : 'Pegawai yang dipilih tidak tersedia untuk penugasan.');
+
+                return;
+            }
+
+            if ($emp->inactive_effective_date && $tglSelesai) {
+                $tmt = $emp->inactive_effective_date->toDateString();
+                $endStr = \Illuminate\Support\Carbon::parse($tglSelesai)->toDateString();
+                if ($endStr >= $tmt) {
+                    $fail($canViewEmployeeDetails
+                        ? "Pegawai '{$emp->nama_lengkap}' tidak dapat ditugaskan karena memiliki TMT nonaktif ({$tmt}) di dalam atau sebelum periode dinas."
+                        : 'Pegawai yang dipilih tidak tersedia pada periode penugasan.');
+                }
+            }
+        };
+    }
+
+    public static function requiredDocumentRules(?\Closure $activeRule = null): array
     {
         return [
-            'maksud_tujuan' => 'required|string|min:5',
+            'maksud_tujuan' => 'required|string|min:5|max:5000',
             'tanggal_mulai' => 'required|date',
             'tanggal_selesai' => 'required|date|after_or_equal:tanggal_mulai',
-            'sumber_dana' => 'required|string',
-            'employees' => 'required|array|min:1',
-            'employees.*.id' => 'required|integer|exists:kpg_employees,id',
+            'sumber_dana' => 'required|string|max:255',
+            'employees' => 'required|array|min:1|max:50',
+            'employees.*.id' => array_values(array_filter([
+                'required',
+                'integer',
+                'exists:kpg_employees,id',
+                $activeRule,
+            ])),
         ];
     }
 

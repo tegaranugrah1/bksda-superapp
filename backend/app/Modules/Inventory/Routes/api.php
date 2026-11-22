@@ -40,7 +40,7 @@ Route::get('/transactions', [StockController::class, 'history']);
 // RUTE KENDALI (WRITE)
 // Mematuhi Project Rule 2.5: Wajib menggunakan Perisai Role (Admin & Super Admin)
 // ==========================================
-Route::middleware(['role:admin,super_admin'])->group(function () {
+Route::middleware(['role:admin,super_admin', 'throttle:60,1'])->group(function () {
 
     // Master Data
     Route::post('/offices', [OfficeController::class, 'store']);

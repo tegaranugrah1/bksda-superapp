@@ -97,7 +97,17 @@ export class ConversationStateMachine {
   private async processMessage(remoteJid: string, phone: string, text: string): Promise<void> {
     const sessionKey = `session:user:${phone}`;
     const rawSession = await this.redis.get(sessionKey);
-    let session: UserSession = rawSession ? JSON.parse(rawSession) : { state: 'IDLE', updatedAt: Date.now() };
+    let session: UserSession = { state: 'IDLE', updatedAt: Date.now() };
+    if (rawSession) {
+      try {
+        const parsedSession = JSON.parse(rawSession);
+        if (parsedSession && typeof parsedSession === 'object') {
+          session = parsedSession as UserSession;
+        }
+      } catch {
+        await this.redis.del(sessionKey);
+      }
+    }
 
     // A cached conversation is not proof of current phone ownership.
     const verifyRes = await this.superapp.verifyPhone(phone);
@@ -152,6 +162,40 @@ export class ConversationStateMachine {
       await this.gateway.sendMessage(
         remoteJid,
         `⏳ Anda masih memiliki draf permohonan cuti yang menunggu konfirmasi.\n\nKetik *YA* untuk memproses pengajuan, atau ketik *BATAL* untuk membatalkannya.`
+      );
+      return;
+    }
+
+    if (session.state === 'AWAITING_ST_CONFIRMATION') {
+      const parsed = await this.nlu.parseUserMessage(text, emp.nama_lengkap);
+      if (['KONFIRMASI_YA', 'KONFIRMASI_BATAL'].includes(parsed.intent)
+        && (!rawSession || !await this.compareDelete(sessionKey, rawSession))) {
+        await this.gateway.sendMessage(remoteJid, 'Draf Surat Tugas telah berubah atau dibatalkan. Silakan periksa kembali.');
+        return;
+      }
+      if (parsed.intent === 'KONFIRMASI_YA') {
+        const pending = session.pendingData;
+        const draftRes = await this.superapp.createDraftSuratTugas(pending);
+
+        if (draftRes.success) {
+          await this.gateway.sendMessage(
+            remoteJid,
+            `✅ Draf Surat Tugas untuk kegiatan *${pending.maksud_tujuan}* di *${pending.tempat_tujuan}* (${pending.tanggal_mulai} s.d. ${pending.tanggal_selesai}) berhasil dibuat dan siap ditinjau pimpinan di SuperApp.`
+          );
+        } else {
+          await this.gateway.sendMessage(remoteJid, `❌ Gagal membuat draf ST: ${draftRes.message}`);
+        }
+        return;
+      }
+
+      if (parsed.intent === 'KONFIRMASI_BATAL') {
+        await this.gateway.sendMessage(remoteJid, '🚫 Pembuatan draf Surat Tugas telah dibatalkan.');
+        return;
+      }
+
+      await this.gateway.sendMessage(
+        remoteJid,
+        `⏳ Anda masih memiliki draf Surat Tugas yang menunggu konfirmasi.\n\nKetik *YA* untuk membuat draf ST, atau ketik *BATAL* untuk membatalkannya.`
       );
       return;
     }
@@ -256,23 +300,31 @@ export class ConversationStateMachine {
           return;
         }
 
-        const draftRes = await this.superapp.createDraftSuratTugas({
+        const pendingStPayload = {
           maksud_tujuan: d.maksud_tujuan,
           tempat_tujuan: d.tempat_tujuan,
           tanggal_mulai: d.tanggal_mulai,
           tanggal_selesai: d.tanggal_selesai,
           personil_nips: [emp.nip],
+          creator_nip: emp.nip,
           sumber_dana: d.sumber_dana || 'DIPA BKSDA Kalimantan Timur',
-        });
+          idempotency_key: `wa_st_${phone}_${d.tanggal_mulai}_${d.tanggal_selesai}`,
+        };
 
-        if (draftRes.success) {
-          await this.gateway.sendMessage(
-            remoteJid,
-            `✅ Draf Surat Tugas untuk kegiatan *${d.maksud_tujuan}* di *${d.tempat_tujuan}* (${d.tanggal_mulai} s.d. ${d.tanggal_selesai}) berhasil dibuat dan siap ditinjau pimpinan di SuperApp.`
-          );
-        } else {
-          await this.gateway.sendMessage(remoteJid, `❌ Gagal membuat draf ST: ${draftRes.message}`);
-        }
+        session.state = 'AWAITING_ST_CONFIRMATION';
+        session.pendingData = pendingStPayload;
+        await this.saveSession(sessionKey, session);
+
+        const confirmStCard = `📝 *Konfirmasi Draf Surat Tugas*\n\n` +
+          `• Pemohon: *${emp.nama_lengkap}*\n` +
+          `• Kegiatan: ${pendingStPayload.maksud_tujuan}\n` +
+          `• Tujuan: ${pendingStPayload.tempat_tujuan}\n` +
+          `• Tanggal: *${pendingStPayload.tanggal_mulai}* s.d. *${pendingStPayload.tanggal_selesai}*\n\n` +
+          `Apakah rincian di atas sudah sesuai?\n` +
+          `👉 Balas *YA* untuk membuat draf ST.\n` +
+          `👉 Balas *BATAL* untuk membatalkannya.`;
+
+        await this.gateway.sendMessage(remoteJid, confirmStCard);
         break;
       }
 

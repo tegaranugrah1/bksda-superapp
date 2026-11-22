@@ -82,7 +82,9 @@ export async function shareFile({
   if (Platform.OS === 'web') {
     if (!localUri.startsWith('blob:')) throw new FileShareError('missing', 'File unduhan tidak valid.');
     const anchor = document.createElement('a');
-    anchor.href = localUri; anchor.download = filename || 'surat-tugas.pdf'; anchor.rel = 'noopener';
+    anchor.href = localUri;
+    anchor.download = sanitizeShareFilename(filename || 'surat-tugas.pdf');
+    anchor.rel = 'noopener noreferrer';
     document.body.appendChild(anchor); anchor.click(); anchor.remove();
     setTimeout(() => URL.revokeObjectURL(localUri), 1000);
     return;

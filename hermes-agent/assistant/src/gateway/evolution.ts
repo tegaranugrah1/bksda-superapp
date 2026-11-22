@@ -24,8 +24,9 @@ export class EvolutionGateway {
    * Simulasi status pengetikan manusia (anti-ban indicator).
    */
   async sendComposingPresence(remoteJid: string, durationMs: number = 2000): Promise<void> {
+    const encodedInstance = encodeURIComponent(this.instanceName);
     try {
-      await this.api.post(`/chat/sendPresence/${this.instanceName}`, {
+      await this.api.post(`/chat/sendPresence/${encodedInstance}`, {
         number: remoteJid.replace('@s.whatsapp.net', ''),
         presence: 'composing',
         delay: durationMs,
@@ -45,7 +46,7 @@ export class EvolutionGateway {
         await this.sendComposingPresence(remoteJid, 1800);
       }
 
-      const res = await this.api.post(`/message/sendText/${this.instanceName}`, {
+      const res = await this.api.post(`/message/sendText/${encodeURIComponent(this.instanceName)}`, {
         number: remoteJid.replace('@s.whatsapp.net', ''),
         text: text,
         options: {
@@ -67,7 +68,7 @@ export class EvolutionGateway {
    */
   async getConnectionStatus(): Promise<string> {
     try {
-      const res = await this.api.get(`/instance/connectionState/${this.instanceName}`);
+      const res = await this.api.get(`/instance/connectionState/${encodeURIComponent(this.instanceName)}`);
       return res.data?.instance?.state || 'unknown';
     } catch (err: any) {
       return 'disconnected';
@@ -78,14 +79,15 @@ export class EvolutionGateway {
    * Mengambil data QR code terkini atau status koneksi langsung.
    */
   async getLiveQrCode(): Promise<{ state: string; base64?: string; pairingCode?: string }> {
+    const encodedInstance = encodeURIComponent(this.instanceName);
     try {
-      const stateRes = await this.api.get(`/instance/connectionState/${this.instanceName}`);
+      const stateRes = await this.api.get(`/instance/connectionState/${encodedInstance}`);
       const state = stateRes.data?.instance?.state || 'close';
       if (state === 'open') {
         return { state: 'open' };
       }
 
-      const connectRes = await this.api.get(`/instance/connect/${this.instanceName}`);
+      const connectRes = await this.api.get(`/instance/connect/${encodedInstance}`);
       return {
         state: 'connecting',
         base64: connectRes.data?.base64,

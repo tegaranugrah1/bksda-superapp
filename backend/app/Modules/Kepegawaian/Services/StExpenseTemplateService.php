@@ -3,6 +3,7 @@
 namespace App\Modules\Kepegawaian\Services;
 
 use App\Modules\Kepegawaian\Models\StExpenseTemplate;
+use App\Support\Security\LikePattern;
 use Illuminate\Contracts\Pagination\LengthAwarePaginator;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -25,8 +26,8 @@ class StExpenseTemplateService
         if (is_string($rawSearch)) {
             $trimmed = trim($rawSearch);
             if ($trimmed !== '') {
-                $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $trimmed) . '%';
-                $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+                $pattern = LikePattern::contains($trimmed);
+                $likeOp = LikePattern::operator();
                 $query->where(function ($q) use ($pattern, $likeOp) {
                     $q->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern])
                         ->orWhereRaw("code {$likeOp} ? ESCAPE '!'", [$pattern])

@@ -11,6 +11,7 @@ use App\Modules\Bmn\Resources\CoveringLetterResource;
 use App\Modules\Bmn\Resources\HandoverAgreementResource;
 use App\Modules\Bmn\Resources\PowerOfAttorneyResource;
 use App\Modules\Bmn\Resources\UsageAgreementResource;
+use App\Support\Security\LikePattern;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\Rule;
@@ -29,7 +30,8 @@ class DocumentHistoryController extends Controller
         $type = $validated['type'] ?? 'all';
         $perPage = (int) ($validated['per_page'] ?? 10);
         $employeeId = $validated['employee_id'] ?? null;
-        $search = addcslashes(trim((string) ($validated['search'] ?? '')), '%_\\');
+        $rawSearch = trim((string) ($validated['search'] ?? ''));
+        $search = $rawSearch !== '' ? LikePattern::contains($rawSearch, 120) : '';
 
         $queries = [];
 
@@ -143,18 +145,19 @@ class DocumentHistoryController extends Controller
         }
 
         if ($search !== '') {
-            $needle = '%' . $search . '%';
+            $needle = $search;
+            $likeOp = LikePattern::operator();
             $castType = $this->jsonCastType();
-            $query->where(function ($q) use ($needle, $castType) {
-                $q->where('number', 'LIKE', $needle)
-                    ->orWhereRaw("CAST(first_party_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereRaw("CAST(second_party_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereRaw("CAST(assets_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereHas('employee', function ($employeeQuery) use ($needle) {
-                        $employeeQuery->where('nama_lengkap', 'LIKE', $needle)
-                            ->orWhere('nip', 'LIKE', $needle);
+            $query->where(function ($q) use ($needle, $likeOp, $castType) {
+                $q->whereRaw("number {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(first_party_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(second_party_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(assets_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereHas('employee', function ($employeeQuery) use ($needle, $likeOp) {
+                        $employeeQuery->whereRaw("nama_lengkap {$likeOp} ? ESCAPE '!'", [$needle])
+                            ->orWhereRaw("nip {$likeOp} ? ESCAPE '!'", [$needle]);
                     })
-                    ->orWhereHas('generator', fn ($generatorQuery) => $generatorQuery->where('name', 'LIKE', $needle));
+                    ->orWhereHas('generator', fn ($generatorQuery) => $generatorQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$needle]));
             });
         }
 
@@ -179,16 +182,17 @@ class DocumentHistoryController extends Controller
         }
 
         if ($search !== '') {
-            $needle = '%' . $search . '%';
+            $needle = $search;
+            $likeOp = LikePattern::operator();
             $castType = $this->jsonCastType();
-            $query->where(function ($q) use ($needle, $castType) {
-                $q->where('number', 'LIKE', $needle)
-                    ->orWhere('title', 'LIKE', $needle)
-                    ->orWhere('variant', 'LIKE', $needle)
-                    ->orWhereRaw("CAST(first_party_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereRaw("CAST(second_party_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereRaw("CAST(items_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereHas('generator', fn ($generatorQuery) => $generatorQuery->where('name', 'LIKE', $needle));
+            $query->where(function ($q) use ($needle, $likeOp, $castType) {
+                $q->whereRaw("number {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("title {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("variant {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(first_party_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(second_party_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(items_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereHas('generator', fn ($generatorQuery) => $generatorQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$needle]));
             });
         }
 
@@ -210,18 +214,19 @@ class DocumentHistoryController extends Controller
         }
 
         if ($search !== '') {
-            $needle = '%' . $search . '%';
+            $needle = $search;
+            $likeOp = LikePattern::operator();
             $castType = $this->jsonCastType();
-            $query->where(function ($q) use ($needle, $castType) {
-                $q->where('number', 'LIKE', $needle)
-                    ->orWhereRaw("CAST(first_party_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereRaw("CAST(second_party_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereRaw("CAST(assets_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereHas('employee', function ($employeeQuery) use ($needle) {
-                        $employeeQuery->where('nama_lengkap', 'LIKE', $needle)
-                            ->orWhere('nip', 'LIKE', $needle);
+            $query->where(function ($q) use ($needle, $likeOp, $castType) {
+                $q->whereRaw("number {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(first_party_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(second_party_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(assets_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereHas('employee', function ($employeeQuery) use ($needle, $likeOp) {
+                        $employeeQuery->whereRaw("nama_lengkap {$likeOp} ? ESCAPE '!'", [$needle])
+                            ->orWhereRaw("nip {$likeOp} ? ESCAPE '!'", [$needle]);
                     })
-                    ->orWhereHas('generator', fn ($generatorQuery) => $generatorQuery->where('name', 'LIKE', $needle));
+                    ->orWhereHas('generator', fn ($generatorQuery) => $generatorQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$needle]));
             });
         }
 
@@ -243,21 +248,22 @@ class DocumentHistoryController extends Controller
         }
 
         if ($search !== '') {
-            $needle = '%' . $search . '%';
+            $needle = $search;
+            $likeOp = LikePattern::operator();
             $castType = $this->jsonCastType();
-            $query->where(function ($q) use ($needle, $castType) {
-                $q->where('number', 'LIKE', $needle)
-                    ->orWhere('regarding', 'LIKE', $needle)
-                    ->orWhere('recipient_title', 'LIKE', $needle)
-                    ->orWhere('recipient_location', 'LIKE', $needle)
-                    ->orWhereRaw("CAST(sender_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereRaw("CAST(receiver_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereRaw("CAST(items_snapshot AS {$castType}) LIKE ?", [$needle])
-                    ->orWhereHas('senderEmployee', function ($employeeQuery) use ($needle) {
-                        $employeeQuery->where('nama_lengkap', 'LIKE', $needle)
-                            ->orWhere('nip', 'LIKE', $needle);
+            $query->where(function ($q) use ($needle, $likeOp, $castType) {
+                $q->whereRaw("number {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("regarding {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("recipient_title {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("recipient_location {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(sender_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(receiver_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereRaw("CAST(items_snapshot AS {$castType}) {$likeOp} ? ESCAPE '!'", [$needle])
+                    ->orWhereHas('senderEmployee', function ($employeeQuery) use ($needle, $likeOp) {
+                        $employeeQuery->whereRaw("nama_lengkap {$likeOp} ? ESCAPE '!'", [$needle])
+                            ->orWhereRaw("nip {$likeOp} ? ESCAPE '!'", [$needle]);
                     })
-                    ->orWhereHas('generator', fn ($generatorQuery) => $generatorQuery->where('name', 'LIKE', $needle));
+                    ->orWhereHas('generator', fn ($generatorQuery) => $generatorQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$needle]));
             });
         }
 

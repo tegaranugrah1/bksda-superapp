@@ -7,6 +7,7 @@ use App\Modules\Bmn\Models\Asset;
 use App\Modules\Bmn\Models\AssetLoan;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
+use App\Support\Security\LikePattern;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -52,15 +53,16 @@ class MobileDashboardController extends Controller
         if ($employee) {
             $employeeId = $employee->id;
             $fullName = trim($employee->nama_lengkap ?? '');
-            $escapedName = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($fullName));
-            $assetOwnerScope = function ($query) use ($employeeId, $fullName, $escapedName) {
+            $likeOp = LikePattern::operator();
+            $namePattern = LikePattern::contains($fullName);
+            $assetOwnerScope = function ($query) use ($employeeId, $fullName, $likeOp, $namePattern) {
                 $query->where('employee_id', $employeeId);
                 if (mb_strlen($fullName) >= 3) {
-                    $query->orWhere(function ($fallback) use ($escapedName) {
+                    $query->orWhere(function ($fallback) use ($likeOp, $namePattern) {
                         $fallback->whereNull('employee_id')
-                            ->where(function ($q) use ($escapedName) {
-                                $q->whereRaw("LOWER(pengguna) LIKE ? ESCAPE '!'", ['%' . $escapedName . '%'])
-                                  ->orWhereRaw("LOWER(nama_pengguna) LIKE ? ESCAPE '!'", ['%' . $escapedName . '%']);
+                            ->where(function ($q) use ($likeOp, $namePattern) {
+                                $q->whereRaw("pengguna {$likeOp} ? ESCAPE '!'", [$namePattern])
+                                  ->orWhereRaw("nama_pengguna {$likeOp} ? ESCAPE '!'", [$namePattern]);
                             });
                     });
                 }

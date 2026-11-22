@@ -30,9 +30,13 @@ class AppServiceProvider extends ServiceProvider
     public function boot(): void
     {
         RateLimiter::for('login', function (Request $request) {
-            $username = Str::lower((string) $request->input('username'));
+            $raw = $request->input('username');
+            $username = is_string($raw) ? Str::lower(trim($raw)) : '';
 
-            return Limit::perMinute(5)->by($username.'|'.$request->ip());
+            return [
+                Limit::perMinute(5)->by($username.'|'.$request->ip()),
+                Limit::perMinute(30)->by('login-ip|'.$request->ip()),
+            ];
         });
 
         // Signed URL untuk verifikasi email pegawai (mengutamakan app.public_url agar bisa dibuka di HP)

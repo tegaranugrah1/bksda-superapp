@@ -46,7 +46,9 @@ export interface DraftStPayload {
   tanggal_mulai: string;
   tanggal_selesai: string;
   personil_nips?: string[];
+  creator_nip?: string;
   sumber_dana?: string;
+  idempotency_key?: string;
 }
 
 export class SuperAppClient {

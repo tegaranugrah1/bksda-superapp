@@ -32,9 +32,29 @@ const ALLOWED_HTML_TAGS = [
 
 const ALLOWED_HTML_ATTR = [
     "href", "target", "rel", "src", "alt", "title", "class", "style",
-    "width", "height", "id", "colspan", "rowspan",
-    "allow", "allowfullscreen", "frameborder",
+    "width", "height", "colspan", "rowspan",
+    "allowfullscreen", "frameborder",
 ];
+
+const YOUTUBE_EMBED_HOSTS = new Set([
+    "youtube.com",
+    "www.youtube.com",
+    "youtube-nocookie.com",
+    "www.youtube-nocookie.com",
+]);
+
+function isSafeYoutubeEmbedSrc(rawSrc: string): boolean {
+    try {
+        const parsed = new URL(rawSrc);
+        return (
+            parsed.protocol === "https:" &&
+            YOUTUBE_EMBED_HOSTS.has(parsed.hostname.toLowerCase()) &&
+            /^\/embed\/[A-Za-z0-9_-]{6,20}$/.test(parsed.pathname)
+        );
+    } catch {
+        return false;
+    }
+}
 
 export function sanitizeHtml(html: string): string {
     if (!html) return "";
@@ -43,36 +63,22 @@ export function sanitizeHtml(html: string): string {
     if (typeof window === "undefined") return "";
 
     const container = document.createElement("div");
-
-    if ("setHTML" in Element.prototype && !/<iframe\b/i.test(processedHtml)) {
-        const sanitizedTarget = container as Element & {
-            setHTML?: (input: string, options?: unknown) => void;
-        };
-        sanitizedTarget.setHTML?.(processedHtml, {
-            sanitizer: {
-                elements: ALLOWED_HTML_TAGS.filter((tag) => tag !== "iframe"),
-                attributes: ALLOWED_HTML_ATTR.filter((attr) => !["allow", "allowfullscreen", "frameborder"].includes(attr)),
-            },
-        });
-    } else {
-        const fragment = DOMPurify.sanitize(processedHtml, {
-            ALLOWED_TAGS: ALLOWED_HTML_TAGS,
-            ALLOWED_ATTR: ALLOWED_HTML_ATTR,
-            ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|[^a-z]|[a-z+.\-]+(?:[^a-z+.\-:]|$))/i,
-            ADD_ATTR: ["loading", "referrerpolicy"],
-            ALLOW_ARIA_ATTR: false,
-            ALLOW_DATA_ATTR: false,
-            KEEP_CONTENT: false,
-            RETURN_DOM_FRAGMENT: true,
-        });
-        container.replaceChildren(fragment);
-    }
+    const fragment = DOMPurify.sanitize(processedHtml, {
+        ALLOWED_TAGS: ALLOWED_HTML_TAGS,
+        ALLOWED_ATTR: ALLOWED_HTML_ATTR,
+        ALLOWED_URI_REGEXP: /^(?:(?:https?|mailto|tel):|\/(?!\/)|#)/i,
+        ADD_ATTR: ["loading", "referrerpolicy"],
+        ALLOW_ARIA_ATTR: false,
+        ALLOW_DATA_ATTR: false,
+        KEEP_CONTENT: false,
+        RETURN_DOM_FRAGMENT: true,
+    });
+    container.replaceChildren(fragment);
 
     container.querySelectorAll("iframe").forEach((iframe) => {
         const src = iframe.getAttribute("src") || "";
-        const isAllowedVideo = /^https:\/\/(www\.)?(youtube\.com|youtube-nocookie\.com)\/embed\//i.test(src);
 
-        if (!isAllowedVideo) {
+        if (!isSafeYoutubeEmbedSrc(src)) {
             iframe.remove();
             return;
         }

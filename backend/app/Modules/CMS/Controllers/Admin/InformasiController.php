@@ -20,11 +20,18 @@ class InformasiController extends Controller
      */
     public function index(Request $request)
     {
+        $this->ensureCmsAdmin($request);
+
         $query = Informasi::with('category:id,nama', 'author:id,name')->latest();
 
         $this->applyCmsSearch($query, $request, ['judul']);
         if ($request->filled('category_id')) {
-            $query->where('category_id', $request->category_id);
+            $catId = $request->query('category_id');
+            if (is_string($catId) && Str::isUuid($catId)) {
+                $query->where('category_id', $catId);
+            } else {
+                $query->whereRaw('1 = 0');
+            }
         }
 
         return response()->json($query->paginate(20));
@@ -39,7 +46,7 @@ class InformasiController extends Controller
 
         $request->validate([
             'judul' => 'required|string|max:500',
-            'konten' => 'required|string',
+            'konten' => 'required|string|max:500000',
             'thumbnail' => UploadValidationRules::image(required: false),
         ]);
 
@@ -67,6 +74,7 @@ class InformasiController extends Controller
     public function togglePublish(string $id)
     {
         $this->ensureCmsAdmin(request());
+        $this->ensureValidUuid($id);
 
         $berita = Informasi::findOrFail($id);
         $berita->update([

@@ -7,8 +7,11 @@ use App\Modules\Inventory\Models\StockTransaction;
 use App\Modules\Inventory\Requests\StockInRequest;
 use App\Modules\Inventory\Requests\StockOutRequest;
 use App\Modules\Inventory\Services\InventoryService;
+use DomainException;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Log;
 
 class StockController extends Controller
 {
@@ -35,10 +38,19 @@ class StockController extends Controller
                 'data' => $transaction,
             ], 201);
 
-        } catch (Exception $e) {
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (DomainException $e) {
             return response()->json([
                 'error' => 'Gagal Mutasi Masuk',
                 'message' => $e->getMessage(),
+            ], 400);
+        } catch (Exception $e) {
+            Log::warning('Inventory stockIn failed.', ['user_id' => auth()->id(), 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'error' => 'Gagal Mutasi Masuk',
+                'message' => config('app.debug') ? $e->getMessage() : 'Gagal mencatat mutasi masuk logistik.',
             ], 400);
         }
     }
@@ -66,10 +78,19 @@ class StockController extends Controller
                 'data' => $transaction,
             ], 201);
 
-        } catch (Exception $e) {
+        } catch (ModelNotFoundException $e) {
+            throw $e;
+        } catch (DomainException $e) {
             return response()->json([
                 'error' => 'Saldo Defisit / Stok Kurang',
                 'message' => $e->getMessage(),
+            ], 400);
+        } catch (Exception $e) {
+            Log::warning('Inventory stockOut failed.', ['user_id' => auth()->id(), 'error' => $e->getMessage()]);
+
+            return response()->json([
+                'error' => 'Saldo Defisit / Stok Kurang',
+                'message' => config('app.debug') ? $e->getMessage() : 'Gagal memproses distribusi logistik.',
             ], 400);
         }
     }

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
 use App\Modules\Kepegawaian\Models\LeaveType;
 use App\Modules\Kepegawaian\Services\HolidayCalendarHelper;
+use App\Support\Security\LikePattern;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -37,8 +38,8 @@ class LeaveTypeController extends Controller
 
         $rawSearch = $request->query('search');
         if (is_string($rawSearch) && ($cleaned = $this->cleanString($rawSearch)) !== null) {
-            $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $cleaned) . '%';
-            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+            $pattern = LikePattern::contains($cleaned);
+            $likeOp = LikePattern::operator();
             $query->where(function ($q) use ($pattern, $likeOp) {
                 $q->whereRaw("nama {$likeOp} ? ESCAPE '!'", [$pattern])
                   ->orWhereRaw("kode {$likeOp} ? ESCAPE '!'", [$pattern])

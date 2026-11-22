@@ -275,11 +275,13 @@ class AssetPhotoController extends Controller
 
             if ($asset->foto_geotag_path && Storage::disk()->exists($asset->foto_geotag_path)) {
                 $ext = pathinfo($asset->foto_geotag_path, PATHINFO_EXTENSION);
-                $filename = Str::slug($asset->nama_barang) . "_{$asset->nup}_geotag.{$ext}";
+                $filename = UploadValidationRules::sanitizeFilename(Str::slug($asset->nama_barang) . "_{$asset->nup}_geotag.{$ext}", 'foto-geotag.jpg');
                 return response()->streamDownload(function () use ($asset) {
                     echo Storage::disk()->get($asset->foto_geotag_path);
                 }, $filename, [
                     'X-Content-Type-Options' => 'nosniff',
+                    'Cache-Control' => 'private, no-store, max-age=0',
+                    'Referrer-Policy' => 'no-referrer',
                 ]);
             }
 
@@ -306,12 +308,14 @@ class AssetPhotoController extends Controller
         }
 
         $ext = pathinfo($asset->$column, PATHINFO_EXTENSION);
-        $filename = Str::slug($asset->nama_barang) . "_{$asset->nup}_{$type}.{$ext}";
+        $filename = UploadValidationRules::sanitizeFilename(Str::slug($asset->nama_barang) . "_{$asset->nup}_{$type}.{$ext}", "foto-{$type}.jpg");
 
         return response()->streamDownload(function () use ($asset, $column) {
             echo Storage::disk()->get($asset->$column);
         }, $filename, [
             'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Referrer-Policy' => 'no-referrer',
         ]);
     }
 
@@ -328,7 +332,7 @@ class AssetPhotoController extends Controller
             $ext = pathinfo($asset->foto_geotag_path, PATHINFO_EXTENSION);
             $entries[] = [
                 'storage_path' => $asset->foto_geotag_path,
-                'name' => Str::slug($asset->nama_barang) . "_{$asset->nup}_geotag.{$ext}",
+                'name' => UploadValidationRules::sanitizeFilename(Str::slug($asset->nama_barang) . "_{$asset->nup}_geotag.{$ext}", 'foto-geotag.jpg'),
             ];
         }
 
@@ -343,7 +347,7 @@ class AssetPhotoController extends Controller
                 $ext = pathinfo($asset->$column, PATHINFO_EXTENSION);
                 $entries[] = [
                     'storage_path' => $asset->$column,
-                    'name' => Str::slug($asset->nama_barang) . "_{$asset->nup}_{$type}.{$ext}",
+                    'name' => UploadValidationRules::sanitizeFilename(Str::slug($asset->nama_barang) . "_{$asset->nup}_{$type}.{$ext}", "foto-{$type}.jpg"),
                 ];
             }
         }
@@ -352,7 +356,7 @@ class AssetPhotoController extends Controller
             return response()->json(['message' => 'Tidak ada foto untuk diunduh.'], 404);
         }
 
-        $zipName = Str::slug($asset->nama_barang) . "_{$asset->nup}_Foto.zip";
+        $zipName = UploadValidationRules::sanitizeFilename(Str::slug($asset->nama_barang) . "_{$asset->nup}_Foto.zip", 'foto-aset.zip');
         $tempFilename = 'asset_photos_' . bin2hex(random_bytes(8)) . '.zip';
         $zipPath = storage_path("app/temp/{$tempFilename}");
 
@@ -374,6 +378,8 @@ class AssetPhotoController extends Controller
         // Clean up temp files after sending
         return response()->download($zipPath, $zipName, [
             'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Referrer-Policy' => 'no-referrer',
         ])->deleteFileAfterSend(true);
     }
 
@@ -436,14 +442,42 @@ class AssetPhotoController extends Controller
         if (! $url || ! filter_var($url, FILTER_VALIDATE_URL)) {
             return false;
         }
-        $scheme = strtolower((string) parse_url($url, PHP_URL_SCHEME));
-        $host = strtolower(trim((string) parse_url($url, PHP_URL_HOST), '[]'));
-        if (! in_array($scheme, ['http', 'https'], true) || $host === '' || $host === 'localhost' || str_ends_with($host, '.local') || str_ends_with($host, '.internal')) {
+        $parts = parse_url($url);
+        if ($parts === false || isset($parts['user']) || isset($parts['pass'])) {
             return false;
         }
+        $scheme = strtolower((string) ($parts['scheme'] ?? ''));
+        $host = strtolower(rtrim(trim((string) ($parts['host'] ?? ''), '[]'), '.'));
+        if (
+            ! in_array($scheme, ['http', 'https'], true)
+            || $host === ''
+            || $host === 'localhost'
+            || str_ends_with($host, '.localhost')
+            || str_ends_with($host, '.local')
+            || str_ends_with($host, '.internal')
+            || str_ends_with($host, '.arpa')
+        ) {
+            return false;
+        }
+
+        if (str_starts_with($host, '::ffff:') && filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_IPV6)) {
+            $packed = inet_pton($host);
+            if ($packed === false || strlen($packed) !== 16) {
+                return false;
+            }
+            $mappedIpv4 = inet_ntop(substr($packed, 12));
+            return $mappedIpv4 !== false
+                && filter_var($mappedIpv4, FILTER_VALIDATE_IP, FILTER_FLAG_IPV4 | FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
+        }
+
         if (filter_var($host, FILTER_VALIDATE_IP)) {
             return filter_var($host, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) !== false;
         }
+
+        if (preg_match('/^(?:0x[0-9a-f]+|0[0-7]+|\d+(?:\.\d+){0,2})$/i', $host) || ip2long($host) !== false) {
+            return false;
+        }
+
         return true;
     }
 }

@@ -9,9 +9,11 @@ use App\Http\Resources\UserResource;
 use App\Models\EmailLog;
 use App\Models\NotificationSetting;
 use App\Models\User;
+use App\Modules\Agent\Services\PhoneSanitizerService;
 use App\Modules\Bmn\Models\AssetLoan;
 use App\Modules\Bmn\Resources\AssetResource;
 use App\Modules\Kepegawaian\Models\Employee;
+use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
@@ -362,7 +364,7 @@ class AuthController extends Controller
     {
         $user = $request->user();
         $request->validate([
-            'email' => ['nullable', 'email', Rule::unique('users', 'email')->ignore($user->id)],
+            'email' => ['nullable', 'email', 'max:255', Rule::unique('users', 'email')->ignore($user->id)],
             'phone' => ['nullable', 'string', 'max:20', 'regex:/^[0-9+\-\s()]+$/'],
             'current_password' => ['nullable', 'string'],
         ]);
@@ -370,14 +372,23 @@ class AuthController extends Controller
         $employee = Employee::where('nip', $user->username)->first();
 
         $emailChanged = false;
+        $shouldClearEmployeeEmail = false;
+        $cleanEmail = null;
+
         if ($request->has('email')) {
             $cleanEmail = $request->filled('email') ? trim(strtolower((string) $request->input('email'))) : null;
             if ($cleanEmail === null && $employee && $employee->email !== null) {
-                $employee->update(['email' => null]);
-            } elseif ($cleanEmail !== null && $cleanEmail !== $user->email) {
+                $shouldClearEmployeeEmail = true;
+            } elseif ($cleanEmail !== null && $cleanEmail !== strtolower((string) $user->email)) {
                 if (str_ends_with($cleanEmail, '.local')) {
                     throw ValidationException::withMessages([
                         'email' => ['Alamat email tidak boleh menggunakan domain .local.'],
+                    ]);
+                }
+
+                if (User::whereRaw('LOWER(email) = ?', [$cleanEmail])->where('id', '!=', $user->id)->exists()) {
+                    throw ValidationException::withMessages([
+                        'email' => ['Alamat email sudah digunakan oleh akun lain.'],
                     ]);
                 }
 
@@ -387,16 +398,35 @@ class AuthController extends Controller
                     ]);
                 }
 
-                $this->updateAccountEmail($user, $employee, $cleanEmail);
                 $emailChanged = true;
             }
         }
 
+        $cleanPhone = null;
         if ($request->has('phone')) {
             $cleanPhone = $request->filled('phone') ? trim((string) $request->input('phone')) : null;
-            if ($employee) {
-                $employee->update(['telepon' => $cleanPhone]);
+            if ($employee && $cleanPhone !== null) {
+                $canonical = PhoneSanitizerService::toCanonicalE164($cleanPhone);
+                if (preg_match('/^\+[1-9][0-9]{7,14}$/', $canonical) === 1) {
+                    foreach (Employee::effectiveActive()->where('id', '!=', $employee->id)->whereNotNull('telepon')->cursor() as $otherEmployee) {
+                        if (PhoneSanitizerService::toCanonicalE164((string) $otherEmployee->telepon) === $canonical) {
+                            throw ValidationException::withMessages([
+                                'phone' => ['Nomor telepon/WhatsApp tersebut sudah terdaftar pada pegawai lain.'],
+                            ]);
+                        }
+                    }
+                }
             }
+        }
+
+        if ($shouldClearEmployeeEmail && $employee) {
+            $employee->update(['email' => null]);
+        } elseif ($emailChanged && $cleanEmail !== null) {
+            $this->updateAccountEmail($user, $employee, $cleanEmail);
+        }
+
+        if ($request->has('phone') && $employee) {
+            $employee->update(['telepon' => $cleanPhone]);
         }
 
         $msg = $emailChanged
@@ -423,22 +453,23 @@ class AuthController extends Controller
         }
 
         $fullName = trim($employee->nama_lengkap ?? '');
-        $escapedName = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($fullName));
         $cleanName = trim(preg_replace('/,.*$/', '', $fullName));
-        $escapedClean = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], mb_strtolower($cleanName));
+        $likeOp = LikePattern::operator();
+        $fullPattern = LikePattern::contains($fullName);
+        $cleanPattern = LikePattern::contains($cleanName);
 
-        $assets = \App\Modules\Bmn\Models\Asset::where(function ($query) use ($employee, $fullName, $escapedName, $cleanName, $escapedClean) {
+        $assets = \App\Modules\Bmn\Models\Asset::where(function ($query) use ($employee, $fullName, $cleanName, $likeOp, $fullPattern, $cleanPattern) {
             $query->where('employee_id', $employee->id);
-            $query->orWhere(function ($fallback) use ($fullName, $escapedName, $cleanName, $escapedClean) {
+            $query->orWhere(function ($fallback) use ($fullName, $cleanName, $likeOp, $fullPattern, $cleanPattern) {
                 $fallback->whereNull('employee_id')
-                    ->where(function ($q) use ($fullName, $escapedName, $cleanName, $escapedClean) {
+                    ->where(function ($q) use ($fullName, $cleanName, $likeOp, $fullPattern, $cleanPattern) {
                         if (mb_strlen($fullName) >= 3) {
-                            $q->whereRaw("LOWER(pengguna) LIKE ? ESCAPE '!'", ['%' . $escapedName . '%'])
-                              ->orWhereRaw("LOWER(nama_pengguna) LIKE ? ESCAPE '!'", ['%' . $escapedName . '%']);
+                            $q->whereRaw("pengguna {$likeOp} ? ESCAPE '!'", [$fullPattern])
+                              ->orWhereRaw("nama_pengguna {$likeOp} ? ESCAPE '!'", [$fullPattern]);
                         }
                         if (mb_strlen($cleanName) >= 3 && $cleanName !== $fullName) {
-                            $q->orWhereRaw("LOWER(pengguna) LIKE ? ESCAPE '!'", ['%' . $escapedClean . '%'])
-                              ->orWhereRaw("LOWER(nama_pengguna) LIKE ? ESCAPE '!'", ['%' . $escapedClean . '%']);
+                            $q->orWhereRaw("pengguna {$likeOp} ? ESCAPE '!'", [$cleanPattern])
+                              ->orWhereRaw("nama_pengguna {$likeOp} ? ESCAPE '!'", [$cleanPattern]);
                         }
                     });
             });
