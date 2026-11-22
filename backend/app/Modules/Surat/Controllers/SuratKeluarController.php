@@ -5,9 +5,12 @@ namespace App\Modules\Surat\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\Surat\Models\SuratKeluar;
 use App\Modules\Surat\Requests\SuratKeluarRequest;
+use App\Support\Security\LikePattern;
+use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Support\Str;
 
 class SuratKeluarController extends Controller
 {
@@ -37,11 +40,12 @@ class SuratKeluarController extends Controller
 
         $search = $request->input('search');
         if (is_string($search) && trim($search) !== '') {
-            $pattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], trim($search)) . '%';
-            $query->where(function ($q) use ($pattern) {
-                $q->whereRaw("no_surat LIKE ? ESCAPE '!'", [$pattern])
-                  ->orWhereRaw("tujuan_surat LIKE ? ESCAPE '!'", [$pattern])
-                  ->orWhereRaw("perihal LIKE ? ESCAPE '!'", [$pattern]);
+            $likeOp = LikePattern::operator();
+            $pattern = LikePattern::contains($search);
+            $query->where(function ($q) use ($likeOp, $pattern) {
+                $q->whereRaw("no_surat {$likeOp} ? ESCAPE '!'", [$pattern])
+                  ->orWhereRaw("tujuan_surat {$likeOp} ? ESCAPE '!'", [$pattern])
+                  ->orWhereRaw("perihal {$likeOp} ? ESCAPE '!'", [$pattern]);
             });
         }
 
@@ -81,7 +85,7 @@ class SuratKeluarController extends Controller
         }
         $file = $request->file('file_surat');
         $ext = strtolower($file->extension() ?: $file->getClientOriginalExtension() ?: 'pdf');
-        return $file->storeAs('surat/keluar', uniqid('surat_keluar_') . '.' . $ext, 'local');
+        return $file->storeAs('surat/keluar', 'surat_keluar_' . Str::uuid()->toString() . '.' . $ext, 'local');
     }
 
     public function store(SuratKeluarRequest $request): JsonResponse
@@ -124,10 +128,22 @@ class SuratKeluarController extends Controller
             return response()->json(['message' => 'Berkas surat keluar tidak ditemukan.'], 404);
         }
 
-        return Storage::disk('local')->response($suratKeluar->file_path, basename($suratKeluar->file_path), [
-            'X-Content-Type-Options' => 'nosniff',
-            'Cache-Control' => 'private, no-store, max-age=0',
-        ]);
+        $safeName = UploadValidationRules::sanitizeFilename(basename($suratKeluar->file_path), 'surat-keluar');
+        $detectedMime = strtolower((string) (Storage::disk('local')->mimeType($suratKeluar->file_path) ?: 'application/octet-stream'));
+        $isInline = in_array($detectedMime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true)
+            && ! $request->boolean('download');
+
+        return Storage::disk('local')->response(
+            $suratKeluar->file_path,
+            $safeName,
+            [
+                'Content-Type' => $isInline ? $detectedMime : 'application/octet-stream',
+                'X-Content-Type-Options' => 'nosniff',
+                'Cache-Control' => 'private, no-store, max-age=0',
+                'Referrer-Policy' => 'no-referrer',
+            ],
+            $isInline ? 'inline' : 'attachment'
+        );
     }
 
     public function update(SuratKeluarRequest $request, int $id): JsonResponse

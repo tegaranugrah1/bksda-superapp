@@ -2,6 +2,7 @@
 
 namespace App\Modules\Keuangan\Services;
 
+use App\Modules\Keuangan\Services\Concerns\FormatsSpjExcel;
 use Exception;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx as XlsxReader;
 use PhpOffice\PhpSpreadsheet\Writer\Xlsx as XlsxWriter;
@@ -13,6 +14,8 @@ use PhpOffice\PhpSpreadsheet\Style\Border;
 
 class SpjDipaExcelService
 {
+    use FormatsSpjExcel;
+
     protected string $templatePath;
 
     public function __construct(?string $templatePath = null)
@@ -35,11 +38,7 @@ class SpjDipaExcelService
     {
         @ini_set('memory_limit', '512M');
 
-        array_walk_recursive($data, static function (&$value): void {
-            if (is_string($value) && $value !== '-' && preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $value)) {
-                $value = "'" . $value;
-            }
-        });
+        $this->sanitizeSpjPayload($data);
 
         $reader = new XlsxReader();
         $reader->setReadEmptyCells(false);
@@ -906,35 +905,6 @@ class SpjDipaExcelService
         }
     }
 
-    protected function formatIndoDate(?string $date): string
-    {
-        if (!$date) return '';
-        $time = strtotime($date);
-        if (!$time) return $date;
-
-        $months = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
-        ];
-
-        $d = date('j', $time);
-        $m = (int) date('n', $time);
-        $y = date('Y', $time);
-
-        return "{$d} {$months[$m]} {$y}";
-    }
-
-    protected function cleanNip(?string $nip): string
-    {
-        if (!$nip) return '';
-        $clean = preg_replace('/[^0-9]/', '', $nip);
-        if (strlen($clean) === 18) {
-            return substr($clean, 0, 8) . ' ' . substr($clean, 8, 6) . ' ' . substr($clean, 14, 1) . ' ' . substr($clean, 15);
-        }
-        return $clean !== '' ? $clean : (string) $nip;
-    }
-
     protected function formatTextValue($val): string
     {
         if ($val === null || $val === '') {
@@ -942,7 +912,10 @@ class SpjDipaExcelService
         }
         $str = trim((string) $val);
         if (str_starts_with($str, "'")) {
-            $str = substr($str, 1);
+            $rest = substr($str, 1);
+            if ($rest === '-' || preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $rest) !== 1) {
+                $str = $rest;
+            }
         }
         return $str;
     }

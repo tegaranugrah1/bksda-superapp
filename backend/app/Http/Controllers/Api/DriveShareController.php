@@ -8,6 +8,7 @@ use App\Models\DriveShare;
 use App\Models\DriveUnit;
 use App\Models\User;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -80,7 +81,10 @@ class DriveShareController extends Controller
         $targetUnitId = null;
 
         if ($validated['target_type'] === 'user') {
-            User::where('is_active', true)->findOrFail($validated['target_id']);
+            $targetUser = User::with('employee')->where('is_active', true)->findOrFail($validated['target_id']);
+            if ($targetUser->employee && ! $targetUser->employee->isEffectiveActive()) {
+                return response()->json(['message' => 'Pegawai tujuan sudah tidak aktif.'], 422);
+            }
             $targetUserId = $validated['target_id'];
         } else {
             DriveUnit::findOrFail($validated['target_id']);
@@ -222,13 +226,27 @@ class DriveShareController extends Controller
         $signerDisk = Storage::disk('drive_signer');
         $safeFilename = UploadValidationRules::sanitizeFilename((string) $file->name, 'file');
 
-        // Security: safe content disposition attachment + preserve content type
+        $dangerousMimes = [
+            'text/html',
+            'application/xhtml+xml',
+            'image/svg+xml',
+            'text/xml',
+            'application/xml',
+            'text/javascript',
+            'application/javascript',
+        ];
+        $rawMime = strtolower(trim((string) $file->mime_type));
+        $responseMime = ($rawMime !== '' && ! in_array($rawMime, $dangerousMimes, true))
+            ? $rawMime
+            : 'application/octet-stream';
+
+        // Security: safe content disposition attachment + neutralize active content MIME types
         $downloadUrl = $signerDisk->temporaryUrl(
             $file->s3_key,
             now()->addMinutes(15),
             [
                 'ResponseContentDisposition' => 'attachment; filename="' . $safeFilename . '"',
-                'ResponseContentType' => $file->mime_type ?: 'application/octet-stream',
+                'ResponseContentType' => $responseMime,
             ]
         );
 
@@ -284,11 +302,11 @@ class DriveShareController extends Controller
             ->select(['id', 'name', 'email', 'username']);
 
         if ($search !== '') {
-            $escaped = addcslashes($search, '%_\\');
-            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $query->where(function ($q) use ($escaped, $likeOp) {
-                $q->where('name', $likeOp, "%{$escaped}%")
-                  ->orWhere('email', $likeOp, "%{$escaped}%");
+            $pattern = LikePattern::contains($search);
+            $likeOp = LikePattern::operator();
+            $query->where(function ($q) use ($pattern, $likeOp) {
+                $q->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern])
+                  ->orWhereRaw("email {$likeOp} ? ESCAPE '!'", [$pattern]);
             });
         }
 

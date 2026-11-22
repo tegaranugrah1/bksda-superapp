@@ -5,8 +5,8 @@
     "semantic_hash": ""
   },
   "backend/app/Http/Controllers/Api/AuthController.php": {
-    "mtime": 1795304991.5858068,
-    "ast_hash": "5ba2ff25b095c13faef9696defa95b0b",
+    "mtime": 1795321380.9405315,
+    "ast_hash": "6330c796d87341e36646424c2eaa169a",
     "semantic_hash": ""
   },
   "backend/app/Http/Controllers/Api/MobileDashboardController.php": {
@@ -75,8 +75,8 @@
     "semantic_hash": "e911315a1d8be9e2b66b7ce045aaed35"
   },
   "backend/app/Modules/Bmn/Controllers/AssetController.php": {
-    "mtime": 1795286232.0197902,
-    "ast_hash": "ec9f1fdff709d75e7ead19eaa5535283",
+    "mtime": 1795321317.1314552,
+    "ast_hash": "dd6315cc45857c8a3255edca603ca97f",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Controllers/AssetDocumentController.php": {
@@ -110,8 +110,8 @@
     "semantic_hash": "4abeffe79c326f317310132c50508cf8"
   },
   "backend/app/Modules/Bmn/Controllers/HandoverAgreementController.php": {
-    "mtime": 1795302049.0789309,
-    "ast_hash": "4cdc259918ddee4cb121a029c4b62bd2",
+    "mtime": 1795321269.24176,
+    "ast_hash": "74dc5affe138c3cf56f4e1dd11048733",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Controllers/ImportReviewController.php": {
@@ -130,13 +130,13 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Controllers/PowerOfAttorneyController.php": {
-    "mtime": 1795164153.7569902,
-    "ast_hash": "055589cfc2052d0fd2d80c3d43506f8a",
+    "mtime": 1795321266.340415,
+    "ast_hash": "4ecaaa6a039e62ea518ba3a622d11a46",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Controllers/UsageAgreementController.php": {
-    "mtime": 1794868904.1990247,
-    "ast_hash": "23e44e5d92b4f6e345454e3aecce5f86",
+    "mtime": 1795321361.6122048,
+    "ast_hash": "2e10d48e90a2b8434fa5f22338bfb213",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Enums/AssetCondition.php": {
@@ -295,8 +295,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Models/Asset.php": {
-    "mtime": 1795303332.4986353,
-    "ast_hash": "5d2f468cd70ea3eda1b20e39dfd46fbb",
+    "mtime": 1795321363.0972235,
+    "ast_hash": "13669a373d2da94810bfe6ce55563b7d",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Models/AssetAuctionBatch.php": {
@@ -630,8 +630,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/CMS/Controllers/Public/PublicController.php": {
-    "mtime": 1795291096.7475107,
-    "ast_hash": "14b8d631e98e78a7940ba412a6b152f5",
+    "mtime": 1795321371.9586048,
+    "ast_hash": "1ade47db051d2db6a4d1fd20cbfcfd3a",
     "semantic_hash": ""
   },
   "backend/app/Modules/CMS/Migrations/2026_05_06_155550_create_cms_foundation_tables.php": {
@@ -755,8 +755,8 @@
     "semantic_hash": "3b560ee6dcf8813cfea99bd51429825a"
   },
   "backend/app/Modules/CMS/Traits/AdminCrudTrait.php": {
-    "mtime": 1795303334.1079946,
-    "ast_hash": "8b44b0dadecc056387c306bc3c81ae94",
+    "mtime": 1795321409.69557,
+    "ast_hash": "21b4c22d82563f8fc4a5a926e75d19d6",
     "semantic_hash": ""
   },
   "backend/app/Modules/DeReporting/Controllers/EksternalController.php": {
@@ -1135,13 +1135,13 @@
     "semantic_hash": "d4735291bf52149f30f1ea2d05a2373b"
   },
   "backend/app/Modules/Surat/Controllers/SuratKeluarController.php": {
-    "mtime": 1795286233.3221982,
-    "ast_hash": "cdee59e97c57cf1723313cb03c18141b",
+    "mtime": 1795321517.2002418,
+    "ast_hash": "7b5513c8f170d8d1c8a31b71089dc005",
     "semantic_hash": ""
   },
   "backend/app/Modules/Surat/Controllers/SuratMasukController.php": {
-    "mtime": 1795291148.763383,
-    "ast_hash": "b1b7f237ee1daeb5edfd94b836564c13",
+    "mtime": 1795321515.0892446,
+    "ast_hash": "e5d03e0c876b1283110e5bb9316defdc",
     "semantic_hash": ""
   },
   "backend/app/Modules/Surat/Models/SuratDisposisi.php": {
@@ -1460,8 +1460,8 @@
     "semantic_hash": "b519d08ef66fd54910edbedba6181ec2"
   },
   "backend/routes/api.php": {
-    "mtime": 1794749585.6745653,
-    "ast_hash": "2e4efc5fbb5c2cf3003aa9fa311ad4c0",
+    "mtime": 1795321185.5411255,
+    "ast_hash": "f70c087265a578420bb19451d408a3d4",
     "semantic_hash": ""
   },
   "backend/routes/console.php": {
@@ -2080,8 +2080,8 @@
     "semantic_hash": "4b1dab8275fddfc167aeed3e0ff14d1e"
   },
   "frontend/src/app/inventory/items/page.tsx": {
-    "mtime": 1793751280.9592223,
-    "ast_hash": "b86351431b9a83ecc3560705429ebc3b",
+    "mtime": 1795321226.8371534,
+    "ast_hash": "6cf328caa86d2ea8f3a8d11a655386b7",
     "semantic_hash": ""
   },
   "frontend/src/app/inventory/layout.tsx": {
@@ -2105,8 +2105,8 @@
     "semantic_hash": "f77cbf92dac088278a074d2b13ac7b64"
   },
   "frontend/src/app/inventory/transactions/page.tsx": {
-    "mtime": 1795302064.7810173,
-    "ast_hash": "5d135fe85415028376f7c870de4b6c6c",
+    "mtime": 1795321228.7359607,
+    "ast_hash": "b25913a0d1904bec1f089b51751253b2",
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/_components/EmployeeAccessSheet.tsx": {
@@ -3315,8 +3315,8 @@
     "semantic_hash": ""
   },
   "docs/HANDOFF.md": {
-    "mtime": 1795319377.7310026,
-    "ast_hash": "d0696339d73f82fc8a5f575c2d5f709e",
+    "mtime": 1795322001.6535692,
+    "ast_hash": "ef9ae2fa3f8c3691a374a0ba194f3069",
     "semantic_hash": ""
   },
   "docs/RUSTFS-GUIDE.md": {
@@ -5395,8 +5395,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Controllers/CoveringLetterController.php": {
-    "mtime": 1794868928.2140036,
-    "ast_hash": "82fdc49f193eee37e7a8a6bc24833d40",
+    "mtime": 1795321267.654357,
+    "ast_hash": "d532f5e80489b4b0a2e435885b4ef5c9",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Migrations/2026_08_27_150000_create_bmn_covering_letters_table.php": {
@@ -5445,13 +5445,13 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Keuangan/Controllers/SpjController.php": {
-    "mtime": 1795302050.3751018,
-    "ast_hash": "e281ef2cf5e56db4995223cb2968465e",
+    "mtime": 1795321404.007841,
+    "ast_hash": "d4706b23b7903291a760f2659ee0997c",
     "semantic_hash": ""
   },
   "backend/app/Modules/Keuangan/Controllers/VisumSpdController.php": {
-    "mtime": 1795291163.2404854,
-    "ast_hash": "3916d659b16c4c99de235f1683364260",
+    "mtime": 1795321366.1310854,
+    "ast_hash": "700dd6b990f18f7f526195d777b70e81",
     "semantic_hash": ""
   },
   "backend/app/Modules/Keuangan/KeuanganServiceProvider.php": {
@@ -5540,8 +5540,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/keuangan/_components/VisumSpdDocument.tsx": {
-    "mtime": 1788917877.7466986,
-    "ast_hash": "ca78efbed78aa3ecfce5673a4b9a6273",
+    "mtime": 1795321315.0566647,
+    "ast_hash": "5f9b4d50555e5f473dda0102e7e65b99",
     "semantic_hash": ""
   },
   "frontend/src/app/keuangan/_components/VisumSpdTab.tsx": {
@@ -5720,8 +5720,8 @@
     "semantic_hash": ""
   },
   "progress.md": {
-    "mtime": 1795319317.1642804,
-    "ast_hash": "9dbacfd3997db281cc80f1f0c3ba0939",
+    "mtime": 1795321999.9541094,
+    "ast_hash": "f0f2f56f368aafc860a6094acf72eb7f",
     "semantic_hash": ""
   },
   "frontend/public/assets/header-new.png": {
@@ -5810,13 +5810,13 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Keuangan/Services/SpjFoluExcelService.php": {
-    "mtime": 1795291107.5589037,
-    "ast_hash": "33463494d2d7b0618c3b1eb9ce69a2eb",
+    "mtime": 1795321489.1778183,
+    "ast_hash": "4c3c55f5bd393dce4e6535fe494e2bba",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Controllers/TagController.php": {
-    "mtime": 1791166284.7188063,
-    "ast_hash": "27d3b2869413a0e96da77ee7eabda583",
+    "mtime": 1795321265.0844004,
+    "ast_hash": "4efa0b0fe67fce9d3ee5485a1c480c9e",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Migrations/2026_09_21_083000_create_bmn_tags_table.php": {
@@ -5880,8 +5880,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Controllers/LocationController.php": {
-    "mtime": 1794792967.2378829,
-    "ast_hash": "a1058c9d625925a572b53e3c39787c4a",
+    "mtime": 1795321310.3907173,
+    "ast_hash": "4a1222685bc07ff721f47ee9b20bf05d",
     "semantic_hash": ""
   },
   "backend/app/Modules/Bmn/Migrations/2026_09_21_095000_create_bmn_master_data_tables.php": {
@@ -5920,8 +5920,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Keuangan/Services/SpjDipaExcelService.php": {
-    "mtime": 1795291150.109174,
-    "ast_hash": "eb0547ef8e82c1b72053b4c686109fb9",
+    "mtime": 1795321367.7338388,
+    "ast_hash": "c38d0c4a465c46c382fcd14f7360f4a4",
     "semantic_hash": ""
   },
   "backend/tests/Feature/KeuanganSpjDipaExcelTest.php": {
@@ -6200,8 +6200,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/dereporting/forms/page.tsx": {
-    "mtime": 1793751280.9554577,
-    "ast_hash": "9fac58e11380afb0bfa7396e9f6be64f",
+    "mtime": 1795321231.0202222,
+    "ast_hash": "5f0f051c9a2233a2eee573a47cd97dec",
     "semantic_hash": ""
   },
   "frontend/src/app/lapor/[slug]/page.tsx": {
@@ -6325,8 +6325,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Controllers/EmployeeIncomingLetterController.php": {
-    "mtime": 1794923373.0955899,
-    "ast_hash": "09da3ae02af493c34c3ee9d7033822c5",
+    "mtime": 1795321415.8042526,
+    "ast_hash": "fea6e67beb4618397b9997977c269c21",
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Exports/EmployeeIncomingLettersExport.php": {
@@ -6355,8 +6355,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/surat-masuk/page.tsx": {
-    "mtime": 1794832175.2135336,
-    "ast_hash": "c7fbb4e14cb81da061cd5b0fba776ca7",
+    "mtime": 1795321233.243215,
+    "ast_hash": "e6840f3ed3c13b2a8a3a274b6355f35a",
     "semantic_hash": ""
   },
   "docs/REKAP_CUTI_PEGAWAI_BKSDA_KALTIM.md": {
@@ -6645,13 +6645,13 @@
     "semantic_hash": ""
   },
   "backend/app/Http/Controllers/Api/DriveController.php": {
-    "mtime": 1795304972.6262324,
-    "ast_hash": "7a83b6df1f12a35380a0ca7b4e5670e7",
+    "mtime": 1795321526.6397147,
+    "ast_hash": "c8ed78ef103380cf7c97147db8481dd6",
     "semantic_hash": ""
   },
   "backend/app/Http/Controllers/Api/DriveShareController.php": {
-    "mtime": 1795304970.8338554,
-    "ast_hash": "f503311c801cbc8e4eb853514168f390",
+    "mtime": 1795321359.6625261,
+    "ast_hash": "b1292c17a6e8665a0268889d11f46777",
     "semantic_hash": ""
   },
   "backend/app/Http/Middleware/EnsureAccountSecure.php": {
@@ -7270,8 +7270,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Controllers/MealAllowanceController.php": {
-    "mtime": 1794925440.9984553,
-    "ast_hash": "8d007e48b17f29c7433e74d7a178feb0",
+    "mtime": 1795321378.9658775,
+    "ast_hash": "56bc65bf4efc12fe0d8629f8cf0210da",
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Models/MealAllowanceBatch.php": {
@@ -7565,8 +7565,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/surat/_lib/export-surat-dinas.ts": {
-    "mtime": 1794914111.6029353,
-    "ast_hash": "317967d0ee6d215a32de45ece21037d8",
+    "mtime": 1795321224.6014018,
+    "ast_hash": "31a61bb3116c60eb57e4f0216f3b1e49",
     "semantic_hash": ""
   },
   "frontend/tests/test-export-transform.cjs": {
@@ -8830,8 +8830,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/surat/export-pdf/route.ts": {
-    "mtime": 1795286277.1587899,
-    "ast_hash": "cb2d3baa86b482991bb085c9c29f396e",
+    "mtime": 1795321221.8667843,
+    "ast_hash": "baea606c995e8c3a391642080a375296",
     "semantic_hash": ""
   },
   "frontend/tests/export-pdf-route.cjs": {
@@ -9325,8 +9325,8 @@
     "semantic_hash": ""
   },
   "docs/SECURITY_AUDIT_REPORT.md": {
-    "mtime": 1795319287.457231,
-    "ast_hash": "1c6f4ce11f7cd259a8e1a091aeb7a6dd",
+    "mtime": 1795322014.5420237,
+    "ast_hash": "b05e1e24c993251fd628dc1046ca9edc",
     "semantic_hash": ""
   },
   "frontend/AGENTS.md": {
@@ -9342,6 +9342,21 @@
   "backend/tests/Feature/Pass7SecurityAuditTest.php": {
     "mtime": 1795319074.4328103,
     "ast_hash": "21c09b87fac0689effceaa643eb90691",
+    "semantic_hash": ""
+  },
+  "backend/app/Modules/Keuangan/Services/Concerns/FormatsSpjExcel.php": {
+    "mtime": 1795321183.918437,
+    "ast_hash": "7a5ce10323c210d7ab90c44463a558f4",
+    "semantic_hash": ""
+  },
+  "backend/app/Support/Security/LikePattern.php": {
+    "mtime": 1795321182.690664,
+    "ast_hash": "3190900b58a2a2f0e6dae7fb70ba3dda",
+    "semantic_hash": ""
+  },
+  "backend/tests/Feature/Pass8SecurityAuditTest.php": {
+    "mtime": 1795321905.9997828,
+    "ast_hash": "4d116a0786bca75fcc349bd9ff0bd9ef",
     "semantic_hash": ""
   }
 }

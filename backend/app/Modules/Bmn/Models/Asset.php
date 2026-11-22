@@ -8,6 +8,7 @@ use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\SoftDeletes;
 use Illuminate\Support\Carbon;
+use App\Support\Security\LikePattern;
 use Illuminate\Support\Facades\Storage;
 
 class Asset extends Model
@@ -162,25 +163,27 @@ class Asset extends Model
     {
         $filled = static fn (string $key): bool => isset($filters[$key]) && trim((string) $filters[$key]) !== '';
 
+        $connName = $query->getConnection()->getName();
+        $likeOp = LikePattern::operator($connName);
+
         if ($filled('search')) {
             $search = trim((string) $filters['search']);
-            $likePattern = '%' . addcslashes($search, '%_') . '%';
-            $cleanLikePattern = '%' . addcslashes(ltrim($search, '#'), '%_') . '%';
-            $likeOp = $query->getConnection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+            $likePattern = LikePattern::contains($search);
+            $cleanLikePattern = LikePattern::contains(ltrim($search, '#'));
 
             $query->where(function (Builder $q) use ($likePattern, $cleanLikePattern, $likeOp) {
-                $q->where('nama_barang', $likeOp, $likePattern)
-                    ->orWhere('kode_barang', $likeOp, $likePattern)
-                    ->orWhere('merk', $likeOp, $likePattern)
-                    ->orWhere('merk_tipe', $likeOp, $likePattern)
-                    ->orWhere('tipe', $likeOp, $likePattern)
-                    ->orWhere('nup', $likeOp, $likePattern)
-                    ->orWhere('no_polisi', $likeOp, $likePattern)
-                    ->orWhere('pengguna', $likeOp, $likePattern)
-                    ->orWhere('nama_pengguna', $likeOp, $likePattern)
-                    ->orWhereHas('penanggungJawab', fn (Builder $pq) => $pq->where('nama_lengkap', $likeOp, $likePattern))
-                    ->orWhereHas('loans', fn (Builder $lq) => $lq->active()->whereHas('borrower', fn (Builder $bq) => $bq->where('nama_lengkap', $likeOp, $likePattern)))
-                    ->orWhereHas('tags', fn (Builder $tq) => $tq->where('name', $likeOp, $cleanLikePattern)->orWhere('label', $likeOp, $cleanLikePattern));
+                $q->whereRaw("nama_barang {$likeOp} ? ESCAPE '!'", [$likePattern])
+                    ->orWhereRaw("kode_barang {$likeOp} ? ESCAPE '!'", [$likePattern])
+                    ->orWhereRaw("merk {$likeOp} ? ESCAPE '!'", [$likePattern])
+                    ->orWhereRaw("merk_tipe {$likeOp} ? ESCAPE '!'", [$likePattern])
+                    ->orWhereRaw("tipe {$likeOp} ? ESCAPE '!'", [$likePattern])
+                    ->orWhereRaw("nup {$likeOp} ? ESCAPE '!'", [$likePattern])
+                    ->orWhereRaw("no_polisi {$likeOp} ? ESCAPE '!'", [$likePattern])
+                    ->orWhereRaw("pengguna {$likeOp} ? ESCAPE '!'", [$likePattern])
+                    ->orWhereRaw("nama_pengguna {$likeOp} ? ESCAPE '!'", [$likePattern])
+                    ->orWhereHas('penanggungJawab', fn (Builder $pq) => $pq->whereRaw("nama_lengkap {$likeOp} ? ESCAPE '!'", [$likePattern]))
+                    ->orWhereHas('loans', fn (Builder $lq) => $lq->active()->whereHas('borrower', fn (Builder $bq) => $bq->whereRaw("nama_lengkap {$likeOp} ? ESCAPE '!'", [$likePattern])))
+                    ->orWhereHas('tags', fn (Builder $tq) => $tq->whereRaw("name {$likeOp} ? ESCAPE '!'", [$cleanLikePattern])->orWhereRaw("label {$likeOp} ? ESCAPE '!'", [$cleanLikePattern]));
             });
         }
 
@@ -200,8 +203,8 @@ class Asset extends Model
 
         foreach (['kondisi', 'jenis_bmn', 'lokasi_ruang'] as $field) {
             if ($filled($field) && $filters[$field] !== 'Semua') {
-                $val = addcslashes(mb_strtolower(trim((string) $filters[$field])), '%_');
-                $query->whereRaw("LOWER({$field}) LIKE ?", ["%{$val}%"]);
+                $pattern = LikePattern::contains((string) $filters[$field]);
+                $query->whereRaw("{$field} {$likeOp} ? ESCAPE '!'", [$pattern]);
             }
         }
 

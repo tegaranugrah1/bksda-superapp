@@ -26,7 +26,7 @@ class LocationController extends Controller
         ])->withCount([
             'assets',
             'children',
-            'employees as active_employees_count' => fn ($q) => $q->where('is_active', true),
+            'employees as active_employees_count' => fn ($q) => $q->effectiveActive(),
         ]);
 
         if ($request->boolean('active_only')) {
@@ -189,7 +189,7 @@ class LocationController extends Controller
         });
 
         $location->load(['parent:id,name,unit_kerja,location_type,drive_unit_id,code', 'driveUnit:id,slug,name'])
-            ->loadCount(['assets', 'children', 'employees as active_employees_count' => fn ($q) => $q->where('is_active', true)]);
+            ->loadCount(['assets', 'children', 'employees as active_employees_count' => fn ($q) => $q->effectiveActive()]);
 
         return response()->json([
             'message' => "Lokasi '{$location->name}' berhasil ditambahkan.",
@@ -232,8 +232,14 @@ class LocationController extends Controller
 
         $parent = $newParentId ? Location::findOrFail($newParentId) : null;
         if ($parent) {
-            if ($parent->parent_id === $location->id) {
-                return response()->json(['message' => 'Tidak dapat memindahkan lokasi ke bawah turunannya sendiri.'], 422);
+            $cursor = $parent;
+            $visited = [];
+            while ($cursor && ! isset($visited[$cursor->id])) {
+                if ((string) $cursor->id === (string) $location->id) {
+                    return response()->json(['message' => 'Tidak dapat memindahkan lokasi ke bawah turunannya sendiri.'], 422);
+                }
+                $visited[$cursor->id] = true;
+                $cursor = $cursor->parent_id ? Location::find($cursor->parent_id) : null;
             }
             if ($newType === Location::TYPE_RESOR && $parent->location_type !== Location::TYPE_SEKSI) {
                 return response()->json(['message' => 'Resor wajib berada di bawah induk Seksi Wilayah (SKW).'], 422);
@@ -305,7 +311,7 @@ class LocationController extends Controller
         });
 
         $location->load(['parent:id,name,unit_kerja,location_type,drive_unit_id,code', 'driveUnit:id,slug,name'])
-            ->loadCount(['assets', 'children', 'employees as active_employees_count' => fn ($q) => $q->where('is_active', true)]);
+            ->loadCount(['assets', 'children', 'employees as active_employees_count' => fn ($q) => $q->effectiveActive()]);
 
         return response()->json([
             'message' => "Lokasi '{$location->name}' berhasil diperbarui.",
@@ -321,7 +327,7 @@ class LocationController extends Controller
         $location = Location::withCount([
             'assets',
             'children',
-            'employees as active_employees_count' => fn ($q) => $q->where('is_active', true),
+            'employees as active_employees_count' => fn ($q) => $q->effectiveActive(),
         ])->findOrFail($id);
 
         if ($location->children_count > 0) {
@@ -388,14 +394,8 @@ class LocationController extends Controller
     private function ensureCanManageLocations(Request $request): void
     {
         $user = $request->user();
-        if (! $user) {
-            abort(403, 'Unauthorized.');
+        if (! $user || $user->role !== 'super_admin') {
+            abort(403, 'Hanya Super Admin yang dapat mengelola Master Lokasi.');
         }
-
-        if ($user->role === 'super_admin' || $user->hasPermission('bmn.manage')) {
-            return;
-        }
-
-        abort(403, 'Anda tidak memiliki hak untuk mengelola Master Lokasi.');
     }
 }

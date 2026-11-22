@@ -8,6 +8,7 @@ use App\Modules\Bmn\Models\UsageAgreement;
 use App\Modules\Bmn\Resources\UsageAgreementResource;
 use App\Modules\Bmn\Traits\ResolvesDocumentStatus;
 use App\Modules\Kepegawaian\Models\Employee;
+use App\Support\Security\LikePattern;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Validation\Rule;
@@ -63,7 +64,7 @@ class UsageAgreementController extends Controller
             'first_party.nip' => ['nullable', 'string', 'max:60'],
             'first_party.rank' => ['nullable', 'string', 'max:120'],
             'first_party.position' => ['nullable', 'string', 'max:255'],
-            'asset_ids' => ['nullable', 'array'],
+            'asset_ids' => ['nullable', 'array', 'max:500'],
             'asset_ids.*' => ['uuid', Rule::exists('bmn_assets', 'id')->whereNull('deleted_at')],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
@@ -119,7 +120,7 @@ class UsageAgreementController extends Controller
             'first_party.nip' => ['nullable', 'string', 'max:60'],
             'first_party.rank' => ['nullable', 'string', 'max:120'],
             'first_party.position' => ['nullable', 'string', 'max:255'],
-            'asset_ids' => ['nullable', 'array'],
+            'asset_ids' => ['nullable', 'array', 'max:500'],
             'asset_ids.*' => ['uuid', Rule::exists('bmn_assets', 'id')->whereNull('deleted_at')],
             'notes' => ['nullable', 'string', 'max:5000'],
         ]);
@@ -175,30 +176,32 @@ class UsageAgreementController extends Controller
 
     private function applyEmployeeAssetFilter($query, Employee $employee): void
     {
-        $query->where(function ($q) use ($employee) {
+        $likeOp = LikePattern::operator();
+        $query->where(function ($q) use ($employee, $likeOp) {
             $q->where('employee_id', $employee->id);
 
             $rawFullName = trim((string) $employee->nama_lengkap);
             if ($rawFullName !== '') {
-                $fullName = addcslashes($rawFullName, '%_');
-                $q->orWhere(function ($fallback) use ($rawFullName, $fullName) {
+                $fullPattern = LikePattern::contains($rawFullName);
+                $q->orWhere(function ($fallback) use ($rawFullName, $fullPattern, $likeOp) {
                     $fallback->whereNull('employee_id')
-                        ->where(function ($sub) use ($rawFullName, $fullName) {
-                            $sub->where('pengguna', 'LIKE', '%' . $fullName . '%')
-                                ->orWhere('nama_pengguna', 'LIKE', '%' . $fullName . '%');
+                        ->where(function ($sub) use ($rawFullName, $fullPattern, $likeOp) {
+                            $sub->whereRaw("pengguna {$likeOp} ? ESCAPE '!'", [$fullPattern])
+                                ->orWhereRaw("nama_pengguna {$likeOp} ? ESCAPE '!'", [$fullPattern]);
 
                             if (str_contains($rawFullName, ',')) {
-                                $baseName = addcslashes(trim(explode(',', $rawFullName)[0]), '%_');
+                                $baseName = trim(explode(',', $rawFullName)[0]);
                                 if (strlen($baseName) > 2) {
-                                    $sub->orWhere('pengguna', 'LIKE', '%' . $baseName . '%')
-                                        ->orWhere('nama_pengguna', 'LIKE', '%' . $baseName . '%');
+                                    $basePattern = LikePattern::contains($baseName);
+                                    $sub->orWhereRaw("pengguna {$likeOp} ? ESCAPE '!'", [$basePattern])
+                                        ->orWhereRaw("nama_pengguna {$likeOp} ? ESCAPE '!'", [$basePattern]);
                                 }
                             }
 
                             $words = preg_split('/\s+/', $rawFullName) ?: [];
                             if (count($words) >= 2) {
-                                $twoWords = addcslashes($words[0] . ' ' . $words[1], '%_');
-                                $sub->orWhere('pengguna', 'LIKE', '%' . $twoWords . '%');
+                                $twoWordsPattern = LikePattern::contains($words[0] . ' ' . $words[1]);
+                                $sub->orWhereRaw("pengguna {$likeOp} ? ESCAPE '!'", [$twoWordsPattern]);
                             }
                         });
                 });

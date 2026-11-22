@@ -2,6 +2,7 @@
 
 namespace App\Modules\CMS\Traits;
 
+use App\Support\Security\LikePattern;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
@@ -123,13 +124,13 @@ trait AdminCrudTrait
             return;
         }
 
-        $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-        $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
+        $likeOp = LikePattern::operator();
+        $pattern = LikePattern::contains((string) $request->search);
 
-        $query->where(function ($q) use ($searchColumns, $likeOp, $escaped) {
+        $query->where(function ($q) use ($searchColumns, $likeOp, $pattern) {
             foreach ($searchColumns as $index => $col) {
-                $method = $index === 0 ? 'where' : 'orWhere';
-                $q->$method($col, $likeOp, "%{$escaped}%");
+                $method = $index === 0 ? 'whereRaw' : 'orWhereRaw';
+                $q->$method("{$col} {$likeOp} ? ESCAPE '!'", [$pattern]);
             }
         });
     }
@@ -146,6 +147,7 @@ trait AdminCrudTrait
 
             $value = trim((string) $data[$field]);
             if (preg_match('/^\s*(?:javascript|data|vbscript):/i', $value) === 1
+                || str_starts_with($value, '//')
                 || ! (str_starts_with($value, 'http://') || str_starts_with($value, 'https://') || str_starts_with($value, '/') || str_starts_with($value, '#'))) {
                 throw ValidationException::withMessages([
                     $field => 'Format URL tidak aman atau tidak valid.',

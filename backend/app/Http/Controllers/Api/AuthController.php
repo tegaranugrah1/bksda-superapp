@@ -735,13 +735,16 @@ class AuthController extends Controller
             return response()->json(['error' => 'Header tanda tangan Svix tidak lengkap.'], 401);
         }
 
-        // Toleransi waktu maksimal 5 menit untuk mencegah replay attack
-        if (abs(time() - (int) $svixTimestamp) > 300) {
-            return response()->json(['error' => 'Timestamp tanda tangan kedaluwarsa.'], 401);
+        // Validasi format timestamp numerik & toleransi waktu maksimal 5 menit untuk mencegah replay attack
+        if (! ctype_digit((string) $svixTimestamp) || abs(time() - (int) $svixTimestamp) > 300) {
+            return response()->json(['error' => 'Timestamp tanda tangan tidak valid atau kedaluwarsa.'], 401);
         }
 
         $rawSecret = str_starts_with($secret, 'whsec_') ? substr($secret, 6) : $secret;
-        $key = base64_decode($rawSecret);
+        $key = base64_decode($rawSecret, true);
+        if ($key === false || $key === '') {
+            return response()->json(['error' => 'Konfigurasi rahasia webhook tidak valid.'], 401);
+        }
         $toSign = "{$svixId}.{$svixTimestamp}.{$rawBody}";
         $computedSignature = base64_encode(hash_hmac('sha256', $toSign, $key, true));
 
@@ -768,17 +771,19 @@ class AuthController extends Controller
         $emailId = $data['email_id'] ?? null;
 
         if (in_array($type, ['email.bounced', 'email.complained'], true)) {
-            if ($emailTo) {
-                User::where('email', $emailTo)->update(['email_verified_at' => null]);
+            if (is_string($emailTo) && trim($emailTo) !== '') {
+                $normalizedEmail = strtolower(trim($emailTo));
+                User::whereRaw('LOWER(email) = ?', [$normalizedEmail])->update(['email_verified_at' => null]);
             }
-            if ($emailId) {
+            if (is_string($emailId) && trim($emailId) !== '') {
+                $bounceMsg = $data['bounce']['message'] ?? $type;
                 EmailLog::where('message_id', $emailId)->update([
                     'status' => 'bounced',
-                    'error_message' => $data['bounce']['message'] ?? $type,
+                    'error_message' => mb_substr(is_string($bounceMsg) ? $bounceMsg : (string) $type, 0, 500),
                 ]);
             }
         } elseif ($type === 'email.delivered') {
-            if ($emailId) {
+            if (is_string($emailId) && trim($emailId) !== '') {
                 EmailLog::where('message_id', $emailId)->update(['status' => 'delivered']);
             }
         }

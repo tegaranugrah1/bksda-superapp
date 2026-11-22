@@ -52,6 +52,41 @@ async function getBrowser(): Promise<Browser> {
   return browser;
 }
 
+function normalizeOrigin(raw: string | undefined | null): string | null {
+  if (!raw) return null;
+  try {
+    return new URL(raw.trim()).origin.toLowerCase();
+  } catch {
+    return null;
+  }
+}
+
+function isAllowedOrigin(request: NextRequest, originHeader: string): boolean {
+  const normalized = normalizeOrigin(originHeader);
+  if (!normalized) return false;
+
+  const allowed = new Set<string>();
+  const nextOrigin = normalizeOrigin(request.nextUrl.origin);
+  if (nextOrigin) allowed.add(nextOrigin);
+
+  const hostHeader = request.headers.get("host")?.trim();
+  if (hostHeader && !/[\r\n\s/@\\]/.test(hostHeader)) {
+    const rawProto = request.headers.get("x-forwarded-proto")?.split(",")[0]?.trim().toLowerCase();
+    const fallbackProto = request.nextUrl.protocol.replace(/:$/, "") || "http";
+    for (const proto of rawProto === "http" || rawProto === "https" ? [rawProto, fallbackProto] : [fallbackProto]) {
+      const hOrigin = normalizeOrigin(`${proto}://${hostHeader}`);
+      if (hOrigin) allowed.add(hOrigin);
+    }
+  }
+
+  for (const envOrigin of [process.env.NEXT_PUBLIC_APP_URL, process.env.FRONTEND_URL]) {
+    const parsed = normalizeOrigin(envOrigin);
+    if (parsed) allowed.add(parsed);
+  }
+
+  return allowed.has(normalized);
+}
+
 function getUserVerifyUrls(): string[] {
   const urls: string[] = [];
   if (process.env.INTERNAL_API_URL) {
@@ -70,7 +105,7 @@ function getUserVerifyUrls(): string[] {
   return Array.from(new Set(urls));
 }
 
-async function authorizeSuratRequest(request: NextRequest): Promise<{ ok: true } | { ok: false; status: number }> {
+async function authorizeSuratRequest(request: NextRequest, validatedOrigin: string | null): Promise<{ ok: true } | { ok: false; status: number }> {
   const authHeader = request.headers.get("authorization");
   const cookieHeader = request.headers.get("cookie");
   const cookieToken = request.cookies.get("bksda_token")?.value;
@@ -78,11 +113,8 @@ async function authorizeSuratRequest(request: NextRequest): Promise<{ ok: true }
     return { ok: false, status: 401 };
   }
 
-  const host = request.headers.get("x-forwarded-host") || request.headers.get("host");
-  const proto = request.headers.get("x-forwarded-proto") || "http";
-  const fallbackOrigin = host ? `${proto}://${host}` : request.nextUrl.origin;
-  const origin = request.headers.get("origin") || fallbackOrigin;
-  const referer = request.headers.get("referer") || `${origin}/`;
+  const origin = validatedOrigin || request.nextUrl.origin;
+  const referer = `${origin}/`;
 
   // Forward Origin & Referer so Laravel Sanctum EnsureFrontendRequestsAreStateful accepts session cookies (laravel_session).
   const headers: Record<string, string> = {
@@ -99,7 +131,11 @@ async function authorizeSuratRequest(request: NextRequest): Promise<{ ok: true }
 
   for (const url of getUserVerifyUrls()) {
     try {
-      const res = await fetch(url, { headers, cache: "no-store" });
+      const res = await fetch(url, {
+        headers,
+        cache: "no-store",
+        signal: AbortSignal.timeout(5000),
+      });
       if (res.status === 401 || res.status === 403 || res.status === 423) {
         return { ok: false, status: res.status };
       }
@@ -165,12 +201,17 @@ function sanitizePdfFilename(rawName: unknown): string {
 }
 
 export async function POST(request: NextRequest) {
+  const originHeader = request.headers.get("origin");
+  if (originHeader && !isAllowedOrigin(request, originHeader)) {
+    return NextResponse.json({ message: "Cross-origin request rejected." }, { status: 403 });
+  }
+
   const contentType = request.headers.get("content-type") || "";
   if (!contentType.toLowerCase().includes("application/json")) {
     return NextResponse.json({ message: "Content-Type harus application/json." }, { status: 415 });
   }
 
-  const auth = await authorizeSuratRequest(request);
+  const auth = await authorizeSuratRequest(request, normalizeOrigin(originHeader));
   if (!auth.ok) {
     return NextResponse.json({ message: "Unauthorized" }, { status: auth.status });
   }

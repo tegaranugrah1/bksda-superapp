@@ -14,11 +14,13 @@ use App\Modules\Bmn\Resources\AssetResource;
 use App\Modules\Bmn\Services\AssetService;
 use App\Support\Security\UploadValidationRules;
 use Exception;
+use Illuminate\Database\Eloquent\ModelNotFoundException;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 use Maatwebsite\Excel\Facades\Excel;
 use Symfony\Component\HttpFoundation\BinaryFileResponse;
 
@@ -112,8 +114,12 @@ class AssetController extends Controller
             $asset = $this->assetService->storeAsset($request->validated());
 
             return response()->json(['message' => 'Aset BMN resmi tercatat.', 'data' => new AssetResource($asset)], 201);
+        } catch (ModelNotFoundException|ValidationException $e) {
+            throw $e;
         } catch (Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 400);
+            Log::warning('BMN asset store failed.', ['user_id' => $request->user()?->id, 'error' => $e->getMessage()]);
+
+            return response()->json(['error' => config('app.debug') ? $e->getMessage() : 'Gagal mencatat aset BMN.'], 400);
         }
     }
 
@@ -144,8 +150,12 @@ class AssetController extends Controller
             $asset->load(['penanggungJawab', 'tags', 'loans.borrower', 'maintenances', 'historyUpdates.author']);
 
             return response()->json(['message' => 'Perubahan aset berhasil direkam.', 'data' => new AssetResource($asset)]);
+        } catch (ModelNotFoundException|ValidationException $e) {
+            throw $e;
         } catch (Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 400);
+            Log::warning('BMN asset update failed.', ['asset_id' => $id, 'user_id' => $request->user()?->id, 'error' => $e->getMessage()]);
+
+            return response()->json(['error' => config('app.debug') ? $e->getMessage() : 'Gagal memperbarui aset BMN.'], 400);
         }
     }
 
@@ -155,14 +165,18 @@ class AssetController extends Controller
             $this->assetService->disposeAsset($id, $request->user()->id, $request->alasan_pemutihan);
 
             return response()->json(['message' => 'Aset berhasil diistirahatkan dari operasional aktif.']);
+        } catch (ModelNotFoundException|ValidationException $e) {
+            throw $e;
         } catch (Exception $e) {
-            return response()->json(['error' => $e->getMessage()], 400);
+            Log::warning('BMN asset dispose failed.', ['asset_id' => $id, 'user_id' => $request->user()?->id, 'error' => $e->getMessage()]);
+
+            return response()->json(['error' => config('app.debug') ? $e->getMessage() : 'Gagal menghapus aset BMN.'], 400);
         }
     }
 
     public function bulkDispose(Request $request): JsonResponse
     {
-        $request->validate(['ids' => 'required|array|min:1', 'ids.*' => 'string']);
+        $request->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'string']);
 
         $count = DB::transaction(function () use ($request) {
             $assets = Asset::whereIn('id', $request->ids)->get();
@@ -180,7 +194,7 @@ class AssetController extends Controller
 
     public function bulkRestore(Request $request): JsonResponse
     {
-        $request->validate(['ids' => 'required|array|min:1', 'ids.*' => 'string']);
+        $request->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'string']);
 
         $count = DB::transaction(function () use ($request) {
             $assets = Asset::onlyTrashed()->whereIn('id', $request->ids)->get();
@@ -198,7 +212,7 @@ class AssetController extends Controller
 
     public function bulkForceDelete(Request $request): JsonResponse
     {
-        $request->validate(['ids' => 'required|array|min:1', 'ids.*' => 'string']);
+        $request->validate(['ids' => 'required|array|min:1|max:500', 'ids.*' => 'string']);
 
         $assets = Asset::onlyTrashed()->whereIn('id', $request->ids)->get();
         $count = $assets->count();
@@ -213,7 +227,7 @@ class AssetController extends Controller
     public function bulkUpdateKondisi(Request $request): JsonResponse
     {
         $request->validate([
-            'ids' => 'required|array|min:1',
+            'ids' => 'required|array|min:1|max:500',
             'ids.*' => 'string',
             'kondisi' => 'required|in:Baik,Rusak Ringan,Rusak Berat',
         ]);

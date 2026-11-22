@@ -174,9 +174,9 @@ class PublicController extends Controller
 
         // Pencarian Judul
         if ($request->filled('search')) {
-            $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $escaped = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
-            $query->where('judul', $likeOp, "%{$escaped}%");
+            $likeOp = \App\Support\Security\LikePattern::operator();
+            $pattern = \App\Support\Security\LikePattern::contains((string) $request->search);
+            $query->whereRaw("judul {$likeOp} ? ESCAPE '!'", [$pattern]);
         }
 
         return response()->json($query->paginate(12));

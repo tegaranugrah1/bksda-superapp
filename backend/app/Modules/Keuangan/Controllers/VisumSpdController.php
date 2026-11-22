@@ -107,14 +107,21 @@ class VisumSpdController extends Controller
     public function updateSettings(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'samarinda' => 'required|array',
-            'berau' => 'required|array',
-            'tenggarong' => 'required|array',
-            'balikpapan' => 'required|array',
-            'ppk' => 'nullable|array',
-            'ppk_dipa' => 'nullable|array',
-            'ppk_folu' => 'nullable|array',
+            'samarinda' => 'required|array|max:30',
+            'berau' => 'required|array|max:30',
+            'tenggarong' => 'required|array|max:30',
+            'balikpapan' => 'required|array|max:30',
+            'ppk' => 'nullable|array|max:30',
+            'ppk_dipa' => 'nullable|array|max:30',
+            'ppk_folu' => 'nullable|array|max:30',
         ]);
+
+        if (strlen((string) json_encode($validated)) > 131072) {
+            return response()->json([
+                'success' => false,
+                'message' => 'Ukuran pengaturan pejabat melebihi batas maksimal 128 KB.',
+            ], 422);
+        }
 
         if (empty($validated['ppk']) && ! empty($validated['ppk_folu'])) {
             $validated['ppk'] = $validated['ppk_folu'];
@@ -304,7 +311,16 @@ class VisumSpdController extends Controller
             'description' => 'nullable|string|max:500',
             'is_default' => 'nullable|boolean',
             'auto_today_date' => 'nullable|boolean',
-            'data' => 'required|array',
+            'data' => [
+                'required',
+                'array',
+                'max:100',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_array($value) && strlen((string) json_encode($value)) > 131072) {
+                        $fail('Ukuran data template melebihi batas maksimal 128 KB.');
+                    }
+                },
+            ],
         ]);
 
         $isDefault = $validated['is_default'] ?? false;
@@ -343,7 +359,16 @@ class VisumSpdController extends Controller
             'description' => 'nullable|string|max:500',
             'is_default' => 'nullable|boolean',
             'auto_today_date' => 'nullable|boolean',
-            'data' => 'required|array',
+            'data' => [
+                'required',
+                'array',
+                'max:100',
+                function (string $attribute, mixed $value, \Closure $fail): void {
+                    if (is_array($value) && strlen((string) json_encode($value)) > 131072) {
+                        $fail('Ukuran data template melebihi batas maksimal 128 KB.');
+                    }
+                },
+            ],
         ]);
 
         $isDefault = $validated['is_default'] ?? $template->is_default;

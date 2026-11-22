@@ -2,6 +2,7 @@
 
 import React from "react";
 import { toast } from "sonner";
+import { cloneHtmlWithResolvedImages, openPrintWindow } from "@/lib/print-window";
 
 export interface VisumTransitItem {
   tiba_di?: string;
@@ -560,56 +561,20 @@ export function handlePrintVisumSpd(
     return;
   }
 
-  // Use hidden iframe to trigger in-page print dialog without opening new tab/window
-  let printFrame = document.getElementById("visum-print-iframe") as HTMLIFrameElement;
-  if (!printFrame) {
-    printFrame = document.createElement("iframe");
-    printFrame.id = "visum-print-iframe";
-    printFrame.style.position = "fixed";
-    printFrame.style.right = "0";
-    printFrame.style.bottom = "0";
-    printFrame.style.width = "0";
-    printFrame.style.height = "0";
-    printFrame.style.border = "0";
-    printFrame.style.visibility = "hidden";
-    document.body.appendChild(printFrame);
-  }
-
-  const frameDoc = printFrame.contentWindow?.document || printFrame.contentDocument;
-  if (!frameDoc || !printFrame.contentWindow) {
-    toast.error("Gagal menyiapkan lembar cetak.");
-    return;
-  }
-
   const skeletonClass = showTableBorder ? "" : "hide-skeleton";
+  const contentHtml = cloneHtmlWithResolvedImages(printContent);
+  const printWindow = openPrintWindow({
+    title: "Lembar Visum SPD",
+    docType: true,
+    htmlLang: "id",
+    styles: VISUM_BASE_CSS,
+    bodyHtml: `<div class="visum-sheet ${skeletonClass}">${contentHtml}</div>`,
+    delayMs: 250,
+  });
 
-  frameDoc.open();
-  frameDoc.write(`
-    <!DOCTYPE html>
-    <html lang="id">
-      <head>
-        <title>Lembar Visum SPD</title>
-        <style>
-          ${VISUM_BASE_CSS}
-        </style>
-      </head>
-      <body>
-        <div class="visum-sheet ${skeletonClass}">
-          ${printContent.innerHTML}
-        </div>
-      </body>
-    </html>
-  `);
-  frameDoc.close();
-
-  window.setTimeout(() => {
-    try {
-      printFrame.contentWindow?.focus();
-      printFrame.contentWindow?.print();
-    } catch {
-      toast.error("Gagal memanggil fungsi cetak browser.");
-    }
-  }, 250);
+  if (!printWindow) {
+    toast.error("Popup cetak diblokir browser. Izinkan popup untuk mencetak Visum SPD.");
+  }
 }
 
 export function VisumSpdDocument({

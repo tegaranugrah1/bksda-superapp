@@ -35,7 +35,7 @@ class MealAllowanceController extends Controller
     public function reconcile(Request $request): JsonResponse
     {
         $request->validate([
-            'files' => 'nullable|array',
+            'files' => 'nullable|array|max:100',
             'files.*' => [
                 'file',
                 'max:25600',
@@ -50,7 +50,7 @@ class MealAllowanceController extends Controller
             ],
             'file' => 'nullable|file|mimes:xls,xlsx,zip,html,htm|extensions:xls,xlsx,zip,html,htm|max:51200',
             'periode' => ['nullable', 'string', 'regex:/^\d{4}-(0[1-9]|1[0-2])$/'],
-            'overrides' => 'nullable|array',
+            'overrides' => 'nullable|array|max:500',
             'overrides.*' => 'nullable|array',
         ]);
 

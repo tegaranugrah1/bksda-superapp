@@ -108,7 +108,7 @@ export default function ItemsManagementPage() {
                     <InventoryImportDialog onImportSuccess={() => queryClient.invalidateQueries({ queryKey: ["inventory-items"] })} />
                     <Button
                         variant="outline"
-                        onClick={() => window.open(`${process.env.NEXT_PUBLIC_API_URL}/inventory/export/items`, "_blank")}
+                        onClick={() => window.open(`${process.env.NEXT_PUBLIC_API_URL}/inventory/export/items`, "_blank", "noopener,noreferrer")}
                         className="flex items-center gap-2 bg-white dark:bg-zinc-950 border-zinc-200 dark:border-zinc-800 hover:bg-zinc-50 dark:hover:bg-zinc-900 text-zinc-600 dark:text-zinc-300 hover:text-zinc-900 dark:hover:text-white px-4 py-2.5 rounded-xl font-bold text-sm transition-all shadow-lg"
                     >
                         <Download className="w-4 h-4 text-blue-500" /> Ekspor Excel

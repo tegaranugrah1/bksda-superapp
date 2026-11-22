@@ -210,7 +210,7 @@ export default function DeReportingFormsListPage() {
         const text = encodeURIComponent(
             `Halo, mohon kesediaannya untuk mengisi formulir BKSDA Kalimantan Timur:\n*${title}*\n\nBuka tautan:\n${url}`
         );
-        window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank");
+        window.open(`https://api.whatsapp.com/send?text=${text}`, "_blank", "noopener,noreferrer");
     };
 
     const forms = response?.data || [];

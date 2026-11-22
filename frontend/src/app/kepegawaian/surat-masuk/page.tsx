@@ -408,7 +408,7 @@ export default function EmployeeIncomingLettersPage() {
 
     // Buka tab baru untuk navigasi unduhan langsung
     // Mencegah browser ganda mentrigger unduhan lokal saat IDM aktif
-    window.open(url, "_blank", "noopener");
+    window.open(url, "_blank", "noopener,noreferrer");
   };
 
   const openAttachment = async (attachment: Attachment) => {

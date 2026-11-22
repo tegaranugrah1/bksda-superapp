@@ -128,12 +128,17 @@ function escapeWordHtml(str: string): string {
 function sanitizeWordFragment(el: Element | null): string {
   if (!el) return "";
   const copy = el.cloneNode(true) as Element;
-  copy.querySelectorAll("script, iframe, object, embed, link, style").forEach((n) => n.remove());
+  copy.querySelectorAll("script, iframe, object, embed, link, style, svg, math, meta, base, form, template").forEach((n) => n.remove());
   copy.querySelectorAll("*").forEach((node) => {
     for (const attr of Array.from(node.attributes)) {
       const name = attr.name.toLowerCase();
-      const val = attr.value.trim().toLowerCase();
-      if (name.startsWith("on") || ((name === "href" || name === "src") && (val.startsWith("javascript:") || val.startsWith("data:text/html") || val.startsWith("data:image/svg+xml")))) {
+      const val = attr.value.replace(/[\u0000-\u0020]+/g, "").toLowerCase();
+      if (
+        name.startsWith("on") ||
+        name === "srcdoc" ||
+        ((name === "href" || name === "src" || name === "xlink:href" || name === "action" || name === "formaction") &&
+          /^(?:javascript|vbscript):|^data:(?:text\/html|image\/svg\+xml|application\/xhtml\+xml)/i.test(val))
+      ) {
         node.removeAttribute(attr.name);
       }
     }

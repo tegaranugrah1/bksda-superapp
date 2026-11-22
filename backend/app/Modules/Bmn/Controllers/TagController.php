@@ -190,7 +190,7 @@ class TagController extends Controller
         $asset = Asset::with('tags')->findOrFail($assetId);
 
         $validated = $request->validate([
-            'tag_ids' => ['present', 'array'],
+            'tag_ids' => ['present', 'array', 'max:100'],
             'tag_ids.*' => ['string', 'exists:bmn_tags,id'],
         ]);
 
@@ -234,10 +234,10 @@ class TagController extends Controller
     public function bulkAssign(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'asset_ids' => ['required', 'array', 'min:1'],
+            'asset_ids' => ['required', 'array', 'min:1', 'max:500'],
             'asset_ids.*' => ['string', 'exists:bmn_assets,id'],
             'action' => ['nullable', 'string', 'in:attach,detach,replace,clear_all'],
-            'tag_ids' => ['required_unless:action,clear_all', 'array'],
+            'tag_ids' => ['required_unless:action,clear_all', 'array', 'max:100'],
             'tag_ids.*' => ['string', 'exists:bmn_tags,id'],
         ]);
 

@@ -8,6 +8,7 @@ use App\Models\DriveFolder;
 use App\Models\DriveUnit;
 use App\Models\DriveUpload;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -27,7 +28,7 @@ class DriveController extends Controller
         $user = $request->user();
         $space = $request->query('space', 'my'); // 'my' | unitId
         $folderId = $request->query('folder_id') ? (int) $request->query('folder_id') : null;
-        $search = trim((string) $request->query('search', ''));
+        $search = mb_substr(trim((string) $request->query('search', '')), 0, 100);
         $filter = $request->query('filter', 'all'); // 'all' | 'starred' | 'trash'
 
         $unit = null;
@@ -95,9 +96,10 @@ class DriveController extends Controller
                 $fileQuery->whereNull('folder_id');
             }
         } elseif ($search !== '') {
-            $escapedSearch = addcslashes($search, '%_');
-            $folderQuery->where('name', 'like', "%{$escapedSearch}%");
-            $fileQuery->where('name', 'like', "%{$escapedSearch}%");
+            $likeOp = LikePattern::operator();
+            $pattern = LikePattern::contains($search);
+            $folderQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern]);
+            $fileQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern]);
         }
 
         // Anti-Search Leak: saring hanya folder dan berkas yang berhak dibaca user
@@ -327,6 +329,31 @@ class DriveController extends Controller
     }
 
     /**
+     * Cek apakah ada folder leluhur terbatas yang sedang berada di Sampah.
+     */
+    private function hasTrashedRestrictedAncestor(?int $folderId): bool
+    {
+        $currId = $folderId;
+        $visited = [];
+
+        while ($currId !== null && ! isset($visited[$currId])) {
+            $visited[$currId] = true;
+            $ancestor = DriveFolder::withTrashed()
+                ->select(['id', 'parent_id', 'is_restricted', 'deleted_at'])
+                ->find($currId);
+            if (! $ancestor) {
+                break;
+            }
+            if ($ancestor->trashed() && $ancestor->is_restricted) {
+                return true;
+            }
+            $currId = $ancestor->parent_id;
+        }
+
+        return false;
+    }
+
+    /**
      * POST /api/drive/{type}/{id}/restore
      */
     public function restore(Request $request, string $type, int $id): JsonResponse
@@ -336,13 +363,11 @@ class DriveController extends Controller
             return $model;
         }
 
-        if ($model instanceof DriveFile && $model->folder_id) {
-            $parent = DriveFolder::withTrashed()->find($model->folder_id);
-            if ($parent && $parent->trashed() && $parent->is_restricted) {
-                return response()->json([
-                    'message' => 'Folder induk terbatas sedang berada di Sampah. Pulihkan folder induknya terlebih dahulu.',
-                ], 422);
-            }
+        $ancestorFolderId = $model instanceof DriveFolder ? $model->parent_id : $model->folder_id;
+        if ($this->hasTrashedRestrictedAncestor($ancestorFolderId)) {
+            return response()->json([
+                'message' => 'Folder induk terbatas sedang berada di Sampah. Pulihkan folder induknya terlebih dahulu.',
+            ], 422);
         }
 
         DB::transaction(function () use ($model) {
@@ -393,6 +418,7 @@ class DriveController extends Controller
                         // Non-blocking storage error
                     }
                 }
+                \App\Models\DriveShare::whereIn('file_id', $files->pluck('id')->all())->delete();
                 DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->forceDelete();
                 \App\Models\DriveShare::whereIn('folder_id', $allFolderIds)->delete();
                 DriveFolder::withTrashed()->whereIn('id', $allFolderIds)->forceDelete();
@@ -402,6 +428,7 @@ class DriveController extends Controller
                 } catch (\Throwable $e) {
                     // Non-blocking storage error
                 }
+                \App\Models\DriveShare::where('file_id', $model->id)->delete();
                 $model->forceDelete();
             }
         });
@@ -417,7 +444,7 @@ class DriveController extends Controller
     {
         $validated = $request->validate([
             'name' => ['required', 'string', 'max:255'],
-            'size' => ['required', 'integer', 'min:1'],
+            'size' => ['required', 'integer', 'min:1', 'max:5368709120'],
             'mime' => ['required', 'string', 'max:128'],
             'folder_id' => ['nullable', 'integer', 'exists:drive_folders,id'],
             'unit_id' => ['nullable', 'integer', 'exists:drive_units,id'],
@@ -581,8 +608,10 @@ class DriveController extends Controller
     public function completeUpload(Request $request): JsonResponse
     {
         $validated = $request->validate([
-            'upload_id' => ['required', 'string'],
-            'parts' => ['nullable', 'array'], // for multipart: [['PartNumber' => 1, 'ETag' => '"..."']]
+            'upload_id' => ['required', 'string', 'max:64'],
+            'parts' => ['nullable', 'array', 'max:1000'], // for multipart: [['PartNumber' => 1, 'ETag' => '"..."']]
+            'parts.*.PartNumber' => ['required_with:parts', 'integer', 'min:1', 'max:10000'],
+            'parts.*.ETag' => ['required_with:parts', 'string', 'max:255'],
         ]);
 
         $user = $request->user();
@@ -813,10 +842,11 @@ class DriveController extends Controller
         $isInline = in_array(strtolower($file->mime_type), $safeInlineMimes, true)
             && $request->query('download') !== '1';
 
-        $safeFilename = preg_replace('/[\x00-\x1F\x7F"\\\\]/', '_', (string) $file->name);
+        $safeFilename = UploadValidationRules::sanitizeFilename((string) $file->name, 'file');
         $disposition = $isInline
             ? "inline; filename=\"{$safeFilename}\""
             : "attachment; filename=\"{$safeFilename}\"";
+        $responseMime = $isInline ? ($file->mime_type ?: 'application/octet-stream') : 'application/octet-stream';
 
         try {
             $signerClient = Storage::disk('drive_signer')->getClient();
@@ -824,7 +854,7 @@ class DriveController extends Controller
                 'Bucket' => config('filesystems.disks.drive_signer.bucket', 'bksda-drive'),
                 'Key' => $file->s3_key,
                 'ResponseContentDisposition' => $disposition,
-                'ResponseContentType' => $file->mime_type ?: 'application/octet-stream',
+                'ResponseContentType' => $responseMime,
             ]);
             $req = $signerClient->createPresignedRequest($cmd, '+60 minutes');
             $url = (string) $req->getUri();
@@ -832,7 +862,7 @@ class DriveController extends Controller
             // Fallback to storage URL
             $url = Storage::disk('drive_signer')->temporaryUrl($file->s3_key, now()->addMinutes(60), [
                 'ResponseContentDisposition' => $disposition,
-                'ResponseContentType' => $file->mime_type ?: 'application/octet-stream',
+                'ResponseContentType' => $responseMime,
             ]);
         }
 
@@ -1302,6 +1332,10 @@ class DriveController extends Controller
      */
     public function transferOwnership(Request $request, string $type, int $id): JsonResponse
     {
+        if (! in_array($type, ['folder', 'file'], true)) {
+            abort(404);
+        }
+
         $user = $request->user();
         $model = $type === 'folder' ? DriveFolder::findOrFail($id) : DriveFile::findOrFail($id);
 
@@ -1313,7 +1347,12 @@ class DriveController extends Controller
             'target_user_id' => ['required', 'integer', 'exists:users,id'],
         ]);
 
-        $targetUser = \App\Models\User::where('is_active', true)->findOrFail($validated['target_user_id']);
+        $targetUser = \App\Models\User::with('employee')
+            ->where('is_active', true)
+            ->findOrFail($validated['target_user_id']);
+        if ($targetUser->employee && ! $targetUser->employee->isEffectiveActive()) {
+            return response()->json(['message' => 'Pegawai tujuan tidak aktif atau dinonaktifkan.'], 422);
+        }
         if ((int) $targetUser->id === (int) $model->user_id) {
             return response()->json(['message' => 'Pengguna tujuan sudah menjadi pemilik item ini.'], 422);
         }

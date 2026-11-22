@@ -2,6 +2,7 @@
 
 namespace App\Modules\Keuangan\Services;
 
+use App\Modules\Keuangan\Services\Concerns\FormatsSpjExcel;
 use Exception;
 use PhpOffice\PhpSpreadsheet\IOFactory;
 use PhpOffice\PhpSpreadsheet\Reader\Xlsx as XlsxReader;
@@ -11,6 +12,8 @@ use PhpOffice\PhpSpreadsheet\Cell\DataType;
 
 class SpjFoluExcelService
 {
+    use FormatsSpjExcel;
+
     protected string $templatePath;
 
     public function __construct(?string $templatePath = null)
@@ -33,11 +36,7 @@ class SpjFoluExcelService
     {
         @ini_set('memory_limit', '512M');
 
-        array_walk_recursive($data, static function (&$value): void {
-            if (is_string($value) && $value !== '-' && preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $value)) {
-                $value = "'" . $value;
-            }
-        });
+        $this->sanitizeSpjPayload($data);
 
         $reader = new XlsxReader();
         $reader->setReadEmptyCells(false);
@@ -159,13 +158,13 @@ class SpjFoluExcelService
         $ppk = $data['pejabat_ppk'] ?? $data['ppk'] ?? [];
         if (!empty($ppk['name'])) {
             $ws->setCellValue('B27', $ppk['name']);
-            $ws->setCellValue('B28', 'NIP. ' . $this->cleanNip($ppk['nip'] ?? ''));
+            $ws->setCellValue('B28', 'NIP. ' . $this->cleanNip($ppk['nip'] ?? '', true));
         }
 
         $pdo = $data['pejabat_pdo'] ?? $data['pdo'] ?? [];
         if (!empty($pdo['name'])) {
             $ws->setCellValue('E27', $pdo['name']);
-            $ws->setCellValue('E28', 'NIP. ' . $this->cleanNip($pdo['nip'] ?? ''));
+            $ws->setCellValue('E28', 'NIP. ' . $this->cleanNip($pdo['nip'] ?? '', true));
         }
     }
 
@@ -223,13 +222,13 @@ class SpjFoluExcelService
         $pdo = $data['pejabat_pdo'] ?? $data['pdo'] ?? [];
         if (!empty($pdo['name'])) {
             $ws->setCellValue('A33', $pdo['name']);
-            $ws->setCellValue('A34', 'NIP. ' . $this->cleanNip($pdo['nip'] ?? ''));
+            $ws->setCellValue('A34', 'NIP. ' . $this->cleanNip($pdo['nip'] ?? '', true));
         }
 
         $verifikator = $data['pejabat_verifikator'] ?? $data['verifikator'] ?? [];
         if (!empty($verifikator['name'])) {
             $ws->setCellValue('F33', $verifikator['name']);
-            $ws->setCellValue('F34', 'NIP. ' . $this->cleanNip($verifikator['nip'] ?? ''));
+            $ws->setCellValue('F34', 'NIP. ' . $this->cleanNip($verifikator['nip'] ?? '', true));
         }
 
         $startDate = $data['tanggal_mulai'] ?? $data['travel']['startDate'] ?? date('Y-m-d');
@@ -266,7 +265,7 @@ class SpjFoluExcelService
                     $ws->setCellValue($slot['rate_col'], (float) $rinba['uangHarianTotal']);
                 }
                 if (!empty($rinba['lamaHari']) && !empty($rinba['uangHarianRate'])) {
-                    $ws->setCellValue($slot['days_text'], "{$rinba['lamaHari']} x Rp. " . number_format($rinba['uangHarianRate'], 0, ',', '.') . ',-');
+                    $ws->setCellValue($slot['days_text'], "{$rinba['lamaHari']} x Rp. " . number_format((float) $rinba['uangHarianRate'], 0, ',', '.') . ',-');
                 }
                 if (isset($rinba['transportPergi'])) {
                     $ws->setCellValue($slot['trans1'], (float) $rinba['transportPergi']);
@@ -338,38 +337,6 @@ class SpjFoluExcelService
         }
 
         $ws->setCellValue('J19', 'Samarinda, ' . $this->formatIndoDate($startDate));
-    }
-
-    protected function formatIndoDate(?string $date): string
-    {
-        if (!$date) return '';
-        $time = strtotime($date);
-        if (!$time) return $date;
-
-        $months = [
-            1 => 'Januari', 2 => 'Februari', 3 => 'Maret', 4 => 'April',
-            5 => 'Mei', 6 => 'Juni', 7 => 'Juli', 8 => 'Agustus',
-            9 => 'September', 10 => 'Oktober', 11 => 'November', 12 => 'Desember'
-        ];
-
-        $d = date('j', $time);
-        $m = (int) date('n', $time);
-        $y = date('Y', $time);
-
-        return "{$d} {$months[$m]} {$y}";
-    }
-
-    protected function cleanNip(?string $nip): string
-    {
-        if (!$nip) return '';
-        $clean = preg_replace('/[^0-9]/', '', $nip);
-        if (strlen($clean) === 18) {
-            return substr($clean, 0, 8) . ' ' . substr($clean, 8, 6) . ' ' . substr($clean, 14, 1) . ' ' . substr($clean, 15);
-        }
-        if ($clean !== '') {
-            return "'" . $clean;
-        }
-        return $nip;
     }
 
     /**

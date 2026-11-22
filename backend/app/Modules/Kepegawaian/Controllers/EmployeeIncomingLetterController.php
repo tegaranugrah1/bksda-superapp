@@ -13,6 +13,7 @@ use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 use Maatwebsite\Excel\Facades\Excel;
 use App\Modules\Kepegawaian\Exports\EmployeeIncomingLettersExport;
+use App\Support\Security\UploadValidationRules;
 
 class EmployeeIncomingLetterController extends Controller
 {
@@ -134,23 +135,35 @@ class EmployeeIncomingLetterController extends Controller
         $disk = Storage::disk($this->disk());
         abort_unless($disk->exists($attachment->storage_path), 404);
 
-        $rawFilename = basename(str_replace('\\', '/', $attachment->original_name)) ?: 'lampiran';
-        $safeAscii = preg_replace('/[^\x20-\x7E]/', '_', $rawFilename);
-        $safeAscii = str_replace(['"', "\r", "\n", '/', '\\', ':', '*', '?', '<', '>', '|'], '_', $safeAscii);
-        $safeAscii = preg_replace('/\s+/', ' ', trim($safeAscii));
-        $encodedFilename = rawurlencode($rawFilename);
+        $safeFilename = UploadValidationRules::sanitizeFilename((string) $attachment->original_name, 'lampiran');
+        $encodedFilename = rawurlencode($safeFilename);
 
         $fileContent = $disk->get($attachment->storage_path);
         $fileSize = strlen($fileContent);
 
+        $dangerousMimes = [
+            'text/html',
+            'application/xhtml+xml',
+            'image/svg+xml',
+            'text/xml',
+            'application/xml',
+            'text/javascript',
+            'application/javascript',
+        ];
+        $rawMime = strtolower(trim((string) $attachment->mime_type));
+        $contentType = ($rawMime !== '' && ! in_array($rawMime, $dangerousMimes, true))
+            ? $rawMime
+            : 'application/octet-stream';
+
         // Batas upload 20 MB; respons buffered lebih stabil saat diteruskan
         // oleh proxy Next.js dibanding stream PHP dari dev server.
         $headers = [
-            'Content-Disposition' => 'attachment; filename="'.$safeAscii.'"; filename*=UTF-8\'\''.$encodedFilename,
-            'Content-Type' => $attachment->mime_type ?: 'application/octet-stream',
+            'Content-Disposition' => 'attachment; filename="'.$safeFilename.'"; filename*=UTF-8\'\''.$encodedFilename,
+            'Content-Type' => $contentType,
             'Content-Length' => (string) $fileSize,
             'X-Content-Type-Options' => 'nosniff',
             'Cache-Control' => 'private, no-store',
+            'Referrer-Policy' => 'no-referrer',
         ];
 
         $origin = $request->headers->get('Origin');

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Keuangan\Models\Spj;
 use App\Modules\Keuangan\Services\SpjFoluExcelService;
 use App\Modules\Keuangan\Services\SpjDipaExcelService;
+use App\Support\Security\LikePattern;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Carbon;
@@ -20,13 +21,14 @@ class SpjController extends Controller
         $query = Spj::query();
 
         if ($request->filled('search')) {
-            $s = addcslashes(mb_substr(trim((string) $request->search), 0, 100), '%_\\');
-            $query->where(function ($q) use ($s) {
-                $q->where('nomor_spj', 'like', "%{$s}%")
-                  ->orWhere('nama_kegiatan', 'like', "%{$s}%")
-                  ->orWhere('nomor_spt', 'like', "%{$s}%")
-                  ->orWhere('creator_name', 'like', "%{$s}%")
-                  ->orWhere('tujuan', 'like', "%{$s}%");
+            $likeOp = LikePattern::operator();
+            $pattern = LikePattern::contains((string) $request->search);
+            $query->where(function ($q) use ($likeOp, $pattern) {
+                $q->whereRaw("nomor_spj {$likeOp} ? ESCAPE '!'", [$pattern])
+                  ->orWhereRaw("nama_kegiatan {$likeOp} ? ESCAPE '!'", [$pattern])
+                  ->orWhereRaw("nomor_spt {$likeOp} ? ESCAPE '!'", [$pattern])
+                  ->orWhereRaw("creator_name {$likeOp} ? ESCAPE '!'", [$pattern])
+                  ->orWhereRaw("tujuan {$likeOp} ? ESCAPE '!'", [$pattern]);
             });
         }
 
@@ -75,9 +77,9 @@ class SpjController extends Controller
             'pejabat_pdo' => 'nullable|array',
             'pejabat_verifikator' => 'nullable|array',
             'pejabat_kasubbag' => 'nullable|array',
-            'recipients' => 'required|array|min:1',
-            'total_anggaran' => 'nullable|numeric',
-            'employee_count' => 'nullable|integer',
+            'recipients' => 'required|array|min:1|max:500',
+            'total_anggaran' => 'nullable|numeric|min:0',
+            'employee_count' => 'nullable|integer|min:0|max:500',
             'status' => 'nullable|string|in:Draft,Diajukan,Diproses,Disetujui,Selesai',
         ]);
 
@@ -164,9 +166,9 @@ class SpjController extends Controller
             'pejabat_pdo' => 'sometimes|nullable|array',
             'pejabat_verifikator' => 'sometimes|nullable|array',
             'pejabat_kasubbag' => 'sometimes|nullable|array',
-            'recipients' => 'sometimes|required|array|min:1',
-            'total_anggaran' => 'sometimes|nullable|numeric',
-            'employee_count' => 'sometimes|nullable|integer',
+            'recipients' => 'sometimes|required|array|min:1|max:500',
+            'total_anggaran' => 'sometimes|nullable|numeric|min:0',
+            'employee_count' => 'sometimes|nullable|integer|min:0|max:500',
             'status' => 'sometimes|nullable|string|in:Draft,Diajukan,Diproses,Disetujui,Selesai',
         ]);
 

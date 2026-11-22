@@ -98,7 +98,7 @@ export default function TransactionsHistoryPage() {
                     <Button
                         variant="ghost"
                         size="sm"
-                        onClick={() => window.open(`${process.env.NEXT_PUBLIC_API_URL}/inventory/export/transactions?type=${filterType}`, "_blank")}
+                        onClick={() => window.open(`${process.env.NEXT_PUBLIC_API_URL}/inventory/export/transactions?type=${encodeURIComponent(filterType)}`, "_blank", "noopener,noreferrer")}
                         className="text-zinc-500 dark:text-zinc-400 hover:text-zinc-900 dark:hover:text-white hover:bg-zinc-100 dark:hover:bg-zinc-800 gap-2 font-bold px-4"
                     >
                         <Download className="w-4 h-4 text-blue-500" /> Ekspor
