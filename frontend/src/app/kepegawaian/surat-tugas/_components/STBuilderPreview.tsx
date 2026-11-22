@@ -334,7 +334,7 @@ export default function STBuilderPreview({
                 </tbody>
               </table>
 
-              {/* === PENUTUP + TTD + TEMBUSAN — keep together so TTD never breaks alone === */}
+              {/* === PENUTUP + TTD + TEMBUSAN - keep together so TTD never breaks alone === */}
               <div data-break-candidate="penutup-ttd" className="penutup-ttd-group print:break-inside-avoid break-inside-avoid" style={{ display: 'block', breakInside: "avoid", pageBreakInside: "avoid" }}>
                 <p className="penutup-surat" style={{ margin: "16px 0 0", textAlign: isFolu || activePenutup.length > 80 ? "justify" : "left" }}>
                   {renderFormattedItalic(activePenutup)}

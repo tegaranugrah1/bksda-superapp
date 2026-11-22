@@ -197,15 +197,15 @@ export function LeaveTypesTab() {
   return (
     <div className="space-y-6">
       {/* Top Banner / Summary */}
-      <div className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="flex items-start gap-3">
           <div className="p-2 rounded-lg bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] shrink-0 mt-1">
             <Calendar className="w-5 h-5" />
           </div>
           <div>
-            <h3 className="text-xl font-bold text-[var(--ds-fg)]">
+            <h2 className="text-xl font-bold text-[var(--ds-fg)]">
               Master Jenis Surat Cuti ASN &amp; Pegawai
-            </h3>
+            </h2>
             <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
               Atur daftar jenis cuti, rumus penghitungan durasi (Hari Kerja / Kalender), aturan pemotongan kuota cuti tahunan, dan batas maksimal permohonan.
             </p>
@@ -241,7 +241,7 @@ export function LeaveTypesTab() {
             <SlidersHorizontal className="w-4 h-4" />
             Status:
           </span>
-          <div className="inline-flex p-2 rounded-3xl bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 text-xs">
+          <div className="inline-flex p-2 rounded-xl bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 text-xs">
             <button
               type="button"
               onClick={() => setFilterStatus("all")}
@@ -280,7 +280,7 @@ export function LeaveTypesTab() {
       </div>
 
       {/* Main Table */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] overflow-hidden shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] overflow-hidden shadow-xs">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50/70 dark:bg-zinc-800/30 border-b border-slate-200/70 dark:border-zinc-800 text-[var(--ds-fg-muted)] font-semibold uppercase tracking-wider">
@@ -372,7 +372,7 @@ export function LeaveTypesTab() {
                     </td>
 
                     <td className="py-3 px-4 text-[var(--ds-fg-muted)] max-w-xs truncate" title={item.keterangan || ""}>
-                      {item.keterangan || "—"}
+                      {item.keterangan || "-"}
                     </td>
 
                     <td className="py-3 px-4 text-center">
@@ -406,16 +406,18 @@ export function LeaveTypesTab() {
                           <button
                             type="button"
                             onClick={() => openEditModal(item)}
-                            className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] transition-colors cursor-pointer"
+                            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] transition-colors cursor-pointer"
                             title="Edit Jenis Cuti"
+                            aria-label="Edit Jenis Cuti"
                           >
                             <Pencil className="w-4 h-4" />
                           </button>
                           <button
                             type="button"
                             onClick={() => setDeleteTarget(item)}
-                            className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] transition-colors cursor-pointer"
+                            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] transition-colors cursor-pointer"
                             title="Hapus Jenis Cuti"
+                            aria-label="Hapus Jenis Cuti"
                           >
                             <Trash2 className="w-4 h-4" />
                           </button>

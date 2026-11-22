@@ -55,10 +55,10 @@ interface KepegawaianDashboardStats {
 }
 
 const DEFAULT_SATKER_BREAKDOWN = [
-  { code: "BALAI", name: "Kantor Balai (Samarinda)", count: 0, percentage: 0, gradient: "from-blue-600 to-indigo-600", dot: "bg-blue-500" },
-  { code: "SKW_1", name: "Seksi KSDA Wilayah I Berau", count: 0, percentage: 0, gradient: "from-sky-500 to-cyan-500", dot: "bg-sky-400" },
-  { code: "SKW_2", name: "Seksi KSDA Wilayah II Tenggarong", count: 0, percentage: 0, gradient: "from-emerald-500 to-teal-500", dot: "bg-emerald-400" },
-  { code: "SKW_3", name: "Seksi KSDA Wilayah III Balikpapan", count: 0, percentage: 0, gradient: "from-amber-500 to-orange-500", dot: "bg-amber-400" },
+  { code: "BALAI", name: "Kantor Balai (Samarinda)", count: 0, percentage: 0, gradient: "from-blue-600 to-blue-500", dot: "bg-blue-600" },
+  { code: "SKW_1", name: "Seksi KSDA Wilayah I Berau", count: 0, percentage: 0, gradient: "from-blue-600 to-blue-500", dot: "bg-blue-600" },
+  { code: "SKW_2", name: "Seksi KSDA Wilayah II Tenggarong", count: 0, percentage: 0, gradient: "from-blue-600 to-blue-500", dot: "bg-blue-600" },
+  { code: "SKW_3", name: "Seksi KSDA Wilayah III Balikpapan", count: 0, percentage: 0, gradient: "from-blue-600 to-blue-500", dot: "bg-blue-600" },
 ];
 
 export default function KepegawaianDashboardPage() {
@@ -112,18 +112,18 @@ export default function KepegawaianDashboardPage() {
         </div>
 
         <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Link href="/kepegawaian/employees" className="kpg-secondary flex items-center gap-2 px-4 py-2 font-bold text-xs rounded-lg transition-colors cursor-pointer">
-            <Users className="w-4 h-4 text-[var(--ds-accent-fg)]" />
+          <Link href="/kepegawaian/employees" className="kpg-secondary min-h-11 inline-flex items-center gap-2 px-4 py-2 font-bold text-xs rounded-lg transition-colors cursor-pointer">
+            <Users aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)]" />
             <span>Daftar Pegawai</span>
           </Link>
           {canWrite && (
             <>
-              <Link href="/kepegawaian/employees/create" className="kpg-secondary flex items-center gap-2 px-4 py-2 font-bold text-xs rounded-lg transition-colors cursor-pointer">
-                <UserPlus className="w-4 h-4" />
+              <Link href="/kepegawaian/employees/create" className="kpg-secondary min-h-11 inline-flex items-center gap-2 px-4 py-2 font-bold text-xs rounded-lg transition-colors cursor-pointer">
+                <UserPlus aria-hidden="true" className="w-4 h-4" />
                 <span>Tambah Pegawai</span>
               </Link>
-              <Link href="/surat-tugas" className="flex items-center gap-2 px-4 py-2 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-bold text-xs rounded-lg transition-colors cursor-pointer">
-                <FileText className="w-4 h-4" />
+              <Link href="/surat-tugas" className="min-h-11 inline-flex items-center gap-2 px-4 py-2 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-bold text-xs rounded-lg transition-colors cursor-pointer">
+                <FileText aria-hidden="true" className="w-4 h-4" />
                 <span>Buat Surat Tugas</span>
               </Link>
             </>
@@ -131,17 +131,17 @@ export default function KepegawaianDashboardPage() {
         </div>
       </div>
 
-      {isError && <div role="alert" className="p-4 text-sm text-[var(--ds-status-danger-fg)] rounded-3xl border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] shadow-xs">Gagal memuat ringkasan Kepegawaian. <button className="kpg-secondary rounded-lg px-3 py-2 ml-2" onClick={() => refetch()}>Coba lagi</button></div>}
+      {isError && <div role="alert" className="p-4 text-sm text-[var(--ds-status-danger-fg)] rounded-3xl border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] shadow-xs">Gagal memuat ringkasan Kepegawaian. <button type="button" className="kpg-secondary rounded-lg px-3 py-2 ml-2" onClick={() => refetch()}>Coba lagi</button></div>}
       {isLoading && <p role="status" className="text-sm text-[var(--ds-fg-muted)]">Memuat ringkasan Kepegawaian...</p>}
-      <div aria-busy={isLoading} className={isLoading || isError ? "hidden" : "space-y-6"}>
-      {/* 2. Top Bento Grid: Left (Komposisi Personil 2-row height) + Right (2x2 Layanan & Keaktifan) */}
+      <div aria-busy={isLoading} className={isError ? "hidden" : isLoading ? "space-y-6 opacity-60 pointer-events-none" : "space-y-6"}>
+      {/* 2. Top Grid: Left (Komposisi Personil) + Right (Layanan & Keaktifan or Sebaran Wilayah) */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-stretch">
-        {/* Left Column: Komposisi SDM (spans 6 cols, full height of the 2 rows on the right) */}
+        {/* Left Column: Komposisi SDM */}
         <div className="lg:col-span-6 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col justify-between gap-4">
           <div className="space-y-3">
             <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-2">
               <div>
-                <span className="text-xs font-bold uppercase tracking-widest text-[var(--ds-accent-fg)]">
+                <span className="text-xs font-bold uppercase tracking-wider text-[var(--ds-accent-fg)]">
                   Komposisi Personil BKSDA Kalimantan Timur
                 </span>
                 <div className="flex items-baseline gap-2 mt-1">
@@ -156,10 +156,10 @@ export default function KepegawaianDashboardPage() {
 
               <Link
                 href="/kepegawaian/employees?status=all"
-                className="inline-flex items-center gap-1 text-xs font-bold text-[var(--ds-accent-fg)] hover:opacity-80 cursor-pointer shrink-0"
+                className="min-h-11 inline-flex items-center gap-1 text-xs font-bold text-[var(--ds-accent-fg)] hover:opacity-80 cursor-pointer shrink-0"
               >
                 <span>Kelola Semua Personil</span>
-                <ChevronRight className="w-4 h-4" />
+                <ChevronRight aria-hidden="true" className="w-4 h-4" />
               </Link>
             </div>
 
@@ -277,8 +277,8 @@ export default function KepegawaianDashboardPage() {
           </div>
         </div>
 
-        {/* Right Column: 2x2 Grid for Surat Tugas, Layanan Cuti, Surat Masuk (Admin), and Status Keaktifan */}
-        <div className="lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4">
+        {/* Right Column: 2x2 Admin Grid OR Keaktifan + Satker Distribution for regular user */}
+        <div className={canWrite ? "lg:col-span-6 grid grid-cols-1 sm:grid-cols-2 gap-4" : "lg:col-span-6 flex flex-col gap-4"}>
           {canWrite && (
             <>
               <motion.div whileHover={reducedMotion ? undefined : { y: -3 }} whileTap={reducedMotion ? undefined : { scale: 0.98 }} transition={{ duration: 0.15 }} className="h-full">
@@ -342,13 +342,13 @@ export default function KepegawaianDashboardPage() {
               <motion.div whileHover={reducedMotion ? undefined : { y: -3 }} whileTap={reducedMotion ? undefined : { scale: 0.98 }} transition={{ duration: 0.15 }} className="h-full">
                 <Link
                   href="/kepegawaian/surat-masuk"
-                  className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs hover:border-indigo-400/70 transition-colors flex flex-col justify-between cursor-pointer h-full"
+                  className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs hover:border-blue-400/70 transition-colors flex flex-col justify-between cursor-pointer h-full"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <div className="kpg-support-icon w-10 h-10 rounded-lg bg-indigo-50 dark:bg-indigo-500/10 text-indigo-600 dark:text-indigo-400 border border-indigo-200/60 dark:border-indigo-500/20 flex items-center justify-center shrink-0">
+                    <div className="kpg-support-icon w-10 h-10 rounded-lg bg-blue-50 dark:bg-blue-500/10 text-blue-600 dark:text-blue-400 border border-blue-200/60 dark:border-blue-500/20 flex items-center justify-center shrink-0">
                       <Archive className="w-5 h-5" />
                     </div>
-                    <span className="kpg-support-badge text-xs font-bold uppercase tracking-wider px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 dark:bg-indigo-950 dark:text-indigo-300 whitespace-nowrap shrink-0">
+                    <span className="kpg-support-badge text-xs font-bold uppercase tracking-wider px-2 py-1 rounded-lg bg-blue-50 text-blue-700 dark:bg-blue-950 dark:text-blue-300 whitespace-nowrap shrink-0">
                       Surat Masuk
                     </span>
                   </div>
@@ -370,7 +370,7 @@ export default function KepegawaianDashboardPage() {
             </>
           )}
 
-          <motion.div whileHover={reducedMotion ? undefined : { y: -3 }} whileTap={reducedMotion ? undefined : { scale: 0.98 }} transition={{ duration: 0.15 }} className={`h-full ${canWrite ? "" : "sm:col-span-2"}`}>
+          <motion.div whileHover={reducedMotion ? undefined : { y: -3 }} whileTap={reducedMotion ? undefined : { scale: 0.98 }} transition={{ duration: 0.15 }} className={canWrite ? "h-full" : ""}>
             <Link
               href="/kepegawaian/employees?status=active"
               className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs hover:border-emerald-400/70 transition-colors flex flex-col justify-between cursor-pointer h-full"
@@ -398,14 +398,18 @@ export default function KepegawaianDashboardPage() {
               </div>
             </Link>
           </motion.div>
+
+          {!canWrite && <SatkerDistributionCard satkerBreakdown={satkerBreakdown} />}
         </div>
       </div>
 
-      {/* 3. Bottom Split Cards (Satker Distribution + Recent ST Feed) */}
-      <div className={`grid grid-cols-1 ${canWrite ? "lg:grid-cols-2" : "lg:grid-cols-1"} gap-4`}>
-        <SatkerDistributionCard satkerBreakdown={satkerBreakdown} />
-        {canWrite && <RecentActivitiesFeedCard activities={stList} />}
-      </div>
+      {/* 3. Bottom Split Cards (Satker Distribution + Recent ST Feed for Admins) */}
+      {canWrite && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <SatkerDistributionCard satkerBreakdown={satkerBreakdown} />
+          <RecentActivitiesFeedCard activities={stList} />
+        </div>
+      )}
       </div>
     </div>
   );

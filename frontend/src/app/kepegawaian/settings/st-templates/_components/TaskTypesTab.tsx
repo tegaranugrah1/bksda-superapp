@@ -226,7 +226,7 @@ export function TaskTypesTab() {
   return (
     <div className="space-y-4">
       {/* Banner Header Identik dengan LeaveTypesTab */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] rounded-3xl p-4 md:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] rounded-2xl p-4 md:p-6 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
         <div className="space-y-2 max-w-2xl">
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] text-[var(--ds-accent-fg)] text-xs font-semibold tracking-wide">
             <Briefcase className="w-4 h-4" />
@@ -253,7 +253,7 @@ export function TaskTypesTab() {
       </div>
 
       {/* Filter & Search Bar */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div className="relative flex-1 max-w-md">
           <Search className="w-4 h-4 text-[var(--ds-fg-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
           <input
@@ -266,7 +266,7 @@ export function TaskTypesTab() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <div className="inline-flex p-2 bg-[var(--ds-surface-muted)] rounded-3xl text-xs font-semibold">
+          <div className="inline-flex p-2 bg-[var(--ds-surface-muted)] rounded-xl text-xs font-semibold">
             <button
               type="button"
               onClick={() => setFilterStatus("all")}
@@ -305,7 +305,7 @@ export function TaskTypesTab() {
       </div>
 
       {/* Enterprise Data Table */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl shadow-xs overflow-hidden">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl shadow-xs overflow-hidden">
         <div className="overflow-x-auto">
           <table className="w-full text-left text-xs">
             <thead className="bg-slate-50/70 dark:bg-zinc-800/30 border-b border-slate-200/70 dark:border-zinc-800 text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">
@@ -428,16 +428,18 @@ export function TaskTypesTab() {
                             <button
                               type="button"
                               onClick={() => openEditModal(item)}
-                              className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] transition-colors cursor-pointer"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] transition-colors cursor-pointer"
                               title="Edit Jenis Tugas"
+                              aria-label="Edit Jenis Tugas"
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               onClick={() => setDeleteTarget(item)}
-                              className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] transition-colors cursor-pointer"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] transition-colors cursor-pointer"
                               title="Hapus Jenis Tugas"
+                              aria-label="Hapus Jenis Tugas"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>
@@ -587,7 +589,7 @@ export function TaskTypesTab() {
                   <select
                     value={aturanDurasi}
                     onChange={(e) => setAturanDurasi(e.target.value as "fleksibel" | "wajib_1_hari")}
-                    className="w-full px-3 py-2 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg outline-none font-semibold text-[var(--ds-fg)]"
+                    className="w-full px-3 py-2 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg outline-none focus-visible:border-[var(--ds-accent-fg)] font-semibold text-[var(--ds-fg)]"
                   >
                     <option value="fleksibel">Fleksibel (Bisa 1 hari atau multi-hari)</option>
                     <option value="wajib_1_hari">Wajib 1 Hari (Kunci tanggal mulai = selesai)</option>
@@ -615,7 +617,7 @@ export function TaskTypesTab() {
               <div className="space-y-2 p-4 rounded-lg border border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)]">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <label className="text-xs font-bold text-[var(--ds-fg)]">
-                    Pola Format Diktum (Kalimat Untuk — Butir 1)
+                    Pola Format Diktum (Kalimat Untuk: Butir 1)
                   </label>
                   <button
                     type="button"

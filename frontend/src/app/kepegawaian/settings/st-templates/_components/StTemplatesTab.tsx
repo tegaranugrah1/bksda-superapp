@@ -600,15 +600,15 @@ export function StTemplatesTab() {
       {/* Top Banner & Search Bar when list view is shown */}
       {!isTemplateFormOpen && (
         <>
-          <div className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+          <div className="p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <div className="p-2 rounded-lg shrink-0 mt-1 st-primary">
                 <FileText className="w-5 h-5" />
               </div>
               <div>
-                <h3 className="text-xl font-bold text-[var(--ds-fg)]">
+                <h2 className="text-xl font-bold text-[var(--ds-fg)]">
                   Master Template Surat Tugas (ST)
-                </h3>
+                </h2>
                 <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
                   Atur susunan kop surat, format penomoran, konsiderans (Menimbang &amp; Dasar), klausul penugasan, pejabat penandatangan, dan tembusan.
                 </p>
@@ -646,7 +646,7 @@ export function StTemplatesTab() {
                 <SlidersHorizontal className="w-4 h-4" />
                 Status:
               </span>
-              <div className="inline-flex p-2 rounded-3xl bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 text-xs">
+              <div className="inline-flex p-2 rounded-xl bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 text-xs">
                 <button
                   type="button"
                   onClick={() => setTemplateStatusFilter("all")}
@@ -688,7 +688,7 @@ export function StTemplatesTab() {
 
       {isTemplateFormOpen ? (
         <div className="grid gap-6 lg:grid-cols-2 items-start">
-          <section className="space-y-5 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-xs">
+          <section className="space-y-5 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-xs">
             {/* STICKY HEADER & QUICK-JUMP PILL BAR */}
             <div
               id="template-form-sticky-header"
@@ -732,8 +732,9 @@ export function StTemplatesTab() {
                   <button
                     type="button"
                     onClick={resetTemplateForm}
-                    className="rounded-full p-2 hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-muted)] transition ml-1 cursor-pointer"
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-full hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-muted)] transition ml-1 cursor-pointer"
                     title="Tutup form"
+                    aria-label="Tutup form"
                   >
                     <X className="h-4 w-4" />
                   </button>
@@ -772,7 +773,7 @@ export function StTemplatesTab() {
             {/* ========================================================================= */}
             <div
               id="card-template-1"
-              className="scroll-mt-36 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
+              className="scroll-mt-36 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
             >
               <div className="flex items-center gap-3 pb-2 border-b border-slate-200/70 dark:border-zinc-800">
                 <span className="flex items-center justify-center w-6 h-6 rounded-full text-xs font-black st-primary">
@@ -839,7 +840,7 @@ export function StTemplatesTab() {
                     value={editTemplateId ? templateCode : templateCodeFromName(templateName)}
                     readOnly
                     placeholder="dibuat dari nama template"
-                    className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] px-3 py-2 text-[var(--ds-fg-muted)] outline-none"
+                    className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] px-3 py-2 text-[var(--ds-fg-muted)] outline-none focus-visible:border-[var(--ds-accent-fg)]"
                   />
                 </label>
                 <label className="space-y-1 text-sm font-medium text-[var(--ds-fg-muted)]">
@@ -847,7 +848,7 @@ export function StTemplatesTab() {
                   <select
                     value={templateType}
                     onChange={(event) => setTemplateType(event.target.value as TemplateKind)}
-                    className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none"
+                    className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus-visible:border-[var(--ds-accent-fg)]"
                   >
                     {TEMPLATE_TYPES.map((option) => (
                       <option key={option.value} value={option.value}>
@@ -900,7 +901,7 @@ export function StTemplatesTab() {
             {/* ========================================================================= */}
             <div
               id="card-template-2"
-              className="scroll-mt-36 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
+              className="scroll-mt-36 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
             >
               <div className="flex items-center gap-3 pb-2 border-b border-slate-200/70 dark:border-zinc-800">
                 <span className="flex items-center justify-center w-6 h-6 rounded-full text-xs font-black st-primary">
@@ -1213,11 +1214,11 @@ export function StTemplatesTab() {
             </div>
 
             {/* ========================================================================= */}
-            {/* 3. KARTU KONSIDERANS — MENIMBANG (PERTIMBANGAN PENUGASAN) */}
+            {/* 3. KARTU KONSIDERANS - MENIMBANG (PERTIMBANGAN PENUGASAN) */}
             {/* ========================================================================= */}
             <div
               id="card-template-3"
-              className="scroll-mt-36 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
+              className="scroll-mt-36 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
             >
               <div className="flex items-center gap-3 pb-2 border-b border-slate-200/70 dark:border-zinc-800">
                 <span className="flex items-center justify-center w-6 h-6 rounded-full text-xs font-black st-primary">
@@ -1225,7 +1226,7 @@ export function StTemplatesTab() {
                 </span>
                 <div>
                   <h3 className="text-sm font-bold text-[var(--ds-fg)]">
-                    Konsiderans — Menimbang (Pertimbangan Penugasan)
+                    Konsiderans - Menimbang (Pertimbangan Penugasan)
                   </h3>
                   <p className="text-xs text-[var(--ds-fg-muted)]">
                     Landasan pertimbangan penugasan (huruf a, b, c...) yang selalu diambil dari Template ST ini.
@@ -1280,11 +1281,11 @@ export function StTemplatesTab() {
             </div>
 
             {/* ========================================================================= */}
-            {/* 4. KARTU KONSIDERANS — DASAR HUKUM & ANGGARAN */}
+            {/* 4. KARTU KONSIDERANS - DASAR HUKUM & ANGGARAN */}
             {/* ========================================================================= */}
             <div
               id="card-template-4"
-              className="scroll-mt-36 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
+              className="scroll-mt-36 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
             >
               <div className="flex items-center gap-3 pb-2 border-b border-slate-200/70 dark:border-zinc-800">
                 <span className="flex items-center justify-center w-6 h-6 rounded-full text-xs font-black st-primary">
@@ -1292,7 +1293,7 @@ export function StTemplatesTab() {
                 </span>
                 <div>
                   <h3 className="text-sm font-bold text-[var(--ds-fg)]">
-                    Konsiderans — Dasar Hukum &amp; Regulasi
+                    Konsiderans - Dasar Hukum &amp; Regulasi
                   </h3>
                   <p className="text-xs text-[var(--ds-fg-muted)]">
                     Landasan hukum/regulasi (angka 1, 2, 3...) yang selalu ditempatkan di urutan paling atas bagian Dasar.
@@ -1328,7 +1329,7 @@ export function StTemplatesTab() {
 
               <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4">
                 <EditableItemListSection
-                  title="Daftar Poin Dasar (Angka 1, 2, dst. — Paling Atas)"
+                  title="Daftar Poin Dasar (Angka 1, 2, dst. - Paling Atas)"
                   items={dasarItems}
                   onChange={setDasarItems}
                   onAddItem={handleAddDasarItem}
@@ -1371,7 +1372,7 @@ export function StTemplatesTab() {
             {/* ========================================================================= */}
             <div
               id="card-template-5"
-              className="scroll-mt-36 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
+              className="scroll-mt-36 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
             >
               <div className="flex items-center gap-3 pb-2 border-b border-slate-200/70 dark:border-zinc-800">
                 <span className="flex items-center justify-center w-6 h-6 rounded-full text-xs font-black st-primary">
@@ -1393,7 +1394,7 @@ export function StTemplatesTab() {
                   <select
                     value={defaultJenisTugas}
                     onChange={(event) => handleDefaultJenisTugasChange(event.target.value)}
-                    className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none font-medium cursor-pointer"
+                    className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus-visible:border-[var(--ds-accent-fg)] font-medium cursor-pointer"
                   >
                     {availableTaskTypes.length > 0 ? (
                       availableTaskTypes.map((tt) => (
@@ -1428,7 +1429,7 @@ export function StTemplatesTab() {
                     onChange={(event) =>
                       setDefaultModeKegiatan(event.target.value as "structured" | "manual")
                     }
-                    className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none font-medium cursor-pointer"
+                    className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus-visible:border-[var(--ds-accent-fg)] font-medium cursor-pointer"
                   >
                     <option value="structured">
                       Detail Terstruktur (Otomatis Gabungan Jenis Tugas + Lokasi + Waktu)
@@ -1536,7 +1537,7 @@ export function StTemplatesTab() {
               {/* Default Butir Tambahan Untuk */}
               <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4">
                 <EditableItemListSection
-                  title="Default Butir Tambahan (Untuk — Mulai Nomor 2 dst.)"
+                  title="Default Butir Tambahan (Untuk - Mulai Nomor 2 dst.)"
                   items={untukItems}
                   onChange={setUntukItems}
                   marker="number"
@@ -1579,7 +1580,7 @@ export function StTemplatesTab() {
                   <select
                     value={defaultSumberDana}
                     onChange={(event) => setDefaultSumberDana(event.target.value)}
-                    className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none font-medium"
+                    className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus-visible:border-[var(--ds-accent-fg)] font-medium"
                   >
                     <option value="">Pilih Sumber Dana Default (Opsional)</option>
                     {expenseTemplates.map((exp) => (
@@ -1631,7 +1632,7 @@ export function StTemplatesTab() {
             {/* ========================================================================= */}
             <div
               id="card-template-6"
-              className="scroll-mt-36 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
+              className="scroll-mt-36 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
             >
               <div className="flex items-center gap-3 pb-2 border-b border-slate-200/70 dark:border-zinc-800">
                 <span className="flex items-center justify-center w-6 h-6 rounded-full text-xs font-black st-primary">
@@ -1741,12 +1742,12 @@ export function StTemplatesTab() {
                   <select
                     value={signerId}
                     onChange={(event) => setSignerId(event.target.value)}
-                    className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 text-xs outline-none"
+                    className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 text-xs outline-none focus-visible:border-[var(--ds-accent-fg)]"
                   >
                     <option value="">Gunakan default manual</option>
                     {employees.map((employee) => (
                       <option key={employee.id} value={employee.id}>
-                        {employee.nama_lengkap || employee.name} — {employee.nip}
+                        {employee.nama_lengkap || employee.name} - {employee.nip}
                       </option>
                     ))}
                   </select>
@@ -1795,7 +1796,7 @@ export function StTemplatesTab() {
             {/* ========================================================================= */}
             <div
               id="card-template-7"
-              className="scroll-mt-36 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
+              className="scroll-mt-36 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-5 space-y-4"
             >
               <div className="flex items-center justify-between pb-2 border-b border-slate-200/70 dark:border-zinc-800">
                 <div className="flex items-center gap-3">
@@ -1937,7 +1938,7 @@ export function StTemplatesTab() {
 
           {/* KOLOM KANAN: LIVE PREVIEW LEMBAR A4 */}
           <div className="lg:sticky lg:top-4 z-20 space-y-3 self-start">
-            <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+            <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
                 <div className="flex items-center gap-2">
                   <FileText className="w-4 h-4 text-[var(--ds-accent-fg)]" />
@@ -1952,8 +1953,9 @@ export function StTemplatesTab() {
                     onClick={() =>
                       setPreviewScale((prev) => Math.max(0.4, Number((prev - 0.05).toFixed(2))))
                     }
-                    className="p-1 hover:bg-[var(--ds-surface)] rounded-lg text-[var(--ds-fg-muted)] transition-colors"
+                    className="min-h-9 min-w-9 inline-flex items-center justify-center hover:bg-[var(--ds-surface)] rounded-lg text-[var(--ds-fg-muted)] transition-colors"
                     title="Perkecil"
+                    aria-label="Perkecil"
                   >
                     <ZoomOut className="w-4 h-4" />
                   </button>
@@ -1966,14 +1968,16 @@ export function StTemplatesTab() {
                     onChange={(e) => setPreviewScale(parseFloat(e.target.value))}
                     className="w-16 sm:w-24 accent-blue-600 cursor-pointer h-2 bg-[var(--ds-surface-muted)] rounded-lg"
                     title="Zoom Slider"
+                    aria-label="Zoom Slider"
                   />
                   <button
                     type="button"
                     onClick={() =>
                       setPreviewScale((prev) => Math.min(1.2, Number((prev + 0.05).toFixed(2))))
                     }
-                    className="p-1 hover:bg-[var(--ds-surface)] rounded-lg text-[var(--ds-fg-muted)] transition-colors"
+                    className="min-h-9 min-w-9 inline-flex items-center justify-center hover:bg-[var(--ds-surface)] rounded-lg text-[var(--ds-fg-muted)] transition-colors"
                     title="Perbesar"
+                    aria-label="Perbesar"
                   >
                     <ZoomIn className="w-4 h-4" />
                   </button>
@@ -2008,7 +2012,7 @@ export function StTemplatesTab() {
               </div>
 
               {/* Wrapper Scroll & Scaled Preview Container (Word-like Canvas) */}
-              <div className="overflow-x-auto max-h-[calc(100vh-140px)] overflow-y-auto p-4 sm:p-6 flex justify-center bg-[var(--ds-surface-muted)] rounded-3xl border border-slate-200/80 dark:border-zinc-800">
+              <div className="overflow-x-auto max-h-[calc(100vh-140px)] overflow-y-auto p-4 sm:p-6 flex justify-center bg-[var(--ds-surface-muted)] rounded-2xl border border-slate-200/80 dark:border-zinc-800">
                 <div
                   style={{
                     width: `${210 * previewScale}mm`,
@@ -2195,7 +2199,7 @@ export function StTemplatesTab() {
           </div>
         </div>
       ) : (
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] overflow-hidden shadow-xs">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] overflow-hidden shadow-xs">
           <div className="overflow-x-auto">
             <table className="w-full text-left text-xs">
               <thead className="bg-slate-50/70 dark:bg-zinc-800/30 border-b border-slate-200/70 dark:border-zinc-800 text-[var(--ds-fg-muted)] font-semibold uppercase tracking-wider">
@@ -2255,7 +2259,7 @@ export function StTemplatesTab() {
                           </span>
                         </div>
                         <div className="mt-1 max-w-2xl text-xs text-[var(--ds-fg-muted)] line-clamp-2">
-                          {template.description || "—"}
+                          {template.description || "-"}
                         </div>
                       </td>
 
@@ -2314,34 +2318,38 @@ export function StTemplatesTab() {
                             <button
                               type="button"
                               title="Edit Template"
+                              aria-label="Edit Template"
                               onClick={() => handleEditTemplate(template)}
-                              className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] transition-colors cursor-pointer"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] transition-colors cursor-pointer"
                             >
                               <Pencil className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               title="Jadikan Default"
+                              aria-label="Jadikan Default"
                               onClick={() => void handleSetDefaultTemplate(template.id)}
                               disabled={template.is_default || !template.is_active}
-                              className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] disabled:opacity-30 transition-colors cursor-pointer"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] disabled:opacity-30 transition-colors cursor-pointer"
                             >
                               <Check className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               title="Duplikasi Template"
+                              aria-label="Duplikasi Template"
                               onClick={() => void handleDuplicateTemplate(template.id)}
-                              className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-success-fg)] hover:bg-[var(--ds-status-success-bg)] transition-colors cursor-pointer"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-success-fg)] hover:bg-[var(--ds-status-success-bg)] transition-colors cursor-pointer"
                             >
                               <Copy className="w-4 h-4" />
                             </button>
                             <button
                               type="button"
                               title="Hapus Template"
+                              aria-label="Hapus Template"
                               onClick={() => setDeleteTarget(template)}
                               disabled={template.is_system}
-                              className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] disabled:opacity-30 transition-colors cursor-pointer"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] disabled:opacity-30 transition-colors cursor-pointer"
                             >
                               <Trash2 className="w-4 h-4" />
                             </button>

@@ -33,9 +33,9 @@ export function RecentActivitiesFeedCard({ activities }: { activities: RecentAct
             <TrendingUp className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-[var(--ds-fg)]">
+            <h2 className="font-bold text-sm text-[var(--ds-fg)]">
               Aktivitas Terkini Surat Tugas
-            </h3>
+            </h2>
             <p className="text-xs text-[var(--ds-fg-muted)]">
               Riwayat penerbitan ST dan penugasan terbaru
             </p>
@@ -43,10 +43,10 @@ export function RecentActivitiesFeedCard({ activities }: { activities: RecentAct
         </div>
         <Link
           href="/kepegawaian/surat-tugas/inbox"
-          className="text-xs font-bold text-[var(--ds-accent-fg)] hover:opacity-80 flex items-center gap-1 cursor-pointer"
+          className="min-h-11 inline-flex items-center gap-1 text-xs font-bold text-[var(--ds-accent-fg)] hover:opacity-80 cursor-pointer"
         >
           <span>Lihat Semua</span>
-          <ChevronRight className="w-4 h-4" />
+          <ChevronRight aria-hidden="true" className="w-4 h-4" />
         </Link>
       </div>
 
@@ -93,8 +93,14 @@ export function RecentActivitiesFeedCard({ activities }: { activities: RecentAct
           );
         })}
         {activities.length === 0 && (
-          <div className="p-6 text-center text-[var(--ds-fg-muted)] text-xs font-medium bg-slate-50/40 dark:bg-zinc-800/20 rounded-lg border border-dashed border-slate-200/80 dark:border-zinc-800">
-            Belum ada aktivitas Surat Tugas terbaru.
+          <div className="p-6 text-center text-[var(--ds-fg-muted)] text-xs font-medium bg-slate-50/40 dark:bg-zinc-800/20 rounded-lg border border-dashed border-slate-200/80 dark:border-zinc-800 space-y-2">
+            <p>Belum ada aktivitas Surat Tugas terbaru.</p>
+            <Link
+              href="/surat-tugas"
+              className="inline-flex items-center justify-center min-h-11 px-3 py-2 rounded-lg kpg-secondary text-xs font-bold text-[var(--ds-accent-fg)]"
+            >
+              Buat Surat Tugas Baru
+            </Link>
           </div>
         )}
       </div>
@@ -112,9 +118,9 @@ export function SatkerDistributionCard({ satkerBreakdown }: { satkerBreakdown: S
             <Building2 className="w-4 h-4" />
           </div>
           <div>
-            <h3 className="font-bold text-sm text-[var(--ds-fg)]">
+            <h2 className="font-bold text-sm text-[var(--ds-fg)]">
               Sebaran Personil per Wilayah Satker
-            </h3>
+            </h2>
             <p className="text-xs text-[var(--ds-fg-muted)]">
               Klik wilayah untuk memfilter Daftar Pegawai
             </p>
@@ -142,19 +148,19 @@ export function SatkerDistributionCard({ satkerBreakdown }: { satkerBreakdown: S
               >
                 <div className="flex items-center justify-between text-xs font-bold mb-2">
                   <span className="text-[var(--ds-fg)] group-hover:text-[var(--ds-accent-fg)] flex items-center gap-2 truncate transition-colors">
-                    <span className={`w-2 h-2 rounded-full ${satker.dot}`} />
+                    <span className="w-2 h-2 rounded-full bg-[var(--ds-accent-solid)]" />
                     {satker.name}
                   </span>
                   <span className="text-[var(--ds-fg-muted)] font-mono text-xs shrink-0 ml-2 flex items-center gap-1 tabular-nums">
                     <span>
                       {satker.count} Personil ({satker.percentage}%)
                     </span>
-                    <ChevronRight className="w-4 h-4 text-[var(--ds-fg-muted)] group-hover:text-[var(--ds-accent-fg)] transition-colors" />
+                    <ChevronRight aria-hidden="true" className="w-4 h-4 text-[var(--ds-fg-muted)] group-hover:text-[var(--ds-accent-fg)] transition-colors" />
                   </span>
                 </div>
                 <div className="w-full h-2 bg-slate-200/80 dark:bg-zinc-800 rounded-full overflow-hidden">
                   <motion.div
-                    className={`h-full bg-linear-to-r ${satker.gradient} rounded-full`}
+                    className="h-full bg-[var(--ds-accent-solid)] rounded-full"
                     initial={{ width: 0 }}
                     animate={{ width: `${Math.min(100, Math.max(0, satker.percentage))}%` }}
                     transition={{ duration: reducedMotion ? 0 : 0.6, ease: "easeOut" }}

@@ -2837,10 +2837,13 @@ export function SuratTugasForm({
                     </div>
                     <button
                       type="button"
+                      role="switch"
+                      aria-checked={showDepartureColumn}
+                      aria-label="Tampilkan kolom tempat keberangkatan"
                       disabled={isPublished}
                       onClick={() => setShowDepartureColumn((prev) => !prev)}
                       className={cn(
-                        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 ease-out focus:outline-none disabled:opacity-50",
+                        "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 disabled:opacity-50",
                         showDepartureColumn ? "bg-[var(--ds-accent-solid)]" : "bg-slate-300 dark:bg-zinc-700"
                       )}
                     >
@@ -2868,10 +2871,13 @@ export function SuratTugasForm({
                   </div>
                   <button
                     type="button"
+                    role="switch"
+                    aria-checked={hasBuruh}
+                    aria-label="Tambahkan buruh atau tenaga lapangan"
                     disabled={isPublished}
                     onClick={() => handleToggleBuruh(!hasBuruh)}
                     className={cn(
-                      "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 ease-out focus:outline-none disabled:opacity-50",
+                      "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 disabled:opacity-50",
                       hasBuruh ? "bg-emerald-600" : "bg-slate-300 dark:bg-zinc-700"
                     )}
                   >
@@ -3164,7 +3170,7 @@ export function SuratTugasForm({
                           }
                         }
                       }}
-                      className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] font-semibold cursor-pointer"
+                      className="w-full min-h-11 px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] font-semibold cursor-pointer"
                     >
                       {taskTypes.length > 0 ? (
                         taskTypes.map((tt) => (
@@ -3207,7 +3213,7 @@ export function SuratTugasForm({
                         disabled={isPublished}
                         onChange={(e) => setUntukKegiatanText(e.target.value)}
                         placeholder="Contoh: Pemeriksaan Pekerjaan / Pengawasan Pekerjaan Konstruksi"
-                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                       />
                       <p className="text-xs text-[var(--ds-fg-muted)]">
                         Mengisi bagian <code>{"untuk {untuk} dalam rangka {kegiatan}"}</code> pada kalimat Butir 1.
@@ -3328,7 +3334,7 @@ export function SuratTugasForm({
                           setTanggalSelesai(e.target.value);
                         }
                       }}
-                      className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                      className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                     />
                   </div>
                   <div className="space-y-1">
@@ -3345,7 +3351,7 @@ export function SuratTugasForm({
                             activityPrefix.includes("Melaksanakan Kegiatan")))
                       }
                       onChange={(e) => setTanggalSelesai(e.target.value)}
-                      className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                      className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                     />
                   </div>
                 </div>
@@ -3429,7 +3435,7 @@ export function SuratTugasForm({
                           disabled={isPublished}
                           onChange={(e) => handleParentStInfoChange("nomor", e.target.value)}
                           placeholder="Contoh: ST.01/K.18/TU/..."
-                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                         />
                       </div>
                       <div className="space-y-1">
@@ -3442,7 +3448,7 @@ export function SuratTugasForm({
                           disabled={isPublished}
                           onChange={(e) => handleParentStInfoChange("tanggal", e.target.value)}
                           placeholder="Contoh: 28 Oktober 2026"
-                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                         />
                       </div>
                     </div>
@@ -3459,7 +3465,7 @@ export function SuratTugasForm({
                           disabled={isPublished}
                           onChange={(e) => setTempatKegiatan(e.target.value)}
                           placeholder="Contoh: Kantor Balai KSDA Kalimantan Timur"
-                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                         />
                       </div>
                       <div className="space-y-1">
@@ -3472,7 +3478,7 @@ export function SuratTugasForm({
                           disabled={isPublished}
                           onChange={(e) => setKotaTujuan(e.target.value)}
                           placeholder="Contoh: Samarinda"
-                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                         />
                       </div>
                     </div>
@@ -3489,7 +3495,7 @@ export function SuratTugasForm({
                         disabled={isPublished}
                         onChange={(e) => setKotaTujuan(e.target.value)}
                         placeholder="Contoh: Wilayah I Berau / Samarinda"
-                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                       />
                     </div>
                     <div className="space-y-1">
@@ -3502,7 +3508,7 @@ export function SuratTugasForm({
                         disabled={isPublished}
                         onChange={(e) => setTempatKegiatan(e.target.value)}
                         placeholder="Contoh: Seksi Konservasi Wilayah I"
-                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                       />
                     </div>
                   </div>
@@ -3519,7 +3525,7 @@ export function SuratTugasForm({
                         disabled={isPublished}
                         onChange={(e) => setKotaTujuan(e.target.value)}
                         placeholder="Contoh: Kabupaten Paser"
-                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                       />
                     </div>
                     <div className="space-y-1">
@@ -3532,7 +3538,7 @@ export function SuratTugasForm({
                         disabled={isPublished}
                         onChange={(e) => setTempatKegiatan(e.target.value)}
                         placeholder="Contoh: Cagar Alam Teluk Adang"
-                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                       />
                     </div>
                   </div>
@@ -3550,7 +3556,7 @@ export function SuratTugasForm({
                         disabled={isPublished}
                         onChange={(e) => setTempatKegiatan(e.target.value)}
                         placeholder="Contoh: Kantor Balai / Tempat Kegiatan"
-                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                       />
                     </div>
                     <div className="space-y-1">
@@ -3563,7 +3569,7 @@ export function SuratTugasForm({
                         disabled={isPublished}
                         onChange={(e) => setKotaTujuan(e.target.value)}
                         placeholder="Contoh: Samarinda"
-                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                       />
                     </div>
                   </div>
@@ -3577,7 +3583,7 @@ export function SuratTugasForm({
                           value={kotaAsal}
                           disabled={isPublished}
                           onChange={(e) => setKotaAsal(e.target.value)}
-                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                         />
                       </div>
                       <div className="space-y-1">
@@ -3589,7 +3595,7 @@ export function SuratTugasForm({
                           value={kotaTujuan}
                           disabled={isPublished}
                           onChange={(e) => setKotaTujuan(e.target.value)}
-                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                         />
                       </div>
                     </div>
@@ -3604,7 +3610,7 @@ export function SuratTugasForm({
                         disabled={isPublished}
                         onChange={(e) => setTempatKegiatan(e.target.value)}
                         placeholder="Contoh: Suaka Badak Kelian Kabupaten Kutai Barat"
-                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                        className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                       />
                     </div>
                   </>
@@ -3613,7 +3619,7 @@ export function SuratTugasForm({
                 {/* Pratinjau Hasil Kalimat Butir 1 */}
                 <div className="p-3 rounded-lg bg-[var(--ds-surface)] border border-[var(--ds-accent-soft-border)] space-y-1">
                   <span className="text-xs font-bold uppercase tracking-wider text-[var(--ds-accent-fg)] block">
-                    Pratinjau Kalimat Untuk — Butir 1:
+                    Pratinjau Kalimat Untuk - Butir 1:
                   </span>
                   <p className="text-xs font-serif text-[var(--ds-fg)] leading-relaxed">
                     <b className="mr-2">1.</b>
@@ -3622,7 +3628,7 @@ export function SuratTugasForm({
                 </div>
               </div>
 
-              {/* BLOK 2: BUTIR TAMBAHAN UNTUK (2, 3, DST. — DI ATAS BIAYA) */}
+              {/* BLOK 2: BUTIR TAMBAHAN UNTUK (2, 3, DST. - DI ATAS BIAYA) */}
               <EditableItemListSection
                 title="Butir Tambahan Untuk (Butir 2 dst.)"
                 description={
@@ -3666,7 +3672,7 @@ export function SuratTugasForm({
                   value={sumberDana}
                   disabled={isPublished}
                   onChange={(e) => handleSumberDanaChange(e.target.value)}
-                  className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs font-semibold outline-none text-[var(--ds-fg)] disabled:opacity-60 cursor-pointer"
+                  className="w-full min-h-11 px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs font-semibold outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60 cursor-pointer"
                 >
                   {availableSumberDanaOptions.map((opt) => (
                     <option key={opt.id} value={opt.id}>
@@ -3681,7 +3687,7 @@ export function SuratTugasForm({
                     disabled={isPublished}
                     onChange={(e) => setSumberDanaOther(e.target.value)}
                     placeholder="Sebutkan pembebanan anggaran..."
-                    className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                    className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                   />
                 )}
                 {buildBiayaText() && (
@@ -3750,7 +3756,7 @@ export function SuratTugasForm({
                   value={kotaSurat}
                   disabled={isPublished}
                   onChange={(e) => setKotaSurat(e.target.value)}
-                  className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                  className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                 />
               </div>
               <div className="space-y-1">
@@ -3762,7 +3768,7 @@ export function SuratTugasForm({
                   value={tanggalSurat}
                   disabled={isPublished}
                   onChange={(e) => setTanggalSurat(e.target.value)}
-                  className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm outline-none text-[var(--ds-fg)] disabled:opacity-60"
+                  className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm outline-none focus-visible:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                 />
               </div>
             </div>
@@ -3869,7 +3875,7 @@ export function SuratTugasForm({
                 )}
               >
                 <CheckCircle className="w-4 h-4 mr-2" />{" "}
-                {hasConflict ? "Jadwal Bentrok — Perbaiki Tanggal / Personel" : "Terbitkan Surat Tugas"}
+                {hasConflict ? "Jadwal Bentrok - Perbaiki Tanggal / Personel" : "Terbitkan Surat Tugas"}
               </Button>
               )}
             </>
@@ -3977,7 +3983,7 @@ export function SuratTugasForm({
                 >
                   <Send className="w-4 h-4 mr-2" />{" "}
                   {hasConflict
-                    ? "Jadwal Bentrok — Perbaiki Tanggal / Personel"
+                    ? "Jadwal Bentrok - Perbaiki Tanggal / Personel"
                     : suratStatus === "pending"
                     ? "Perbarui & Ajukan"
                     : "Ajukan Persetujuan"}

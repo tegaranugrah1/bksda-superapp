@@ -683,9 +683,9 @@ export default function SuratTugasInbox() {
         animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: reducedMotion ? 0 : 0.28, ease: "easeOut" }}
         data-module="surat-tugas"
-        className="st-ui p-4 md:p-6 space-y-6"
+        className="st-ui min-w-0 max-w-full overflow-x-hidden p-4 md:p-6 space-y-6"
       >
-        <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs overflow-hidden min-h-96 lg:h-[max(28rem,calc(100dvh-140px))] flex flex-col">
+        <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs overflow-hidden min-h-96 lg:h-[max(28rem,calc(100dvh-140px))] flex flex-col">
           <GmailReaderView
             letter={selectedLetter}
             onBack={() => setSelectedLetter(null)}
@@ -715,9 +715,9 @@ export default function SuratTugasInbox() {
   }
 
   return (
-    <div data-module="surat-tugas" className="st-ui st-page-enter p-4 md:p-6 space-y-4">
+    <div data-module="surat-tugas" className="st-ui st-page-enter min-w-0 max-w-full overflow-x-hidden p-4 md:p-6 space-y-4">
       {/* Header Top Section: Title & Compose Button (Matching /kepegawaian/cuti) */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>
           <div className="flex items-center gap-2">
             <div className="p-2 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]">
@@ -735,7 +735,7 @@ export default function SuratTugasInbox() {
         {/* Compose Button ala Gmail "Tulis" */}
         <button
           onClick={() => router.push("/surat-tugas")}
-          className="flex items-center justify-center gap-2 px-5 py-2 rounded-lg bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-bold text-xs shadow-xs transition-colors shrink-0"
+          className="min-h-11 flex items-center justify-center gap-2 px-5 py-2 rounded-lg bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-bold text-xs shadow-xs transition-colors shrink-0"
         >
           <Plus className="w-4 h-4" />
           <span>Buat Surat Tugas</span>
@@ -754,7 +754,7 @@ export default function SuratTugasInbox() {
       />
 
       {/* Main Gmail Box Container */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl shadow-xs overflow-hidden flex flex-col min-h-80 lg:h-[calc(100dvh-210px)]">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl shadow-xs overflow-hidden flex flex-col min-h-80 lg:h-[calc(100dvh-210px)]">
         {/* Horizontal Status Tabs ala Gmail */}
         <GmailStatusTabs
           activeTab={activeTab}

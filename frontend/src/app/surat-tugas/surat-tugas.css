@@ -18,9 +18,9 @@
   outline-offset: 2px;
   box-shadow: none;
 }
-:is(.st-ui, .kpg-ui, .psr-ui) :is(button, a)[data-variant] { min-height: 36px; }
-:is(.st-ui, .kpg-ui, .psr-ui) :is(.st-letter-row button, .st-status-tabs button) { min-height: 36px; }
-:is(.st-ui, .kpg-ui, .psr-ui) .st-row-actions button { min-width: 36px; }
+:is(.st-ui, .kpg-ui, .psr-ui) :is(button, a)[data-variant] { min-height: 44px; }
+:is(.st-ui, .kpg-ui, .psr-ui) :is(.st-letter-row button, .st-status-tabs button) { min-height: 44px; }
+:is(.st-ui, .kpg-ui, .psr-ui) .st-row-actions button { min-width: 44px; min-height: 44px; }
 :is(.st-ui, .kpg-ui, .psr-ui) .st-status-tabs { scroll-padding-inline: 6px; }
 :is(.st-ui, .kpg-ui, .psr-ui) :is(input[type="checkbox"], input[type="radio"]) { accent-color: var(--ds-accent-solid); }
 :is(.st-ui, .kpg-ui, .psr-ui) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [data-plain]), textarea:not([data-plain]), select) {
@@ -28,7 +28,7 @@
   background-color: var(--ds-surface);
   color: var(--ds-fg);
   caret-color: var(--ds-accent-fg);
-  min-height: 36px;
+  min-height: 44px;
 }
 :is(.st-ui, .kpg-ui, .psr-ui) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [data-plain]), select, textarea:not([data-plain])):is(:focus, :focus-visible) {
   outline: none;
@@ -174,7 +174,7 @@
 
 :is(.st-ui, .kpg-ui, .psr-ui) .st-portal-row { transition: background-color 150ms ease-out; }
 :is(.st-ui, .kpg-ui, .psr-ui) .st-portal-row:focus-within { background: var(--ds-surface-muted); }
-:is(.st-ui, .kpg-ui, .psr-ui) .st-portal-row button { min-width: 36px; min-height: 36px; }
+:is(.st-ui, .kpg-ui, .psr-ui) .st-portal-row button { min-width: 44px; min-height: 44px; }
 .st-status-tabs { scrollbar-width: thin; }
 .st-native-preview[open] { animation: st-fade-in 150ms ease-out both; }
 @keyframes st-fade-in { from { opacity: 0; } to { opacity: 1; } }

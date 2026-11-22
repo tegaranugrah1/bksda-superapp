@@ -230,6 +230,6 @@ export function getEmployeePlacementDisplay(
     subLabel: isRoom ? "Ruangan / Subbagian" : "Resor Lapangan",
     subShortLabel: isRoom ? "Ruangan" : "Resor",
     subValue: resolvedSub,
-    fullLabel: resolvedSub ? `${unitName} — ${resolvedSub}` : unitName,
+    fullLabel: resolvedSub ? `${unitName} - ${resolvedSub}` : unitName,
   };
 }

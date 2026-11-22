@@ -3,9 +3,9 @@
 :is(.kpg-shell, .psr-shell) :is(button, a[href]) { cursor: pointer; transition: background-color 150ms ease-out, color 150ms ease-out; }
 :is(.kpg-shell, .psr-shell) :is(button, a[href]):focus-visible { outline: 2px solid var(--ds-accent-fg); outline-offset: 2px; box-shadow: none; }
 :is(.kpg-shell, .psr-shell) aside { transition: width 200ms ease-in-out, transform 200ms ease-in-out; }
-:is(.kpg-shell, .psr-shell) nav a { min-height: 36px; }
+:is(.kpg-shell, .psr-shell) nav a { min-height: 44px; }
 :is(.kpg-shell, .psr-shell) nav a[aria-current="page"] { color: var(--ds-accent-fg); }
-:is(.kpg-ui, .psr-ui) :is([role="tab"], .kpg-filter-card) { min-height: 36px; }
+:is(.kpg-ui, .psr-ui) :is([role="tab"], .kpg-filter-card) { min-height: 44px; }
 :is(.kpg-ui, .psr-ui) [role="tab"][aria-selected="true"] { color: var(--ds-accent-fg); }
 :is(.kpg-ui, .psr-ui) [role="tab"][aria-selected="true"] > span:not([class*="absolute"]):not([class*="rounded-full"]) { color: inherit; }
 :is(.kpg-ui, .psr-ui) .kpg-pill-tabs [role="tab"][aria-selected="true"] { color: var(--ds-accent-on-solid); }
@@ -46,7 +46,8 @@
 :is(.kpg-ui, .psr-ui) button:disabled:not([data-plain-icon]) { background: var(--ds-disabled-bg); color: var(--ds-disabled-fg); cursor: default; }
 :is(.kpg-ui, .psr-ui) tr:focus-within { background: var(--ds-surface-muted); }
 :is(.kpg-ui, .psr-ui) .surat-dinas-print-root tr:focus-within { background: transparent; }
-:is(.kpg-ui, .psr-ui) button:is([title], [aria-label]):not([data-plain-icon]) { min-width: 36px; min-height: 36px; }
+:is(.kpg-shell, .psr-shell, .kpg-ui, .psr-ui, .st-ui) :is(button, a[href]):is([title], [aria-label]):not([data-plain-icon]) { min-width: 44px; min-height: 44px; }
+:is(.kpg-shell, .psr-shell, .kpg-ui, .psr-ui, .st-ui) :is(button:not([data-plain-icon]):not([role="switch"]), a.kpg-secondary, a.st-primary, a.st-secondary, a[data-slot="button"]) { min-height: 44px; }
 :is(.kpg-ui, .psr-ui) .kpg-presence-button,
 :is(.kpg-ui, .psr-ui) .kpg-presence-button:disabled { background: transparent; color: inherit; }
 :is(.kpg-ui, .psr-ui) .kpg-presence-button:enabled:hover { box-shadow: inset 0 0 0 2px var(--ds-accent-fg); }
@@ -60,6 +61,31 @@
   border-color: color-mix(in srgb, currentColor 12%, var(--ds-surface));
 }
 :is(.kpg-ui.kpg-dashboard, .psr-ui.psr-dashboard) .kpg-support-badge { border-color: transparent; }
+:is(.kpg-ui.kpg-dashboard, .psr-ui.psr-dashboard) .kpg-support-badge[data-status="success"] {
+  color: var(--ds-status-success-fg);
+  background: var(--ds-status-success-bg);
+  border: 1px solid var(--ds-status-success-border);
+}
+:is(.kpg-ui.kpg-dashboard, .psr-ui.psr-dashboard) .kpg-support-badge[data-status="warning"] {
+  color: var(--ds-status-warning-fg);
+  background: var(--ds-status-warning-bg);
+  border: 1px solid var(--ds-status-warning-border);
+}
+:is(.kpg-ui.kpg-dashboard, .psr-ui.psr-dashboard) .kpg-support-badge[data-status="danger"] {
+  color: var(--ds-status-danger-fg);
+  background: var(--ds-status-danger-bg);
+  border: 1px solid var(--ds-status-danger-border);
+}
+:is(.kpg-ui.kpg-dashboard, .psr-ui.psr-dashboard) .kpg-support-badge[data-status="info"] {
+  color: var(--ds-status-info-fg);
+  background: var(--ds-status-info-bg);
+  border: 1px solid var(--ds-status-info-border);
+}
+:is(.kpg-ui.kpg-dashboard, .psr-ui.psr-dashboard) .kpg-support-badge[data-status="neutral"] {
+  color: var(--ds-status-neutral-fg);
+  background: var(--ds-status-neutral-bg);
+  border: 1px solid var(--ds-status-neutral-border);
+}
 @media (max-width: 767px) {
   :is(.kpg-shell, .psr-shell) aside[data-open="false"] {
     visibility: hidden;
@@ -67,5 +93,10 @@
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :is(.kpg-shell, .psr-shell) aside, :is(.kpg-shell, .psr-shell) aside[data-open] { transition: none; }
+  :is(.kpg-shell, .psr-shell, .kpg-ui, .psr-ui),
+  :is(.kpg-shell, .psr-shell, .kpg-ui, .psr-ui) * {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }

@@ -235,15 +235,15 @@ export function ExpenseTemplatesTab() {
     <div className="space-y-6">
       {/* Top Banner when list view is shown */}
       {!isExpenseFormOpen && (
-        <div className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
+        <div className="p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs flex flex-col md:flex-row md:items-center justify-between gap-4">
           <div className="flex items-start gap-3">
             <div className="p-2 rounded-lg shrink-0 mt-1 st-primary">
               <Banknote className="w-5 h-5" />
             </div>
             <div>
-              <h3 className="text-xl font-bold text-[var(--ds-fg)]">
+              <h2 className="text-xl font-bold text-[var(--ds-fg)]">
                 Master Template Biaya &amp; Sumber Dana
-              </h3>
+              </h2>
               <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
                 Kelola daftar sumber anggaran (DIPA, Hibah/FOLU, Mitra Kerjasama, atau DL 1) beserta klausul pembebanan biaya dan dasar hukumnya.
               </p>
@@ -265,7 +265,7 @@ export function ExpenseTemplatesTab() {
       )}
 
       {isExpenseFormOpen ? (
-        <section className="space-y-5 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-xs">
+        <section className="space-y-5 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-xs">
           <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-zinc-800 pb-4">
             <div>
               <h2 className="text-xl font-bold text-[var(--ds-fg)]">
@@ -301,6 +301,7 @@ export function ExpenseTemplatesTab() {
                 onClick={resetExpenseForm}
                 className="rounded-full p-2 hover:bg-[var(--ds-surface-muted)] ml-1 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-muted)] transition cursor-pointer"
                 title="Tutup form"
+                aria-label="Tutup form"
               >
                 <X className="h-5 w-5" />
               </button>
@@ -443,7 +444,7 @@ export function ExpenseTemplatesTab() {
                 onChange={(event) =>
                   setExpenseCategory(event.target.value as StExpenseTemplate["category"])
                 }
-                className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none"
+                className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus-visible:border-[var(--ds-accent-fg)]"
               >
                 {EXPENSE_CATEGORIES.map((cat) => (
                   <option key={cat.value} value={cat.value}>
@@ -548,7 +549,7 @@ export function ExpenseTemplatesTab() {
 
             <div className="space-y-2">
               <label className="block text-sm font-medium text-[var(--ds-fg-muted)]">
-                Teks Dasar Hukum / PKS / DIPA (Bagian &quot;Dasar&quot; — Selalu Paling Bawah){" "}
+                Teks Dasar Hukum / PKS / DIPA (Bagian &quot;Dasar&quot; - Selalu Paling Bawah){" "}
                 <span className="text-xs text-[var(--ds-fg-muted)] font-normal">(Opsional)</span>
                 <span className="block text-xs font-normal text-[var(--ds-fg-muted)] mt-1">
                   Teks ini selalu otomatis menempati urutan paling bawah (terakhir) di bagian Dasar Surat Tugas, di bawah Dasar dari Template ST maupun tambahan manual di Builder.
@@ -630,7 +631,7 @@ export function ExpenseTemplatesTab() {
               {expenseBiayaText?.trim() && (
                 <div>
                   <span className="text-xs font-bold uppercase text-[var(--ds-accent-fg)] block mb-1">
-                    Klausul Biaya (Bagian Untuk — Di Bawah Butir 1 / Butir Tambahan):
+                    Klausul Biaya (Bagian Untuk - Di Bawah Butir 1 / Butir Tambahan):
                   </span>
                   <p className="text-xs text-[var(--ds-fg-muted)] leading-relaxed font-sans bg-[var(--ds-surface)] p-3 rounded-lg border border-[var(--ds-accent-soft-border)]">
                     {renderFormattedItalic((expenseBiayaText || "").replace(/\{tahun\}/g, currentYear))}
@@ -715,7 +716,7 @@ export function ExpenseTemplatesTab() {
                 <SlidersHorizontal className="w-4 h-4" />
                 Status:
               </span>
-              <div className="inline-flex p-2 rounded-3xl bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 text-xs">
+              <div className="inline-flex p-2 rounded-xl bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 text-xs">
                 <button
                   type="button"
                   onClick={() => setExpenseStatusFilter("all")}
@@ -754,7 +755,7 @@ export function ExpenseTemplatesTab() {
           </div>
 
           {/* Table List */}
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] overflow-hidden shadow-xs">
+          <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
                 <thead className="bg-slate-50/70 dark:bg-zinc-800/30 border-b border-slate-200/70 dark:border-zinc-800 text-[var(--ds-fg-muted)] font-semibold uppercase tracking-wider">
@@ -854,7 +855,7 @@ export function ExpenseTemplatesTab() {
                               </div>
                             ) : (
                               <div className="mt-2 text-xs italic text-[var(--ds-fg-muted)] bg-[var(--ds-surface)] p-2 rounded-lg border border-slate-200/80 dark:border-zinc-800">
-                                — Tanpa Pembebanan Biaya (Poin &quot;Untuk&quot; tidak dicantumkan) —
+                                Tanpa Pembebanan Biaya (Poin &quot;Untuk&quot; tidak dicantumkan)
                               </div>
                             )}
 
@@ -945,34 +946,38 @@ export function ExpenseTemplatesTab() {
                                 <button
                                   type="button"
                                   title="Edit Sumber Dana"
+                                  aria-label="Edit Sumber Dana"
                                   onClick={() => handleEditExpense(expense)}
-                                  className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] transition-colors cursor-pointer"
+                                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] transition-colors cursor-pointer"
                                 >
                                   <Pencil className="w-4 h-4" />
                                 </button>
                                 <button
                                   type="button"
                                   title="Jadikan Default"
+                                  aria-label="Jadikan Default"
                                   onClick={() => void handleSetDefaultExpense(expense.id)}
                                   disabled={expense.is_default || !expense.is_active}
-                                  className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] disabled:opacity-30 transition-colors cursor-pointer"
+                                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] disabled:opacity-30 transition-colors cursor-pointer"
                                 >
                                   <Check className="w-4 h-4" />
                                 </button>
                                 <button
                                   type="button"
                                   title="Duplikasi Sumber Dana"
+                                  aria-label="Duplikasi Sumber Dana"
                                   onClick={() => void handleDuplicateExpense(expense.id)}
-                                  className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-success-fg)] hover:bg-[var(--ds-status-success-bg)] transition-colors cursor-pointer"
+                                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-success-fg)] hover:bg-[var(--ds-status-success-bg)] transition-colors cursor-pointer"
                                 >
                                   <Copy className="w-4 h-4" />
                                 </button>
                                 <button
                                   type="button"
                                   title="Hapus Sumber Dana"
+                                  aria-label="Hapus Sumber Dana"
                                   onClick={() => setDeleteTarget(expense)}
                                   disabled={expense.is_default}
-                                  className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] disabled:opacity-30 transition-colors cursor-pointer"
+                                  className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] disabled:opacity-30 transition-colors cursor-pointer"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>

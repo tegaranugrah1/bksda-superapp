@@ -1054,8 +1054,9 @@ export function EmployeeLeaveTab({ employeeId }: EmployeeLeaveTabProps) {
                                     >
                                       <button
                                         type="button"
-                                        className="p-1 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg transition-colors cursor-pointer"
+                                        className="min-h-11 min-w-11 inline-flex items-center justify-center text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg transition-colors cursor-pointer"
                                         title="Aksi Lainnya"
+                                        aria-label="Aksi Lainnya"
                                       >
                                         <MoreHorizontal className="w-4 h-4" />
                                       </button>

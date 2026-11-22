@@ -111,7 +111,7 @@ export function GmailReaderView({
           {onBack && !isSplitView && (
             <button
               onClick={onBack}
-              className="flex items-center gap-2 px-3 py-2 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] text-xs font-semibold mr-1 transition-colors"
+              className="min-h-11 flex items-center gap-2 px-3 py-2 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] text-xs font-semibold mr-1 transition-colors"
               title="Kembali ke daftar surat tugas"
             >
               <ArrowLeft className="w-4 h-4" />
@@ -124,8 +124,9 @@ export function GmailReaderView({
               <button
                 disabled={!hasPrev}
                 onClick={onPrev}
-                className="p-2 hover:bg-[var(--ds-surface-muted)] disabled:opacity-30 disabled:hover:bg-transparent rounded-lg text-[var(--ds-fg-muted)] transition-colors"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] disabled:opacity-30 disabled:hover:bg-transparent rounded-lg text-[var(--ds-fg-muted)] transition-colors"
                 title="Surat sebelumnya"
+                aria-label="Surat sebelumnya"
               >
                 <ChevronLeft className="w-4 h-4" />
               </button>
@@ -134,8 +135,9 @@ export function GmailReaderView({
               <button
                 disabled={!hasNext}
                 onClick={onNext}
-                className="p-2 hover:bg-[var(--ds-surface-muted)] disabled:opacity-30 disabled:hover:bg-transparent rounded-lg text-[var(--ds-fg-muted)] transition-colors"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] disabled:opacity-30 disabled:hover:bg-transparent rounded-lg text-[var(--ds-fg-muted)] transition-colors"
                 title="Surat berikutnya"
+                aria-label="Surat berikutnya"
               >
                 <ChevronRight className="w-4 h-4" />
               </button>

@@ -158,7 +158,7 @@ export function ScanViewerModal({
                   size="sm"
                   variant="outline"
                   onClick={handleOpenExternal}
-                  className="bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 text-xs h-8 gap-2 rounded-lg font-bold cursor-pointer"
+                  className="bg-slate-800 hover:bg-slate-700 text-slate-200 border-slate-700 text-xs min-h-11 gap-2 rounded-lg font-bold cursor-pointer"
                   title="Buka Berkas di Tab Baru"
                 >
                   <ExternalLink className="w-4 h-4" />
@@ -168,7 +168,7 @@ export function ScanViewerModal({
                   type="button"
                   size="sm"
                   onClick={handleDownload}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs h-8 gap-2 rounded-lg font-bold shadow-xs cursor-pointer"
+                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs min-h-11 gap-2 rounded-lg font-bold shadow-xs cursor-pointer"
                   title="Unduh Berkas"
                 >
                   <Download className="w-4 h-4" />
@@ -182,7 +182,7 @@ export function ScanViewerModal({
               size="sm"
               aria-label="Tutup pratinjau"
               onClick={onClose}
-              className="text-slate-400 hover:text-white hover:bg-slate-800 h-8 w-8 p-0 rounded-lg cursor-pointer"
+              className="text-slate-400 hover:text-white hover:bg-slate-800 min-h-11 min-w-11 p-0 rounded-lg cursor-pointer"
             >
               <X className="w-4 h-4" />
             </Button>

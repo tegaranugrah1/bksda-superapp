@@ -430,7 +430,7 @@ class MealAllowanceController extends Controller
     {
         $request->validate([
             'year' => 'nullable|integer|min:2000|max:2100',
-            'month' => 'nullable|integer|min:1|max:12',
+            'month' => 'nullable|numeric|min:1|max:12',
         ]);
         $year = (int) ($request->input('year') ?: Carbon::now()->format('Y'));
         $month = (int) ($request->input('month') ?: Carbon::now()->format('m'));

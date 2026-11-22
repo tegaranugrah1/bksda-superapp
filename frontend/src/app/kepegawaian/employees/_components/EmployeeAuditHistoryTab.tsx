@@ -61,7 +61,7 @@ function formatFieldValue(field: string, val: any, masterLocations: MasterLocati
   if (field === "location_id") {
     const valStr = String(val);
     const loc = masterLocations.find((l) => l.id === valStr);
-    return loc ? (loc.parent ? `${loc.parent.name} — ${loc.name}` : loc.name) : valStr;
+    return loc ? (loc.parent ? `${loc.parent.name} - ${loc.name}` : loc.name) : valStr;
   }
   if (field === "resor") {
     const valStr = String(val);

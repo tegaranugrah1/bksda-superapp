@@ -364,7 +364,7 @@ export default function InboxSuratCutiPage() {
   return (
     <div data-module="kepegawaian" className="kpg-ui p-4 md:p-6 space-y-6">
       {/* Header Bar - Clean Enterprise Pro Max */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div className="flex items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center text-[var(--ds-accent-fg)] shrink-0">
             <Inbox className="w-5 h-5" />
@@ -436,7 +436,7 @@ export default function InboxSuratCutiPage() {
               type="button"
               onClick={() => setSelectedStatus(card.key)}
               className={cn(
-                "flex items-center justify-between p-4 rounded-3xl border shadow-xs text-left transition-colors cursor-pointer",
+                "flex items-center justify-between p-4 rounded-2xl border shadow-xs text-left transition-colors cursor-pointer",
                 isActive
                   ? card.activeClass
                   : "bg-[var(--ds-surface)] border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700"
@@ -465,7 +465,7 @@ export default function InboxSuratCutiPage() {
       </div>
 
       {/* Filter Toolbar */}
-      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs">
+      <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
         <div className="flex flex-1 flex-col sm:flex-row items-center gap-3">
           <div className="relative flex-1 w-full max-w-md">
             <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ds-fg-muted)]" />
@@ -482,7 +482,7 @@ export default function InboxSuratCutiPage() {
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
-              className="h-9 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-semibold text-[var(--ds-fg)] outline-none" aria-label="Tahun"
+              className="min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-semibold text-[var(--ds-fg)] outline-none focus-visible:border-[var(--ds-accent-fg)]" aria-label="Tahun"
             >
               <option value="all">Semua Tahun</option>
               <option value="2026">Tahun 2026</option>
@@ -494,7 +494,7 @@ export default function InboxSuratCutiPage() {
             <select
               value={selectedStatus}
               onChange={(e) => setSelectedStatus(e.target.value)}
-              className="h-9 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-semibold text-[var(--ds-fg)] outline-none" aria-label="Status cuti"
+              className="min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-semibold text-[var(--ds-fg)] outline-none focus-visible:border-[var(--ds-accent-fg)]" aria-label="Status cuti"
             >
               <option value="all">Semua Status</option>
               <option value="DISETUJUI">Disetujui (Resmi)</option>
@@ -506,7 +506,7 @@ export default function InboxSuratCutiPage() {
             <select
               value={perPage}
               onChange={(e) => setPerPage(Number(e.target.value))}
-              className="h-9 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-semibold text-[var(--ds-fg)] outline-none"
+              className="min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-semibold text-[var(--ds-fg)] outline-none focus-visible:border-[var(--ds-accent-fg)]"
               title="Jumlah baris per halaman" aria-label="Jumlah per halaman"
             >
               <option value={15}>15 / hal</option>
@@ -528,7 +528,7 @@ export default function InboxSuratCutiPage() {
       <AnimatePresence mode="wait" initial={false}>
         <KepegawaianTabContent
           key={`${selectedStatus}-${selectedYear}-${page}`}
-          className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs min-h-[460px] flex flex-col justify-between"
+          className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs min-h-[460px] flex flex-col justify-between"
         >
         {isLoading || isPlaceholderData ? (
           <div className="flex-1 flex flex-col items-center justify-center p-12 text-center text-xs text-[var(--ds-fg-muted)]">
@@ -543,7 +543,7 @@ export default function InboxSuratCutiPage() {
         ) : list.length === 0 ? (
           <div className="flex-1 flex flex-col items-center justify-center p-16 text-center space-y-3">
             <Inbox className="w-10 h-10 text-[var(--ds-fg-muted)] mx-auto" />
-            <h3 className="text-sm font-bold text-[var(--ds-fg)]">Belum Ada Data Cuti</h3>
+            <h2 className="text-sm font-bold text-[var(--ds-fg)]">Belum Ada Data Cuti</h2>
             <p className="text-xs text-[var(--ds-fg-muted)]">Tidak ada data cuti yang sesuai dengan filter pencarian ini.</p>
           </div>
         ) : (
@@ -552,7 +552,7 @@ export default function InboxSuratCutiPage() {
               <thead className="bg-slate-50/70 dark:bg-zinc-800/30 border-b border-slate-200/70 dark:border-zinc-800 text-[var(--ds-fg-muted)] font-semibold uppercase tracking-wider text-xs">
                 <tr>
                   <th className="py-3 px-2">Pegawai Pemohon</th>
-                  <th className="py-3 px-2 min-w-[205px]">Surat &amp; Jenis Cuti</th>
+                  <th className="py-3 px-2 min-w-[170px]">Surat &amp; Jenis Cuti</th>
                   <th className="py-3 px-2 w-[1%] whitespace-nowrap">Masa Pelaksanaan</th>
                   <th className="py-3 px-2">Alasan &amp; Alamat Cuti</th>
                   <th className="py-3 px-2 w-[1%] text-center whitespace-nowrap">Status</th>
@@ -563,7 +563,7 @@ export default function InboxSuratCutiPage() {
                 {list.map((item) => (
                   <tr key={item.id} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors">
                     {/* Pegawai Pemohon */}
-                    <td className="py-3 px-2 align-top max-w-[165px]">
+                    <td className="py-3 px-2 align-top max-w-[155px]">
                       <div className="font-bold text-[var(--ds-fg)] leading-tight truncate" title={item.employee?.nama_lengkap || "Pegawai"}>
                         {item.employee?.nama_lengkap || "Pegawai"}
                       </div>
@@ -581,7 +581,7 @@ export default function InboxSuratCutiPage() {
                     </td>
 
                     {/* Surat & Jenis Cuti */}
-                    <td className="py-3 px-2 align-top min-w-[215px] max-w-[280px]">
+                    <td className="py-3 px-2 align-top min-w-[170px] max-w-[215px]">
                       <div className="font-bold text-[var(--ds-accent-fg)] leading-tight truncate" title={item.jenis_cuti}>
                         {item.jenis_cuti}
                       </div>
@@ -665,10 +665,17 @@ export default function InboxSuratCutiPage() {
                             )}
                             title={
                               isApproved
-                                ? "Disetujui resmi — klik untuk melihat Surat Izin Cuti"
+                                ? "Disetujui resmi: klik untuk melihat Surat Izin Cuti"
                                 : isRejected
-                                ? "Ditolak — klik untuk memproses ulang persetujuan"
-                                : "Menunggu persetujuan — klik untuk menyetujui & terbitkan Surat Izin"
+                                ? "Ditolak: klik untuk memproses ulang persetujuan"
+                                : "Menunggu persetujuan: klik untuk menyetujui & terbitkan Surat Izin"
+                            }
+                            aria-label={
+                              isApproved
+                                ? "Disetujui resmi: klik untuk melihat Surat Izin Cuti"
+                                : isRejected
+                                ? "Ditolak: klik untuk memproses ulang persetujuan"
+                                : "Menunggu persetujuan: klik untuk menyetujui & terbitkan Surat Izin"
                             }
                           >
                             {st === "PENGAJUAN" ? (
@@ -716,7 +723,7 @@ export default function InboxSuratCutiPage() {
                                     setApproveMode("approve");
                                     setApproveItem(item);
                                   }}
-                                  className="h-8 px-2 text-xs font-semibold rounded-lg gap-1 shadow-xs transition-colors cursor-pointer bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border-[var(--ds-status-success-border)]"
+                                  className="min-h-11 px-2.5 text-xs font-semibold rounded-lg gap-1 shadow-xs transition-colors cursor-pointer bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border-[var(--ds-status-success-border)]"
                                   title="Setujui & Terbitkan Surat Izin Cuti"
                                 >
                                   <CheckCircle2 className="w-4 h-4 text-[var(--ds-status-success-fg)]" />
@@ -728,7 +735,7 @@ export default function InboxSuratCutiPage() {
                                   size="sm"
                                   disabled={toggleStatusMutation.isPending || approveMutation.isPending}
                                   onClick={() => handleRejectLeave(item)}
-                                  className="h-8 px-2 text-xs font-semibold rounded-lg gap-1 shadow-xs transition-colors cursor-pointer bg-[var(--ds-status-danger-bg)] text-[var(--ds-status-danger-fg)] border-[var(--ds-status-danger-border)]"
+                                  className="min-h-11 px-2.5 text-xs font-semibold rounded-lg gap-1 shadow-xs transition-colors cursor-pointer bg-[var(--ds-status-danger-bg)] text-[var(--ds-status-danger-fg)] border-[var(--ds-status-danger-border)]"
                                   title="Tolak Pengajuan Cuti"
                                 >
                                   <XCircle className="w-4 h-4 text-[var(--ds-status-danger-fg)]" />
@@ -749,7 +756,7 @@ export default function InboxSuratCutiPage() {
                                   variant="outline"
                                   size="sm"
                                   className={cn(
-                                    "h-8 px-2 text-xs font-semibold rounded-lg gap-1 shadow-xs transition-colors cursor-pointer",
+                                    "min-h-11 px-2.5 text-xs font-semibold rounded-lg gap-1 shadow-xs transition-colors cursor-pointer",
                                     hasDigitalSurat
                                       ? "text-[var(--ds-status-success-fg)] border-[var(--ds-status-success-border)] bg-[var(--ds-status-success-bg)]"
                                       : uploadedCount > 0
@@ -884,7 +891,7 @@ export default function InboxSuratCutiPage() {
                               variant="outline"
                               size="sm"
                               onClick={() => setPrintItem(item)}
-                              className="h-8 px-2 text-xs font-semibold text-[var(--ds-accent-fg)] border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] rounded-lg gap-1 shadow-xs cursor-pointer"
+                              className="min-h-11 px-2.5 text-xs font-semibold text-[var(--ds-accent-fg)] border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] rounded-lg gap-1 shadow-xs cursor-pointer"
                               title="Lihat / Cetak Hasil Formulir Cuti"
                             >
                               <Eye className="w-4 h-4 text-[var(--ds-accent-fg)]" />
@@ -902,8 +909,9 @@ export default function InboxSuratCutiPage() {
                                     type="button"
                                     variant="ghost"
                                     size="sm"
-                                    className="h-8 w-8 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg cursor-pointer"
+                                    className="min-h-11 min-w-11 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg cursor-pointer"
                                     title="Aksi Lainnya"
+                                    aria-label="Aksi Lainnya"
                                   >
                                     <MoreHorizontal className="w-4 h-4" />
                                   </Button>

@@ -470,9 +470,9 @@ export default function EmployeeIncomingLettersPage() {
   const isThisMonthFilter = startDate === thisMonthFirst && endDate === thisMonthLast;
 
   return (
-    <div data-module="kepegawaian" className="kpg-ui p-5 md:p-7 space-y-5">
-      {/* Header Halaman - Clean Enterprise Pro Max */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col gap-4 xl:flex-row xl:items-center sm:justify-between">
+    <div data-module="kepegawaian" className="kpg-ui min-w-0 max-w-full overflow-x-hidden p-5 md:p-7 space-y-5">
+      {/* Header Halaman */}
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col gap-4 xl:flex-row xl:items-center sm:justify-between">
         <div className="flex items-center gap-4">
           <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center text-[var(--ds-accent-fg)] shrink-0">
             <Inbox className="w-5 h-5" />
@@ -581,7 +581,7 @@ export default function EmployeeIncomingLettersPage() {
               type="button"
 
               onClick={card.onClick}
-              className={`flex items-center justify-between p-4 rounded-3xl border text-left transition-colors cursor-pointer ${
+              className={`flex items-center justify-between p-4 rounded-2xl border text-left transition-colors cursor-pointer ${
                 card.isActive
                   ? card.activeClass
                   : "bg-[var(--ds-surface)] border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700"
@@ -610,7 +610,7 @@ export default function EmployeeIncomingLettersPage() {
       </div>
 
       {/* Filter Bar */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-12 items-center">
           {/* Search Input */}
           <div className="relative sm:col-span-2 lg:col-span-3">
@@ -640,7 +640,7 @@ export default function EmployeeIncomingLettersPage() {
                 setKategori(event.target.value);
                 setPage(1);
               }}
-              className="h-9 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-xs font-semibold text-[var(--ds-fg)] transition focus:border-[var(--ds-accent-soft-border)] focus:outline-none" aria-label="Kategori surat"
+              className="min-h-11 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-xs font-semibold text-[var(--ds-fg)] transition focus:border-[var(--ds-accent-soft-border)] focus:outline-none focus-visible:border-[var(--ds-accent-fg)]" aria-label="Kategori surat"
             >
               <option value="">Semua Kategori</option>
               {CATEGORIES.map((value) => (
@@ -659,7 +659,7 @@ export default function EmployeeIncomingLettersPage() {
                 setStatusBalasan(event.target.value as "" | "pending" | "replied");
                 setPage(1);
               }}
-              className="h-9 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-xs font-semibold text-[var(--ds-fg)] transition focus:border-[var(--ds-accent-soft-border)] focus:outline-none" aria-label="Status balasan"
+              className="min-h-11 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-xs font-semibold text-[var(--ds-fg)] transition focus:border-[var(--ds-accent-soft-border)] focus:outline-none focus-visible:border-[var(--ds-accent-fg)]" aria-label="Status balasan"
             >
               <option value="">Semua Status Balasan</option>
               <option value="pending">Menunggu Balasan</option>
@@ -677,7 +677,8 @@ export default function EmployeeIncomingLettersPage() {
                 setPage(1);
               }}
               title="Dari Tanggal Diterima"
-              className="h-9 text-xs border-slate-200/80 dark:border-zinc-800 rounded-lg"
+              aria-label="Dari Tanggal Diterima"
+              className="min-h-11 text-xs border-slate-200/80 dark:border-zinc-800 rounded-lg"
             />
             <Input
               type="date"
@@ -687,7 +688,8 @@ export default function EmployeeIncomingLettersPage() {
                 setPage(1);
               }}
               title="Sampai Tanggal Diterima"
-              className="h-9 text-xs border-slate-200/80 dark:border-zinc-800 rounded-lg"
+              aria-label="Sampai Tanggal Diterima"
+              className="min-h-11 text-xs border-slate-200/80 dark:border-zinc-800 rounded-lg"
             />
           </div>
 
@@ -700,7 +702,7 @@ export default function EmployeeIncomingLettersPage() {
                 setPage(1);
               }}
               title="Jumlah baris per halaman"
-              className="h-9 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-xs font-semibold text-[var(--ds-fg)] outline-none" aria-label="Jumlah per halaman"
+              className="min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-xs font-semibold text-[var(--ds-fg)] outline-none focus-visible:border-[var(--ds-accent-fg)]" aria-label="Jumlah per halaman"
             >
               <option value="10">10 / hal</option>
               <option value="20">20 / hal</option>
@@ -712,7 +714,7 @@ export default function EmployeeIncomingLettersPage() {
                 variant="ghost"
                 size="sm"
                 onClick={handleResetFilters}
-                className="h-9 px-3 text-xs text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] rounded-lg"
+                className="min-h-11 px-3 text-xs text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] rounded-lg"
                 title="Reset Semua Filter"
               >
                 <RotateCcw className="h-4 w-4 mr-1" />
@@ -728,7 +730,7 @@ export default function EmployeeIncomingLettersPage() {
         <KepegawaianTabContent
           key={`${statusBalasan}-${kategori}-${page}-${isThisMonthFilter}-${debouncedSearch}`}
 
-          className="overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs min-h-[460px] flex flex-col justify-between"
+          className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs min-h-[460px] flex flex-col justify-between"
         >
           <div className="overflow-x-auto flex-1 flex flex-col">
             {loading ? (
@@ -758,13 +760,13 @@ export default function EmployeeIncomingLettersPage() {
               <table className="w-full text-left text-xs">
                 <thead className="border-b border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30 text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">
                   <tr>
-                    <th className="py-3 px-3 whitespace-nowrap">Agenda &amp; Kategori</th>
-                    <th className="py-3 px-3 whitespace-nowrap">Nomor &amp; Tgl Surat</th>
-                    <th className="py-3 px-3">Asal Surat / Pengirim</th>
-                    <th className="py-3 px-3">Perihal</th>
-                    <th className="py-3 px-3 whitespace-nowrap">Status Balasan</th>
-                    <th className="py-3 px-3 text-center whitespace-nowrap">Lampiran</th>
-                    <th className="py-3 px-3 text-right whitespace-nowrap">Aksi</th>
+                    <th className="py-3 px-2.5 whitespace-nowrap">Agenda &amp; Kategori</th>
+                    <th className="py-3 px-2.5 whitespace-nowrap">Nomor &amp; Tgl Surat</th>
+                    <th className="py-3 px-2.5">Asal Surat / Pengirim</th>
+                    <th className="py-3 px-2.5">Perihal</th>
+                    <th className="py-3 px-2.5 whitespace-nowrap">Status Balasan</th>
+                    <th className="py-3 px-2.5 text-center whitespace-nowrap">Lampiran</th>
+                    <th className="py-3 px-2.5 text-right whitespace-nowrap">Aksi</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
@@ -779,7 +781,7 @@ export default function EmployeeIncomingLettersPage() {
                         className="group cursor-pointer transition-colors hover:bg-slate-50/60 dark:hover:bg-zinc-800/30"
                       >
                         {/* Kolom Agenda & Kategori */}
-                        <td className="py-3 px-3 align-top whitespace-nowrap">
+                        <td className="py-3 px-2.5 align-top whitespace-nowrap">
                           <div className="flex items-center gap-2">
                             <span className="inline-block rounded-lg border border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] px-2 py-1 font-mono text-xs font-bold text-[var(--ds-accent-fg)]">
                               #{item.no_agenda || "-"}
@@ -796,7 +798,7 @@ export default function EmployeeIncomingLettersPage() {
                         </td>
 
                         {/* Kolom Nomor & Tanggal Surat */}
-                        <td className="py-3 px-3 align-top max-w-[165px]">
+                        <td className="py-3 px-2.5 align-top max-w-[145px]">
                           <div className="font-semibold text-[var(--ds-fg)] truncate text-xs leading-tight" title={item.no_surat_masuk || undefined}>
                             {item.no_surat_masuk ? (
                               item.no_surat_masuk
@@ -810,7 +812,7 @@ export default function EmployeeIncomingLettersPage() {
                         </td>
 
                         {/* Kolom Pengirim */}
-                        <td className="py-3 px-3 align-top max-w-[175px]">
+                        <td className="py-3 px-2.5 align-top max-w-[150px]">
                           <div className="font-semibold text-[var(--ds-fg)] line-clamp-2 text-xs leading-tight" title={item.asal_surat}>
                             {item.asal_surat}
                           </div>
@@ -884,7 +886,8 @@ export default function EmployeeIncomingLettersPage() {
                               size="sm"
                               onClick={() => setDetailItem(item)}
                               title="Lihat Detail Lengkap"
-                              className="h-8 w-8 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] rounded-lg"
+                              aria-label="Lihat Detail Lengkap"
+                              className="h-11 w-11 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-accent-soft)] rounded-lg"
                             >
                               <Eye className="h-4 w-4" />
                             </Button>
@@ -895,7 +898,8 @@ export default function EmployeeIncomingLettersPage() {
                                   size="sm"
                                   onClick={() => openEdit(item)}
                                   title="Edit Arsip"
-                                  className="h-8 w-8 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-warning-fg)] hover:bg-[var(--ds-status-warning-bg)] rounded-lg"
+                                  aria-label="Edit Arsip"
+                                  className="h-11 w-11 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-warning-fg)] hover:bg-[var(--ds-status-warning-bg)] rounded-lg"
                                 >
                                   <Pencil className="h-4 w-4" />
                                 </Button>
@@ -904,7 +908,8 @@ export default function EmployeeIncomingLettersPage() {
                                   size="sm"
                                   onClick={() => handleDelete(item)}
                                   title="Hapus Arsip"
-                                  className="h-8 w-8 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] rounded-lg"
+                                  aria-label="Hapus Arsip"
+                                  className="h-11 w-11 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] rounded-lg"
                                 >
                                   <Trash2 className="h-4 w-4 text-[var(--ds-status-danger-fg)]" />
                                 </Button>

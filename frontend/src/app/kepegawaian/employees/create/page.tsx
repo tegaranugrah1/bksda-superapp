@@ -345,12 +345,12 @@ export default function EmployeeCreatePage() {
         className="grid grid-cols-1 lg:grid-cols-12 gap-4 items-start"
       >
         {/* Left Card: Pas Foto (4 cols) */}
-        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col items-center text-center space-y-4">
+        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col items-center text-center space-y-4">
           <div className="w-full flex items-center justify-between border-b border-slate-200/70 dark:border-zinc-800 pb-3">
             <div className="text-left">
-              <h3 className="text-xs font-bold text-[var(--ds-fg)] uppercase tracking-wider">
+              <h2 className="text-xs font-bold text-[var(--ds-fg)] uppercase tracking-wider">
                 Pas Foto Pegawai
-              </h3>
+              </h2>
               <p className="text-xs text-[var(--ds-fg-muted)]">
                 Opsional • JPG, PNG, WEBP (Maks 10 MB)
               </p>
@@ -419,7 +419,7 @@ export default function EmployeeCreatePage() {
         </div>
 
         {/* Right Card: Form Biodata & Penempatan (8 cols) */}
-        <div className="lg:col-span-8 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:p-6 shadow-xs space-y-6">
+        <div className="lg:col-span-8 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:p-6 shadow-xs space-y-6">
           {/* Kategori / Jenis Pegawai */}
           <div className="space-y-2">
             <label className="block text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">
@@ -570,14 +570,15 @@ export default function EmployeeCreatePage() {
             </AnimatePresence>
 
             <div data-module="kepegawaian" className="kpg-ui md:col-span-2">
-              <label className="block text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider mb-2">
+              <label htmlFor="create-emp-parent-loc" className="block text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider mb-2">
                 Penempatan Satuan Kerja / Induk
               </label>
               <div className="relative">
                 <select
+                  id="create-emp-parent-loc"
                   value={selectedParentId}
                   onChange={(e) => handleParentLocationChange(e.target.value)}
-                  className="w-full px-4 py-2 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:border-[var(--ds-accent-soft-border)] outline-none text-xs font-semibold text-[var(--ds-fg)] appearance-none cursor-pointer transition-colors"
+                  className="w-full min-h-11 px-4 py-2 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:border-[var(--ds-accent-soft-border)] focus-visible:border-[var(--ds-accent-fg)] outline-none text-xs font-semibold text-[var(--ds-fg)] appearance-none cursor-pointer transition-colors"
                 >
                   <option value="">
                     {locationsLoading ? "Memuat Master Lokasi..." : "Pilih Penempatan Satuan Kerja..."}
@@ -616,18 +617,19 @@ export default function EmployeeCreatePage() {
 
               return (
                 <div data-module="kepegawaian" className="kpg-ui md:col-span-2">
-                  <label className="block text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider mb-2">
+                  <label htmlFor="create-emp-child-loc" className="block text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider mb-2">
                     {subLabel}
                   </label>
                   <div className="relative">
                     <select
+                      id="create-emp-child-loc"
                       disabled={isDisabled}
                       value={formData.location_id === selectedParentId ? "" : formData.location_id}
                       onChange={(e) => handleChildLocationChange(e.target.value)}
-                      className={`w-full px-4 py-2 rounded-lg border outline-none text-xs font-semibold appearance-none cursor-pointer transition-colors ${
+                      className={`w-full min-h-11 px-4 py-2 rounded-lg border outline-none text-xs font-semibold appearance-none cursor-pointer transition-colors ${
                         isDisabled
                           ? "bg-[var(--ds-surface-muted)] border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] cursor-not-allowed"
-                          : "bg-[var(--ds-surface)] border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] focus:border-[var(--ds-accent-soft-border)]"
+                          : "bg-[var(--ds-surface)] border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] focus:border-[var(--ds-accent-soft-border)] focus-visible:border-[var(--ds-accent-fg)]"
                       }`}
                     >
                       <option value="">{emptyOptionLabel}</option>
@@ -687,14 +689,14 @@ export default function EmployeeCreatePage() {
             <div className="flex items-center gap-2">
               <Link
                 href="/kepegawaian/employees"
-                className="px-4 py-2 rounded-lg kpg-secondary text-[var(--ds-fg)] text-xs font-bold transition-colors cursor-pointer"
+                className="min-h-11 inline-flex items-center px-4 py-2 rounded-lg kpg-secondary text-[var(--ds-fg)] text-xs font-bold transition-colors cursor-pointer"
               >
                 Batal
               </Link>
               <button
                 type="submit"
                 disabled={mutation.isPending}
-                className="inline-flex items-center gap-2 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] px-4 py-2 rounded-lg text-xs font-bold transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
+                className="min-h-11 inline-flex items-center gap-2 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] px-4 py-2 rounded-lg text-xs font-bold transition-colors shadow-xs disabled:opacity-50 cursor-pointer"
               >
                 <Save className="w-4 h-4" />
                 <span>{mutation.isPending ? "Menyimpan..." : "Simpan Pegawai"}</span>

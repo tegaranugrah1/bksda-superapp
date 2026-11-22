@@ -345,8 +345,8 @@ export function EmployeeLifecycleModal({
                 />
                 <p className="mt-1 text-xs text-[var(--ds-fg-muted)]">
                   {isFuture
-                    ? "📅 TMT Mendatang: Pegawai tetap aktif sampai tanggal ini, lalu otomatis dinonaktifkan oleh scheduler sistem."
-                    : "⚡ TMT Hari Ini / Lampau: Pegawai dan akun portal langsung dinonaktifkan saat disimpan."}
+                    ? "TMT Mendatang: Pegawai tetap aktif sampai tanggal ini, lalu otomatis dinonaktifkan oleh scheduler sistem."
+                    : "TMT Hari Ini / Lampau: Pegawai dan akun portal langsung dinonaktifkan saat disimpan."}
                 </p>
               </div>
             </>

@@ -21,7 +21,6 @@ import {
   Phone,
   CreditCard,
   AlertCircle,
-  Sparkles,
   Users,
   ShieldCheck,
   Edit2,
@@ -371,7 +370,7 @@ export function MealAllowanceHolidaysTab() {
     <div className="space-y-6">
       {/* Sub Tab Switcher */}
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-200/70 dark:border-zinc-800 pb-3">
-        <div {...subTabs.tabListProps} className="flex max-w-full flex-wrap items-center gap-2 bg-[var(--ds-surface-muted)] p-2 rounded-3xl">
+        <div {...subTabs.tabListProps} className="flex max-w-full flex-wrap items-center gap-2 bg-[var(--ds-surface-muted)] p-2 rounded-2xl">
           <button
             type="button"
             onClick={() => setSubTab("holidays")}
@@ -416,7 +415,7 @@ export function MealAllowanceHolidaysTab() {
           {/* Header Controls */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
             {/* Year Selector */}
-            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col justify-between">
+            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
               <div>
                 <span className="text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">
                   Pilih Tahun Kalender
@@ -457,7 +456,7 @@ export function MealAllowanceHolidaysTab() {
             </div>
 
             {/* Quick Add Form */}
-            <div className="md:col-span-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs">
+            <div className="md:col-span-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
               <span className="text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider block mb-2">
                 Tambah Hari Libur Nasional / Cuti Bersama Kustom
               </span>
@@ -516,19 +515,20 @@ export function MealAllowanceHolidaysTab() {
           </div>
 
           {/* Holiday Table */}
-          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
             <div className="p-4 border-b border-slate-200/70 dark:border-zinc-800 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <Calendar className="w-4 h-4 text-[var(--ds-accent-fg)]" />
-                <h3 className="text-sm font-bold text-[var(--ds-fg)]">
+                <h2 className="text-sm font-bold text-[var(--ds-fg)]">
                   Daftar Hari Libur Nasional &amp; Cuti Bersama Tahun {selectedYear}
-                </h3>
+                </h2>
               </div>
               <button
                 type="button"
                 onClick={() => fetchHolidays(selectedYear)}
-                className="p-2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg transition"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg transition"
                 title="Refresh"
+                aria-label="Refresh daftar hari libur"
               >
                 <RefreshCw className={`w-4 h-4 ${loadingHolidays ? "animate-spin" : ""}`} />
               </button>
@@ -598,8 +598,9 @@ export function MealAllowanceHolidaysTab() {
                               <button
                                 type="button"
                                 onClick={() => handleDeleteHoliday(h.id)}
-                                className="p-1 text-[var(--ds-status-danger-fg)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] rounded-lg transition cursor-pointer"
+                                className="min-h-11 min-w-11 inline-flex items-center justify-center text-[var(--ds-status-danger-fg)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] rounded-lg transition cursor-pointer"
                                 title="Hapus hari libur kustom"
+                                aria-label="Hapus hari libur kustom"
                               >
                                 <Trash2 className="w-4 h-4" />
                               </button>
@@ -628,7 +629,7 @@ export function MealAllowanceHolidaysTab() {
             {/* Card 1: Total Pegawai */}
             <div
               onClick={() => setFilterBank("all")}
-              className={`bg-[var(--ds-surface)] border rounded-3xl p-4 shadow-xs flex flex-col justify-between cursor-pointer transition-colors ${
+              className={`bg-[var(--ds-surface)] border rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer transition-colors ${
                 filterBank === "all"
                   ? "ring-2 ring-[var(--ds-accent-soft-border)] border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)]"
                   : "border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700"
@@ -663,7 +664,7 @@ export function MealAllowanceHolidaysTab() {
                 <div
                   key={b}
                   onClick={() => setFilterBank(isSelected ? "all" : b)}
-                  className={`bg-[var(--ds-surface)] border rounded-3xl p-4 shadow-xs flex flex-col justify-between cursor-pointer transition-colors ${
+                  className={`bg-[var(--ds-surface)] border rounded-2xl p-4 shadow-xs flex flex-col justify-between cursor-pointer transition-colors ${
                     isSelected
                       ? `ring-2 ring-[var(--ds-accent-soft-border)] ${theme.border} bg-[var(--ds-surface)]`
                       : `${theme.border} hover:border-slate-300 dark:hover:border-zinc-700`
@@ -683,8 +684,9 @@ export function MealAllowanceHolidaysTab() {
                         <button
                           type="button"
                           onClick={(e) => handleRemoveRegisteredBank(b, e)}
-                          className="w-7 h-7 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] flex items-center justify-center transition cursor-pointer"
+                          className="min-h-11 min-w-11 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] flex items-center justify-center transition cursor-pointer"
                           title={`Hapus Bank ${b} (tidak terpakai / 0 pegawai)`}
+                          aria-label={`Hapus Bank ${b}`}
                         >
                           <Trash2 className="w-4 h-4" />
                         </button>
@@ -708,7 +710,7 @@ export function MealAllowanceHolidaysTab() {
             <button
               type="button"
               onClick={() => setIsAddBankModalOpen(true)}
-              className="border-2 border-dashed border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-accent-soft-border)] bg-[var(--ds-surface)] hover:bg-[var(--ds-accent-soft)] rounded-3xl p-4 flex flex-col items-center justify-center gap-2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer group min-h-[105px]"
+              className="border-2 border-dashed border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-accent-soft-border)] bg-[var(--ds-surface)] hover:bg-[var(--ds-accent-soft)] rounded-2xl p-4 flex flex-col items-center justify-center gap-2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer group min-h-[105px]"
             >
               <div className="w-9 h-9 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 flex items-center justify-center group-hover:scale-110 transition-transform shadow-xs">
                 <Plus className="w-4 h-4 text-[var(--ds-accent-fg)]" />
@@ -721,7 +723,7 @@ export function MealAllowanceHolidaysTab() {
           </div>
 
           {/* Filtering & Batch Action Bar */}
-          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs space-y-3">
+          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs space-y-3">
             <div className="flex flex-col md:flex-row items-stretch md:items-center justify-between gap-3">
               {/* Search & Filters */}
               <div className="flex flex-wrap items-center gap-3 flex-1">
@@ -828,7 +830,7 @@ export function MealAllowanceHolidaysTab() {
           </div>
 
           {/* Employee Table */}
-          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs">
+          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs text-[var(--ds-fg-muted)]">
                 <thead className="bg-slate-50/70 dark:bg-zinc-800/30 text-[var(--ds-fg-muted)] uppercase tracking-wider font-semibold border-b border-slate-200/70 dark:border-zinc-800">
@@ -1008,8 +1010,9 @@ export function MealAllowanceHolidaysTab() {
                     type="button"
                     onClick={() => setPage(1)}
                     disabled={safePage === 1}
-                    className="kpg-secondary p-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                    className="kpg-secondary min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                     title="Halaman Pertama"
+                    aria-label="Halaman Pertama"
                   >
                     <ChevronsLeft className="w-4 h-4" />
                   </button>
@@ -1017,7 +1020,7 @@ export function MealAllowanceHolidaysTab() {
                     type="button"
                     onClick={() => setPage((p) => Math.max(1, p - 1))}
                     disabled={safePage === 1}
-                    className="kpg-secondary px-3 py-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-bold text-[var(--ds-fg)] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer"
+                    className="kpg-secondary min-h-11 px-3 py-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-bold text-[var(--ds-fg)] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer"
                   >
                     <ChevronLeft className="w-4 h-4" />
                     <span>Sebelumnya</span>
@@ -1040,7 +1043,7 @@ export function MealAllowanceHolidaysTab() {
                             <button
                               type="button"
                               onClick={() => setPage(p)}
-                              className={`w-7 h-7 rounded-lg text-xs font-bold transition flex items-center justify-center cursor-pointer ${
+                              className={`min-h-11 min-w-11 rounded-lg text-xs font-bold transition flex items-center justify-center cursor-pointer ${
                                 safePage === p
                                   ? "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] shadow-xs"
                                   : "text-[var(--ds-fg-muted)] hover:bg-[var(--ds-surface-muted)]"
@@ -1057,7 +1060,7 @@ export function MealAllowanceHolidaysTab() {
                     type="button"
                     onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
                     disabled={safePage >= totalPages}
-                    className="kpg-secondary px-3 py-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-bold text-[var(--ds-fg)] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer"
+                    className="kpg-secondary min-h-11 px-3 py-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-bold text-[var(--ds-fg)] disabled:opacity-40 disabled:cursor-not-allowed transition flex items-center gap-1 cursor-pointer"
                   >
                     <span>Berikutnya</span>
                     <ChevronRight className="w-4 h-4" />
@@ -1066,8 +1069,9 @@ export function MealAllowanceHolidaysTab() {
                     type="button"
                     onClick={() => setPage(totalPages)}
                     disabled={safePage >= totalPages}
-                    className="kpg-secondary p-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
+                    className="kpg-secondary min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] disabled:opacity-40 disabled:cursor-not-allowed transition cursor-pointer"
                     title="Halaman Terakhir"
+                    aria-label="Halaman Terakhir"
                   >
                     <ChevronsRight className="w-4 h-4" />
                   </button>
@@ -1094,9 +1098,9 @@ export function MealAllowanceHolidaysTab() {
                   <Landmark className="w-5 h-5" />
                 </div>
                 <div>
-                  <h4 className="text-xl font-bold text-[var(--ds-fg)]">
+                  <h3 className="text-xl font-bold text-[var(--ds-fg)]">
                     Kelola Opsi Bank Pembayaran
-                  </h4>
+                  </h3>
                   <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
                     Daftarkan bank baru atau hapus bank yang tidak dipakai
                   </p>
@@ -1112,7 +1116,7 @@ export function MealAllowanceHolidaysTab() {
             </div>
 
             {/* Modal Internal Tabs */}
-            <div {...bankTabs.tabListProps} className="flex flex-wrap items-center gap-1 bg-[var(--ds-surface-muted)] p-2 rounded-3xl">
+            <div {...bankTabs.tabListProps} className="flex flex-wrap items-center gap-1 bg-[var(--ds-surface-muted)] p-2 rounded-2xl">
               <button
                 type="button"
                 onClick={() => setBankModalTab("add")}
@@ -1217,7 +1221,7 @@ export function MealAllowanceHolidaysTab() {
                 <p className="text-xs text-[var(--ds-fg-muted)]">
                   Bank yang sedang digunakan oleh pegawai tidak dapat dihapus demi menjaga integritas data presensi dan laporan Excel.
                 </p>
-                <div className="divide-y divide-slate-200/70 dark:divide-zinc-800 border border-slate-200/80 dark:border-zinc-800 rounded-3xl max-h-64 overflow-y-auto">
+                <div className="divide-y divide-slate-200/70 dark:divide-zinc-800 border border-slate-200/80 dark:border-zinc-800 rounded-2xl max-h-64 overflow-y-auto">
                   {registeredBanks.map((b) => {
                     const theme = getBankTheme(b);
                     const count = bankStats[b.toUpperCase()] || 0;
@@ -1301,9 +1305,9 @@ export function MealAllowanceHolidaysTab() {
           <div className="w-full p-5 space-y-4 duration-150">
             <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
               <div>
-                <h4 className="text-xl font-bold text-[var(--ds-fg)]">
+                <h3 className="text-xl font-bold text-[var(--ds-fg)]">
                   Edit Rekening Pegawai
-                </h4>
+                </h3>
                 <p className="text-xs text-[var(--ds-fg-muted)] mt-1">{editingEmp.nama}</p>
               </div>
               <button

@@ -65,6 +65,20 @@ export default function KepegawaianLayout({
   const indicatorId = useId();
   const menuButton = useRef<HTMLButtonElement>(null);
   useEffect(() => {
+    const cleanPath = pathname.replace(/\/$/, "");
+    let pageTitle = "Dashboard Kepegawaian";
+    if (cleanPath === "/kepegawaian/employees/create") pageTitle = "Tambah Pegawai";
+    else if (cleanPath.startsWith("/kepegawaian/employees/")) pageTitle = "Detail Pegawai";
+    else if (cleanPath === "/kepegawaian/employees") pageTitle = "Daftar Pegawai";
+    else if (cleanPath === "/kepegawaian/surat-tugas/inbox") pageTitle = "Inbox Surat Tugas";
+    else if (cleanPath.startsWith("/kepegawaian/surat-tugas")) pageTitle = "Surat Tugas";
+    else if (cleanPath === "/kepegawaian/cuti") pageTitle = "Inbox Surat Cuti";
+    else if (cleanPath === "/kepegawaian/uang-makan") pageTitle = "Hitung Uang Makan";
+    else if (cleanPath === "/kepegawaian/surat-masuk") pageTitle = "Arsip Surat Masuk";
+    else if (cleanPath.startsWith("/kepegawaian/settings")) pageTitle = "Setting Kepegawaian";
+    document.title = `${pageTitle} | BKSDA KALTIM`;
+  }, [pathname]);
+  useEffect(() => {
     if (!isOpen) return;
     const close = (event: KeyboardEvent) => {
       if (event.key === "Escape") {
@@ -146,10 +160,10 @@ export default function KepegawaianLayout({
                 </div>
                 {!collapsed && (
                   <div className="min-w-0">
-                    <h2 className="font-bold text-sm text-[var(--ds-fg)] leading-tight truncate">
+                    <p className="font-bold text-sm text-[var(--ds-fg)] leading-tight truncate">
                       Kepegawaian
-                    </h2>
-                    <p className="text-xs font-bold text-[var(--ds-accent-fg)] uppercase tracking-widest mt-1 truncate">
+                    </p>
+                    <p className="text-xs font-bold text-[var(--ds-accent-fg)] uppercase tracking-normal mt-1">
                       SDM &amp; Administrasi
                     </p>
                   </div>
@@ -162,10 +176,13 @@ export default function KepegawaianLayout({
                   <button
                     type="button"
                     onClick={() => setCollapsed(true)}
+                    aria-label="Ciutkan Sidebar"
+                    aria-expanded={!collapsed}
+                    aria-controls="kepegawaian-sidebar"
                     title="Ciutkan Sidebar"
-                    className="hidden md:flex p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
+                    className="hidden md:flex items-center justify-center min-h-11 min-w-11 p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
                   >
-                    <PanelLeftClose className="w-4 h-4" />
+                    <PanelLeftClose aria-hidden="true" className="w-4 h-4" />
                   </button>
                 </div>
               )}
@@ -177,11 +194,15 @@ export default function KepegawaianLayout({
                 <button
                   type="button"
                   onClick={() => setCollapsed(false)}
+                  aria-label="Perluas Sidebar"
+                  aria-expanded={!collapsed}
+                  aria-controls="kepegawaian-sidebar"
                   title="Perluas Sidebar"
-                  className="p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
+                  className="flex items-center justify-center min-h-11 min-w-11 p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
                 >
-                  <PanelLeftOpen className="w-4 h-4" />
+                  <PanelLeftOpen aria-hidden="true" className="w-4 h-4" />
                 </button>
+                <ModuleSwitcher collapsed />
               </div>
             ) : (
               <div className="mt-4">
@@ -273,7 +294,7 @@ export default function KepegawaianLayout({
                 </div>
               )}
             </div>
-            {!collapsed && <LogoutButton />}
+            <LogoutButton collapsed={collapsed} />
           </div>
         </aside>
 
@@ -299,20 +320,20 @@ export default function KepegawaianLayout({
                 aria-label="Toggle Menu Kepegawaian"
                 aria-expanded={isOpen}
                 aria-controls="kepegawaian-sidebar"
-                className="p-2 rounded-lg bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] text-[var(--ds-fg-secondary)] transition-colors cursor-pointer"
+                className="min-h-11 min-w-11 flex items-center justify-center p-2 rounded-lg bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] text-[var(--ds-fg-secondary)] transition-colors cursor-pointer"
               >
-                <Menu className="w-5 h-5" />
+                <Menu aria-hidden="true" className="w-5 h-5" />
               </button>
             </div>
           </header>
 
-          <main className="flex-1 overflow-y-auto bg-[var(--ds-canvas)] [scrollbar-gutter:stable]">
+          <main className="flex-1 overflow-y-auto overflow-x-hidden bg-[var(--ds-canvas)] [scrollbar-gutter:stable]">
             <motion.div
               key={pathname}
               initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 6 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ duration: reducedMotion ? 0 : 0.16, ease: "easeOut" }}
-              className="w-full min-h-full"
+              className="w-full min-w-0 max-w-full min-h-full overflow-x-hidden"
             >
               {isRouteForbidden ? null : children}
             </motion.div>

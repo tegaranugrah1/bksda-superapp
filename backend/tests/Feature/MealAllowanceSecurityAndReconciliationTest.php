@@ -713,4 +713,18 @@ class MealAllowanceSecurityAndReconciliationTest extends TestCase
         $delBsiRes->assertStatus(200)
             ->assertJsonPath('success', true);
     }
+
+    public function test_calendar_accepts_zero_padded_month_and_rejects_out_of_range(): void
+    {
+        Sanctum::actingAs($this->adminUser);
+
+        $this->getJson('/api/kepegawaian/uang-makan/calendar?year=2026&month=09')
+            ->assertStatus(200)
+            ->assertJsonPath('success', true)
+            ->assertJsonPath('data.periode_bulan', '2026-09')
+            ->assertJsonPath('data.month', 9);
+
+        $this->getJson('/api/kepegawaian/uang-makan/calendar?year=2026&month=13')
+            ->assertStatus(422);
+    }
 }

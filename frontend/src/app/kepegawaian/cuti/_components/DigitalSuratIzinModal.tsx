@@ -108,7 +108,7 @@ export function DigitalSuratIzinModal({
                   onClose();
                   onRegenerate(item);
                 }}
-                className="h-8 px-3 text-xs font-semibold text-[var(--ds-status-warning-fg)] border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] rounded-lg gap-2"
+                className="min-h-11 px-3 text-xs font-semibold text-[var(--ds-status-warning-fg)] border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] rounded-lg gap-2"
                 title="Generate Ulang / Ubah Nomor Surat Izin"
               >
                 <RefreshCw className="w-4 h-4 text-[var(--ds-status-warning-fg)]" />
@@ -119,7 +119,7 @@ export function DigitalSuratIzinModal({
             <Button
               size="sm"
               onClick={handlePrintSuratDinas}
-              className="h-8 px-3 text-xs font-semibold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg gap-2 shadow-xs"
+              className="min-h-11 px-3 text-xs font-semibold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg gap-2 shadow-xs"
               title="Cetak Naskah Dinas Resmi (PDF/Print)"
             >
               <Printer className="w-4 h-4" />
@@ -131,7 +131,7 @@ export function DigitalSuratIzinModal({
                 asChild
                 size="sm"
                 variant="ghost"
-                className="h-8 px-2 text-xs text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg gap-1"
+                className="min-h-11 px-2 text-xs text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg gap-1"
                 title="Buka di Modul Persuratan Tata Naskah Dinas"
               >
                 <Link href={`/surat/keluar/dinas?template=surat_izin_cuti&id=${item.surat_keluar_id}`} target="_blank">
@@ -145,7 +145,7 @@ export function DigitalSuratIzinModal({
               variant="ghost"
               size="sm"
               onClick={onClose}
-              className="h-8 w-8 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg" aria-label="Tutup"
+              className="min-h-11 min-w-11 p-0 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg" aria-label="Tutup"
             >
               <X className="w-4 h-4" />
             </Button>

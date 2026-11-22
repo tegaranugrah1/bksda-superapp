@@ -575,7 +575,7 @@ export default function EmployeeDetailPage() {
         {/* ======================================================== */}
         <div className="lg:col-span-4 xl:col-span-3 space-y-5 lg:sticky lg:top-6">
           {/* Cockpit Card */}
-          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:p-6 shadow-xs">
+          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:p-6 shadow-xs">
 
             {/* Profile Avatar & Primary Badges */}
             <div className="flex flex-col items-center text-center pb-5 border-b border-slate-200/70 dark:border-zinc-800">
@@ -688,8 +688,9 @@ export default function EmployeeDetailPage() {
                   <button
                     type="button"
                     onClick={() => handleCopy(employee.nip, "nip")}
-                    className="text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors p-1 rounded-lg cursor-pointer"
+                    className="min-h-11 min-w-11 inline-flex items-center justify-center text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors rounded-lg cursor-pointer"
                     title={empCategory === "MMP" ? "Salin Username Portal" : "Salin NIP"}
+                    aria-label={empCategory === "MMP" ? "Salin Username Portal" : "Salin NIP"}
                   >
                     <CopyIcon copied={copiedField === "nip"} />
                   </button>
@@ -756,7 +757,7 @@ export default function EmployeeDetailPage() {
                           <button
                             type="button"
                             onClick={startEditing}
-                            className="text-xs font-bold text-[var(--ds-accent-fg)] hover:underline cursor-pointer"
+                            className="min-h-11 inline-flex items-center px-1 text-xs font-bold text-[var(--ds-accent-fg)] hover:underline cursor-pointer"
                           >
                             + Tambah
                           </button>
@@ -770,8 +771,9 @@ export default function EmployeeDetailPage() {
                     <button
                       type="button"
                       onClick={() => handleCopy(employee.email!, "email")}
-                      className="p-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
+                      className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
                       title="Salin Alamat Email"
+                      aria-label="Salin Alamat Email"
                     >
                       <CopyIcon copied={copiedField === "email"} checkClass="text-[var(--ds-accent-fg)]" />
                     </button>
@@ -796,7 +798,7 @@ export default function EmployeeDetailPage() {
                           <button
                             type="button"
                             onClick={startEditing}
-                            className="text-xs font-bold text-[var(--ds-accent-fg)] hover:underline cursor-pointer"
+                            className="min-h-11 inline-flex items-center px-1 text-xs font-bold text-[var(--ds-accent-fg)] hover:underline cursor-pointer"
                           >
                             + Tambah
                           </button>
@@ -810,8 +812,9 @@ export default function EmployeeDetailPage() {
                     <button
                       type="button"
                       onClick={() => handleCopy(employee.telepon!, "telepon")}
-                      className="p-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
+                      className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
                       title="Salin Nomor HP"
+                      aria-label="Salin Nomor HP"
                     >
                       <CopyIcon copied={copiedField === "telepon"} />
                     </button>
@@ -842,7 +845,7 @@ export default function EmployeeDetailPage() {
                             <button
                               type="button"
                               onClick={startEditing}
-                              className="text-xs font-bold text-[var(--ds-accent-fg)] hover:underline cursor-pointer"
+                              className="min-h-11 inline-flex items-center px-1 text-xs font-bold text-[var(--ds-accent-fg)] hover:underline cursor-pointer"
                             >
                               + Tambah
                             </button>
@@ -856,8 +859,9 @@ export default function EmployeeDetailPage() {
                       <button
                         type="button"
                         onClick={() => handleCopy(validRekening, "rekening")}
-                        className="p-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
+                        className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
                         title="Salin Nomor Rekening"
+                        aria-label="Salin Nomor Rekening"
                       >
                         <CopyIcon copied={copiedField === "rekening"} />
                       </button>
@@ -891,10 +895,11 @@ export default function EmployeeDetailPage() {
           {/* Top 4 Metric Summary Cards */}
           <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
             {/* Metric 1: Masa Kerja */}
-            <div
+            <button
+              type="button"
               onClick={() => setActiveTab("biodata")}
               aria-pressed={activeTab === "biodata"}
-              className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-warning-border)] cursor-pointer transition-colors shadow-xs group"
+              className="w-full text-left p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-warning-border)] cursor-pointer transition-colors shadow-xs group"
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">Masa Kerja</span>
@@ -902,20 +907,28 @@ export default function EmployeeDetailPage() {
                   <Award className="w-4 h-4" />
                 </div>
               </div>
-              <div className="text-xl font-black text-[var(--ds-fg)] truncate">
+              <div
+                className="text-base sm:text-lg font-extrabold leading-snug text-[var(--ds-fg)]"
+                title={
+                  empCategory === "MMP"
+                    ? "-"
+                    : employee.masa_kerja || calculateMasaKerja(employee.nip, employee.nama_lengkap)
+                }
+              >
                 {empCategory === "MMP"
                   ? "-"
                   : employee.masa_kerja || calculateMasaKerja(employee.nip, employee.nama_lengkap)}
               </div>
               <p className="text-xs text-[var(--ds-fg-muted)] mt-1 truncate">Pengabdian Resmi</p>
-            </div>
+            </button>
 
             {/* Metric 2: Riwayat Penugasan */}
             {canViewSensitive && (
-            <div
+            <button
+              type="button"
               onClick={() => setActiveTab("history")}
               aria-pressed={activeTab === "history"}
-              className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-accent-soft-border)] cursor-pointer transition-colors shadow-xs group"
+              className="w-full text-left p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-accent-soft-border)] cursor-pointer transition-colors shadow-xs group"
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">Penugasan</span>
@@ -927,15 +940,16 @@ export default function EmployeeDetailPage() {
                 {assignmentsData?.meta?.total ?? 0}
               </div>
               <p className="text-xs text-[var(--ds-fg-muted)] mt-1 truncate">Total Surat Tugas</p>
-            </div>
+            </button>
             )}
 
             {/* Metric 3: Sisa Cuti PNS */}
             {!isMmp && canViewSensitive && (
-            <div
+            <button
+              type="button"
               onClick={() => setActiveTab("leave")}
               aria-pressed={activeTab === "leave"}
-              className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-success-border)] cursor-pointer transition-colors shadow-xs group"
+              className="w-full text-left p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-success-border)] cursor-pointer transition-colors shadow-xs group"
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">Sisa Cuti</span>
@@ -948,15 +962,16 @@ export default function EmployeeDetailPage() {
                 <span className="text-xs font-semibold text-[var(--ds-fg-muted)]">Hari</span>
               </div>
               <p className="text-xs text-[var(--ds-fg-muted)] mt-1 truncate">Tahun {currentYear}</p>
-            </div>
+            </button>
             )}
 
             {/* Metric 4: Uang Makan Terakhir */}
             {!isMmp && canViewSensitive && (
-            <div
+            <button
+              type="button"
               onClick={() => setActiveTab("meal_allowance")}
               aria-pressed={activeTab === "meal_allowance"}
-              className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-accent-soft-border)] cursor-pointer transition-colors shadow-xs group"
+              className="w-full text-left p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-accent-soft-border)] cursor-pointer transition-colors shadow-xs group"
             >
               <div className="flex items-center justify-between mb-2">
                 <span className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">Uang Makan</span>
@@ -970,12 +985,12 @@ export default function EmployeeDetailPage() {
               <p className="text-xs text-[var(--ds-fg-muted)] mt-1 truncate">
                 {latestAllowance?.batch?.periode_bulan || "Bulan berjalan"}
               </p>
-            </div>
+            </button>
             )}
           </div>
 
           {/* Dynamic Tabs Navigation Bar (WRAP 2-TINGKAT, TANPA SCROLL HORIZONTAL) */}
-          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-2 shadow-xs">
+          <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-2 shadow-xs">
             <div {...tabs.tabListProps} className="kpg-pill-tabs flex flex-wrap items-center gap-2">
               {/* Tab 1: Biodata Lengkap (UTAMA - DEFAULT AKTIF) */}
               <button
@@ -1056,7 +1071,7 @@ export default function EmployeeDetailPage() {
                   />
                 )}
                 <Calendar className="w-4 h-4 relative z-10" />
-                <span className="relative z-10">Cuti Pegawai (PNS)</span>
+                <span className="relative z-10">Cuti Pegawai ({empCategory})</span>
                 <span
                   className={cn(
                     "relative z-10 px-2 py-1 rounded-full text-xs font-black",
@@ -1141,7 +1156,7 @@ export default function EmployeeDetailPage() {
             >
               {/* TAB 1: BIODATA LENGKAP (DEFAULT AKTIF) */}
           {activeTab === "biodata" && (
-            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:p-6 shadow-xs space-y-6">
+            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:p-6 shadow-xs space-y-6">
               <div className="flex items-center justify-between pb-4 border-b border-slate-200/70 dark:border-zinc-800">
                 <div>
                   <h3 className="text-xl font-bold text-[var(--ds-fg)] flex items-center gap-2">
@@ -1286,8 +1301,9 @@ export default function EmployeeDetailPage() {
                             <button
                               type="button"
                               onClick={() => handleCopy(employee.telepon!, "bio-tel")}
-                              className="p-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer"
                               title="Salin Nomor HP"
+                              aria-label="Salin Nomor HP"
                             >
                               {copiedField === "bio-tel" ? (
                                 <Check className="w-4 h-4 text-[var(--ds-status-success-fg)]" />
@@ -1300,8 +1316,9 @@ export default function EmployeeDetailPage() {
                                 href={waLink}
                                 target="_blank"
                                 rel="noopener noreferrer"
-                                className="p-2 rounded-lg bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] hover:bg-[var(--ds-accent-hover)] transition-colors"
+                                className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] hover:bg-[var(--ds-accent-hover)] transition-colors"
                                 title="Chat WhatsApp"
+                                aria-label="Chat WhatsApp"
                               >
                                 <MessageCircle className="w-4 h-4" />
                               </a>
@@ -1324,8 +1341,9 @@ export default function EmployeeDetailPage() {
                             <button
                               type="button"
                               onClick={() => handleCopy(employee.email!, "bio-mail")}
-                              className="p-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer"
                               title="Salin Alamat Email"
+                              aria-label="Salin Alamat Email"
                             >
                               {copiedField === "bio-mail" ? (
                                 <Check className="w-4 h-4 text-[var(--ds-accent-fg)]" />
@@ -1335,8 +1353,9 @@ export default function EmployeeDetailPage() {
                             </button>
                             <a
                               href={`mailto:${employee.email}`}
-                              className="p-2 rounded-lg bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] hover:bg-[var(--ds-accent-hover)] transition-colors"
+                              className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] hover:bg-[var(--ds-accent-hover)] transition-colors"
                               title="Kirim Email"
+                              aria-label="Kirim Email"
                             >
                               <Mail className="w-4 h-4" />
                             </a>
@@ -1388,8 +1407,9 @@ export default function EmployeeDetailPage() {
                           <button
                             type="button"
                             onClick={() => handleCopy(employee.nomor_rekening!, "bio-rek")}
-                            className="p-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer"
+                            className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer"
                             title="Salin Nomor Rekening"
+                            aria-label="Salin Nomor Rekening"
                           >
                             {copiedField === "bio-rek" ? (
                               <Check className="w-4 h-4 text-[var(--ds-status-success-fg)]" />
@@ -1730,14 +1750,14 @@ export default function EmployeeDetailPage() {
 
           {/* TAB 2: RIWAYAT PENUGASAN */}
           {activeTab === "history" && (
-            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:p-6 shadow-xs">
+            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:p-6 shadow-xs">
               <AssignmentLetterHistory employeeId={String(employee.id)} />
             </div>
           )}
 
           {/* TAB 3: CUTI PEGAWAI */}
           {activeTab === "leave" && !isMmp && (
-            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:p-6 shadow-xs">
+            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:p-6 shadow-xs">
               <EmployeeLeaveTab employeeId={employee.id} />
             </div>
           )}
@@ -1749,7 +1769,7 @@ export default function EmployeeDetailPage() {
 
           {/* TAB 5: RIWAYAT PERUBAHAN (ADMIN ONLY) */}
           {activeTab === "audit" && isAdmin && (
-            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:p-6 shadow-xs">
+            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:p-6 shadow-xs">
               <EmployeeAuditHistoryTab employeeId={employee.id} />
             </div>
           )}

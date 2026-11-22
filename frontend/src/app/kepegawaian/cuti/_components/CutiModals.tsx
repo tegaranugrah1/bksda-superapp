@@ -127,7 +127,7 @@ export function UploadProgressBar({ progress }: { progress: UploadProgressState 
         <div
           className={cn(
             "h-full rounded-full transition-all duration-150",
-            isSaving ? "bg-[var(--ds-status-success-fg)] animate-pulse" : "bg-[var(--ds-accent-solid)]"
+            isSaving ? "bg-[var(--ds-status-success-fg)]" : "bg-[var(--ds-accent-solid)]"
           )}
           style={{ width: `${pct}%` }}
         />

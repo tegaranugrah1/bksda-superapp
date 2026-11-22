@@ -31,7 +31,6 @@ import {
   Check,
   X,
   FileUp,
-  Sparkles,
   Users,
   Coins,
   RotateCcw,
@@ -171,7 +170,7 @@ export default function UangMakanPage() {
     let isMounted = true;
     const fetchCalendar = async () => {
       try {
-        const res = await api.get(`/kepegawaian/uang-makan/calendar?year=${selectedYear}&month=${selectedMonth}`);
+        const res = await api.get(`/kepegawaian/uang-makan/calendar?year=${selectedYear}&month=${Number(selectedMonth)}`);
         if (res.data?.success && isMounted) {
           setDaysInMonth(res.data.data.days_in_month || 30);
           setHolidays(res.data.data.holidays || {});
@@ -714,7 +713,7 @@ export default function UangMakanPage() {
   return (
     <div data-module="kepegawaian" className="kpg-ui p-4 md:p-6 w-full max-w-[1700px] mx-auto space-y-6">
       {/* Top Header Card */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-[var(--ds-surface)] p-4 md:px-6 md:py-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs">
+      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-[var(--ds-surface)] p-4 md:px-6 md:py-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs">
         <div className="flex items-center gap-4">
           <div className="w-12 h-12 rounded-lg bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] flex items-center justify-center border border-[var(--ds-status-warning-border)] shadow-xs">
             <UtensilsCrossed className="w-6 h-6" />
@@ -769,7 +768,7 @@ export default function UangMakanPage() {
       {/* Metric Counters Banner (Visible when data exists) */}
       {items.length > 0 && (
         <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-          <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
+          <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">Total Pegawai</p>
               <p className="text-xl font-bold text-[var(--ds-fg)] mt-1">{totalEmployees} Orang</p>
@@ -779,7 +778,7 @@ export default function UangMakanPage() {
             </div>
           </div>
 
-          <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
+          <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">Total Hari Hadir</p>
               <p className="text-xl font-bold text-[var(--ds-status-success-fg)] mt-1">{totalHadirAll} Hari</p>
@@ -789,7 +788,7 @@ export default function UangMakanPage() {
             </div>
           </div>
 
-          <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
+          <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">Potongan PPh 21</p>
               <p className="text-xl font-bold text-[var(--ds-status-danger-fg)] mt-1">
@@ -801,7 +800,7 @@ export default function UangMakanPage() {
             </div>
           </div>
 
-          <div className="bg-[var(--ds-surface)] p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
+          <div className="bg-[var(--ds-surface)] p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs flex items-center justify-between">
             <div>
               <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">Total Hak Bersih (Netto)</p>
               <p className="text-xl font-bold text-[var(--ds-accent-fg)] mt-1">
@@ -917,7 +916,7 @@ export default function UangMakanPage() {
                 processUploadedFiles(Array.from(e.dataTransfer.files));
               }
             }}
-            className={`border-2 border-dashed rounded-3xl p-8 flex flex-col items-center justify-center text-center transition-colors ${
+            className={`border-2 border-dashed rounded-2xl p-8 flex flex-col items-center justify-center text-center transition-colors ${
               isDragging
                 ? "border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)]"
                 : "border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] hover:border-[var(--ds-accent-soft-border)]"
@@ -927,9 +926,9 @@ export default function UangMakanPage() {
               <UploadCloud className="w-8 h-8" />
             </div>
 
-            <h3 className="text-xl font-bold text-[var(--ds-fg)]">
+            <h2 className="text-xl font-bold text-[var(--ds-fg)]">
               Tarik atau Pilih File Rekap Presensi SIKADIR Kemenhut
-            </h3>
+            </h2>
             <p className="text-xs text-[var(--ds-fg-muted)] max-w-md mt-1 leading-relaxed">
               Mendukung berkas HTML export (.xls), berkas Excel (.xlsx), atau arsip ZIP berisi presensi seluruh pegawai per bulan.
             </p>
@@ -964,7 +963,7 @@ export default function UangMakanPage() {
             </div>
 
             {isProcessing && (
-              <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-[var(--ds-accent-fg)] animate-pulse">
+              <div className="mt-4 flex items-center gap-2 text-xs font-semibold text-[var(--ds-accent-fg)]">
                 <RefreshCw className="w-4 h-4 animate-spin" />
                 <span>Sedang membaca berkas dan mengomparasi dengan Surat Tugas aktif...</span>
               </div>
@@ -973,30 +972,30 @@ export default function UangMakanPage() {
 
           {/* Rule Highlights */}
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-            <div className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-2">
+            <div className="p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-2">
               <div className="flex items-center gap-2 text-[var(--ds-accent-fg)]">
                 <ShieldCheck className="w-4 h-4" />
-                <h4 className="text-xs font-bold text-[var(--ds-fg)]">Cross-Check Surat Tugas</h4>
+                <h3 className="text-xs font-bold text-[var(--ds-fg)]">Cross-Check Surat Tugas</h3>
               </div>
               <p className="text-xs text-[var(--ds-fg-muted)] leading-relaxed">
                 Otomatis meng-override absensi Hadir (<span className="font-semibold text-[var(--ds-status-success-fg)]">H</span>) menjadi Perjalanan Dinas (<span className="font-semibold text-[var(--ds-status-warning-fg)]">PD</span>) jika terdaftar di Surat Tugas terbit demi mencegah temuan dobel bayar BPK.
               </p>
             </div>
 
-            <div className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-2">
+            <div className="p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-2">
               <div className="flex items-center gap-2 text-[var(--ds-status-success-fg)]">
                 <CheckCircle2 className="w-4 h-4" />
-                <h4 className="text-xs font-bold text-[var(--ds-fg)]">Tarif SBM &amp; Pajak PPh 21</h4>
+                <h3 className="text-xs font-bold text-[var(--ds-fg)]">Tarif SBM &amp; Pajak PPh 21</h3>
               </div>
               <p className="text-xs text-[var(--ds-fg-muted)] leading-relaxed">
                 Gol I/II &amp; PPPK: Rp35.000 (0%), Gol III: Rp37.000 (5%), Gol IV: Rp41.000 (15%) dihitung presisi netto.
               </p>
             </div>
 
-            <div className="p-4 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-2">
+            <div className="p-4 rounded-2xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-2">
               <div className="flex items-center gap-2 text-[var(--ds-accent-fg)]">
                 <Download className="w-4 h-4" />
-                <h4 className="text-xs font-bold text-[var(--ds-fg)]">2-Sheet Excel Generator</h4>
+                <h3 className="text-xs font-bold text-[var(--ds-fg)]">2-Sheet Excel Generator</h3>
               </div>
               <p className="text-xs text-[var(--ds-fg-muted)] leading-relaxed">
                 Format keluaran Excel identik dengan berkas resmi BKSDA: Sheet Matriks Presensi + Sheet Daftar Nominatif bertandatangan Kasubbag TU.
@@ -1008,7 +1007,7 @@ export default function UangMakanPage() {
 
       {/* Tab 2: Interactive Matrix View (Full Screen UX) */}
       {activeTab === "matrix" && (
-        <div className="bg-[var(--ds-surface)] p-4 md:p-6 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-4">
+        <div className="bg-[var(--ds-surface)] p-4 md:p-6 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-4">
           {/* Admin Edit Mode Banner */}
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-3 bg-[var(--ds-status-warning-bg)] border border-[var(--ds-status-warning-border)] p-4 rounded-lg text-xs text-[var(--ds-status-warning-fg)]">
             <div className="flex items-center gap-2">
@@ -1283,12 +1282,12 @@ export default function UangMakanPage() {
 
       {/* Tab 3: Daftar Nominatif (Sheet 2) */}
       {activeTab === "nominatif" && (
-        <div className="bg-[var(--ds-surface)] p-4 md:p-6 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-4">
+        <div className="bg-[var(--ds-surface)] p-4 md:p-6 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-4">
           <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
             <div>
-              <h3 className="text-sm font-bold text-[var(--ds-fg)]">
+              <h2 className="text-sm font-bold text-[var(--ds-fg)]">
                 Daftar Nominatif Pembayaran Uang Makan Pegawai
-              </h3>
+              </h2>
               <p className="text-xs text-[var(--ds-fg-muted)]">
                 Perhitungan total hak uang makan berdasarkan tarif SBM per golongan dan potongan PPh 21.
               </p>
@@ -1377,12 +1376,12 @@ export default function UangMakanPage() {
 
       {/* Tab 4: History Batches */}
       {activeTab === "history" && (
-        <div className="bg-[var(--ds-surface)] p-4 md:p-6 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-4">
+        <div className="bg-[var(--ds-surface)] p-4 md:p-6 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs space-y-4">
           <div className="flex items-center justify-between">
             <div>
-              <h3 className="text-sm font-bold text-[var(--ds-fg)]">
+              <h2 className="text-sm font-bold text-[var(--ds-fg)]">
                 Riwayat Perhitungan Uang Makan Tersimpan
-              </h3>
+              </h2>
               <p className="text-xs text-[var(--ds-fg-muted)]">
                 Daftar batch rekonsiliasi yang telah disimpan permanen ke database BKSDA.
               </p>
@@ -1391,7 +1390,7 @@ export default function UangMakanPage() {
               onClick={fetchBatches}
               variant="outline"
               size="sm"
-              className="text-xs h-9 rounded-lg border-slate-200/80 dark:border-zinc-800"
+              className="text-xs min-h-11 rounded-lg border-slate-200/80 dark:border-zinc-800"
             >
               <RefreshCw className={`w-4 h-4 mr-2 ${loadingBatches ? "animate-spin" : ""}`} />
               Refresh
@@ -1411,11 +1410,11 @@ export default function UangMakanPage() {
               {savedBatches.map((batch) => (
                 <div
                   key={batch.id}
-                  className="p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] hover:border-[var(--ds-accent-soft-border)] shadow-xs transition-colors space-y-3"
+                  className="p-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] hover:border-[var(--ds-accent-soft-border)] shadow-xs transition-colors space-y-3"
                 >
                   <div className="flex items-start justify-between gap-2">
                     <div>
-                      <h4 className="text-sm font-bold text-[var(--ds-fg)]">{batch.title}</h4>
+                      <h3 className="text-sm font-bold text-[var(--ds-fg)]">{batch.title}</h3>
                       <p className="text-xs text-[var(--ds-fg-muted)]">
                         Periode: Bulan {batch.month} Tahun {batch.year}
                       </p>
@@ -1618,7 +1617,7 @@ export default function UangMakanPage() {
             </div>
 
             <div className="p-3 rounded-lg bg-[var(--ds-status-warning-bg)] border border-[var(--ds-status-warning-border)] text-xs text-[var(--ds-status-warning-fg)] leading-relaxed">
-              💡 <b>Solusi:</b> Silakan pisahkan berkas berdasarkan bulannya masing-masing. Unggah berkas presensi untuk satu periode bulan sekaligus agar perhitungan uang makan, pemotongan PPh 21, dan kalender hari kerja terhitung tepat.
+              <b>Solusi:</b> Silakan pisahkan berkas berdasarkan bulannya masing-masing. Unggah berkas presensi untuk satu periode bulan sekaligus agar perhitungan uang makan, pemotongan PPh 21, dan kalender hari kerja terhitung tepat.
             </div>
 
             <div className="pt-2 border-t border-slate-200/70 dark:border-zinc-800 flex items-center justify-end">

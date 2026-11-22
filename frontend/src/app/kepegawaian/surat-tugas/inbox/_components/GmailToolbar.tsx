@@ -95,8 +95,9 @@ export function GmailToolbar({
                 onSelectAllPage();
               }
             }}
-            className="p-2 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)]"
+            className="min-h-11 min-w-11 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)]"
             title={selectedCount > 0 ? "Batalkan pilihan" : "Pilih semua di halaman ini"}
+            aria-label={selectedCount > 0 ? "Batalkan pilihan" : "Pilih semua di halaman ini"}
           >
             {allSelectedOnPage ? (
               <CheckSquare className="w-4 h-4 text-[var(--ds-accent-fg)]" />
@@ -110,8 +111,9 @@ export function GmailToolbar({
             disabled={loading || totalOnPage === 0}
             aria-expanded={isSelectMenuOpen}
             onClick={() => setIsSelectMenuOpen(!isSelectMenuOpen)}
-            className="p-1 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-muted)]"
+            className="min-h-11 min-w-11 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-muted)]"
             title="Opsi pilihan"
+            aria-label="Opsi pilihan"
           >
             <ChevronDown className="w-3 h-3" />
           </button>
@@ -144,8 +146,9 @@ export function GmailToolbar({
         <button
           disabled={loading}
           onClick={onRefresh}
-          className="p-2 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] transition-colors"
+          className="min-h-11 min-w-11 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] transition-colors"
           title="Segarkan data"
+          aria-label="Segarkan data"
         >
           <RefreshCw className={`w-4 h-4 ${loading ? "animate-spin text-[var(--ds-accent-fg)]" : ""}`} />
         </button>
@@ -198,7 +201,7 @@ export function GmailToolbar({
         <button
           aria-pressed={splitView}
           onClick={onToggleSplitView}
-          className={`flex items-center gap-2 px-3 py-1 rounded-lg border text-xs font-bold transition-colors ${
+          className={`flex items-center gap-2 min-h-11 px-3 py-1 rounded-lg border text-xs font-bold transition-colors ${
             splitView
               ? "bg-[var(--ds-accent-soft)] border-[var(--ds-accent-soft-border)] text-[var(--ds-accent-fg)]"
               : "border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 text-[var(--ds-fg-muted)]"
@@ -216,7 +219,7 @@ export function GmailToolbar({
             aria-label="Jumlah baris per halaman"
             value={perPage}
             onChange={(e) => onPerPageChange(Number(e.target.value))}
-            className="bg-[var(--ds-surface-muted)] border-none rounded-lg px-2 py-1 font-bold text-[var(--ds-fg-muted)] outline-none cursor-pointer"
+            className="min-h-11 bg-[var(--ds-surface-muted)] border-none rounded-lg px-2 py-1 font-bold text-[var(--ds-fg-muted)] outline-none focus-visible:ring-2 focus-visible:ring-[var(--ds-accent-fg)] cursor-pointer"
           >
             <option value={25}>25</option>
             <option value={50}>50</option>
@@ -241,16 +244,18 @@ export function GmailToolbar({
           <button
             disabled={!hasPrevPage || loading}
             onClick={() => onPageChange(page - 1)}
-            className="p-2 hover:bg-[var(--ds-surface-muted)] disabled:opacity-30 disabled:hover:bg-transparent rounded-lg text-[var(--ds-fg-muted)] transition-colors"
+            className="min-h-11 min-w-11 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] disabled:opacity-30 disabled:hover:bg-transparent rounded-lg text-[var(--ds-fg-muted)] transition-colors"
             title="Halaman sebelumnya"
+            aria-label="Halaman sebelumnya"
           >
             <ChevronLeft className="w-4 h-4" />
           </button>
           <button
             disabled={!hasNextPage || loading}
             onClick={() => onPageChange(page + 1)}
-            className="p-2 hover:bg-[var(--ds-surface-muted)] disabled:opacity-30 disabled:hover:bg-transparent rounded-lg text-[var(--ds-fg-muted)] transition-colors"
+            className="min-h-11 min-w-11 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] disabled:opacity-30 disabled:hover:bg-transparent rounded-lg text-[var(--ds-fg-muted)] transition-colors"
             title="Halaman berikutnya"
+            aria-label="Halaman berikutnya"
           >
             <ChevronRight className="w-4 h-4" />
           </button>

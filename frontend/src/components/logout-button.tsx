@@ -5,7 +5,7 @@ import { LogOut, AlertTriangle, X } from "lucide-react";
 import { api } from "@/lib/api";
 import { authStore } from "@/lib/auth-store";
 
-export function LogoutButton() {
+export function LogoutButton({ collapsed = false }: { collapsed?: boolean } = {}) {
   const [showConfirm, setShowConfirm] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
 
@@ -28,16 +28,23 @@ export function LogoutButton() {
 
   return (
     <>
-      {/* 1. TOMBOL PEMICU AWAL */}
+      {/* 1. Tombol Keluar */}
       <button
+        type="button"
         onClick={() => setShowConfirm(true)}
-        className="flex items-center justify-start gap-3 px-4 py-3 w-full rounded-2xl font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors duration-200 group"
+        aria-label="Keluar Sistem"
+        title={collapsed ? "Keluar Sistem" : undefined}
+        className={
+          collapsed
+            ? "flex items-center justify-center min-h-11 min-w-11 p-2.5 mx-auto rounded-2xl font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors duration-200 group"
+            : "flex items-center justify-start gap-3 min-h-11 px-4 py-3 w-full rounded-2xl font-medium text-red-600 dark:text-red-400 hover:bg-red-50 dark:hover:bg-red-500/10 transition-colors duration-200 group"
+        }
       >
-        <LogOut className="w-5 h-5 transition-transform group-hover:-translate-x-1" />
-        <span>Keluar Sistem</span>
+        <LogOut aria-hidden="true" className="w-5 h-5 shrink-0 transition-transform group-hover:-translate-x-1" />
+        {!collapsed && <span>Keluar Sistem</span>}
       </button>
 
-      {/* 2. JENDELA KONFIRMASI (MODAL OVERLAY) */}
+      {/* 2. Modal Konfirmasi */}
       {showConfirm && (
         <div className="fixed inset-0 z-50 flex items-center justify-center px-4 bg-black/60 backdrop-blur-sm animate-in fade-in duration-200">
 
@@ -46,11 +53,13 @@ export function LogoutButton() {
 
             {/* Tombol Tutup (X) */}
             <button
+              type="button"
+              aria-label="Tutup dialog"
               onClick={() => !isLoading && setShowConfirm(false)}
-              className="absolute top-4 right-4 p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 transition-colors"
+              className="absolute top-4 right-4 min-h-11 min-w-11 flex items-center justify-center p-2 rounded-full hover:bg-zinc-100 dark:hover:bg-zinc-800 text-zinc-400 transition-colors"
               disabled={isLoading}
             >
-              <X className="w-4 h-4" />
+              <X aria-hidden="true" className="w-4 h-4" />
             </button>
 
             {/* Ikon Peringatan Elegan */}

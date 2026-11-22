@@ -353,7 +353,7 @@ export default function EmployeeListPage() {
   return (
     <div data-module="kepegawaian" className="kpg-ui p-4 md:p-6 space-y-6 text-[var(--ds-fg)]">
       {/* 1. Unified Clean Enterprise Header Bar */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
         <div className="flex items-start sm:items-center gap-3">
           <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
             <Users className="w-5 h-5" />
@@ -369,20 +369,22 @@ export default function EmployeeListPage() {
         </div>
 
         <div className="flex items-center gap-2 shrink-0">
-          <Link href="/kepegawaian/cuti" className="flex items-center gap-2 px-4 py-2 kpg-secondary text-[var(--ds-fg)] rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer">
-            <Inbox className="w-4 h-4 text-[var(--ds-accent-fg)]" />
-            <span>Inbox Surat Cuti</span>
-          </Link>
           {canWrite && (
-            <Link href="/kepegawaian/employees/create" className="flex items-center gap-2 px-4 py-2 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer">
-              <Plus className="w-4 h-4" />
-              <span>Tambah Pegawai</span>
-            </Link>
+            <>
+              <Link href="/kepegawaian/cuti" className="min-h-11 inline-flex items-center gap-2 px-4 py-2 kpg-secondary text-[var(--ds-fg)] rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer">
+                <Inbox className="w-4 h-4 text-[var(--ds-accent-fg)]" />
+                <span>Inbox Surat Cuti</span>
+              </Link>
+              <Link href="/kepegawaian/employees/create" className="min-h-11 inline-flex items-center gap-2 px-4 py-2 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer">
+                <Plus className="w-4 h-4" />
+                <span>Tambah Pegawai</span>
+              </Link>
+            </>
           )}
         </div>
       </div>
 
-      {/* 2. Clickable Summary Stat Cards (Data-driven Ponytail + Clean Enterprise Pro Max) */}
+      {/* Summary Stat Cards */}
       <div
         className={`grid grid-cols-2 sm:grid-cols-3 ${
           canWrite ? "xl:grid-cols-6 lg:grid-cols-3" : "xl:grid-cols-5 lg:grid-cols-3"
@@ -396,7 +398,7 @@ export default function EmployeeListPage() {
               aria-pressed={card.active}
               type="button"
               onClick={card.onClick}
-              className={`kpg-filter-card text-left p-4 rounded-3xl border shadow-xs transition-colors cursor-pointer ${
+              className={`kpg-filter-card text-left p-4 rounded-2xl border shadow-xs transition-colors cursor-pointer ${
                 card.active
                   ? card.activeClass
                   : `bg-[var(--ds-surface)] border-slate-200/80 dark:border-zinc-800 ${card.hoverClass}`
@@ -432,7 +434,7 @@ export default function EmployeeListPage() {
       </div>
 
       {/* 3. Filter Bar */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs space-y-3">
+      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs space-y-3">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-3">
           {/* Search */}
           <div className="relative md:col-span-4">
@@ -442,14 +444,15 @@ export default function EmployeeListPage() {
               placeholder="Cari Nama, NIP/NIPPPK, Jabatan, Satker..."
               value={searchInput}
               onChange={(e) => setSearchInput(e.target.value)}
-              className="w-full pl-10 pr-8 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs font-medium focus:ring-2 focus:ring-[var(--ds-accent-soft-border)] focus:border-[var(--ds-accent-soft-border)] outline-none transition-colors" aria-label="Cari Nama, NIP/NIPPPK, Jabatan, Satker..."
+              className="w-full min-h-11 pl-10 pr-12 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs font-medium focus:ring-2 focus:ring-[var(--ds-accent-soft-border)] focus:border-[var(--ds-accent-soft-border)] outline-none transition-colors" aria-label="Cari Nama, NIP/NIPPPK, Jabatan, Satker..."
             />
             {searchInput && (
               <button
                 type="button"
                 onClick={() => setSearchInput("")}
                 title="Bersihkan pencarian"
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] cursor-pointer"
+                aria-label="Bersihkan pencarian"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] cursor-pointer"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -547,7 +550,7 @@ export default function EmployeeListPage() {
       <AnimatePresence mode="wait" initial={false}>
         <KepegawaianTabContent
           key={`${jenisFilter}-${statusFilter}-${wilayahFilter}`}
-          className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl overflow-hidden shadow-xs min-h-[460px] flex flex-col justify-between"
+          className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs min-h-[460px] flex flex-col justify-between"
         >
           {isTrashedView ? (
             <div className="flex items-center justify-between px-4 py-3 bg-[var(--ds-status-danger-bg)] border-b border-[var(--ds-status-danger-border)] text-[var(--ds-status-danger-fg)] text-xs font-medium">
@@ -586,18 +589,18 @@ export default function EmployeeListPage() {
           <table className="w-full text-sm text-left">
             <thead className="bg-slate-50/70 dark:bg-zinc-800/30 border-b border-slate-200/70 dark:border-zinc-800 text-[var(--ds-fg-muted)] font-bold text-xs uppercase tracking-widest">
               <tr>
-                <th className="px-6 py-3">Profil Pegawai</th>
-                <th className="px-6 py-3">NIP / NIPPPK / Kategori</th>
-                <th className="px-6 py-3">Jabatan</th>
-                <th className="px-6 py-3">Status</th>
-                <th className="px-6 py-3 text-right">Aksi</th>
+                <th className="px-3.5 py-3">Profil Pegawai</th>
+                <th className="px-3.5 py-3">NIP / NIPPPK / Kategori</th>
+                <th className="px-3.5 py-3">Jabatan</th>
+                <th className="px-3.5 py-3">Status</th>
+                <th className="px-3.5 py-3 text-right">Aksi</th>
               </tr>
             </thead>
             <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
               {isLoading || isPlaceholderData ? (
                 [...Array(5)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
-                    <td colSpan={5} className="px-6 py-4">
+                    <td colSpan={5} className="px-3.5 py-3">
                       <div className="h-10 bg-[var(--ds-surface-muted)] rounded-lg" />
                     </td>
                   </tr>
@@ -642,7 +645,7 @@ export default function EmployeeListPage() {
                       key={emp.id}
                       className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors group"
                     >
-                      <td className="px-6 py-4">
+                      <td className="px-3.5 py-3">
                         <div className="flex items-center gap-3">
                           <div
                             className={`w-9 h-9 rounded-lg border text-xs font-bold flex items-center justify-center shrink-0 ${avatarTone}`}
@@ -669,7 +672,7 @@ export default function EmployeeListPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-6 py-4 font-mono text-xs text-[var(--ds-fg-muted)]">
+                      <td className="px-3.5 py-3 font-mono text-xs text-[var(--ds-fg-muted)]">
                         {mmp ? (
                           <span className="inline-flex items-center gap-2">
                             <span className="px-2 py-1 rounded-lg text-xs font-bold bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)]">
@@ -693,37 +696,37 @@ export default function EmployeeListPage() {
                           </span>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-xs font-medium text-[var(--ds-fg)]">
+                      <td className="px-3.5 py-3 text-xs font-medium text-[var(--ds-fg)]">
                         {emp.jabatan || "-"}
                       </td>
-                      <td className="px-6 py-4">
+                      <td className="px-3.5 py-3">
                         {isTrashedView ? (
-                          <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[var(--ds-status-danger-bg)] text-[var(--ds-status-danger-fg)] border border-[var(--ds-status-danger-border)]">
+                          <span className="px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-[var(--ds-status-danger-bg)] text-[var(--ds-status-danger-fg)] border border-[var(--ds-status-danger-border)]">
                             Terhapus
                           </span>
                         ) : emp.status_badge?.state === "scheduled_inactive" ? (
                           <span
                             title={`TMT: ${emp.status_badge.effective_date || "-"}`}
-                            className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)]"
+                            className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)]"
                           >
-                            <span className="w-2 h-2 rounded-full bg-[var(--ds-status-warning-fg)] animate-pulse" />
+                            <span className="w-2 h-2 rounded-full bg-[var(--ds-status-warning-fg)]" />
                             {emp.status_badge.label}
                           </span>
                         ) : !emp.is_active ? (
                           <span
                             title={emp.inactive_effective_date ? `TMT: ${emp.inactive_effective_date}` : undefined}
-                            className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[var(--ds-surface-muted)] text-[var(--ds-fg)] border border-slate-200/80 dark:border-zinc-800"
+                            className="px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-[var(--ds-surface-muted)] text-[var(--ds-fg)] border border-slate-200/80 dark:border-zinc-800"
                           >
                             {emp.status_badge?.label || "Non-Aktif"}
                           </span>
                         ) : (
-                          <span className="px-3 py-1 rounded-full text-xs font-bold uppercase tracking-wider bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border border-[var(--ds-status-success-border)]">
+                          <span className="px-3 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border border-[var(--ds-status-success-border)]">
                             Aktif
                           </span>
                         )}
                       </td>
-                      <td className="px-6 py-4 text-right">
-                        <div className="flex items-center justify-end gap-2">
+                      <td className="px-3.5 py-3 text-right">
+                        <div className="flex items-center justify-end gap-1.5">
                           {isTrashedView ? (
                             canWrite && (
                               <>
@@ -732,7 +735,8 @@ export default function EmployeeListPage() {
                                   disabled={restoringId === emp.id}
                                   onClick={() => handleRestore(emp)}
                                   title="Pulihkan Pegawai"
-                                  className="inline-flex items-center gap-1 px-3 py-2 bg-[var(--ds-status-success-bg)] border border-[var(--ds-status-success-border)] rounded-lg text-[var(--ds-status-success-fg)] text-xs font-bold transition-colors cursor-pointer"
+                                  aria-label="Pulihkan Pegawai"
+                                  className="min-h-11 inline-flex items-center gap-1 px-3 py-2 bg-[var(--ds-status-success-bg)] border border-[var(--ds-status-success-border)] rounded-lg text-[var(--ds-status-success-fg)] text-xs font-bold transition-colors cursor-pointer"
                                 >
                                   <RotateCcw className="w-4 h-4" />
                                   <span>{restoringId === emp.id ? "..." : "Pulihkan"}</span>
@@ -742,7 +746,8 @@ export default function EmployeeListPage() {
                                     type="button"
                                     onClick={() => handleForceDelete(emp)}
                                     title="Hapus Permanen"
-                                    className="inline-flex items-center gap-1 px-3 py-2 bg-[var(--ds-status-danger-bg)] border border-[var(--ds-status-danger-border)] rounded-lg text-[var(--ds-status-danger-fg)] text-xs font-bold transition-colors cursor-pointer"
+                                    aria-label="Hapus Permanen"
+                                    className="min-h-11 inline-flex items-center gap-1 px-3 py-2 bg-[var(--ds-status-danger-bg)] border border-[var(--ds-status-danger-border)] rounded-lg text-[var(--ds-status-danger-fg)] text-xs font-bold transition-colors cursor-pointer"
                                   >
                                     <Trash2 className="w-4 h-4" />
                                     <span>Hapus Permanen</span>
@@ -755,7 +760,8 @@ export default function EmployeeListPage() {
                               <Link
                                 href={`/kepegawaian/employees/${emp.id}`}
                                 title="Lihat Detail Pegawai"
-                                className="p-2 bg-[var(--ds-surface)] hover:bg-[var(--ds-accent-soft)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer"
+                                aria-label={`Lihat Detail ${emp.nama_lengkap}`}
+                                className="min-h-11 min-w-11 inline-flex items-center justify-center bg-[var(--ds-surface)] hover:bg-[var(--ds-accent-soft)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors cursor-pointer"
                               >
                                 <Eye className="w-4 h-4" />
                               </Link>
@@ -764,7 +770,8 @@ export default function EmployeeListPage() {
                                   type="button"
                                   onClick={() => setLifecycleEmployee(emp)}
                                   title="Aktifkan Kembali Pegawai"
-                                  className="inline-flex items-center gap-1 px-3 py-2 bg-[var(--ds-status-success-bg)] border border-[var(--ds-status-success-border)] rounded-lg text-[var(--ds-status-success-fg)] text-xs font-bold transition-colors cursor-pointer"
+                                  aria-label={`Aktifkan Kembali ${emp.nama_lengkap}`}
+                                  className="min-h-11 inline-flex items-center gap-1 px-3 py-2 bg-[var(--ds-status-success-bg)] border border-[var(--ds-status-success-border)] rounded-lg text-[var(--ds-status-success-fg)] text-xs font-bold transition-colors cursor-pointer"
                                 >
                                   <UserCheck className="w-4 h-4" />
                                   <span>Aktifkan</span>
@@ -774,12 +781,13 @@ export default function EmployeeListPage() {
                                 <button
                                   type="button"
                                   title="Kelola Hak Akses"
+                                  aria-label={`Kelola Hak Akses ${emp.nama_lengkap}`}
                                   onClick={(event) => {
                                     accessTriggerRef.current = event.currentTarget;
                                     setSelectedEmployee(emp);
                                     setAccessSheetOpen(true);
                                   }}
-                                  className="p-2 bg-[var(--ds-surface)] hover:bg-[var(--ds-status-warning-bg)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-warning-fg)] transition-colors cursor-pointer"
+                                  className="min-h-11 min-w-11 inline-flex items-center justify-center bg-[var(--ds-surface)] hover:bg-[var(--ds-status-warning-bg)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-warning-fg)] transition-colors cursor-pointer"
                                 >
                                   <UserCog className="w-4 h-4" />
                                 </button>
@@ -789,7 +797,8 @@ export default function EmployeeListPage() {
                                   type="button"
                                   onClick={() => handleSoftDelete(emp)}
                                   title="Hapus Pegawai"
-                                  className="p-2 bg-[var(--ds-surface)] hover:bg-[var(--ds-status-danger-bg)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] transition-colors cursor-pointer"
+                                  aria-label={`Hapus ${emp.nama_lengkap}`}
+                                  className="min-h-11 min-w-11 inline-flex items-center justify-center bg-[var(--ds-surface)] hover:bg-[var(--ds-status-danger-bg)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] transition-colors cursor-pointer"
                                 >
                                   <Trash2 className="w-4 h-4" />
                                 </button>
@@ -808,7 +817,7 @@ export default function EmployeeListPage() {
 
         {/* Pagination Footer */}
         {data && (
-          <div className="px-6 py-4 border-t border-slate-200/70 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4 bg-[var(--ds-surface)]">
+          <div className="px-3.5 py-3 border-t border-slate-200/70 dark:border-zinc-800 flex flex-col sm:flex-row items-center justify-between gap-4 bg-[var(--ds-surface)]">
             <div className="flex flex-wrap items-center gap-3">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold text-[var(--ds-fg-muted)]">Tampilkan:</span>

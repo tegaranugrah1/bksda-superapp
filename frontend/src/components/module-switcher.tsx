@@ -101,7 +101,7 @@ function getActiveModule(pathname: string) {
   return foundModule || moduleDefinitions[0];
 }
 
-export function ModuleSwitcher() {
+export function ModuleSwitcher({ collapsed = false }: { collapsed?: boolean } = {}) {
   const [isOpen, setIsOpen] = useState(false);
   const pathname = usePathname();
   const { user } = useAuth();
@@ -131,24 +131,36 @@ export function ModuleSwitcher() {
       <button
         type="button"
         onClick={() => setIsOpen(!isOpen)}
-        className="w-full flex items-center gap-3 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 transition-all shadow-2xs group cursor-pointer"
+        aria-label={`Modul Aktif: ${activeModule.name}`}
+        aria-expanded={isOpen}
+        title={collapsed ? `Modul Aktif: ${activeModule.name}` : undefined}
+        className={
+          collapsed
+            ? "mx-auto flex items-center justify-center min-h-11 min-w-11 p-1.5 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 transition-all shadow-2xs group cursor-pointer"
+            : "w-full min-h-11 flex items-center gap-3 px-3 py-2 rounded-xl bg-white dark:bg-zinc-900 border border-slate-200/80 dark:border-zinc-800 hover:border-slate-300 dark:hover:border-zinc-700 transition-all shadow-2xs group cursor-pointer"
+        }
       >
         <div
-          className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold shadow-xs group-hover:scale-105 transition-transform ${activeModule.solidColor || activeModule.color}`}
+          className={`w-8 h-8 rounded-lg flex items-center justify-center font-bold shadow-xs group-hover:scale-105 transition-transform shrink-0 ${activeModule.solidColor || activeModule.color}`}
         >
-          <activeModule.icon className="w-4 h-4" />
+          <activeModule.icon aria-hidden="true" className="w-4 h-4" />
         </div>
-        <div className="text-left flex-1 min-w-0">
-          <p className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider leading-none mb-1">
-            Modul Aktif
-          </p>
-          <p className="text-xs font-bold text-slate-900 dark:text-white leading-none truncate">
-            {activeModule.name}
-          </p>
-        </div>
-        <ChevronDown
-          className={`w-4 h-4 text-slate-400 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
-        />
+        {!collapsed && (
+          <>
+            <div className="text-left flex-1 min-w-0">
+              <p className="text-[10px] font-bold text-slate-400 dark:text-zinc-500 uppercase tracking-wider leading-none mb-1">
+                Modul Aktif
+              </p>
+              <p className="text-xs font-bold text-slate-900 dark:text-white leading-none truncate">
+                {activeModule.name}
+              </p>
+            </div>
+            <ChevronDown
+              aria-hidden="true"
+              className={`w-4 h-4 text-slate-400 transition-transform duration-300 ${isOpen ? "rotate-180" : ""}`}
+            />
+          </>
+        )}
       </button>
 
       {isOpen && (

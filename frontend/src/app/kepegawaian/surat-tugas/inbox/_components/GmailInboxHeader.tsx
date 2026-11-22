@@ -66,7 +66,7 @@ export function GmailInboxHeader({
       }
     }}>
       {/* Filter Toolbar ala /kepegawaian/cuti */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-3 shadow-xs">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-3 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-3 shadow-xs">
         {/* Left: Search Input & Advanced Filter Action */}
         <div className="relative flex-1 flex items-center gap-2 max-w-xl">
           <div className="relative flex-1">
@@ -77,13 +77,14 @@ export function GmailInboxHeader({
               value={search}
               onChange={(e) => onSearchChange(e.target.value)}
               placeholder="Cari nomor surat, maksud perjalanan, nama pegawai, atau tujuan..."
-              className="w-full pl-9 pr-8 h-9 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] placeholder-slate-400 dark:placeholder-zinc-500 font-medium transition-colors"
+              className="w-full pl-9 pr-11 min-h-11 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] placeholder-slate-400 dark:placeholder-zinc-500 font-medium transition-colors"
             />
             {search && (
               <button
                 onClick={() => onSearchChange("")}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg-muted)]"
+                className="min-h-11 min-w-11 inline-flex items-center justify-center absolute right-1 top-1/2 -translate-y-1/2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
                 title="Hapus pencarian"
+                aria-label="Hapus pencarian"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -95,7 +96,7 @@ export function GmailInboxHeader({
             aria-expanded={isFilterOpen}
             aria-controls="st-advanced-filters"
             onClick={() => setIsFilterOpen(!isFilterOpen)}
-            className={`flex items-center gap-2 h-9 px-3 rounded-lg border text-xs font-semibold transition-all relative shrink-0 ${
+            className={`flex items-center gap-2 min-h-11 px-3 rounded-lg border text-xs font-semibold transition-all relative shrink-0 ${
               isFilterOpen || hasActiveFilters
                 ? "bg-[var(--ds-accent-soft)] border-[var(--ds-accent-soft-border)] text-[var(--ds-accent-fg)] shadow-xs"
                 : "st-secondary bg-[var(--ds-surface)] border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)]"
@@ -131,11 +132,11 @@ export function GmailInboxHeader({
 
       {/* Advanced Filter Popup Panel */}
       {isFilterOpen && (
-        <div id="st-advanced-filters" className="absolute left-0 right-0 top-full mt-2 z-30 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl shadow-lg p-5 space-y-4 st-panel-enter">
+        <div id="st-advanced-filters" className="absolute left-0 right-0 top-full mt-2 z-30 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl shadow-lg p-5 space-y-4 st-panel-enter">
           <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
-            <h4 className="text-xs font-black uppercase tracking-wider text-[var(--ds-fg-muted)]">
+            <h2 className="text-xs font-black uppercase tracking-wider text-[var(--ds-fg-muted)]">
               Filter Penelusuran Lanjutan
-            </h4>
+            </h2>
             {hasActiveFilters && (
               <button
                 onClick={handleReset}
@@ -213,15 +214,17 @@ export function GmailInboxHeader({
                   type="date"
                   value={localFilters.date_from || ""}
                   onChange={(e) => setLocalFilters({ ...localFilters, date_from: e.target.value })}
-                  className="w-full px-2 py-2 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] text-xs outline-none"
+                  className="w-full min-h-11 px-2 py-2 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] text-xs outline-none focus:border-[var(--ds-accent-fg)]"
                   title="Dari Tanggal"
+                  aria-label="Dari Tanggal"
                 />
                 <input
                   type="date"
                   value={localFilters.date_to || ""}
                   onChange={(e) => setLocalFilters({ ...localFilters, date_to: e.target.value })}
-                  className="w-full px-2 py-2 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] text-xs outline-none"
+                  className="w-full min-h-11 px-2 py-2 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] text-xs outline-none focus:border-[var(--ds-accent-fg)]"
                   title="Sampai Tanggal"
+                  aria-label="Sampai Tanggal"
                 />
               </div>
             </div>
@@ -230,13 +233,13 @@ export function GmailInboxHeader({
           <div className="flex items-center justify-end gap-2 pt-3 border-t border-slate-200/70 dark:border-zinc-800">
             <button
               onClick={() => { setIsFilterOpen(false); filterTrigger.current?.focus(); }}
-              className="st-secondary border border-slate-200/80 dark:border-zinc-800 rounded-lg px-4 py-2 text-xs font-bold text-[var(--ds-fg-muted)]"
+              className="st-secondary min-h-11 border border-slate-200/80 dark:border-zinc-800 rounded-lg px-4 py-2 text-xs font-bold text-[var(--ds-fg-muted)]"
             >
               Batal
             </button>
             <button
               onClick={handleApply}
-              className="px-5 py-2 text-xs font-bold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg shadow-xs transition-colors"
+              className="min-h-11 px-5 py-2 text-xs font-bold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg shadow-xs transition-colors"
             >
               Terapkan Filter
             </button>

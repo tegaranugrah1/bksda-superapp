@@ -201,8 +201,9 @@ export function GmailRowItem({
               e.stopPropagation();
               onClick(letter);
             }}
-            className="p-1 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors"
+            className="min-h-9 min-w-9 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors"
             title="Lihat naskah surat"
+            aria-label="Lihat naskah surat"
           >
             <Eye className="w-4 h-4" />
           </button>
@@ -227,8 +228,9 @@ export function GmailRowItem({
                 e.stopPropagation();
                 onQuickDownload(letter);
               }}
-              className="p-1 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-success-fg)] transition-colors"
+              className="min-h-9 min-w-9 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-success-fg)] transition-colors"
               title="Unduh Dokumen Dasar"
+              aria-label="Unduh Dokumen Dasar"
             >
               <Download className="w-4 h-4" />
             </button>
@@ -240,8 +242,9 @@ export function GmailRowItem({
                 e.stopPropagation();
                 onQuickEdit(letter);
               }}
-              className="p-1 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-warning-fg)] transition-colors"
+              className="min-h-9 min-w-9 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-warning-fg)] transition-colors"
               title="Edit di Builder"
+              aria-label="Edit di Builder"
             >
               <Pencil className="w-4 h-4" />
             </button>
@@ -254,8 +257,9 @@ export function GmailRowItem({
                   e.stopPropagation();
                   onQuickRestore(letter.id);
                 }}
-                className="p-1 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-success-fg)] transition-colors"
+                className="min-h-9 min-w-9 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-success-fg)] transition-colors"
                 title="Pulihkan dokumen"
+                aria-label="Pulihkan dokumen"
               >
                 <Undo2 className="w-4 h-4" />
               </button>
@@ -267,8 +271,9 @@ export function GmailRowItem({
                   e.stopPropagation();
                   onQuickDelete?.(letter.id);
                 }}
-                className="p-1 hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] transition-colors"
+                className="min-h-9 min-w-9 inline-flex items-center justify-center hover:bg-[var(--ds-surface-muted)] rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] transition-colors"
                 title="Pindahkan ke sampah"
+                aria-label="Pindahkan ke sampah"
               >
                 <Trash2 className="w-4 h-4" />
               </button>
@@ -280,8 +285,9 @@ export function GmailRowItem({
                 e.stopPropagation();
                 onQuickForceDelete(letter.id);
               }}
-              className="p-1 hover:bg-[var(--ds-status-danger-bg)] rounded-lg text-[var(--ds-status-danger-fg)] transition-colors cursor-pointer"
+              className="min-h-9 min-w-9 inline-flex items-center justify-center hover:bg-[var(--ds-status-danger-bg)] rounded-lg text-[var(--ds-status-danger-fg)] transition-colors cursor-pointer"
               title="Hapus permanen"
+              aria-label="Hapus permanen"
             >
               <Trash2 className="w-4 h-4" />
             </button>
