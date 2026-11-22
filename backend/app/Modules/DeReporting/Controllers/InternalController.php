@@ -6,7 +6,9 @@ use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\DeReporting\Models\Internal;
 use App\Modules\DeReporting\Requests\StoreInternalRequest;
+use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -78,12 +80,16 @@ class InternalController extends Controller
         }
 
         // 3. Pencarian Cerdas
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($sub) use ($search) {
-                $sub->where('judul_laporan', 'ILIKE', "%{$search}%")
-                    ->orWhere('keterangan', 'ILIKE', "%{$search}%");
-            });
+        if ($request->filled('search') && is_string($request->search)) {
+            $trimmed = mb_substr(trim($request->search), 0, 100);
+            if ($trimmed !== '') {
+                $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $trimmed).'%';
+                $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+                $query->where(function ($sub) use ($pattern, $likeOp) {
+                    $sub->whereRaw("judul_laporan {$likeOp} ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("keterangan {$likeOp} ? ESCAPE '!'", [$pattern]);
+                });
+            }
         }
 
         // Paging 20 item per layar
@@ -184,7 +190,8 @@ class InternalController extends Controller
 
         if ($request->hasFile('file')) {
             $file = $request->file('file');
-            $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
+            $ext = strtolower($file->extension() ?: $file->getClientOriginalExtension() ?: 'bin');
+            $filename = Str::uuid().'.'.$ext;
             $filePath = $file->storeAs('private/dereporting/internals', $filename);
         }
 
@@ -262,13 +269,19 @@ class InternalController extends Controller
             })
             ->update(['read_at' => now()]);
 
-        $safeTitle = preg_replace('/[\/\\\\:*?"<>|\r\n]/', '_', $report->judul_laporan ?: 'Laporan_Internal');
+        $safeTitle = UploadValidationRules::sanitizeFilename($report->judul_laporan ?: 'Laporan_Internal', 'Laporan_Internal');
         $ext = strtolower(pathinfo($report->file_path, PATHINFO_EXTENSION));
-        $mime = $ext === 'pdf' ? 'application/pdf' : (Storage::mimeType($report->file_path) ?: 'application/octet-stream');
+        $detectedMime = $ext === 'pdf' ? 'application/pdf' : (Storage::mimeType($report->file_path) ?: 'application/octet-stream');
+        $inlineAllowed = in_array($detectedMime, ['application/pdf', 'image/jpeg', 'image/png', 'image/webp'], true);
+        $mime = $inlineAllowed ? $detectedMime : 'application/octet-stream';
+        $disposition = $inlineAllowed ? 'inline' : 'attachment';
 
         return Storage::response($report->file_path, "{$safeTitle}.{$ext}", [
             'Content-Type' => $mime,
-            'Content-Disposition' => "inline; filename=\"{$safeTitle}.{$ext}\"",
+            'Content-Disposition' => "{$disposition}; filename=\"{$safeTitle}.{$ext}\"",
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Referrer-Policy' => 'no-referrer',
         ]);
     }
 
@@ -290,10 +303,14 @@ class InternalController extends Controller
             return response()->json(['message' => 'Berkas fisik tidak ditemukan di dalam brankas server.'], 404);
         }
 
-        $safeTitle = preg_replace('/[\/\\\\:*?"<>|\r\n]/', '_', $report->judul_laporan ?: 'Laporan_Internal');
+        $safeTitle = UploadValidationRules::sanitizeFilename($report->judul_laporan ?: 'Laporan_Internal', 'Laporan_Internal');
         $ext = pathinfo($report->file_path, PATHINFO_EXTENSION);
 
-        return Storage::download($report->file_path, "{$safeTitle}.{$ext}");
+        return Storage::download($report->file_path, "{$safeTitle}.{$ext}", [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Referrer-Policy' => 'no-referrer',
+        ]);
     }
 
     /**
@@ -351,28 +368,44 @@ class InternalController extends Controller
      */
     public function candidateRecipients(Request $request)
     {
-        $search = $request->input('search', '');
+        $search = mb_substr(trim((string) $request->input('search', '')), 0, 100);
         $query = User::query()
             ->select(['id', 'name', 'username'])
             ->where('is_active', true)
-            ->with('employee:nip,nama_lengkap,jabatan,satuan_kerja,resor');
+            ->where(function ($q) {
+                $q->whereDoesntHave('employee')
+                    ->orWhereHas('employee', fn ($eq) => $eq->effectiveActive());
+            })
+            ->with([
+                'employee:id,nip,nama_lengkap,jabatan,satuan_kerja,resor,location_id,is_active,inactive_reason,inactive_effective_date',
+                'employee.location:id,name',
+            ]);
 
-        if (! empty($search)) {
-            $query->where(function ($q) use ($search) {
-                $q->where('name', 'ILIKE', "%{$search}%")
-                  ->orWhere('username', 'ILIKE', "%{$search}%");
+        if ($search !== '') {
+            $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ILIKE' : 'LIKE';
+            $escaped = str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $search);
+            $pattern = "%{$escaped}%";
+            $query->where(function ($q) use ($likeOp, $pattern) {
+                $q->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern])
+                  ->orWhereRaw("username {$likeOp} ? ESCAPE '!'", [$pattern]);
             });
         }
 
-        $users = $query->orderBy('name', 'asc')->limit(100)->get()->map(function ($u) {
-            return [
-                'id' => $u->id,
-                'name' => $u->employee?->nama_lengkap ?: $u->name,
-                'nip' => $u->username,
-                'jabatan' => $u->employee?->jabatan ?: 'Staf',
-                'urusan' => $u->employee?->location?->name ?: ($u->employee?->resor ?: $u->employee?->satuan_kerja),
-            ];
-        });
+        $users = $query->orderBy('name', 'asc')
+            ->limit(150)
+            ->get()
+            ->filter(fn ($u) => ! $u->employee || $u->employee->isEffectiveActive())
+            ->take(100)
+            ->values()
+            ->map(function ($u) {
+                return [
+                    'id' => $u->id,
+                    'name' => $u->employee?->nama_lengkap ?: $u->name,
+                    'nip' => $u->username,
+                    'jabatan' => $u->employee?->jabatan ?: 'Staf',
+                    'urusan' => $u->employee?->location?->name ?: ($u->employee?->resor ?: $u->employee?->satuan_kerja),
+                ];
+            });
 
         return response()->json(['data' => $users]);
     }

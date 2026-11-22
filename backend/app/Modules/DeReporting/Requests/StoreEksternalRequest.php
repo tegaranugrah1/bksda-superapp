@@ -20,7 +20,7 @@ class StoreEksternalRequest extends FormRequest
             'email' => ['nullable', 'email', 'max:100'],
             'no_hp' => ['nullable', 'string', 'max:20'],
             'judul_laporan' => ['required', 'string', 'max:255'],
-            'deskripsi' => ['nullable', 'string'],
+            'deskripsi' => ['nullable', 'string', 'max:10000'],
 
             // Masyarakat boleh mengirimkan bukti Foto (jpg, png, jpeg)
             'file' => ['required', 'file', 'max:10240', 'mimes:pdf,doc,docx,xls,xlsx,zip,rar,jpg,png,jpeg', 'extensions:pdf,doc,docx,xls,xlsx,zip,rar,jpg,png,jpeg'],

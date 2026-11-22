@@ -297,6 +297,14 @@ class EmployeeController extends Controller
         }
 
         $validated = $request->validated();
+        if ($currentUser
+            && ($currentUser->username === $oldNip || (int) ($currentUser->employee_id ?? 0) === (int) $employee->id)
+            && array_key_exists('is_active', $validated)
+            && ! $validated['is_active']) {
+            return response()->json([
+                'message' => 'Anda tidak dapat menonaktifkan data pegawai akun Anda sendiri.',
+            ], 403);
+        }
 
         $oldEmail = strtolower(trim((string) $employee->email));
         $newEmail = isset($validated['email']) ? strtolower(trim((string) $validated['email'])) : '';
@@ -381,6 +389,19 @@ class EmployeeController extends Controller
             $resolvedUser = ($newNip !== '' && $newNip !== $oldNip)
                 ? User::where('username', $newNip)->first()
                 : ($targetUser ?: ($newNip !== '' ? User::where('username', $newNip)->first() : null));
+
+            if ($resolvedUser) {
+                if ($oldNip !== '' && $newNip !== '' && $newNip !== $oldNip) {
+                    $resolvedUser->tokens()->delete();
+                }
+
+                if ($freshEmployee && ! $freshEmployee->isEffectiveActive()) {
+                    if ($resolvedUser->is_active) {
+                        $resolvedUser->update(['is_active' => false]);
+                    }
+                    $resolvedUser->tokens()->delete();
+                }
+            }
 
             \App\Support\Security\DriveAccess::syncEmployeePlacement($freshEmployee, $oldPlacement, $resolvedUser);
         });
@@ -579,9 +600,10 @@ class EmployeeController extends Controller
         $request->validate([
             'as_of' => ['nullable', 'date'],
         ]);
+        $isAuth = $request->user() !== null;
         $rawSearch = $request->input('q') ?? $request->input('search') ?? '';
-        $searchTerm = is_string($rawSearch) ? trim($rawSearch) : '';
-        $asOf = ($request->user() && $request->filled('as_of'))
+        $searchTerm = is_string($rawSearch) ? mb_substr(trim($rawSearch), 0, 100) : '';
+        $asOf = ($isAuth && $request->filled('as_of'))
             ? \Illuminate\Support\Carbon::parse($request->input('as_of'))
             : null;
 
@@ -594,9 +616,11 @@ class EmployeeController extends Controller
         if ($searchTerm !== '') {
             $termPattern = '%' . str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $searchTerm) . '%';
             $likeOp = \Illuminate\Support\Facades\DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
-            $query->where(function ($q) use ($termPattern, $likeOp) {
-                $q->whereRaw("nama_lengkap {$likeOp} ? ESCAPE '!'", [$termPattern])
-                    ->orWhereRaw("nip {$likeOp} ? ESCAPE '!'", [$termPattern]);
+            $query->where(function ($q) use ($termPattern, $likeOp, $isAuth) {
+                $q->whereRaw("nama_lengkap {$likeOp} ? ESCAPE '!'", [$termPattern]);
+                if ($isAuth) {
+                    $q->orWhereRaw("nip {$likeOp} ? ESCAPE '!'", [$termPattern]);
+                }
             });
         }
 
@@ -605,8 +629,6 @@ class EmployeeController extends Controller
         $employees = $query->orderBy('nama_lengkap', 'asc')
             ->limit($limit)
             ->get(['id', 'nama_lengkap', 'nip', 'jabatan', 'pangkat_golongan', 'satuan_kerja']);
-
-        $isAuth = $request->user() !== null;
 
         return response()->json([
             'data' => $employees->map(function ($emp) use ($isAuth) {
@@ -1024,7 +1046,7 @@ class EmployeeController extends Controller
 
         // 1. Total & Active Employees + Kategori Breakdown
         $totalEmployees = (clone $baseQuery)->count();
-        $activeEmployees = (clone $baseQuery)->where('is_active', true)->count();
+        $activeEmployees = (clone $baseQuery)->effectiveActive()->count();
         $pnsCount = (clone $baseQuery)->ofJenis('PNS')->count();
         $pppkCount = (clone $baseQuery)->ofJenis('PPPK')->count();
         $mmpCount = (clone $baseQuery)->ofJenis('MMP')->count();

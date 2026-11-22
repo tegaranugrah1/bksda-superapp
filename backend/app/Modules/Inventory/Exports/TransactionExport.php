@@ -3,6 +3,7 @@
 namespace App\Modules\Inventory\Exports;
 
 use App\Modules\Inventory\Models\StockTransaction;
+use App\Support\Security\SpreadsheetSanitizer;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -41,29 +42,18 @@ class TransactionExport implements FromCollection, WithHeadings, WithMapping
         ];
     }
 
-    private function safeCell(mixed $value): string
-    {
-        if ($value === null || $value === '' || $value === '-') {
-            return (string) ($value ?? '-');
-        }
-
-        $str = (string) $value;
-
-        return preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $str) === 1 ? "'{$str}" : $str;
-    }
-
     public function map($trx): array
     {
         return [
             $trx->id,
             $trx->created_at->format('Y-m-d H:i'),
             strtoupper($trx->type),
-            $this->safeCell($trx->office->nama_kantor ?? '-'),
-            $this->safeCell($trx->item->nama_barang ?? '-'),
+            SpreadsheetSanitizer::cell($trx->office->nama_kantor ?? '-'),
+            SpreadsheetSanitizer::cell($trx->item->nama_barang ?? '-'),
             $trx->quantity,
-            $this->safeCell($trx->recipient->nama_lengkap ?? $trx->recipient->nama ?? '-'),
-            $this->safeCell($trx->admin->name ?? '-'),
-            $this->safeCell($trx->keterangan ?? '-'),
+            SpreadsheetSanitizer::cell($trx->recipient->nama_lengkap ?? $trx->recipient->nama ?? '-'),
+            SpreadsheetSanitizer::cell($trx->admin->name ?? '-'),
+            SpreadsheetSanitizer::cell($trx->keterangan ?? '-'),
         ];
     }
 }

@@ -74,7 +74,13 @@ class EmployeeAccessController extends Controller
                 $validated['is_active'] = (bool) $validated['is_active'];
             }
 
-            if (! $employee->isEffectiveActive() && ! empty($validated['is_active'])) {
+            // Try to find user by NIP (trim whitespace for safety)
+            $user = User::where('username', $nip)->first();
+            $effectiveActive = array_key_exists('is_active', $validated)
+                ? (bool) $validated['is_active']
+                : ($user ? (bool) $user->is_active : true);
+
+            if (! $employee->isEffectiveActive() && $effectiveActive) {
                 return response()->json([
                     'error' => 'Unprocessable Entity',
                     'message' => 'Tidak dapat mengaktifkan akun untuk pegawai yang berstatus nonaktif atau telah melewati TMT.',
@@ -109,12 +115,9 @@ class EmployeeAccessController extends Controller
             }
             $validated['role'] = $effectiveRole;
 
-            // Try to find user by NIP (trim whitespace for safety)
-            $user = User::where('username', $nip)->first();
-
             // Prevent self-demotion / lockout
             if ($user && $user->id === $request->user()?->id
-                && ($effectiveRole !== 'super_admin' || ($validated['is_active'] ?? true) === false)) {
+                && ($effectiveRole !== 'super_admin' || $effectiveActive === false)) {
                 return response()->json([
                     'error' => 'Forbidden',
                     'message' => 'Anda tidak dapat menurunkan peran atau menonaktifkan akun Anda sendiri.',
@@ -128,7 +131,7 @@ class EmployeeAccessController extends Controller
                 ], 422);
             }
 
-            [$user, $message] = DB::transaction(function () use ($employee, $user, $nip, $validated, $effectiveRole, $selectedModules, $sanitizedModuleRoles, $request): array {
+            [$user, $message] = DB::transaction(function () use ($employee, $user, $nip, $validated, $effectiveRole, $effectiveActive, $selectedModules, $sanitizedModuleRoles, $request): array {
                 if (! $user) {
                     // Rule 6.1: Hubungkan NIP Pegawai menjadi Username Aplikasi
                     $user = User::create([
@@ -136,7 +139,7 @@ class EmployeeAccessController extends Controller
                         'name' => $employee->nama_lengkap,
                         'password' => $validated['password'],
                         'role' => $effectiveRole,
-                        'is_active' => $validated['is_active'] ?? true,
+                        'is_active' => $effectiveActive,
                         'access_modules' => $selectedModules,
                         'module_roles' => $sanitizedModuleRoles,
                         'permissions' => $validated['permissions'] ?? [],
@@ -168,7 +171,7 @@ class EmployeeAccessController extends Controller
 
                 $updateData = [
                     'role' => $effectiveRole,
-                    'is_active' => $validated['is_active'] ?? $oldActive,
+                    'is_active' => $effectiveActive,
                     'access_modules' => $selectedModules,
                     'module_roles' => $sanitizedModuleRoles,
                     'permissions' => $validated['permissions'] ?? [],

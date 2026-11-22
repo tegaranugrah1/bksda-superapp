@@ -33,7 +33,8 @@ export class GeminiNluService {
    * Parse teks percakapan bebas menjadi Intent & Payload Terstruktur via Gemini AI Pro.
    */
   async parseUserMessage(userMessage: string, senderName: string = 'Rekan Pegawai'): Promise<ParsedIntent> {
-    const trimmed = userMessage.trim();
+    const trimmed = userMessage.trim().slice(0, 2000);
+    const safeSender = senderName.replace(/[\r\n"`]/g, ' ').slice(0, 100) || 'Rekan Pegawai';
 
     // Fast-path: Konfirmasi sederhana "YA" / "BATAL" tanpa perlu panggil LLM
     const upper = trimmed.toUpperCase();
@@ -58,7 +59,7 @@ export class GeminiNluService {
     const todayStr = new Date().toISOString().split('T')[0];
 
     const systemPrompt = `Anda adalah Hermes, Asisten Operasional Cerdas untuk Pegawai Balai Konservasi Sumber Daya Alam (BKSDA) Kalimantan Timur.
-Tanggal hari ini adalah ${todayStr}. Nama pengirim: ${senderName}.
+Tanggal hari ini adalah ${todayStr}. Nama pengirim: ${safeSender}.
 Tugas Anda adalah memahami maksud pesan pegawai dan menghasilkan respon JSON murni sesuai schema berikut:
 {
   "intent": "CEK_CUTI" | "AJUKAN_CUTI" | "STATUS_ST" | "BUAT_ST_DRAFT" | "KONFIRMASI_YA" | "KONFIRMASI_BATAL" | "VERIFIKASI_NIP" | "INFO_UMUM" | "UNKNOWN",
@@ -88,12 +89,14 @@ Kaidah penting:
       try {
         const url = `https://generativelanguage.googleapis.com/v1beta/models/${this.model}:generateContent`;
         const payload = {
+          systemInstruction: {
+            parts: [{ text: systemPrompt }],
+          },
           contents: [
             {
               role: 'user',
               parts: [
-                { text: systemPrompt },
-                { text: `Pesan Pegawai: "${trimmed}"` }
+                { text: `Pesan Pegawai: ${JSON.stringify(trimmed)}` }
               ]
             }
           ],

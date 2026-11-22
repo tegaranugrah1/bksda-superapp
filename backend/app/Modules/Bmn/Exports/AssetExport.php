@@ -3,6 +3,7 @@
 namespace App\Modules\Bmn\Exports;
 
 use App\Modules\Bmn\Models\Asset;
+use App\Support\Security\SpreadsheetSanitizer;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -77,7 +78,7 @@ class AssetExport implements FromCollection, WithHeadings, WithMapping
             $row[] = $asset->nup_lama;
         }
 
-        return $this->sanitizeRow(array_merge($row, [
+        return SpreadsheetSanitizer::row(array_merge($row, [
             $asset->nama_barang,
             $asset->status_bmn,
             $asset->merk,
@@ -152,15 +153,5 @@ class AssetExport implements FromCollection, WithHeadings, WithMapping
             $asset->status_pmk,
             $asset->foto_geotag_url,
         ]));
-    }
-
-    private function sanitizeRow(array $row): array
-    {
-        return array_map(function ($val) {
-            if (is_string($val) && $val !== '-' && preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $val)) {
-                return "'" . $val;
-            }
-            return $val;
-        }, $row);
     }
 }

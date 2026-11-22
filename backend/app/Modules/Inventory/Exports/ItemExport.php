@@ -3,6 +3,7 @@
 namespace App\Modules\Inventory\Exports;
 
 use App\Modules\Inventory\Models\Item;
+use App\Support\Security\SpreadsheetSanitizer;
 use Illuminate\Support\Collection;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -32,17 +33,6 @@ class ItemExport implements FromCollection, WithHeadings, WithMapping
         ];
     }
 
-    private function safeCell(mixed $value): string
-    {
-        if ($value === null || $value === '' || $value === '-') {
-            return (string) ($value ?? '-');
-        }
-
-        $str = (string) $value;
-
-        return preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $str) === 1 ? "'{$str}" : $str;
-    }
-
     public function map($item): array
     {
         $currentStock = $item->stocks->sum('quantity');
@@ -53,10 +43,10 @@ class ItemExport implements FromCollection, WithHeadings, WithMapping
 
         return [
             $item->id,
-            $this->safeCell($item->category->nama_kategori ?? '-'),
-            $this->safeCell($item->kode_barang),
-            $this->safeCell($item->nama_barang),
-            $this->safeCell($item->satuan),
+            SpreadsheetSanitizer::cell($item->category->nama_kategori ?? '-'),
+            SpreadsheetSanitizer::cell($item->kode_barang),
+            SpreadsheetSanitizer::cell($item->nama_barang),
+            SpreadsheetSanitizer::cell($item->satuan),
             $currentStock,
             $item->min_stock,
             $status,

@@ -131,7 +131,7 @@ class ImportReviewController extends Controller
     public function toggleSelection(Request $request): JsonResponse
     {
         $request->validate([
-            'ids' => 'required|array|min:1',
+            'ids' => 'required|array|min:1|max:500',
             'ids.*' => 'string',
             'selected' => 'required|boolean',
             'kode_barang' => 'nullable|string|max:255',
@@ -569,7 +569,17 @@ class ImportReviewController extends Controller
         } catch (\Illuminate\Database\Eloquent\ModelNotFoundException $e) {
             throw $e;
         } catch (Exception $e) {
-            return response()->json(['error' => 'Gagal menyetujui import: ' . $e->getMessage()], 422);
+            Log::warning('BMN import review approve failed.', [
+                'batch_id' => $batchId,
+                'user_id' => $request->user()?->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'error' => config('app.debug')
+                    ? 'Gagal menyetujui import: ' . $e->getMessage()
+                    : 'Gagal menyetujui import. Silakan periksa data staging.',
+            ], 422);
         }
     }
 
@@ -593,9 +603,10 @@ class ImportReviewController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $perPage = max(1, min($request->integer('per_page', 10), 100));
         $batches = ImportBatch::with('uploader:id,name')
             ->latest()
-            ->paginate($request->integer('per_page', 10));
+            ->paginate($perPage);
 
         return response()->json($batches);
     }

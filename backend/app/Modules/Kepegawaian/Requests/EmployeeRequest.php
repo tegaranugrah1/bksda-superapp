@@ -133,7 +133,7 @@ class EmployeeRequest extends FormRequest
                     if ($clean === '' || $clean === $oldNip) {
                         return;
                     }
-                    if (User::where('username', $clean)->exists()) {
+                    if (User::withTrashed()->where('username', $clean)->exists()) {
                         $fail('NIP / kode tersebut sudah digunakan oleh akun pengguna lain di sistem.');
                     }
                 },

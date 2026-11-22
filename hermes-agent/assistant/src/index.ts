@@ -247,7 +247,7 @@ app.get('/qr', requireOperator, (req: Request, res: Response) => {
           return;
         }
 
-        if (typeof data.base64 === 'string' && data.base64.startsWith('data:image/')) {
+        if (typeof data.base64 === 'string' && /^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(data.base64)) {
           img.src = data.base64;
           loader.style.display = 'none';
           status.innerText = 'Kode QR aktif. Memperbarui otomatis tiap 12 detik.';
@@ -318,7 +318,7 @@ app.post('/webhook/st-published', requireServiceKey('SUPERAPP_INTERNAL_KEY', 'X-
   const payload = req.body;
   res.status(200).json({ status: 'processing' });
 
-  const personil = payload?.personil || [];
+  const personil = Array.isArray(payload?.personil) ? payload.personil.slice(0, 200) : [];
   const noSurat = payload?.nomor_surat || '-';
   const maksud = payload?.maksud_tujuan || '-';
   const tujuan = payload?.tempat_tujuan || '-';
@@ -328,7 +328,7 @@ app.post('/webhook/st-published', requireServiceKey('SUPERAPP_INTERNAL_KEY', 'X-
   console.log(`[Webhook ST] Menyiarkan ST ${noSurat} ke ${personil.length} personil bertugas...`);
 
   for (const p of personil) {
-    if (!p.telepon) {
+    if (!p || typeof p.telepon !== 'string' || p.telepon.trim() === '') {
       continue;
     }
 

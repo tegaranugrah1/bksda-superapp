@@ -3,6 +3,7 @@
 namespace App\Modules\Surat\Exports;
 
 use App\Modules\Surat\Models\SuratMasuk;
+use App\Support\Security\SpreadsheetSanitizer;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -71,27 +72,16 @@ class SuratMasukExport implements FromCollection, WithHeadings, WithMapping, Sho
         ];
     }
 
-    private function safeCell(mixed $value): string
-    {
-        if ($value === null || $value === '' || $value === '-') {
-            return (string) ($value ?? '-');
-        }
-
-        $str = (string) $value;
-
-        return preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $str) === 1 ? "'{$str}" : $str;
-    }
-
     public function map($row): array
     {
         return [
-            $this->safeCell($row->no_agenda ?? '-'),
+            SpreadsheetSanitizer::cell($row->no_agenda ?? '-'),
             $row->tanggal_agenda ? $row->tanggal_agenda->format('d/m/Y') : '-',
-            $this->safeCell($row->no_surat ?? '-'),
+            SpreadsheetSanitizer::cell($row->no_surat ?? '-'),
             $row->tanggal_surat ? $row->tanggal_surat->format('d/m/Y') : '-',
-            $this->safeCell($row->asal_surat ?? '-'),
-            $this->safeCell($row->lampiran ?? '-'),
-            $this->safeCell($row->isi_ringkas ?? '-'),
+            SpreadsheetSanitizer::cell($row->asal_surat ?? '-'),
+            SpreadsheetSanitizer::cell($row->lampiran ?? '-'),
+            SpreadsheetSanitizer::cell($row->isi_ringkas ?? '-'),
         ];
     }
 

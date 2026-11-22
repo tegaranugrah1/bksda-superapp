@@ -3,6 +3,7 @@
 namespace App\Modules\Bmn\Exports;
 
 use App\Modules\Bmn\Models\AssetMaintenance;
+use App\Support\Security\SpreadsheetSanitizer;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\WithHeadings;
 use Maatwebsite\Excel\Concerns\WithMapping;
@@ -30,7 +31,7 @@ class MaintenanceExport implements FromCollection, WithHeadings, WithMapping
 
     public function map($m): array
     {
-        return $this->sanitizeRow([
+        return SpreadsheetSanitizer::row([
             $m->id,
             $m->asset?->kode_barang ?? '-',
             $m->asset?->nama_barang ?? '-',
@@ -40,15 +41,5 @@ class MaintenanceExport implements FromCollection, WithHeadings, WithMapping
             $m->vendor ?? '-',
             $m->keterangan ?? '-',
         ]);
-    }
-
-    private function sanitizeRow(array $row): array
-    {
-        return array_map(function ($val) {
-            if (is_string($val) && $val !== '-' && preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $val)) {
-                return "'" . $val;
-            }
-            return $val;
-        }, $row);
     }
 }

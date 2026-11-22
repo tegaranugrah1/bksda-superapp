@@ -16,6 +16,11 @@ if [ -z "$BRANCH_NAME" ] || [ -z "$COMMIT_MSG" ]; then
     exit 1
 fi
 
+if ! [[ "$BRANCH_NAME" =~ ^[a-zA-Z0-9][a-zA-Z0-9._/-]{0,100}$ ]] || [[ "$BRANCH_NAME" == *".."* ]]; then
+    echo "Nama branch tidak valid: $BRANCH_NAME"
+    exit 1
+fi
+
 echo "============================================================"
 echo " [Hermes Coding Agent] Memulai Pipeline Eksekusi Tugas"
 echo " Target Workspace: $WORKSPACE"
@@ -27,7 +32,7 @@ cd "$WORKSPACE"
 # 1. Pastikan repository bersih dan tersinkronisasi
 echo "[1/5] Sinkronisasi branch upstream..."
 git checkout development || git checkout main
-git pull origin $(git branch --show-current)
+git pull origin "$(git branch --show-current)"
 
 # 2. Checkout atau buat branch baru
 echo "[2/5] Checkout branch tugas: $BRANCH_NAME..."
@@ -46,7 +51,7 @@ npm run build
 # 5. Jika kedua pengujian 100% lulus, lakukan Git Push dan buka PR
 echo "[5/5] Seluruh tes 100% HIJAU. Menerbitkan commit dan membuka GitHub PR..."
 cd "$WORKSPACE"
-git add .
+git add -u
 git commit -m "$COMMIT_MSG" || echo "Tidak ada perubahan berkas baru."
 git push origin "$BRANCH_NAME"
 

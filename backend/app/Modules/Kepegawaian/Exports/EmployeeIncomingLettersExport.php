@@ -3,6 +3,7 @@
 namespace App\Modules\Kepegawaian\Exports;
 
 use App\Modules\Kepegawaian\Models\EmployeeIncomingLetter;
+use App\Support\Security\SpreadsheetSanitizer;
 use Maatwebsite\Excel\Concerns\FromCollection;
 use Maatwebsite\Excel\Concerns\ShouldAutoSize;
 use Maatwebsite\Excel\Concerns\WithHeadings;
@@ -33,27 +34,18 @@ class EmployeeIncomingLettersExport implements FromCollection, WithHeadings, Wit
     public function map($row): array
     {
         return [
-            $this->safeCell($row->no_agenda ?: '-'),
+            SpreadsheetSanitizer::cell($row->no_agenda ?: '-'),
             $row->tanggal_diterima?->format('d/m/Y') ?: '-',
             $row->tanggal_surat?->format('d/m/Y') ?: '-',
-            $this->safeCell($row->no_surat_masuk ?: '-'),
-            $this->safeCell($row->kategori),
-            $this->safeCell($row->asal_surat),
-            $this->safeCell($row->perihal ?: '-'),
-            $this->safeCell($row->catatan ?: '-'),
-            $this->safeCell($row->no_surat_balasan ?: '-'),
+            SpreadsheetSanitizer::cell($row->no_surat_masuk ?: '-'),
+            SpreadsheetSanitizer::cell($row->kategori),
+            SpreadsheetSanitizer::cell($row->asal_surat),
+            SpreadsheetSanitizer::cell($row->perihal ?: '-'),
+            SpreadsheetSanitizer::cell($row->catatan ?: '-'),
+            SpreadsheetSanitizer::cell($row->no_surat_balasan ?: '-'),
             $row->tanggal_surat_balasan?->format('d/m/Y') ?: '-',
-            $this->safeCell($row->attachments->pluck('original_name')->implode(', ') ?: '-'),
+            SpreadsheetSanitizer::cell($row->attachments->pluck('original_name')->implode(', ') ?: '-'),
         ];
-    }
-
-    private function safeCell(?string $value): string
-    {
-        if ($value === null || $value === '' || $value === '-') {
-            return $value ?? '-';
-        }
-
-        return preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $value) === 1 ? "'{$value}" : $value;
     }
 
     public function styles(Worksheet $sheet): array

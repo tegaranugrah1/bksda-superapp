@@ -5,7 +5,9 @@ namespace App\Modules\DeReporting\Controllers;
 use App\Http\Controllers\Controller;
 use App\Modules\DeReporting\Models\Ekternal;
 use App\Modules\DeReporting\Requests\StoreEksternalRequest;
+use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -29,13 +31,17 @@ class EksternalController extends Controller
         $query = Ekternal::latest();
 
         // Fitur Pencarian Cerdas untuk Operator
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('judul_laporan', 'LIKE', "%{$search}%")
-                    ->orWhere('nama_pelapor', 'LIKE', "%{$search}%")
-                    ->orWhere('instansi', 'LIKE', "%{$search}%");
-            });
+        if ($request->filled('search') && is_string($request->search)) {
+            $trimmed = mb_substr(trim($request->search), 0, 100);
+            if ($trimmed !== '') {
+                $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $trimmed).'%';
+                $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+                $query->where(function ($q) use ($pattern, $likeOp) {
+                    $q->whereRaw("judul_laporan {$likeOp} ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("nama_pelapor {$likeOp} ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("instansi {$likeOp} ? ESCAPE '!'", [$pattern]);
+                });
+            }
         }
 
         // Filter Berdasarkan Status (Cari yang 'Menunggu Tinjauan')
@@ -44,7 +50,7 @@ class EksternalController extends Controller
         }
 
         if ($request->boolean('all') || $request->get('paginate') === 'false') {
-            return response()->json(['data' => $query->get()]);
+            return response()->json(['data' => $query->limit(500)->get()]);
         }
 
         return response()->json($query->paginate(20));
@@ -73,7 +79,8 @@ class EksternalController extends Controller
         if ($request->hasFile('file')) {
             $file = $request->file('file');
             // Menghancurkan nama asli (Mencegah serangan skrip .php.pdf)
-            $filename = Str::uuid().'.'.$file->getClientOriginalExtension();
+            $ext = strtolower($file->extension() ?: $file->getClientOriginalExtension() ?: 'bin');
+            $filename = Str::uuid().'.'.$ext;
             // Mengarantina file di dalam Brankas Isolasi Publik
             $filePath = $file->storeAs('private/dereporting/eksternals', $filename);
         }
@@ -133,10 +140,14 @@ class EksternalController extends Controller
             return response()->json(['message' => 'Berkas laporan gagal ditemukan di karantina.'], 404);
         }
 
-        $safeTitle = preg_replace('/[\/\\\\:*?"<>|\r\n]/', '_', $report->judul_laporan ?: 'Laporan');
+        $safeTitle = UploadValidationRules::sanitizeFilename($report->judul_laporan ?: 'Laporan', 'Laporan');
         $ext = pathinfo($report->file_path, PATHINFO_EXTENSION);
 
-        return Storage::download($report->file_path, "{$safeTitle}_Pelapor_Eksternal.{$ext}");
+        return Storage::download($report->file_path, "{$safeTitle}_Pelapor_Eksternal.{$ext}", [
+            'X-Content-Type-Options' => 'nosniff',
+            'Cache-Control' => 'private, no-store, max-age=0',
+            'Referrer-Policy' => 'no-referrer',
+        ]);
     }
 
     /**

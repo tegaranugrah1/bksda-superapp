@@ -49,8 +49,8 @@ class AuctionBatchController extends Controller
             $query->where('status', $request->status);
         }
 
-        if ($request->filled('search')) {
-            $search = addcslashes(trim((string) $request->search), '%_');
+        if ($request->filled('search') && is_string($request->search)) {
+            $search = addcslashes(mb_substr(trim($request->search), 0, 100), '%_\\');
             $query->where(function ($q) use ($search) {
                 $q->where('name', 'LIKE', "%{$search}%")
                   ->orWhere('batch_number', 'LIKE', "%{$search}%");

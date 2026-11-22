@@ -2,6 +2,7 @@
 
 namespace App\Modules\Kepegawaian\Services;
 
+use App\Support\Security\SpreadsheetSanitizer;
 use Carbon\Carbon;
 use PhpOffice\PhpSpreadsheet\Cell\Coordinate;
 use PhpOffice\PhpSpreadsheet\Spreadsheet;
@@ -228,7 +229,7 @@ class MealAllowanceExcelExport
         foreach ($items as $idx => $item) {
             $no = $idx + 1;
             $sheet->setCellValue("A{$row}", $no);
-            $sheet->setCellValue("B{$row}", $this->safeCell(strtoupper((string) ($item['nama_lengkap'] ?? ''))));
+            $sheet->setCellValue("B{$row}", SpreadsheetSanitizer::cell(strtoupper((string) ($item['nama_lengkap'] ?? ''))));
 
             $dailyMatrix = $item['daily_matrix'] ?? [];
 
@@ -248,7 +249,7 @@ class MealAllowanceExcelExport
                     $color = ($currDate->isSunday() || $isHoliday) ? 'FFFEE2E2' : 'FFE2E8F0';
                     $sheet->getStyle("{$colLetter}{$row}")->getFill()->setFillType(Fill::FILL_SOLID)->getStartColor()->setARGB($color);
                 } else {
-                    $sheet->setCellValue("{$colLetter}{$row}", $this->safeCell($status));
+                    $sheet->setCellValue("{$colLetter}{$row}", SpreadsheetSanitizer::cell($status));
                 }
             }
 
@@ -304,17 +305,17 @@ class MealAllowanceExcelExport
         // Tanda Tangan KIRI: Mengetahui Kepala Balai
         $sheet->setCellValue("C{$legendStartRow}", "Mengetahui :");
         $sheet->setCellValue("C" . ($legendStartRow + 1), 'Kepala Balai,');
-        $sheet->setCellValue("C" . ($legendStartRow + 5), $this->safeCell($kepalaBalaiNama));
-        $sheet->setCellValue("C" . ($legendStartRow + 6), $this->safeCell("NIP. {$kepalaBalaiNip}"));
+        $sheet->setCellValue("C" . ($legendStartRow + 5), SpreadsheetSanitizer::cell($kepalaBalaiNama));
+        $sheet->setCellValue("C" . ($legendStartRow + 6), SpreadsheetSanitizer::cell("NIP. {$kepalaBalaiNip}"));
         $sheet->getStyle("C" . ($legendStartRow + 5))->getFont()->setBold(true)->setUnderline(true);
         $sheet->getStyle("C{$legendStartRow}:C" . ($legendStartRow + 6))->getFont()->setSize(9);
 
         // Tanda Tangan KANAN: Kasubbag TU
         $sigCol = $hadirCol;
         $sheet->setCellValue("{$sigCol}{$legendStartRow}", "Samarinda,    {$this->namaBulanIndo($carbonPeriod->month)} {$tahun}");
-        $sheet->setCellValue("{$sigCol}" . ($legendStartRow + 1), $this->safeCell($kasubbagJabatan) . ',');
-        $sheet->setCellValue("{$sigCol}" . ($legendStartRow + 5), $this->safeCell($kasubbagNama));
-        $sheet->setCellValue("{$sigCol}" . ($legendStartRow + 6), $this->safeCell("NIP. {$kasubbagNip}"));
+        $sheet->setCellValue("{$sigCol}" . ($legendStartRow + 1), SpreadsheetSanitizer::cell($kasubbagJabatan) . ',');
+        $sheet->setCellValue("{$sigCol}" . ($legendStartRow + 5), SpreadsheetSanitizer::cell($kasubbagNama));
+        $sheet->setCellValue("{$sigCol}" . ($legendStartRow + 6), SpreadsheetSanitizer::cell("NIP. {$kasubbagNip}"));
 
         $sheet->getStyle("{$sigCol}" . ($legendStartRow + 5))->getFont()->setBold(true)->setUnderline(true);
         $sheet->getStyle("{$sigCol}{$legendStartRow}:{$sigCol}" . ($legendStartRow + 6))->getFont()->setSize(9);
@@ -338,7 +339,7 @@ class MealAllowanceExcelExport
         $sheet->getPageSetup()->setFitToHeight(0);
 
         // Judul Sheet Nominatif
-        $sheet->setCellValue('A1', $this->safeCell('DAFTAR NOMINATIF PEMBAYARAN UANG MAKAN PEGAWAI (' . $bankTitle . ')'));
+        $sheet->setCellValue('A1', SpreadsheetSanitizer::cell('DAFTAR NOMINATIF PEMBAYARAN UANG MAKAN PEGAWAI (' . $bankTitle . ')'));
         $sheet->setCellValue('A2', 'BALAI KONSERVASI SUMBER DAYA ALAM KALIMANTAN TIMUR');
         $sheet->setCellValue('A3', "PERIODE : {$namaBulanUpper} {$tahun}");
         $sheet->getStyle('A1:A3')->getFont()->setBold(true)->setSize(11);
@@ -382,9 +383,9 @@ class MealAllowanceExcelExport
         $nomRow = 6;
         foreach ($items as $idx => $item) {
             $sheet->setCellValue("A{$nomRow}", $idx + 1);
-            $sheet->setCellValue("B{$nomRow}", $this->safeCell((string) ($item['nama_lengkap'] ?? '')));
+            $sheet->setCellValue("B{$nomRow}", SpreadsheetSanitizer::cell((string) ($item['nama_lengkap'] ?? '')));
             $sheet->setCellValueExplicit("C{$nomRow}", (string) ($item['nip'] ?? ''), \PhpOffice\PhpSpreadsheet\Cell\DataType::TYPE_STRING);
-            $sheet->setCellValue("D{$nomRow}", $this->safeCell((string) ($item['golongan'] ?? '')));
+            $sheet->setCellValue("D{$nomRow}", SpreadsheetSanitizer::cell((string) ($item['golongan'] ?? '')));
             $sheet->setCellValue("E{$nomRow}", (int) ($item['jml_hadir'] ?? 0));
             $sheet->setCellValue("F{$nomRow}", (float) ($item['tarif_harian'] ?? 0));
             $sheet->setCellValue("G{$nomRow}", "=E{$nomRow}*F{$nomRow}");
@@ -429,21 +430,12 @@ class MealAllowanceExcelExport
         // Tanda Tangan di Sheet Nominatif
         $sigRow2 = $nomRow + 3;
         $sheet->setCellValue("I{$sigRow2}", "Samarinda,    {$this->namaBulanIndo($carbonPeriod->month)} {$tahun}");
-        $sheet->setCellValue("I" . ($sigRow2 + 1), $this->safeCell($kasubbagJabatan) . ',');
-        $sheet->setCellValue("I" . ($sigRow2 + 5), $this->safeCell($kasubbagNama));
-        $sheet->setCellValue("I" . ($sigRow2 + 6), $this->safeCell("NIP. {$kasubbagNip}"));
+        $sheet->setCellValue("I" . ($sigRow2 + 1), SpreadsheetSanitizer::cell($kasubbagJabatan) . ',');
+        $sheet->setCellValue("I" . ($sigRow2 + 5), SpreadsheetSanitizer::cell($kasubbagNama));
+        $sheet->setCellValue("I" . ($sigRow2 + 6), SpreadsheetSanitizer::cell("NIP. {$kasubbagNip}"));
 
         $sheet->getStyle("I" . ($sigRow2 + 5))->getFont()->setBold(true)->setUnderline(true);
         $sheet->getStyle("I{$sigRow2}:I" . ($sigRow2 + 6))->getFont()->setSize(9);
-    }
-
-    private function safeCell(?string $value): string
-    {
-        if ($value === null || $value === '' || $value === '-') {
-            return $value ?? '-';
-        }
-
-        return preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $value) === 1 ? "'{$value}" : $value;
     }
 
     protected function namaBulanIndo(int $m): string

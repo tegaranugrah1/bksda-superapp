@@ -80,7 +80,7 @@ export class SuperAppClient {
 
   async getLeaveBalance(nip: string): Promise<{ success: boolean; data?: LeaveBalanceData; message?: string }> {
     try {
-      const res = await this.api.get(`/employees/${nip}/leaves`);
+      const res = await this.api.get(`/employees/${encodeURIComponent(nip)}/leaves`);
       return { success: true, data: res.data.data };
     } catch (err: any) {
       return { success: false, message: err.response?.data?.message || err.message };
@@ -98,7 +98,7 @@ export class SuperAppClient {
 
   async getActiveSuratTugas(nip: string): Promise<{ success: boolean; data?: any; message?: string }> {
     try {
-      const res = await this.api.get(`/employees/${nip}/surat-tugas/active`);
+      const res = await this.api.get(`/employees/${encodeURIComponent(nip)}/surat-tugas/active`);
       return { success: true, data: res.data.data };
     } catch (err: any) {
       return { success: false, message: err.response?.data?.message || err.message };

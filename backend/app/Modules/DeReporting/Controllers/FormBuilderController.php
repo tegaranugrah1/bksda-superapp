@@ -6,10 +6,14 @@ use App\Http\Controllers\Controller;
 use App\Modules\DeReporting\Models\DynamicForm;
 use App\Modules\DeReporting\Models\DynamicFormResponse;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\SpreadsheetSanitizer;
+use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Illuminate\Validation\Rule;
 use Symfony\Component\HttpFoundation\StreamedResponse;
 
 class FormBuilderController extends Controller
@@ -20,18 +24,27 @@ class FormBuilderController extends Controller
      */
     public function index(Request $request): JsonResponse
     {
+        $user = $request->user();
         $query = DynamicForm::withCount('responses')->latest();
 
-        if ($request->filled('search')) {
-            $search = $request->search;
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'LIKE', "%{$search}%")
-                    ->orWhere('description', 'LIKE', "%{$search}%");
-            });
+        if ($user && ! $user->isAdminFor('dereporting')) {
+            $query->where(fn ($q) => $q->where('is_active', true)->orWhere('created_by', $user->id));
+        }
+
+        if ($request->filled('search') && is_string($request->search)) {
+            $trimmed = mb_substr(trim($request->search), 0, 100);
+            if ($trimmed !== '') {
+                $pattern = '%'.str_replace(['!', '%', '_'], ['!!', '!%', '!_'], $trimmed).'%';
+                $likeOp = DB::connection()->getDriverName() === 'pgsql' ? 'ilike' : 'like';
+                $query->where(function ($q) use ($pattern, $likeOp) {
+                    $q->whereRaw("title {$likeOp} ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("description {$likeOp} ? ESCAPE '!'", [$pattern]);
+                });
+            }
         }
 
         if ($request->boolean('all') || $request->get('paginate') === 'false') {
-            return response()->json(['data' => $query->get()]);
+            return response()->json(['data' => $query->limit(200)->get()]);
         }
 
         return response()->json($query->paginate(20));
@@ -119,9 +132,13 @@ class FormBuilderController extends Controller
      * GET /api/dereporting/forms/{id}
      * Detail formulir dinamis
      */
-    public function show(string $id): JsonResponse
+    public function show(Request $request, string $id): JsonResponse
     {
         $form = DynamicForm::with(['driveFolder'])->withCount('responses')->findOrFail($id);
+        $user = $request->user();
+        if (! $form->is_active && (! $user || (! $user->isAdminFor('dereporting') && (int) $form->created_by !== (int) $user->id))) {
+            return response()->json(['message' => 'Anda tidak memiliki hak untuk melihat formulir non-aktif ini.'], 403);
+        }
 
         return response()->json(['data' => $form]);
     }
@@ -140,7 +157,7 @@ class FormBuilderController extends Controller
 
         $request->validate([
             'title' => 'sometimes|required|string|max:255',
-            'slug' => "sometimes|required|string|max:255|unique:dr_forms,slug,{$id}",
+            'slug' => ['sometimes', 'required', 'string', 'max:255', Rule::unique('dr_forms', 'slug')->ignore($form->id)],
             'description' => 'nullable|string',
             'fields' => 'nullable|array',
             'is_active' => 'nullable|boolean',
@@ -278,10 +295,11 @@ class FormBuilderController extends Controller
         $responses = DynamicFormResponse::where('form_id', $form->id)->oldest()->get();
         $fields = $form->fields ?? [];
 
-        $cleanSlug = preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', (string) $form->slug) ?: 'form';
+        $cleanSlug = UploadValidationRules::sanitizeFilename((string) $form->slug, 'form');
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
             'Content-Disposition' => "attachment; filename=\"{$cleanSlug}_tanggapan.csv\"",
+            'X-Content-Type-Options' => 'nosniff',
             'Pragma' => 'no-cache',
             'Cache-Control' => 'must-revalidate, post-check=0, pre-check=0',
             'Expires' => '0',
@@ -292,16 +310,10 @@ class FormBuilderController extends Controller
             // Menulis UTF-8 BOM agar Microsoft Excel membaca karakter dengan benar
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
 
-            $safeCell = static function (mixed $value): string {
-                $str = (string) $value;
-
-                return preg_match('/^(?:[\s\x00-\x1F]*[=+\-@]|[\t\r])/', $str) === 1 ? "'" . $str : $str;
-            };
-
             // Header kolom
             $headerRow = ['No', 'Tanggal Masuk', 'Alamat IP'];
             foreach ($fields as $field) {
-                $headerRow[] = $safeCell($field['label'] ?? 'Pertanyaan');
+                $headerRow[] = SpreadsheetSanitizer::cell($field['label'] ?? 'Pertanyaan', '');
             }
             $headerRow[] = 'Link Folder Drive';
             fputcsv($handle, $headerRow);
@@ -339,7 +351,7 @@ class FormBuilderController extends Controller
                             if (! empty($gps['address_hint'])) {
                                 $locStr .= " ({$gps['address_hint']})";
                             }
-                            $row[] = $safeCell($locStr);
+                            $row[] = SpreadsheetSanitizer::cell($locStr, '');
                         } else {
                             $row[] = '-';
                         }
@@ -347,7 +359,7 @@ class FormBuilderController extends Controller
                         $val = $answers[$fieldId] ?? '-';
                         $valStr = is_array($val) ? implode(', ', $val) : (string) $val;
                         // Neutralize CSV Formula Injection (CWE-1236)
-                        $row[] = $safeCell($valStr);
+                        $row[] = SpreadsheetSanitizer::cell($valStr, '');
                     }
                 }
 
@@ -418,17 +430,19 @@ class FormBuilderController extends Controller
             ], 404);
         }
 
+        $isClosed = $form->isClosed();
+
         return response()->json([
             'data' => [
                 'id' => $form->id,
                 'title' => $form->title,
                 'slug' => $form->slug,
                 'description' => $form->description,
-                'fields' => $form->fields,
+                'fields' => $isClosed ? [] : $form->fields,
                 'is_active' => (bool) $form->is_active,
                 'closed_at' => $form->closed_at?->toIso8601String(),
                 'closed_message' => $form->closed_message,
-                'is_closed' => $form->isClosed(),
+                'is_closed' => $isClosed,
             ],
         ]);
     }
@@ -457,6 +471,193 @@ class FormBuilderController extends Controller
         $answers = [];
         $filePaths = [];
         $savedDriveFiles = [];
+        $pendingFiles = [];
+
+        $allowedMimeByExt = [
+            'pdf' => ['application/pdf', 'application/x-pdf'],
+            'doc' => ['application/msword', 'application/x-ole-storage', 'application/octet-stream'],
+            'docx' => ['application/vnd.openxmlformats-officedocument.wordprocessingml.document', 'application/zip'],
+            'xls' => ['application/vnd.ms-excel', 'application/x-ole-storage', 'application/octet-stream'],
+            'xlsx' => ['application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', 'application/zip'],
+            'csv' => ['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel'],
+            'zip' => ['application/zip', 'application/x-zip-compressed'],
+            'rar' => ['application/x-rar-compressed', 'application/vnd.rar', 'application/x-rar', 'application/octet-stream'],
+            'jpg' => ['image/jpeg'],
+            'jpeg' => ['image/jpeg'],
+            'png' => ['image/png'],
+            'webp' => ['image/webp'],
+        ];
+
+        $dangerousMimes = [
+            'text/html', 'application/xhtml+xml', 'image/svg+xml',
+            'text/xml', 'application/xml', 'text/javascript', 'application/javascript',
+            'text/x-php', 'application/x-php', 'application/x-httpd-php',
+            'application/x-msdownload', 'application/x-sh', 'application/x-bat',
+            'application/x-executable',
+        ];
+
+        // Phase 1: Validasi seluruh input dan berkas terlebih dahulu sebelum menulis ke S3/DB
+        foreach ($fields as $field) {
+            $fId = $field['id'] ?? null;
+            if (! $fId) {
+                continue;
+            }
+
+            $fType = $field['type'] ?? 'text';
+            $isRequired = ! empty($field['required']);
+            $fLabel = $field['label'] ?? 'Bidang isian';
+
+            if ($fType === 'file') {
+                $maxFiles = isset($field['max_files']) ? (int) $field['max_files'] : 5;
+                if ($maxFiles < 1) {
+                    $maxFiles = 1;
+                }
+                if ($maxFiles > 5) {
+                    $maxFiles = 5;
+                }
+
+                if ($request->hasFile($fId)) {
+                    $uploaded = $request->file($fId);
+                    $fileList = is_array($uploaded) ? $uploaded : [$uploaded];
+
+                    if (count($fileList) > $maxFiles) {
+                        return response()->json([
+                            'message' => "Maksimal {$maxFiles} berkas yang dapat diunggah untuk '{$fLabel}'.",
+                        ], 422);
+                    }
+
+                    foreach ($fileList as $index => $file) {
+                        if (! $file->isValid()) {
+                            return response()->json([
+                                'message' => "Berkas ke-" . ($index + 1) . " pada '{$fLabel}' tidak valid.",
+                            ], 422);
+                        }
+
+                        if ($file->getSize() > 10 * 1024 * 1024) {
+                            return response()->json([
+                                'message' => "Berkas ke-" . ($index + 1) . " pada '{$fLabel}' melebihi batas maksimal 10 MB.",
+                            ], 422);
+                        }
+
+                        $ext = strtolower($file->getClientOriginalExtension());
+                        if (! array_key_exists($ext, $allowedMimeByExt)) {
+                            return response()->json([
+                                'message' => "Format berkas '{$fLabel}' tidak diizinkan. Hanya berkas PDF, Dokumen, Arsip, dan Gambar yang diperbolehkan.",
+                            ], 422);
+                        }
+
+                        // Security Audit: Magic Bytes validation via finfo & per-extension MIME allowlist
+                        $finfo = finfo_open(FILEINFO_MIME_TYPE);
+                        $detectedMime = strtolower((string) ($finfo ? finfo_file($finfo, $file->getPathname()) : 'application/octet-stream'));
+                        if ($finfo) {
+                            finfo_close($finfo);
+                        }
+
+                        if (in_array($detectedMime, $dangerousMimes, true) || ! in_array($detectedMime, $allowedMimeByExt[$ext], true)) {
+                            return response()->json([
+                                'message' => "Berkas pada '{$fLabel}' ditolak karena isi berkas tidak sesuai dengan ekstensi '{$ext}'.",
+                            ], 422);
+                        }
+
+                        $safeOrigName = UploadValidationRules::sanitizeFilename(
+                            (string) $file->getClientOriginalName(),
+                            'file.' . $ext
+                        );
+
+                        $pendingFiles[] = [
+                            'field_id' => $fId,
+                            'index' => $index,
+                            'file' => $file,
+                            'ext' => $ext,
+                            'detected_mime' => $detectedMime,
+                            'safe_name' => mb_substr($safeOrigName, 0, 200),
+                            'size_bytes' => $file->getSize(),
+                        ];
+                    }
+                } elseif ($isRequired) {
+                    return response()->json([
+                        'message' => "Lampiran '{$fLabel}' wajib diunggah.",
+                    ], 422);
+                }
+            } elseif ($fType === 'gps_location') {
+                $val = $request->input($fId);
+                if (is_string($val)) {
+                    $decoded = json_decode($val, true);
+                    if (is_array($decoded)) {
+                        $val = $decoded;
+                    }
+                }
+
+                if ($isRequired && (empty($val) || ! is_array($val) || ! isset($val['latitude'], $val['longitude']))) {
+                    return response()->json([
+                        'message' => "Titik koordinat GPS pada '{$fLabel}' wajib diisi.",
+                    ], 422);
+                }
+
+                if (! empty($val) && is_array($val) && isset($val['latitude'], $val['longitude'])) {
+                    $lat = (float) $val['latitude'];
+                    $lng = (float) $val['longitude'];
+                    if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
+                        return response()->json([
+                            'message' => "Koordinat GPS pada '{$fLabel}' tidak valid.",
+                        ], 422);
+                    }
+                    $answers[$fId] = [
+                        'latitude' => $lat,
+                        'longitude' => $lng,
+                        'accuracy' => isset($val['accuracy']) ? (float) $val['accuracy'] : null,
+                        'address_hint' => isset($val['address_hint'])
+                            ? mb_substr(trim(strip_tags((string) $val['address_hint'])), 0, 500)
+                            : null,
+                    ];
+                }
+            } else {
+                $val = $request->input($fId);
+                if ($isRequired && ($val === null || $val === '' || (is_array($val) && empty($val)))) {
+                    return response()->json([
+                        'message' => "Pertanyaan '{$fLabel}' wajib diisi.",
+                    ], 422);
+                }
+                if ($val !== null) {
+                    if (is_array($val)) {
+                        if (count($val) > 50) {
+                            return response()->json([
+                                'message' => "Pilihan pada '{$fLabel}' melebihi batas maksimal 50 item.",
+                            ], 422);
+                        }
+                        $cleanItems = [];
+                        foreach ($val as $item) {
+                            if (! is_scalar($item) && $item !== null) {
+                                return response()->json([
+                                    'message' => "Format jawaban pada '{$fLabel}' tidak valid.",
+                                ], 422);
+                            }
+                            $itemStr = (string) ($item ?? '');
+                            if (mb_strlen($itemStr) > 1000) {
+                                return response()->json([
+                                    'message' => "Item jawaban pada '{$fLabel}' melebihi batas maksimal 1000 karakter.",
+                                ], 422);
+                            }
+                            $cleanItems[] = $itemStr;
+                        }
+                        $answers[$fId] = $cleanItems;
+                    } else {
+                        if (! is_scalar($val)) {
+                            return response()->json([
+                                'message' => "Format jawaban pada '{$fLabel}' tidak valid.",
+                            ], 422);
+                        }
+                        $valStr = (string) $val;
+                        if (mb_strlen($valStr) > 5000) {
+                            return response()->json([
+                                'message' => "Jawaban pada '{$fLabel}' melebihi batas maksimal 5000 karakter.",
+                            ], 422);
+                        }
+                        $answers[$fId] = $valStr;
+                    }
+                }
+            }
+        }
 
         // Resolusi folder BKSDA Drive untuk formulir ini (Unit Balai Samarinda)
         $ownerId = $form->created_by ?: (\App\Models\User::where('role', 'super_admin')->value('id') ?? \App\Models\User::value('id'));
@@ -473,141 +674,6 @@ class FormBuilderController extends Controller
         }
 
         $responseId = (string) Str::uuid();
-
-        // Validasi input berdasarkan skema
-        foreach ($fields as $field) {
-            $fId = $field['id'] ?? null;
-            if (! $fId) continue;
-
-            $fType = $field['type'] ?? 'text';
-            $isRequired = ! empty($field['required']);
-            $fLabel = $field['label'] ?? 'Bidang isian';
-
-            if ($fType === 'file') {
-                $maxFiles = isset($field['max_files']) ? (int) $field['max_files'] : 5;
-                if ($maxFiles < 1) $maxFiles = 1;
-                if ($maxFiles > 5) $maxFiles = 5;
-
-                if ($request->hasFile($fId)) {
-                    $uploaded = $request->file($fId);
-                    $fileList = is_array($uploaded) ? $uploaded : [$uploaded];
-
-                    if (count($fileList) > $maxFiles) {
-                        return response()->json([
-                            'message' => "Maksimal {$maxFiles} berkas yang dapat diunggah untuk '{$fLabel}'.",
-                        ], 422);
-                    }
-
-                    $fieldSavedPaths = [];
-
-                    foreach ($fileList as $index => $file) {
-                        if ($file->getSize() > 10 * 1024 * 1024) {
-                            return response()->json([
-                                'message' => "Berkas ke-" . ($index + 1) . " pada '{$fLabel}' melebihi batas maksimal 10 MB.",
-                            ], 422);
-                        }
-
-                        $ext = strtolower($file->getClientOriginalExtension());
-                        $allowedExts = ['pdf', 'doc', 'docx', 'xls', 'xlsx', 'csv', 'zip', 'rar', 'jpg', 'jpeg', 'png', 'webp'];
-                        if (! in_array($ext, $allowedExts, true)) {
-                            return response()->json([
-                                'message' => "Format berkas '{$fLabel}' tidak diizinkan. Hanya berkas PDF, Dokumen, Arsip, dan Gambar yang diperbolehkan.",
-                            ], 422);
-                        }
-
-                        // Security Audit: Magic Bytes validation via finfo
-                        $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                        $detectedMime = finfo_file($finfo, $file->getPathname()) ?: 'application/octet-stream';
-                        finfo_close($finfo);
-
-                        $dangerousMimes = [
-                            'text/html', 'application/xhtml+xml', 'image/svg+xml',
-                            'text/xml', 'application/xml', 'text/javascript', 'application/javascript',
-                            'text/x-php', 'application/x-php', 'application/x-httpd-php',
-                            'application/x-msdownload', 'application/x-sh', 'application/x-bat',
-                            'application/x-executable',
-                        ];
-                        if (in_array(strtolower($detectedMime), $dangerousMimes, true)) {
-                            return response()->json([
-                                'message' => "Berkas pada '{$fLabel}' ditolak karena mengandung konten berbahaya.",
-                            ], 422);
-                        }
-
-                        // Simpan langsung ke disk S3 drive di bawah folder Unit Balai
-                        $safeOrigName = preg_replace('/[\x00-\x1F\x7F"\\\\\/:*?<>|]+/', '_', basename(str_replace('\\', '/', $file->getClientOriginalName())));
-                        $safeOrigName = trim((string) $safeOrigName, ". \t") ?: ('file.' . $ext);
-                        $s3Key = "units/balai-samarinda/dereporting/{$form->slug}/" . Str::uuid() . ".{$ext}";
-                        $stream = fopen($file->getPathname(), 'r');
-                        Storage::disk('drive')->put($s3Key, $stream);
-                        if (is_resource($stream)) {
-                            fclose($stream);
-                        }
-
-                        $fieldSavedPaths[] = $s3Key;
-
-                        if ($ownerId && $formFolder) {
-                            $savedDriveFiles[] = [
-                                'unit_id' => $unit?->id ?: 1,
-                                'user_id' => $ownerId,
-                                'folder_id' => $formFolder->id,
-                                'name' => mb_substr($safeOrigName, 0, 200),
-                                's3_key' => $s3Key,
-                                'size_bytes' => $file->getSize(),
-                                'mime_type' => $detectedMime,
-                                'source_module' => 'dereporting',
-                                'source_id' => "{$responseId}:{$fId}:{$index}",
-                            ];
-                        }
-                    }
-
-                    $filePaths[$fId] = $fieldSavedPaths;
-                } elseif ($isRequired) {
-                    return response()->json([
-                        'message' => "Lampiran '{$fLabel}' wajib diunggah.",
-                    ], 422);
-                }
-            } elseif ($fType === 'gps_location') {
-                $val = $request->input($fId);
-                if (is_string($val)) {
-                    $decoded = json_decode($val, true);
-                    if (is_array($decoded)) {
-                        $val = $decoded;
-                    }
-                }
-
-                if ($isRequired && (empty($val) || ! isset($val['latitude'], $val['longitude']))) {
-                    return response()->json([
-                        'message' => "Titik koordinat GPS pada '{$fLabel}' wajib diisi.",
-                    ], 422);
-                }
-
-                if (! empty($val) && isset($val['latitude'], $val['longitude'])) {
-                    $lat = (float) $val['latitude'];
-                    $lng = (float) $val['longitude'];
-                    if ($lat < -90 || $lat > 90 || $lng < -180 || $lng > 180) {
-                        return response()->json([
-                            'message' => "Koordinat GPS pada '{$fLabel}' tidak valid.",
-                        ], 422);
-                    }
-                    $answers[$fId] = [
-                        'latitude' => $lat,
-                        'longitude' => $lng,
-                        'accuracy' => isset($val['accuracy']) ? (float) $val['accuracy'] : null,
-                        'address_hint' => isset($val['address_hint']) ? strip_tags((string) $val['address_hint']) : null,
-                    ];
-                }
-            } else {
-                $val = $request->input($fId);
-                if ($isRequired && ($val === null || $val === '' || (is_array($val) && empty($val)))) {
-                    return response()->json([
-                        'message' => "Pertanyaan '{$fLabel}' wajib diisi.",
-                    ], 422);
-                }
-                if ($val !== null) {
-                    $answers[$fId] = $val;
-                }
-            }
-        }
 
         // Heuristik ekstraksi Judul Laporan dan Nama Pelapor
         $rawTitle = null;
@@ -638,40 +704,112 @@ class FormBuilderController extends Controller
         $shortHash = substr(md5($responseId . microtime()), 0, 4);
         $subfolderName = "[{$dateStr}] - {$cleanTitle} ({$cleanReporter}) #{$shortHash}";
 
-        // Buat dedicated subfolder di bawah folder Formulir DeReporting
+        // Phase 2: Unggah S3 dan simpan transaksi DB dengan kompensasi penghapusan objek yatim jika gagal
+        $uploadedS3Keys = [];
         $submissionFolder = null;
-        if ($ownerId && $formFolder) {
-            try {
-                $submissionFolder = \App\Models\DriveFolder::create([
-                    'unit_id' => $unit?->id ?: 1,
-                    'user_id' => $ownerId,
-                    'parent_id' => $formFolder->id,
-                    'name' => $subfolderName,
-                    'color' => '#3B82F6',
-                    'is_restricted' => false,
-                    'folder_scope' => 'submission',
-                ]);
-            } catch (\Throwable $e) {
-                // Non-blocking folder creation
+        $response = null;
+
+        try {
+            foreach ($pendingFiles as $item) {
+                $s3Key = "units/balai-samarinda/dereporting/{$form->slug}/" . Str::uuid() . ".{$item['ext']}";
+                $stream = fopen($item['file']->getPathname(), 'r');
+                $stored = Storage::disk('drive')->put($s3Key, $stream);
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+                if ($stored === false) {
+                    throw new \RuntimeException('Gagal mengunggah lampiran formulir ke penyimpanan.');
+                }
+
+                $uploadedS3Keys[] = $s3Key;
+                $filePaths[$item['field_id']][] = $s3Key;
+
+                if ($ownerId && $formFolder) {
+                    $savedDriveFiles[] = [
+                        'unit_id' => $unit?->id ?: 1,
+                        'user_id' => $ownerId,
+                        'folder_id' => $formFolder->id,
+                        'name' => $item['safe_name'],
+                        's3_key' => $s3Key,
+                        'size_bytes' => $item['size_bytes'],
+                        'mime_type' => $item['detected_mime'],
+                        'source_module' => 'dereporting',
+                        'source_id' => "{$responseId}:{$item['field_id']}:{$item['index']}",
+                    ];
+                }
             }
-        }
 
-        $targetFolderId = $submissionFolder?->id ?: $formFolder?->id;
-
-        $response = new DynamicFormResponse();
-        $response->id = $responseId;
-        $response->form_id = $form->id;
-        $response->answers = $answers;
-        $response->file_paths = $filePaths;
-        $response->drive_folder_id = $submissionFolder?->id;
-        $response->ip_address = $request->ip();
-        $response->save();
-
-        foreach ($savedDriveFiles as $dfData) {
-            if ($targetFolderId) {
-                $dfData['folder_id'] = $targetFolderId;
+            if ($ownerId && $formFolder) {
+                try {
+                    $submissionFolder = \App\Models\DriveFolder::create([
+                        'unit_id' => $unit?->id ?: 1,
+                        'user_id' => $ownerId,
+                        'parent_id' => $formFolder->id,
+                        'name' => $subfolderName,
+                        'color' => '#3B82F6',
+                        'is_restricted' => false,
+                        'folder_scope' => 'submission',
+                    ]);
+                } catch (\Throwable $e) {
+                    // Non-blocking folder creation
+                }
             }
-            \App\Models\DriveFile::create($dfData);
+
+            $targetFolderId = $submissionFolder?->id ?: $formFolder?->id;
+
+            DB::transaction(function () use (
+                &$response,
+                $responseId,
+                $form,
+                $answers,
+                $filePaths,
+                $submissionFolder,
+                $request,
+                $savedDriveFiles,
+                $targetFolderId
+            ) {
+                $response = new DynamicFormResponse();
+                $response->id = $responseId;
+                $response->form_id = $form->id;
+                $response->answers = $answers;
+                $response->file_paths = $filePaths;
+                $response->drive_folder_id = $submissionFolder?->id;
+                $response->ip_address = $request->ip();
+                $response->save();
+
+                foreach ($savedDriveFiles as $dfData) {
+                    if ($targetFolderId) {
+                        $dfData['folder_id'] = $targetFolderId;
+                    }
+                    \App\Models\DriveFile::create($dfData);
+                }
+            });
+        } catch (\Throwable $e) {
+            foreach ($uploadedS3Keys as $orphanKey) {
+                try {
+                    Storage::disk('drive')->delete($orphanKey);
+                } catch (\Throwable) {
+                    // Best-effort cleanup
+                }
+            }
+
+            if ($submissionFolder) {
+                try {
+                    $submissionFolder->delete();
+                } catch (\Throwable) {
+                    // Best-effort cleanup
+                }
+            }
+
+            \Illuminate\Support\Facades\Log::warning('Public form submission failed during storage/transaction.', [
+                'form_id' => $form->id,
+                'slug' => $form->slug,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json([
+                'message' => 'Gagal menyimpan tanggapan formulir. Silakan coba lagi.',
+            ], 500);
         }
 
         // Auto-generate Ringkasan_Laporan.txt ke dalam subfolder laporan
@@ -791,16 +929,36 @@ class FormBuilderController extends Controller
             'role' => ['nullable', 'in:viewer,editor'],
         ]);
 
+        if ($validated['target_type'] === 'unit') {
+            $targetUnit = \App\Models\DriveUnit::find($validated['target_id']);
+            if (! $targetUnit) {
+                return response()->json([
+                    'message' => 'Unit Drive tujuan tidak ditemukan.',
+                ], 422);
+            }
+        } else {
+            $targetUser = \App\Models\User::with('employee')->find($validated['target_id']);
+            if (! $targetUser || ! $targetUser->is_active || ($targetUser->employee && ! $targetUser->employee->isEffectiveActive())) {
+                return response()->json([
+                    'message' => 'Pengguna tujuan tidak ditemukan atau sudah tidak aktif.',
+                ], 422);
+            }
+        }
+
         $folder = \App\Models\DriveFolder::findOrFail($response->drive_folder_id);
 
-        $share = \App\Models\DriveShare::create([
-            'folder_id' => $folder->id,
-            'share_type' => 'internal',
-            'user_id' => $validated['target_type'] === 'user' ? $validated['target_id'] : null,
-            'unit_id' => $validated['target_type'] === 'unit' ? $validated['target_id'] : null,
-            'role' => $validated['role'] ?? 'viewer',
-            'created_by' => $user->id,
-        ]);
+        $share = \App\Models\DriveShare::updateOrCreate(
+            [
+                'folder_id' => $folder->id,
+                'share_type' => 'internal',
+                'user_id' => $validated['target_type'] === 'user' ? $validated['target_id'] : null,
+                'unit_id' => $validated['target_type'] === 'unit' ? $validated['target_id'] : null,
+            ],
+            [
+                'role' => $validated['role'] ?? 'viewer',
+                'created_by' => $user->id,
+            ]
+        );
 
         return response()->json([
             'message' => 'Folder tanggapan laporan berhasil dibagikan.',

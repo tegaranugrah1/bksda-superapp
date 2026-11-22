@@ -313,21 +313,27 @@ class KepegawaianSecurityAuditTest extends TestCase
      */
     public function test_excel_exports_neutralize_leading_whitespace_or_control_formulas(): void
     {
-        $incomingExport = new \App\Modules\Kepegawaian\Exports\EmployeeIncomingLettersExport();
-        $incomingMethod = new \ReflectionMethod($incomingExport, 'safeCell');
-        $incomingMethod->setAccessible(true);
-
-        $mealExport = $this->app->make(MealAllowanceExcelExport::class);
-        $mealMethod = new \ReflectionMethod($mealExport, 'safeCell');
-        $mealMethod->setAccessible(true);
-
         foreach ([' =CMD()', "\t+SUM(1,1)", "\r@HYPERLINK()", '-1+1'] as $payload) {
-            $this->assertSame("'{$payload}", $incomingMethod->invoke($incomingExport, $payload));
-            $this->assertSame("'{$payload}", $mealMethod->invoke($mealExport, $payload));
+            $this->assertSame("'{$payload}", \App\Support\Security\SpreadsheetSanitizer::cell($payload));
         }
+        $this->assertSame('Balai KSDA Kaltim', \App\Support\Security\SpreadsheetSanitizer::cell('Balai KSDA Kaltim'));
 
-        $this->assertSame('Balai KSDA Kaltim', $incomingMethod->invoke($incomingExport, 'Balai KSDA Kaltim'));
-        $this->assertSame('Balai KSDA Kaltim', $mealMethod->invoke($mealExport, 'Balai KSDA Kaltim'));
+        $incomingExport = new \App\Modules\Kepegawaian\Exports\EmployeeIncomingLettersExport();
+        $row = new \App\Modules\Kepegawaian\Models\EmployeeIncomingLetter([
+            'no_agenda' => ' =CMD()',
+            'no_surat_masuk' => "\t+SUM(1,1)",
+            'kategori' => "\r@HYPERLINK()",
+            'asal_surat' => '-1+1',
+            'perihal' => 'Balai KSDA Kaltim',
+        ]);
+        $row->setRelation('attachments', collect());
+
+        $mapped = $incomingExport->map($row);
+        $this->assertSame("' =CMD()", $mapped[0]);
+        $this->assertSame("'\t+SUM(1,1)", $mapped[3]);
+        $this->assertSame("'\r@HYPERLINK()", $mapped[4]);
+        $this->assertSame("'-1+1", $mapped[5]);
+        $this->assertSame('Balai KSDA Kaltim', $mapped[6]);
     }
 
     /**

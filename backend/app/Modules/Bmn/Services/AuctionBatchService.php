@@ -84,8 +84,8 @@ class AuctionBatchService
     {
         $query = Asset::query()->where('kondisi', 'Rusak Berat');
 
-        if (!empty($filters['search'])) {
-            $search = addcslashes(trim((string) $filters['search']), '%_');
+        if (!empty($filters['search']) && is_string($filters['search'])) {
+            $search = addcslashes(mb_substr(trim($filters['search']), 0, 100), '%_\\');
             $query->where(function ($q) use ($search) {
                 $q->where('nama_barang', 'LIKE', "%{$search}%")
                   ->orWhere('kode_barang', 'LIKE', "%{$search}%")
@@ -131,7 +131,7 @@ class AuctionBatchService
               ->limit(1);
         }, 'active_auction_batch_number');
 
-        $perPage = $filters['per_page'] ?? 15;
+        $perPage = max(1, min((int) ($filters['per_page'] ?? 15), 100));
         return $query->paginate($perPage);
     }
 

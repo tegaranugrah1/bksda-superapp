@@ -41,14 +41,14 @@ class StoreInternalRequest extends FormRequest
 
             // Kolom Opsional & Sasaran Laporan
             'target_scope' => ['nullable', 'string', 'in:all,restricted'],
-            'recipients' => ['required_if:target_scope,restricted', 'nullable', 'array'],
+            'recipients' => ['required_if:target_scope,restricted', 'nullable', 'array', 'max:100'],
             'recipients.*.type' => ['required_with:recipients', 'string', 'in:user,urusan'],
             'recipients.*.user_id' => ['nullable', 'integer', 'exists:users,id'],
             'recipients.*.urusan_name' => ['nullable', 'string', 'max:150'],
 
             'koordinator_id' => ['nullable', 'uuid', 'exists:dr_koordinator,id'],
             'anggaran_id' => ['nullable', 'uuid', 'exists:dr_anggaran,id'],
-            'keterangan' => ['nullable', 'string'],
+            'keterangan' => ['nullable', 'string', 'max:10000'],
 
             // Proteksi Inti Berkas (Project Rule 4.1 & 4.2)
             // Maksimal 25600 KB = 25 MB

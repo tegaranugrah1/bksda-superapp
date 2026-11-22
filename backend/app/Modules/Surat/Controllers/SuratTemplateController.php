@@ -50,11 +50,16 @@ class SuratTemplateController extends Controller
     /**
      * Show single template
      */
-    public function show($id): JsonResponse
+    public function show(Request $request, $id): JsonResponse
     {
+        $query = SuratTemplate::query();
+        if ($request->user()?->role !== 'super_admin') {
+            $query->where('is_active', true);
+        }
+
         $template = is_numeric($id)
-            ? SuratTemplate::findOrFail($id)
-            : SuratTemplate::where('key', $id)->firstOrFail();
+            ? $query->findOrFail($id)
+            : $query->where('key', $id)->firstOrFail();
 
         return response()->json([
             'status' => 'success',

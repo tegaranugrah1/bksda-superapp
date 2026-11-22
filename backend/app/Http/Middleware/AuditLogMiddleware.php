@@ -24,6 +24,7 @@ class AuditLogMiddleware
         'authorization',
         'api_key',
         'secret',
+        'recovery_code',
     ];
 
     /**
@@ -44,7 +45,7 @@ class AuditLogMiddleware
         // 3. Sensor Data Sensitif (Best Practice Security)
         // Kita tidak mau password, token, atau isi file terekam secara mentah di tabel logs.
         $payload = $this->sanitizePayload($request->all());
-        if ($request->is('api/login/2fa', 'api/me/2fa/confirm') && array_key_exists('code', $payload)) {
+        if ($request->is('api/login/2fa', 'api/me/2fa', 'api/me/2fa/*') && array_key_exists('code', $payload)) {
             $payload['code'] = '[redacted]';
         }
 
