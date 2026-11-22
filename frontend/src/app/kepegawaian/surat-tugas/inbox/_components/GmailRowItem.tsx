@@ -151,13 +151,13 @@ export function GmailRowItem({
       </div>
 
       {/* Dedicated Column: Sumber Dana (DIPA / FOLU / KJA / MITRA / DL 1) */}
-      <div className="st-row-meta w-20 shrink-0 overflow-hidden hidden sm:flex items-center justify-start">
+      <div className="st-row-meta w-20 2xl:w-24 shrink-0 overflow-hidden hidden sm:flex items-center justify-start">
         {letter.sumber_dana ? (
           <span
-            className="max-w-full truncate px-2 py-1 rounded-lg text-xs font-bold uppercase tracking-wider bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] whitespace-nowrap"
-            title={formatFormalSumberDana(letter.sumber_dana, letter.sumber_dana_other)}
+            className="max-w-full truncate px-2 py-1 rounded-lg text-xs font-semibold tracking-tight bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] whitespace-nowrap"
+            title={formatFormalSumberDana(letter.sumber_dana, letter.sumber_dana_other, letter.sumber_dana_label)}
           >
-            {formatShortSumberDana(letter.sumber_dana)}
+            {formatShortSumberDana(letter.sumber_dana, letter.sumber_dana_short_label)}
           </span>
         ) : (
           <span className="text-[var(--ds-fg-muted)] text-xs">-</span>

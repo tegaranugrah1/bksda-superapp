@@ -333,9 +333,9 @@ export function GmailReaderView({
                 <p className="text-xs text-[var(--ds-fg-muted)] font-bold uppercase">Sumber Dana</p>
                 <p
                   className="font-bold truncate"
-                  title={formatFormalSumberDana(letter.sumber_dana, letter.sumber_dana_other)}
+                  title={formatFormalSumberDana(letter.sumber_dana, letter.sumber_dana_other, letter.sumber_dana_label)}
                 >
-                  {formatFormalSumberDana(letter.sumber_dana, letter.sumber_dana_other)}
+                  {formatFormalSumberDana(letter.sumber_dana, letter.sumber_dana_other, letter.sumber_dana_label)}
                 </p>
               </div>
             </div>

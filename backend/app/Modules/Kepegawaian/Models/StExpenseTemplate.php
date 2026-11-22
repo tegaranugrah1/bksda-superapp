@@ -22,6 +22,7 @@ class StExpenseTemplate extends Model
 
     protected $fillable = [
         'name',
+        'short_label',
         'code',
         'category',
         'biaya_text',

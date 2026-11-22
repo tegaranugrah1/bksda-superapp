@@ -46,6 +46,7 @@ export function ExpenseTemplatesTab() {
   const [isDeleting, setIsDeleting] = useState(false);
   const [editExpenseId, setEditExpenseId] = useState<number | null>(null);
   const [expenseName, setExpenseName] = useState("");
+  const [expenseShortLabel, setExpenseShortLabel] = useState("");
   const [expenseCode, setExpenseCode] = useState("");
   const [expenseCategory, setExpenseCategory] = useState<StExpenseTemplate["category"]>("dipa");
   const [expenseBiayaText, setExpenseBiayaText] = useState("");
@@ -87,6 +88,7 @@ export function ExpenseTemplatesTab() {
   const resetExpenseForm = () => {
     setEditExpenseId(null);
     setExpenseName("");
+    setExpenseShortLabel("");
     setExpenseCode("");
     setExpenseCategory("dipa");
     setExpenseBiayaText("");
@@ -100,6 +102,7 @@ export function ExpenseTemplatesTab() {
   const handleEditExpense = (expense: StExpenseTemplate) => {
     setEditExpenseId(expense.id);
     setExpenseName(expense.name || "");
+    setExpenseShortLabel(expense.short_label || "");
     setExpenseCode(expense.code || "");
     setExpenseCategory(expense.category || "dipa");
     setExpenseBiayaText(expense.biaya_text || "");
@@ -115,6 +118,15 @@ export function ExpenseTemplatesTab() {
       toast.error("Nama sumber dana wajib diisi");
       return;
     }
+    const trimmedShortLabel = (expenseShortLabel || "").trim();
+    if (!trimmedShortLabel) {
+      toast.error("Label singkat (UI) wajib diisi");
+      return;
+    }
+    if (trimmedShortLabel.length > 20) {
+      toast.error("Label singkat (UI) maksimal 20 karakter");
+      return;
+    }
     if (expenseCategory !== "dl1" && !expenseBiayaText?.trim()) {
       toast.error("Teks kalimat klausul biaya wajib diisi");
       return;
@@ -122,6 +134,7 @@ export function ExpenseTemplatesTab() {
 
     const payload = {
       name: (expenseName || "").trim(),
+      short_label: trimmedShortLabel,
       code: (expenseCode || "").trim() || templateCodeFromName(expenseName || ""),
       category: expenseCategory,
       biaya_text: (expenseBiayaText || "").trim() || null,
@@ -202,6 +215,7 @@ export function ExpenseTemplatesTab() {
       const matchSearch =
         !expenseSearch.trim() ||
         item.name.toLowerCase().includes(expenseSearch.toLowerCase()) ||
+        (item.short_label || "").toLowerCase().includes(expenseSearch.toLowerCase()) ||
         item.code.toLowerCase().includes(expenseSearch.toLowerCase()) ||
         (item.biaya_text || "").toLowerCase().includes(expenseSearch.toLowerCase());
 
@@ -303,6 +317,7 @@ export function ExpenseTemplatesTab() {
                 {[
                   {
                     label: "+ Contoh DIPA",
+                    shortLabel: "DIPA",
                     cat: "dipa" as const,
                     biaya:
                       "Segala biaya yang timbul akibat Surat Tugas ini dibebankan pada DIPA Balai KSDA Kalimantan Timur Ditjen KSDAE (693614) Tahun Anggaran {tahun};",
@@ -311,6 +326,7 @@ export function ExpenseTemplatesTab() {
                   },
                   {
                     label: "+ Contoh Hibah FOLU",
+                    shortLabel: "FOLU",
                     cat: "hibah_folu" as const,
                     biaya:
                       "Segala biaya yang timbul akibat dikeluarkannya Surat Perintah Tugas ini dibebankan pada anggaran *Annual Work Plan* (AWP) Tahun {tahun} Implementasi FOLU *Net Sink* 2030 melalui Dukungan Sumber Dana Kerja Sama Indonesia-Norwegia Tahap Kedua dan Ketiga Ditjen KSDAE;",
@@ -319,6 +335,7 @@ export function ExpenseTemplatesTab() {
                   },
                   {
                     label: "+ Contoh Mitra PKS",
+                    shortLabel: "MITRA",
                     cat: "kerjasama" as const,
                     biaya:
                       "Segala biaya yang timbul akibat Surat Tugas ini dibebankan pada Anggaran Rencana Kerja Tahunan (RKT) Tahun {tahun} Kerja Sama Balai KSDA Kalimantan Timur;",
@@ -327,6 +344,7 @@ export function ExpenseTemplatesTab() {
                   },
                   {
                     label: "+ Contoh DL 1 (Tanpa Biaya)",
+                    shortLabel: "DL 1",
                     cat: "dl1" as const,
                     biaya: "",
                     dasar: "",
@@ -337,6 +355,7 @@ export function ExpenseTemplatesTab() {
                     type="button"
                     onClick={() => {
                       setExpenseCategory(preset.cat);
+                      setExpenseShortLabel(preset.shortLabel);
                       setExpenseBiayaText(preset.biaya);
                       setExpenseDasarText(preset.dasar);
                     }}
@@ -378,7 +397,7 @@ export function ExpenseTemplatesTab() {
           </div>
 
           <div className="grid gap-4 md:grid-cols-2">
-            <label className="space-y-1 text-sm font-medium text-[var(--ds-fg-muted)]">
+            <label className="space-y-1 text-sm font-medium text-[var(--ds-fg-muted)] md:col-span-2">
               Nama Sumber Dana <span className="text-[var(--ds-status-danger-fg)]">*</span>
               <input
                 value={expenseName}
@@ -388,8 +407,23 @@ export function ExpenseTemplatesTab() {
                   if (!editExpenseId) setExpenseCode(templateCodeFromName(val));
                 }}
                 placeholder="Contoh: DIPA Balai KSDA Kaltim (693614)"
-                className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus:border-[var(--ds-accent-fg)]"
+                className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus:border-[var(--ds-accent-fg)]"
               />
+            </label>
+
+            <label className="space-y-1 text-sm font-medium text-[var(--ds-fg-muted)]">
+              Label Singkat (UI) <span className="text-[var(--ds-status-danger-fg)]">*</span>
+              <input
+                required
+                maxLength={20}
+                value={expenseShortLabel}
+                onChange={(e) => setExpenseShortLabel(e.target.value)}
+                placeholder="Contoh: DIPA"
+                className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus:border-[var(--ds-accent-fg)]"
+              />
+              <span className="block text-xs font-normal text-[var(--ds-fg-muted)]">
+                Tampil di Portal &amp; Inbox (maks. 20 karakter), mis. DIPA, FOLU, KJA
+              </span>
             </label>
 
             <label className="space-y-1 text-sm font-medium text-[var(--ds-fg-muted)]">
@@ -398,7 +432,7 @@ export function ExpenseTemplatesTab() {
                 value={expenseCode}
                 onChange={(e) => setExpenseCode(e.target.value)}
                 placeholder="dipa"
-                className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus:border-[var(--ds-accent-fg)] font-mono text-xs"
+                className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus:border-[var(--ds-accent-fg)] font-mono text-xs"
               />
             </label>
 
@@ -776,6 +810,14 @@ export function ExpenseTemplatesTab() {
                               <span className="font-semibold text-[var(--ds-fg)] text-sm">
                                 {expense.name}
                               </span>
+                              {expense.short_label && (
+                                <span
+                                  className="px-2 py-0.5 rounded-lg bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] text-xs font-semibold border border-slate-200/80 dark:border-zinc-700"
+                                  title="Label Singkat (UI) yang tampil di Portal & Inbox"
+                                >
+                                  UI: {expense.short_label}
+                                </span>
+                              )}
                               <span className="px-2 py-1 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] font-mono text-xs font-bold border border-[var(--ds-accent-soft-border)]">
                                 {expense.code}
                               </span>

@@ -121,25 +121,48 @@ class AssignmentLetter extends Model
         return $this->belongsTo(User::class, 'approved_by');
     }
 
-    public static function loadExpenseNamesByCode(): array
+    public static function loadExpenseTemplatesByCode(): array
     {
         if (! Schema::hasTable('st_expense_templates')) {
             return [];
         }
 
+        $columns = Schema::hasColumn('st_expense_templates', 'short_label')
+            ? ['code', 'name', 'short_label']
+            : ['code', 'name'];
+
         $map = [];
-        foreach (StExpenseTemplate::withTrashed()->get(['code', 'name']) as $tpl) {
+        foreach (StExpenseTemplate::withTrashed()->get($columns) as $tpl) {
             $code = strtolower(trim((string) $tpl->code));
             $name = trim((string) $tpl->name);
-            if ($code !== '' && $name !== '') {
-                $map[$code] = $name;
+            $shortLabel = trim((string) ($tpl->short_label ?? ''));
+            if ($code !== '' && ($name !== '' || $shortLabel !== '')) {
+                $meta = [
+                    'name' => $name !== '' ? $name : $shortLabel,
+                    'short_label' => $shortLabel !== '' ? $shortLabel : null,
+                ];
+                $map[$code] = $meta;
+                $nameKey = strtolower($name);
+                if ($nameKey !== '' && ! isset($map[$nameKey])) {
+                    $map[$nameKey] = $meta;
+                }
             }
         }
 
         return $map;
     }
 
-    public function resolveSumberDanaLabel(?array $expenseNamesByCode = null): ?string
+    public static function loadExpenseNamesByCode(): array
+    {
+        $map = [];
+        foreach (static::loadExpenseTemplatesByCode() as $code => $meta) {
+            $map[$code] = $meta['name'];
+        }
+
+        return $map;
+    }
+
+    public function resolveSumberDanaLabel(?array $expenseByCode = null): ?string
     {
         $raw = trim((string) ($this->sumber_dana ?? ''));
         if ($raw === '') {
@@ -153,9 +176,11 @@ class AssignmentLetter extends Model
             return $other !== '' ? $other : 'Lainnya';
         }
 
-        $expenseNamesByCode ??= static::loadExpenseNamesByCode();
-        if (isset($expenseNamesByCode[$lower])) {
-            return $expenseNamesByCode[$lower];
+        $expenseByCode ??= static::loadExpenseTemplatesByCode();
+        if (isset($expenseByCode[$lower])) {
+            $entry = $expenseByCode[$lower];
+
+            return is_array($entry) ? ($entry['name'] ?? null) : $entry;
         }
 
         return match ($lower) {
@@ -173,12 +198,50 @@ class AssignmentLetter extends Model
         };
     }
 
-    public static function attachSumberDanaLabels(array $letters, ?array $expenseNamesByCode = null): array
+    public function resolveSumberDanaShortLabel(?array $expenseTemplatesByCode = null): ?string
     {
-        $expenseNamesByCode ??= static::loadExpenseNamesByCode();
+        $raw = trim((string) ($this->sumber_dana ?? ''));
+        if ($raw === '') {
+            return null;
+        }
+
+        $lower = strtolower($raw);
+        if ($lower === 'other') {
+            return 'Lainnya';
+        }
+
+        $expenseTemplatesByCode ??= static::loadExpenseTemplatesByCode();
+        if (isset($expenseTemplatesByCode[$lower]) && is_array($expenseTemplatesByCode[$lower])) {
+            $short = trim((string) ($expenseTemplatesByCode[$lower]['short_label'] ?? ''));
+            if ($short !== '') {
+                return $short;
+            }
+        }
+
+        return match ($lower) {
+            'dipa' => 'DIPA',
+            'folu_nc23', 'folu' => 'FOLU',
+            'kideco', 'kja' => 'KJA',
+            'multi_jayantara', 'mja' => 'MJA',
+            'cop' => 'COP',
+            'tjiwi_kimia' => 'TJIWI',
+            'bosf' => 'BOSF',
+            'can' => 'CAN',
+            'alert' => 'ALERT',
+            'dl1' => 'DL 1',
+            default => mb_substr($raw, 0, 20),
+        };
+    }
+
+    public static function attachSumberDanaLabels(array $letters, ?array $expenseTemplatesByCode = null): array
+    {
+        $expenseTemplatesByCode ??= static::loadExpenseTemplatesByCode();
 
         return collect($letters)
-            ->each(fn (self $letter) => $letter->setAttribute('sumber_dana_label', $letter->resolveSumberDanaLabel($expenseNamesByCode)))
+            ->each(function (self $letter) use ($expenseTemplatesByCode): void {
+                $letter->setAttribute('sumber_dana_label', $letter->resolveSumberDanaLabel($expenseTemplatesByCode));
+                $letter->setAttribute('sumber_dana_short_label', $letter->resolveSumberDanaShortLabel($expenseTemplatesByCode));
+            })
             ->values()
             ->all();
     }

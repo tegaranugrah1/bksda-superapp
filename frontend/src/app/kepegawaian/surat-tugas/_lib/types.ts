@@ -84,6 +84,7 @@ export interface StTemplate {
 export interface StExpenseTemplate {
   id: number;
   name: string;
+  short_label?: string | null;
   code: string;
   category: "dipa" | "kerjasama" | "hibah_folu" | "dl1" | "other";
   biaya_text: string;

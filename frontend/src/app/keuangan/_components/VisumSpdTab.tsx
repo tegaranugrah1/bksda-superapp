@@ -830,12 +830,18 @@ export function VisumSpdTab({
       <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between rounded-2xl border border-amber-200/80 bg-linear-to-r from-amber-500/10 via-amber-500/5 to-transparent p-5 dark:border-amber-500/20 dark:from-amber-500/15">
         <div>
           <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
-            <FileSpreadsheet className="h-4 w-4" />
-            <span>{isPortal ? "PORTAL PEGAWAI / LEMBAR VISUM SPD" : "MODUL KEUANGAN / LEMBAR VISUM SPD"}</span>
+            <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
+            <span>{isPortal ? "Portal Pegawai / Lembar Visum SPD" : "Modul Keuangan / Lembar Visum SPD"}</span>
           </div>
-          <h2 className="mt-1 text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
-            Lembar Visum Perjalanan Dinas
-          </h2>
+          {isPortal ? (
+            <h1 className="mt-1 text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
+              Lembar Visum Perjalanan Dinas
+            </h1>
+          ) : (
+            <h2 className="mt-1 text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
+              Lembar Visum Perjalanan Dinas
+            </h2>
+          )}
           <p className="mt-1 max-w-2xl text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
             {isPortal
               ? "Isi rute dan cetak lembar Visum SPD untuk melengkapi bukti perjalanan dinas Anda."
@@ -844,24 +850,23 @@ export function VisumSpdTab({
         </div>
 
         <div className="flex flex-wrap items-center gap-2">
-          {/* TIPE SPD ANGGARAN TOGGLE / SWITCHER */}
           <div className="flex items-center rounded-xl border border-zinc-200 bg-white p-1 shadow-xs dark:border-zinc-700 dark:bg-zinc-900">
             <button
               type="button"
               onClick={() => handleSwitchSpdType("dipa")}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              className={`min-h-11 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                 spdType === "dipa"
                   ? "bg-blue-600 text-white shadow-xs"
                   : "text-zinc-600 hover:text-blue-600 dark:text-zinc-400 dark:hover:text-blue-400"
               }`}
             >
-              <Building2 className="h-3.5 w-3.5" />
+              <Building2 aria-hidden="true" className="h-3.5 w-3.5" />
               <span>SPD DIPA</span>
             </button>
             <button
               type="button"
               onClick={() => handleSwitchSpdType("folu")}
-              className={`flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition ${
+              className={`min-h-11 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
                 spdType === "folu"
                   ? "bg-emerald-600 text-white shadow-xs"
                   : "text-zinc-600 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-emerald-400"
@@ -871,7 +876,6 @@ export function VisumSpdTab({
             </button>
           </div>
 
-          {/* Template Selector Dropdown */}
           {(() => {
             const dipaTemplates = templates
               .filter(
@@ -901,17 +905,18 @@ export function VisumSpdTab({
               spdType === "dipa" ? "Template SPD DIPA" : "Template SPD FOLU";
 
             return (
-              <div className="flex items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 shadow-xs dark:border-zinc-700 dark:bg-zinc-900">
-                <span className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
+              <div className="flex min-h-11 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 shadow-xs dark:border-zinc-700 dark:bg-zinc-900">
+                <label htmlFor="visum-template-select" className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
                   Template:
-                </span>
+                </label>
                 <select
+                  id="visum-template-select"
                   value={selectedTemplateId}
                   onChange={(e) => handleSelectTemplateOption(e.target.value)}
-                  className="bg-transparent text-xs font-semibold text-zinc-800 outline-none dark:text-zinc-200 cursor-pointer max-w-55 truncate"
+                  className="min-h-9 bg-transparent text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer max-w-55 truncate rounded-md"
                 >
                   <option value="manual" className="dark:bg-zinc-900 font-semibold text-amber-700 dark:text-amber-400">
-                    ✏️ Manual (Kosong)
+                    Manual (Kosong)
                   </option>
 
                   {activeTemplates.length > 0 && (
@@ -925,7 +930,7 @@ export function VisumSpdTab({
                   )}
 
                   {otherTemplates.length > 0 && (
-                    <optgroup label="🌐 Template Lainnya" className="dark:bg-zinc-900 font-bold">
+                    <optgroup label="Template Lainnya" className="dark:bg-zinc-900 font-bold">
                       {otherTemplates.map((t) => (
                         <option key={t.id} value={String(t.id)} className="dark:bg-zinc-900 font-normal">
                           {cleanTemplateName(t.name)} {t.is_default ? "(Default)" : ""}
@@ -938,17 +943,15 @@ export function VisumSpdTab({
             );
           })()}
 
-          {/* Admin-Only: Manage Templates & Officials Modal Button */}
           {!isPortal && (
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={() => setIsManageModalOpen(true)}
               title="Kelola daftar template dan master pejabat 4 wilayah"
-              className="rounded-xl border-zinc-200 text-xs text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+              className="min-h-11 rounded-xl border-zinc-200 text-xs text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
             >
-              <Settings2 className="mr-1.5 h-3.5 w-3.5" />
+              <Settings2 aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
               <span>Kelola Template</span>
             </Button>
           )}
@@ -956,11 +959,10 @@ export function VisumSpdTab({
           <Button
             type="button"
             variant="outline"
-            size="sm"
             onClick={handleResetDefault}
-            className="rounded-xl border-zinc-200 text-xs text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800"
+            className="min-h-11 rounded-xl border-zinc-200 text-xs text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
           >
-            <RotateCcw className="mr-1.5 h-3.5 w-3.5" />
+            <RotateCcw aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
             Reset
           </Button>
         </div>
@@ -970,19 +972,19 @@ export function VisumSpdTab({
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* LEFT COLUMN: FORM CONTROLS (5 cols on xl) */}
         <div className="space-y-5 xl:col-span-5">
-          {/* Portal Only: Tarik Data dari Surat Tugas Aktif Saya */}
           {isPortal && suratTugasList && suratTugasList.length > 0 && (
             <div className="rounded-2xl border border-emerald-200/80 bg-emerald-50/40 p-4 dark:border-emerald-500/20 dark:bg-emerald-500/5">
               <div className="flex items-center gap-2 mb-1.5">
-                <ClipboardList className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
-                <span className="text-xs font-bold text-emerald-950 dark:text-emerald-200">
+                <ClipboardList aria-hidden="true" className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <label htmlFor="visum-st-select" className="text-xs font-bold text-emerald-950 dark:text-emerald-200">
                   Tarik Data dari Surat Tugas Saya (Opsional)
-                </span>
+                </label>
               </div>
-              <p className="text-[11px] text-zinc-600 dark:text-zinc-400 mb-2.5">
+              <p className="text-xs text-zinc-600 dark:text-zinc-400 mb-2.5">
                 Pilih Surat Tugas aktif Anda untuk mengisi otomatis tujuan dan tanggal perjalanan dinas.
               </p>
               <select
+                id="visum-st-select"
                 onChange={(e) => {
                   const selectedId = e.target.value;
                   if (!selectedId) return;
@@ -992,33 +994,37 @@ export function VisumSpdTab({
                   }
                 }}
                 defaultValue=""
-                className="w-full rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 outline-none focus:ring-2 focus:ring-emerald-500/20 dark:border-emerald-700/50 dark:bg-zinc-900 dark:text-zinc-100"
+                className="w-full min-h-11 rounded-xl border border-emerald-200 bg-white px-3 py-2 text-xs font-semibold text-zinc-800 dark:border-emerald-700/50 dark:bg-zinc-900 dark:text-zinc-100 cursor-pointer"
               >
                 <option value="">-- Pilih Surat Tugas Aktif Anda --</option>
                 {suratTugasList.map((st) => (
                   <option key={st.id} value={st.id}>
-                    {st.nomor_surat || "Tanpa Nomor"} — {st.maksud_tujuan}
+                    {st.nomor_surat || "Tanpa Nomor"} - {st.maksud_tujuan}
                   </option>
                 ))}
               </select>
             </div>
           )}
 
-          {/* Card: Mode & Toggle Cetak */}
           <div className="rounded-2xl border border-zinc-200 bg-white p-5 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
             <div className="flex items-center justify-between pb-3 border-b border-zinc-100 dark:border-zinc-800">
               <div className="flex items-center gap-2">
-                <SlidersHorizontal className="h-4 w-4 text-amber-600 dark:text-amber-400" />
-                <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                  Opsi & Mode Cetak
-                </h3>
+                <SlidersHorizontal aria-hidden="true" className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+                {isPortal ? (
+                  <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+                    Opsi & Mode Cetak
+                  </h2>
+                ) : (
+                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                    Opsi & Mode Cetak
+                  </h3>
+                )}
               </div>
-              <Badge variant="outline" className="border-amber-200 bg-amber-50 text-[10px] text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
+              <Badge variant="outline" className="border-amber-200 bg-amber-50 text-xs text-amber-700 dark:border-amber-500/20 dark:bg-amber-500/10 dark:text-amber-300">
                 Preset Cepat
               </Badge>
             </div>
 
-            {/* Quick Presets (3 Pilihan) */}
             <div className="mt-3 grid grid-cols-1 gap-2 sm:grid-cols-3">
               <button
                 type="button"
@@ -1027,14 +1033,14 @@ export function VisumSpdTab({
                   setIncludeBalaiData(true);
                   setIncludeDestinationData(true);
                 }}
-                className={`rounded-xl border p-2.5 text-left text-xs transition ${
+                className={`min-h-11 rounded-xl border p-2.5 text-left text-xs transition cursor-pointer ${
                   showTableBorder && includeBalaiData && includeDestinationData
                     ? "border-amber-500 bg-amber-50 font-bold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300"
                     : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
                 }`}
               >
                 <p className="font-semibold">Lengkap Semua Data</p>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Tabel + Balai + Tujuan</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Tabel + Balai + Tujuan</p>
               </button>
 
               <button
@@ -1044,14 +1050,14 @@ export function VisumSpdTab({
                   setIncludeBalaiData(false);
                   setIncludeDestinationData(false);
                 }}
-                className={`rounded-xl border p-2.5 text-left text-xs transition ${
+                className={`min-h-11 rounded-xl border p-2.5 text-left text-xs transition cursor-pointer ${
                   showTableBorder && !includeBalaiData && !includeDestinationData
                     ? "border-amber-500 bg-amber-50 font-bold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300"
                     : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
                 }`}
               >
                 <p className="font-semibold">Blanko Kosong</p>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Hanya garis & label</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Hanya garis & label</p>
               </button>
 
               <button
@@ -1061,14 +1067,14 @@ export function VisumSpdTab({
                   setIncludeBalaiData(true);
                   setIncludeDestinationData(true);
                 }}
-                className={`rounded-xl border p-2.5 text-left text-xs transition ${
+                className={`min-h-11 rounded-xl border p-2.5 text-left text-xs transition cursor-pointer ${
                   !showTableBorder
                     ? "border-amber-500 bg-amber-50 font-bold text-amber-900 dark:border-amber-500/40 dark:bg-amber-500/10 dark:text-amber-300"
                     : "border-zinc-200 text-zinc-600 hover:bg-zinc-50 dark:border-zinc-700 dark:text-zinc-400 dark:hover:bg-zinc-800"
                 }`}
               >
                 <p className="font-semibold">Nilai Saja (Overlay)</p>
-                <p className="text-[10px] text-zinc-500 dark:text-zinc-400">Untuk form cetak fisik</p>
+                <p className="text-xs text-zinc-500 dark:text-zinc-400">Untuk form cetak fisik</p>
               </button>
             </div>
 
@@ -1167,21 +1173,19 @@ export function VisumSpdTab({
             />
           )}
 
-          {/* Button: + Tambah Destinasi Lanjutan */}
           {(!hasTransit3 || !hasTransit4 || !hasTransit5) && (
             <button
               type="button"
               onClick={handleAddNextTransit}
-              className="flex w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 py-3 text-xs font-bold text-amber-800 transition hover:bg-amber-100/70 hover:border-amber-400 dark:border-amber-500/30 dark:bg-amber-500/5 dark:text-amber-300 dark:hover:bg-amber-500/10"
+              className="flex min-h-11 w-full items-center justify-center gap-2 rounded-2xl border-2 border-dashed border-amber-300 bg-amber-50/50 py-3 text-xs font-bold text-amber-800 transition hover:bg-amber-100/70 hover:border-amber-400 dark:border-amber-500/30 dark:bg-amber-500/5 dark:text-amber-300 dark:hover:bg-amber-500/10 cursor-pointer"
             >
-              <Plus className="h-4 w-4 text-amber-600 dark:text-amber-400" />
+              <Plus aria-hidden="true" className="h-4 w-4 text-amber-600 dark:text-amber-400" />
               <span>
                 + Tambah Destinasi Lanjutan ({!hasTransit3 ? "III" : !hasTransit4 ? "IV" : "V"})
               </span>
             </button>
           )}
 
-          {/* SECTION VI: TIBA KEMBALI & PEMERIKSAAN PPK */}
           <VisumSection6Return
             data={data}
             spdType={spdType}
@@ -1190,46 +1194,52 @@ export function VisumSpdTab({
           />
         </div>
 
-        {/* RIGHT COLUMN: LIVE INTERACTIVE PREVIEW (7 cols on xl for large readable preview) */}
         <div className="space-y-4 xl:col-span-7">
           <div className="sticky top-20">
             <div className="rounded-2xl border border-zinc-200 bg-white p-4 shadow-sm dark:border-zinc-800 dark:bg-zinc-900">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3 border-b border-zinc-100 pb-3 dark:border-zinc-800">
                 <div>
-                  <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
-                    Preview Lembar Visum SPD
-                  </h3>
+                  {isPortal ? (
+                    <h2 className="text-sm font-bold text-zinc-900 dark:text-white">
+                      Preview Lembar Visum SPD
+                    </h2>
+                  ) : (
+                    <h3 className="text-sm font-bold text-zinc-900 dark:text-white">
+                      Preview Lembar Visum SPD
+                    </h3>
+                  )}
                   <p className="text-xs text-zinc-500 dark:text-zinc-400">
                     Format A4 Portrait · Tampilan langsung sesuai hasil cetak
                   </p>
                 </div>
 
-                <div className="flex items-center gap-2">
-                  {/* Zoom Controls */}
-                  <div className="flex items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-2 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800">
+                <div className="flex flex-wrap items-center gap-2">
+                  <div className="flex items-center gap-1 rounded-xl border border-zinc-200 bg-zinc-50 px-1.5 py-1 text-xs dark:border-zinc-700 dark:bg-zinc-800">
                     <button
                       type="button"
                       onClick={() => setPreviewZoom((z) => Math.max(0.5, Number((z - 0.05).toFixed(2))))}
-                      className="rounded p-1 text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                      className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
+                      aria-label="Perkecil pratinjau"
                       title="Perkecil Tampilan"
                     >
-                      <ZoomOut className="h-3.5 w-3.5" />
+                      <ZoomOut aria-hidden="true" className="h-4 w-4" />
                     </button>
-                    <span className="min-w-9 text-center font-bold text-zinc-700 dark:text-zinc-200 text-[11px]">
+                    <span className="min-w-10 text-center font-bold text-zinc-700 dark:text-zinc-200 text-xs tabular-nums">
                       {Math.round(previewZoom * 100)}%
                     </span>
                     <button
                       type="button"
                       onClick={() => setPreviewZoom((z) => Math.min(1.25, Number((z + 0.05).toFixed(2))))}
-                      className="rounded p-1 text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-700"
+                      className="min-h-11 min-w-11 inline-flex items-center justify-center rounded-lg text-zinc-600 hover:bg-zinc-200 dark:text-zinc-300 dark:hover:bg-zinc-700 cursor-pointer"
+                      aria-label="Perbesar pratinjau"
                       title="Perbesar Tampilan"
                     >
-                      <ZoomIn className="h-3.5 w-3.5" />
+                      <ZoomIn aria-hidden="true" className="h-4 w-4" />
                     </button>
                     <button
                       type="button"
                       onClick={() => setPreviewZoom(0.85)}
-                      className="ml-0.5 rounded px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                      className="min-h-11 px-2.5 rounded-lg text-xs font-semibold text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
                       title="Ukuran Pas (85%)"
                     >
                       Fit
@@ -1237,7 +1247,7 @@ export function VisumSpdTab({
                     <button
                       type="button"
                       onClick={() => setPreviewZoom(1.0)}
-                      className="rounded px-1.5 py-0.5 text-[10px] font-semibold text-zinc-500 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-400 dark:hover:bg-zinc-700 dark:hover:text-zinc-100"
+                      className="min-h-11 px-2.5 rounded-lg text-xs font-semibold text-zinc-600 hover:bg-zinc-200 hover:text-zinc-900 dark:text-zinc-300 dark:hover:bg-zinc-700 dark:hover:text-zinc-100 cursor-pointer"
                       title="Ukuran Penuh 100%"
                     >
                       100%
@@ -1247,9 +1257,9 @@ export function VisumSpdTab({
                   <Button
                     type="button"
                     onClick={() => handlePrintVisumSpd("visum-spd-print-root", showTableBorder)}
-                    className="rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white hover:bg-amber-500 shadow-sm"
+                    className="min-h-11 rounded-xl bg-amber-600 px-4 text-xs font-semibold text-white hover:bg-amber-500 shadow-sm cursor-pointer"
                   >
-                    <Printer className="mr-1.5 h-3.5 w-3.5" />
+                    <Printer aria-hidden="true" className="mr-1.5 h-4 w-4" />
                     Cetak Lembar Visum
                   </Button>
                 </div>

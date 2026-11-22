@@ -1,9 +1,8 @@
 "use client";
 
 import React from "react";
-import { Sun, Sunset, Moon, FileSpreadsheet, Calculator, ShieldCheck } from "lucide-react";
+import { Sun, Sunset, Moon, FileSpreadsheet, Calculator } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { motion } from "framer-motion";
 import { cn } from "@/lib/utils";
 
 interface PortalHeaderBannerProps {
@@ -15,10 +14,10 @@ interface PortalHeaderBannerProps {
 
 function getGreeting(): { text: string; icon: React.ReactNode } {
   const hour = new Date().getHours();
-  if (hour >= 5 && hour < 11) return { text: "Selamat Pagi", icon: <Sun className="w-4 h-4 text-emerald-200" /> };
-  if (hour >= 11 && hour < 15) return { text: "Selamat Siang", icon: <Sun className="w-4 h-4 text-amber-300" /> };
-  if (hour >= 15 && hour < 18) return { text: "Selamat Sore", icon: <Sunset className="w-4 h-4 text-amber-400" /> };
-  return { text: "Selamat Malam", icon: <Moon className="w-4 h-4 text-indigo-300" /> };
+  if (hour >= 5 && hour < 11) return { text: "Selamat Pagi", icon: <Sun aria-hidden="true" className="w-4 h-4 text-emerald-200" /> };
+  if (hour >= 11 && hour < 15) return { text: "Selamat Siang", icon: <Sun aria-hidden="true" className="w-4 h-4 text-amber-200" /> };
+  if (hour >= 15 && hour < 18) return { text: "Selamat Sore", icon: <Sunset aria-hidden="true" className="w-4 h-4 text-amber-200" /> };
+  return { text: "Selamat Malam", icon: <Moon aria-hidden="true" className="w-4 h-4 text-indigo-200" /> };
 }
 
 function formatDate(): string {
@@ -39,80 +38,46 @@ export function PortalHeaderBanner({
   const greeting = getGreeting();
 
   return (
-    <div className={cn("relative overflow-hidden rounded-3xl bg-linear-to-r from-[#1e5433] via-[#164227] to-[#153e24] p-4 sm:p-6 text-white shadow-xs border border-[#164227] flex flex-col justify-between", className)}>
-      {/* Ambient background decoration glow */}
-      <motion.div
-        animate={{
-          scale: [1, 1.15, 1],
-          opacity: [0.18, 0.3, 0.18],
-        }}
-        transition={{ duration: 7, repeat: Infinity, ease: "easeInOut" }}
-        className="absolute -top-16 -right-16 w-64 h-64 bg-emerald-400/20 rounded-full blur-3xl pointer-events-none"
-      />
-      <motion.div
-        animate={{
-          scale: [1, 1.2, 1],
-          opacity: [0.15, 0.28, 0.15],
-        }}
-        transition={{ duration: 9, repeat: Infinity, ease: "easeInOut", delay: 1 }}
-        className="absolute -bottom-16 -left-16 w-64 h-64 bg-teal-400/20 rounded-full blur-3xl pointer-events-none"
-      />
-
-      <div className="relative z-10 flex flex-col justify-between h-full gap-4">
-        {/* Top: Tanggal Hari Ini */}
-        <div className="flex items-center gap-2 text-emerald-100 text-xs font-semibold tracking-wide">
-          <div className="inline-flex items-center gap-2">
-            {greeting.icon}
-            <span className="tabular-nums">{formatDate()}</span>
-          </div>
-        </div>
-
-        {/* Middle: Title & Subtitle without AI sparkles */}
-        <div className="space-y-2 my-auto py-1">
-          <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white leading-tight">
-            {greeting.text}, {((displayName || "").trim() || "Pegawai").split(",")[0]}!
-          </h1>
-          <p className="text-xs sm:text-sm text-emerald-100/90 font-medium max-w-2xl leading-relaxed">
-            Pusat layanan operasional konservasi sumber daya alam, administrasi kepegawaian ASN, serta tata kelola kehutanan terpadu BKSDA Kalimantan Timur.
-          </p>
-        </div>
-
-        {/* Bottom: Action Buttons & Sistem Terintegrasi Indicator */}
-        <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-          <div className="flex flex-wrap items-center gap-2">
-            {onOpenKalkulator && (
-              <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}>
-                <Button
-                  type="button"
-                  onClick={onOpenKalkulator}
-                  className="rounded-lg border border-white/20 bg-white/10 px-4 py-2 text-xs font-semibold text-white shadow-xs backdrop-blur-xs hover:bg-white/20 hover:text-white transition-all cursor-pointer"
-                >
-                  <Calculator className="mr-2 h-4 w-4 text-emerald-200" />
-                  Kalkulator Dinas
-                </Button>
-              </motion.div>
-            )}
-
-            {onOpenVisum && (
-              <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.97 }}>
-                <Button
-                  type="button"
-                  onClick={onOpenVisum}
-                  className="rounded-lg border border-white/20 bg-white px-4 py-2 text-xs font-bold text-[#1e5433] shadow-xs backdrop-blur-xs hover:bg-[#edf3ee] transition-all cursor-pointer"
-                >
-                  <FileSpreadsheet className="mr-2 h-4 w-4 text-amber-500" />
-                  Buat Visum SPD
-                </Button>
-              </motion.div>
-            )}
-          </div>
-
-          <div className="hidden lg:flex items-center gap-2 text-xs text-emerald-200/80 font-medium">
-            <ShieldCheck className="w-4 h-4 text-emerald-300" />
-            <span>Sistem Terintegrasi Kemenhut</span>
-          </div>
-        </div>
+    <div className={cn("rounded-3xl bg-linear-to-r from-[#1e5433] via-[#164227] to-[#153e24] p-4 sm:p-6 text-white shadow-xs border border-[#164227] flex flex-col justify-between gap-4", className)}>
+      <div className="flex items-center gap-2 text-emerald-100 text-xs font-semibold">
+        {greeting.icon}
+        <span className="tabular-nums">{formatDate()}</span>
       </div>
+
+      <div className="space-y-2">
+        <h1 className="text-xl sm:text-2xl font-bold tracking-tight text-white leading-tight">
+          {greeting.text}, {((displayName || "").trim() || "Pegawai").split(",")[0]}!
+        </h1>
+        <p className="text-xs sm:text-sm text-emerald-100 font-medium max-w-2xl leading-relaxed">
+          Kelola penugasan, pengajuan cuti, aset BMN, dan laporan kegiatan Anda.
+        </p>
+      </div>
+
+      {(onOpenKalkulator || onOpenVisum) && (
+        <div className="flex flex-wrap items-center gap-2 pt-1">
+          {onOpenKalkulator && (
+            <Button
+              type="button"
+              onClick={onOpenKalkulator}
+              className="min-h-11 rounded-lg border border-white/25 bg-white/10 px-4 py-2 text-xs font-semibold text-white shadow-xs hover:bg-white/20 hover:text-white transition-colors cursor-pointer"
+            >
+              <Calculator aria-hidden="true" className="mr-2 h-4 w-4 text-emerald-200" />
+              Kalkulator Dinas
+            </Button>
+          )}
+
+          {onOpenVisum && (
+            <Button
+              type="button"
+              onClick={onOpenVisum}
+              className="min-h-11 rounded-lg border border-white bg-white px-4 py-2 text-xs font-bold text-[#1e5433] shadow-xs hover:bg-[#edf3ee] transition-colors cursor-pointer"
+            >
+              <FileSpreadsheet aria-hidden="true" className="mr-2 h-4 w-4 text-[#1e5433]" />
+              Buat Visum SPD
+            </Button>
+          )}
+        </div>
+      )}
     </div>
   );
 }

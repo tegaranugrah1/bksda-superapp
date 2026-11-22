@@ -30,6 +30,7 @@ class StExpenseTemplateService
                 $likeOp = LikePattern::operator();
                 $query->where(function ($q) use ($pattern, $likeOp) {
                     $q->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern])
+                        ->orWhereRaw("short_label {$likeOp} ? ESCAPE '!'", [$pattern])
                         ->orWhereRaw("code {$likeOp} ? ESCAPE '!'", [$pattern])
                         ->orWhereRaw("biaya_text {$likeOp} ? ESCAPE '!'", [$pattern]);
                 });
@@ -50,9 +51,14 @@ class StExpenseTemplateService
             if ($cleanName === '') {
                 throw new \DomainException('Nama template biaya wajib diisi.');
             }
+            $cleanShortLabel = strip_tags(trim((string) ($data['short_label'] ?? '')));
+            if ($cleanShortLabel === '') {
+                throw new \DomainException('Label singkat (UI) wajib diisi.');
+            }
 
             $template = new StExpenseTemplate();
             $template->name = $cleanName;
+            $template->short_label = mb_substr($cleanShortLabel, 0, 20);
             $template->code = !empty($data['code']) ? $data['code'] : $this->generateUniqueCode($cleanName);
             $template->category = strtolower($data['category'] ?? 'other');
             $template->biaya_text = isset($data['biaya_text']) ? strip_tags(trim((string) $data['biaya_text'])) : null;
@@ -81,6 +87,13 @@ class StExpenseTemplateService
                     throw new \DomainException('Nama template biaya wajib diisi.');
                 }
                 $template->name = $cleanName;
+            }
+            if (array_key_exists('short_label', $data)) {
+                $cleanShortLabel = strip_tags(trim((string) ($data['short_label'] ?? '')));
+                if ($cleanShortLabel === '') {
+                    throw new \DomainException('Label singkat (UI) wajib diisi.');
+                }
+                $template->short_label = mb_substr($cleanShortLabel, 0, 20);
             }
             if (!empty($data['code'])) $template->code = $data['code'];
             if (isset($data['category'])) $template->category = strtolower($data['category']);
@@ -128,6 +141,7 @@ class StExpenseTemplateService
 
             $clone = new StExpenseTemplate();
             $clone->name = $newName;
+            $clone->short_label = $template->short_label;
             $clone->code = $newCode;
             $clone->category = $template->category;
             $clone->biaya_text = $template->biaya_text;

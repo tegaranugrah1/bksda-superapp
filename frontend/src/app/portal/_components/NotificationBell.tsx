@@ -97,14 +97,14 @@ function NotificationRowItem({
 }) {
   const isHistory = variant === "history";
   return (
-    <motion.div
-      variants={itemMotionVariants}
+    <button
+      type="button"
       onClick={() => onSelect(item)}
       className={cn(
-        "flex items-start gap-3 p-4 cursor-pointer transition-colors duration-150 relative text-left",
+        "w-full flex items-start gap-3 p-4 cursor-pointer transition-colors duration-150 relative text-left",
         isHistory
           ? cn(
-              "rounded-lg mb-2 active:scale-[0.99]",
+              "rounded-lg mb-2",
               item.read_at
                 ? "hover:bg-[var(--ds-surface-muted)] bg-transparent border border-transparent"
                 : "bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)]"
@@ -114,7 +114,7 @@ function NotificationRowItem({
     >
       <div
         className={cn(
-          isHistory ? "w-9 h-9 transition-transform duration-200" : "w-8 h-8",
+          isHistory ? "w-9 h-9" : "w-8 h-8",
           "rounded-lg shrink-0 flex items-center justify-center shadow-xs mt-1",
           TYPE_STYLES[item.type] || TYPE_STYLES.system
         )}
@@ -135,14 +135,14 @@ function NotificationRowItem({
             {isHistory && item.action_tab && (
               <Badge
                 variant="secondary"
-                className="text-xs uppercase tracking-wider py-0 px-2 bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] border border-slate-200/80 dark:border-zinc-800"
+                className="text-xs py-0 px-2 rounded-lg bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] border border-slate-200/80 dark:border-zinc-800"
               >
                 {item.action_tab}
               </Badge>
             )}
           </div>
           <span className="text-xs text-[var(--ds-fg-muted)] shrink-0 flex items-center gap-1 tabular-nums">
-            <Clock className="w-3 h-3" />
+            <Clock aria-hidden="true" className="w-3 h-3" />
             {formatRelativeTime(item.created_at)}
           </span>
         </div>
@@ -152,85 +152,43 @@ function NotificationRowItem({
       </div>
       {isHistory ? (
         <div className="shrink-0 flex items-center gap-2 self-center pl-2">
-          <AnimatePresence>
-            {!item.read_at && (
-              <motion.span
-                key={`dot-history-${item.id}`}
-                initial={{ scale: 0, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                exit={{ scale: 0, opacity: 0 }}
-                transition={{ type: "spring", stiffness: 500, damping: 25 }}
-                className="w-2 h-2 rounded-full bg-[var(--ds-accent-solid)] shadow-xs"
-                title="Belum dibaca"
-              />
-            )}
-          </AnimatePresence>
-          <div className="text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] transition-colors">
-            <ExternalLink className="w-4 h-4" />
+          {!item.read_at && (
+            <span
+              className="w-2 h-2 rounded-full bg-[var(--ds-accent-solid)] shadow-xs"
+              aria-label="Belum dibaca"
+              title="Belum dibaca"
+            />
+          )}
+          <div className="text-[var(--ds-fg-muted)]">
+            <ExternalLink aria-hidden="true" className="w-4 h-4" />
           </div>
         </div>
       ) : (
-        <AnimatePresence>
-          {!item.read_at && (
-            <motion.span
-              key={`dot-popover-${item.id}`}
-              initial={{ scale: 0, opacity: 0 }}
-              animate={{ scale: 1, opacity: 1 }}
-              exit={{ scale: 0, opacity: 0 }}
-              transition={{ type: "spring", stiffness: 500, damping: 25 }}
-              className="w-2 h-2 rounded-full bg-[var(--ds-accent-solid)] shrink-0 mt-2 shadow-xs"
-            />
-          )}
-        </AnimatePresence>
+        !item.read_at && (
+          <span
+            className="w-2 h-2 rounded-full bg-[var(--ds-accent-solid)] shrink-0 mt-2 shadow-xs"
+            aria-label="Belum dibaca"
+          />
+        )
       )}
-    </motion.div>
+    </button>
   );
 }
 
 function getTypeIcon(type: string) {
   switch (type) {
     case "surat_tugas":
-      return <FileText className="w-4 h-4 text-[var(--ds-accent-fg)]" />;
+      return <FileText aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)]" />;
     case "cuti":
-      return <Calendar className="w-4 h-4 text-[var(--ds-status-warning-fg)]" />;
+      return <Calendar aria-hidden="true" className="w-4 h-4 text-[var(--ds-status-warning-fg)]" />;
     case "bmn":
-      return <Package className="w-4 h-4 text-[var(--ds-status-info-fg)]" />;
+      return <Package aria-hidden="true" className="w-4 h-4 text-[var(--ds-status-info-fg)]" />;
     case "dereporting":
-      return <FileText className="w-4 h-4 text-sky-700 dark:text-sky-300" />;
+      return <FileText aria-hidden="true" className="w-4 h-4 text-sky-700 dark:text-sky-300" />;
     default:
-      return <Info className="w-4 h-4 text-[var(--ds-status-neutral-fg)]" />;
+      return <Info aria-hidden="true" className="w-4 h-4 text-[var(--ds-status-neutral-fg)]" />;
   }
 }
-
-const listContainerVariants: Variants = {
-  hidden: { opacity: 0 },
-  show: {
-    opacity: 1,
-    transition: {
-      staggerChildren: 0.02,
-    },
-  },
-  exit: {
-    opacity: 0,
-    transition: { duration: 0.1 },
-  },
-};
-
-const itemMotionVariants: Variants = {
-  hidden: { opacity: 0, y: 4 },
-  show: {
-    opacity: 1,
-    y: 0,
-    transition: {
-      duration: 0.15,
-      ease: "easeOut",
-    },
-  },
-  exit: {
-    opacity: 0,
-    transition: { duration: 0.1 },
-  },
-};
 
 const contentSliderVariants: Variants = {
   enter: {
@@ -326,7 +284,7 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
         refreshHandlerRef.current?.();
       }
     } catch {
-      // Background poll failure is silent
+      if (!isBackground) toast.error("Gagal memuat notifikasi.");
     } finally {
       if (isMountedRef.current && request === latestRequestRef.current) setLoading(false);
     }
@@ -457,7 +415,6 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
       if (history.open) void fetchHistory(history.page, history.filter);
       notificationHandlerRef.current?.(item);
 
-      // UI/UX Pro Max: interactive Sonner toast
       const hasAction = Boolean(item.action_tab || resolveSafeInternalLink(item.data));
       toast(item.title || "Notifikasi Baru", {
         description: item.message,
@@ -575,164 +532,101 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
         }}
       >
         <PopoverTrigger asChild>
-          <motion.button
+          <button
             type="button"
-            whileHover={{ scale: 1.05 }}
-            whileTap={{ scale: 0.94 }}
-            transition={{ type: "spring", stiffness: 450, damping: 22 }}
-            className="relative p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] cursor-pointer"
+            className="relative inline-flex items-center justify-center min-h-11 min-w-11 p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
             title="Notifikasi"
-            aria-label="Lihat Notifikasi"
+            aria-label={unreadCount > 0 ? `Lihat notifikasi, ${unreadCount} belum dibaca` : "Lihat notifikasi"}
           >
-            <Bell className="w-5 h-5" />
-            <AnimatePresence>
-              {unreadCount > 0 && (
-                <>
-                  <motion.span
-                    key="bell-unread-badge"
-                    initial={{ scale: 0, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0, opacity: 0 }}
-                    transition={{ type: "spring", stiffness: 500, damping: 25 }}
-                    className="absolute top-1 right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-[var(--ds-accent-solid)] text-xs font-bold text-[var(--ds-accent-on-solid)] shadow-xs pointer-events-none tabular-nums"
-                  >
-                    {unreadCount > 99 ? "99+" : unreadCount}
-                  </motion.span>
-                  <motion.span
-                    key="bell-unread-ping"
-                    initial={{ scale: 0, opacity: 0 }}
-                    animate={{ scale: 1, opacity: 1 }}
-                    exit={{ scale: 0, opacity: 0 }}
-                    className="absolute top-1 right-1 w-2 h-2 bg-[var(--ds-accent-solid)] rounded-full animate-ping pointer-events-none"
-                  />
-                </>
-              )}
-            </AnimatePresence>
-          </motion.button>
+            <Bell aria-hidden="true" className="w-5 h-5" />
+            {unreadCount > 0 && (
+              <span className="absolute top-1 right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-[var(--ds-accent-solid)] text-xs font-bold text-[var(--ds-accent-on-solid)] shadow-xs pointer-events-none tabular-nums">
+                {unreadCount > 99 ? "99+" : unreadCount}
+              </span>
+            )}
+          </button>
         </PopoverTrigger>
 
-        {/* Popover Content with FIXED stable height: h-[480px] to prevent shifting */}
         <PopoverContent
           data-module="portal"
           align="end"
           sideOffset={8}
           className="w-[340px] sm:w-96 max-w-[calc(100vw-2rem)] p-0 rounded-3xl shadow-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] overflow-hidden flex flex-col h-[480px] max-h-[85vh]"
         >
-          {/* Header (shrink-0) */}
           <div className="shrink-0 px-4 py-3 border-b border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface-muted)]">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-sm text-[var(--ds-fg)]">
                   Notifikasi
                 </span>
-                <AnimatePresence mode="wait">
-                  {unreadCount > 0 && (
-                    <motion.div
-                      key={`popover-badge-${unreadCount}`}
-                      initial={{ scale: 0.8, opacity: 0 }}
-                      animate={{ scale: 1, opacity: 1 }}
-                      exit={{ scale: 0.8, opacity: 0 }}
-                      transition={{ type: "spring", stiffness: 450, damping: 25 }}
-                    >
-                      <Badge
-                        variant="secondary"
-                        className="bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] font-bold text-xs px-2 py-0 tabular-nums"
-                      >
-                        {unreadCount} baru
-                      </Badge>
-                    </motion.div>
-                  )}
-                </AnimatePresence>
+                {unreadCount > 0 && (
+                  <Badge
+                    variant="secondary"
+                    className="bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] rounded-lg font-bold text-xs px-2 py-0 tabular-nums"
+                  >
+                    {unreadCount} baru
+                  </Badge>
+                )}
               </div>
               {unreadCount > 0 && (
-                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.96 }}>
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={handleMarkAllRead}
-                    disabled={isMarkingAll}
-                    className="h-8 text-xs text-[var(--ds-accent-fg)] hover:bg-transparent p-0 cursor-pointer"
-                  >
-                    <CheckCheck className="w-4 h-4 mr-1" />
-                    Tandai dibaca
-                  </Button>
-                </motion.div>
+                <Button
+                  type="button"
+                  variant="ghost"
+                  size="sm"
+                  onClick={handleMarkAllRead}
+                  disabled={isMarkingAll}
+                  className="min-h-11 px-2 text-xs text-[var(--ds-accent-fg)] hover:bg-[var(--ds-surface)] cursor-pointer"
+                >
+                  <CheckCheck aria-hidden="true" className="w-4 h-4 mr-1" />
+                  Tandai dibaca
+                </Button>
               )}
             </div>
 
-            {/* Filter Tabs in Popover */}
-            <div className="flex items-center p-1 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg w-fit">
+            <div className="flex items-center p-1 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg w-fit gap-1">
               <button
                 type="button"
                 onClick={() => handleSelectPopoverFilter("all")}
                 className={cn(
-                  "relative px-3 py-1 rounded-lg text-xs font-medium transition-colors z-10 cursor-pointer",
+                  "min-h-11 px-3 py-1 rounded-lg text-xs transition-colors cursor-pointer",
                   popoverFilter === "all"
-                    ? "text-[var(--ds-fg)] font-semibold"
-                    : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
+                    ? "bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] font-semibold shadow-xs"
+                    : "text-[var(--ds-fg-muted)] font-medium hover:text-[var(--ds-fg)]"
                 )}
               >
-                {popoverFilter === "all" && (
-                  <motion.div
-                    layoutId="popoverFilterIndicator"
-                    className="absolute inset-0 bg-[var(--ds-accent-soft)] rounded-lg shadow-xs"
-                    transition={{ type: "spring", stiffness: 450, damping: 30 }}
-                  />
-                )}
-                <span className="relative z-20">Semua</span>
+                Semua
               </button>
               <button
                 type="button"
                 onClick={() => handleSelectPopoverFilter("unread")}
                 className={cn(
-                  "relative px-3 py-1 rounded-lg text-xs font-medium transition-colors z-10 flex items-center gap-2 cursor-pointer",
+                  "min-h-11 px-3 py-1 rounded-lg text-xs transition-colors flex items-center gap-2 cursor-pointer",
                   popoverFilter === "unread"
-                    ? "text-[var(--ds-fg)] font-semibold"
-                    : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
+                    ? "bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] font-semibold shadow-xs"
+                    : "text-[var(--ds-fg-muted)] font-medium hover:text-[var(--ds-fg)]"
                 )}
               >
-                {popoverFilter === "unread" && (
-                  <motion.div
-                    layoutId="popoverFilterIndicator"
-                    className="absolute inset-0 bg-[var(--ds-accent-soft)] rounded-lg shadow-xs"
-                    transition={{ type: "spring", stiffness: 450, damping: 30 }}
-                  />
+                <span>Belum Dibaca</span>
+                {unreadCount > 0 && (
+                  <span className="px-2 rounded-lg text-xs font-bold bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] tabular-nums">
+                    {unreadCount}
+                  </span>
                 )}
-                <span className="relative z-20 flex items-center gap-1">
-                  Belum Dibaca
-                  <AnimatePresence>
-                    {unreadCount > 0 && (
-                      <motion.span
-                        key="popover-tab-unread-dot"
-                        initial={{ scale: 0, opacity: 0 }}
-                        animate={{ scale: 1, opacity: 1 }}
-                        exit={{ scale: 0, opacity: 0 }}
-                        className="px-2 rounded-full text-xs font-bold bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] tabular-nums"
-                      >
-                        {unreadCount}
-                      </motion.span>
-                    )}
-                  </AnimatePresence>
-                </span>
               </button>
             </div>
           </div>
 
-          {/* Body (flex-1 min-h-0 overflow-y-auto) */}
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden relative flex flex-col">
             <AnimatePresence mode="wait" custom={popoverDirection}>
               {loading ? (
-                <motion.div
+                <div
                   key="popover-loading"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.15 }}
+                  role="status"
                   className="h-full min-h-[260px] flex flex-col items-center justify-center text-[var(--ds-fg-muted)] gap-2 my-auto"
                 >
-                  <Loader2 className="w-5 h-5 animate-spin text-[var(--ds-accent-fg)]" />
+                  <Loader2 aria-hidden="true" className="w-5 h-5 animate-spin text-[var(--ds-accent-fg)]" />
                   <span className="text-xs">Memuat notifikasi...</span>
-                </motion.div>
+                </div>
               ) : displayedNotifications.length === 0 ? (
                 <motion.div
                   key={`popover-empty-${popoverFilter}`}
@@ -744,7 +638,7 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
                   className="h-full min-h-[260px] flex flex-col items-center justify-center text-center px-4 my-auto"
                 >
                   <div className="w-10 h-10 rounded-full bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] flex items-center justify-center mx-auto mb-2 shadow-xs">
-                    <Bell className="w-5 h-5" />
+                    <Bell aria-hidden="true" className="w-5 h-5" />
                   </div>
                   <p className="text-xs font-semibold text-[var(--ds-fg)]">
                     {popoverFilter === "unread"
@@ -767,45 +661,39 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
                   exit="exit"
                   className="divide-y divide-slate-200/70 dark:divide-zinc-800 flex-1"
                 >
-                  <motion.div variants={listContainerVariants} initial="hidden" animate="show">
-                    {displayedNotifications.map((item) => (
-                      <NotificationRowItem key={item.id} item={item} variant="popover" onSelect={handleItemClick} />
-                    ))}
-                  </motion.div>
+                  {displayedNotifications.map((item) => (
+                    <NotificationRowItem key={item.id} item={item} variant="popover" onSelect={handleItemClick} />
+                  ))}
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
-          {/* Footer (shrink-0 mt-auto) */}
           <div className="shrink-0 p-2 border-t border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface-muted)] flex items-center justify-center">
-            <div className="w-full">
-              <Button
-                variant="ghost"
-                size="sm"
-                onClick={() => {
-                  setOpen(false);
-                  setHistoryOpen(true);
-                }}
-                className="w-full text-xs font-semibold text-[var(--ds-accent-fg)] hover:bg-[var(--ds-surface)] h-8 rounded-lg cursor-pointer"
-              >
-                Lihat Semua Riwayat
-                <ChevronRight className="w-4 h-4 ml-1" />
-              </Button>
-            </div>
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              onClick={() => {
+                setOpen(false);
+                setHistoryOpen(true);
+              }}
+              className="w-full min-h-11 text-xs font-semibold text-[var(--ds-accent-fg)] hover:bg-[var(--ds-surface)] rounded-lg cursor-pointer"
+            >
+              Lihat Semua Riwayat
+              <ChevronRight aria-hidden="true" className="w-4 h-4 ml-1" />
+            </Button>
           </div>
         </PopoverContent>
       </Popover>
 
-      {/* History Dialog with FIXED LOCKED HEIGHT h-[580px] to NEVER shift position */}
       <Dialog open={historyOpen} onOpenChange={setHistoryOpen}>
         <DialogContent data-module="portal" className="max-w-xl sm:max-w-2xl p-0 overflow-hidden rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-lg h-[580px] max-h-[85vh] flex flex-col">
-          {/* Header (shrink-0) */}
           <DialogHeader className="shrink-0 px-6 py-4 border-b border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface-muted)]">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between pr-8">
               <div>
                 <DialogTitle className="text-xl font-bold text-[var(--ds-fg)] flex items-center gap-2">
-                  <Bell className="w-4 h-4 text-[var(--ds-accent-fg)]" />
+                  <Bell aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)]" />
                   Riwayat Notifikasi
                 </DialogTitle>
                 <DialogDescription className="text-xs text-[var(--ds-fg-muted)] mt-1">
@@ -813,23 +701,21 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
                 </DialogDescription>
               </div>
               {unreadCount > 0 && (
-                <motion.div whileHover={{ scale: 1.03 }} whileTap={{ scale: 0.96 }}>
-                  <Button
-                    variant="outline"
-                    size="sm"
-                    onClick={handleMarkAllRead}
-                    disabled={isMarkingAll}
-                    className="text-xs text-[var(--ds-accent-fg)] border-[var(--ds-accent-soft-border)] hover:bg-[var(--ds-accent-soft)] rounded-lg h-8 cursor-pointer"
-                  >
-                    <CheckCheck className="w-4 h-4 mr-1" />
-                    Tandai Semua Dibaca
-                  </Button>
-                </motion.div>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={handleMarkAllRead}
+                  disabled={isMarkingAll}
+                  className="min-h-11 text-xs text-[var(--ds-accent-fg)] border-[var(--ds-accent-soft-border)] hover:bg-[var(--ds-accent-soft)] rounded-lg cursor-pointer"
+                >
+                  <CheckCheck aria-hidden="true" className="w-4 h-4 mr-1" />
+                  Tandai Semua Dibaca
+                </Button>
               )}
             </div>
 
-            {/* Filter Tabs with animated sliding pill */}
-            <div className="flex items-center p-1 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg mt-3 w-fit">
+            <div className="flex items-center p-1 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg mt-3 w-fit gap-1">
               {([
                 ["all", "Semua"],
                 ["unread", "Belum Dibaca"],
@@ -840,73 +726,47 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
                   type="button"
                   onClick={() => handleSelectHistoryFilter(tabKey)}
                   className={cn(
-                    "relative px-3 py-2 rounded-lg text-xs font-medium transition-colors z-10 flex items-center gap-2 cursor-pointer",
+                    "min-h-11 px-3 py-2 rounded-lg text-xs transition-colors flex items-center gap-2 cursor-pointer",
                     historyFilter === tabKey
-                      ? "text-[var(--ds-fg)] font-bold"
-                      : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
+                      ? "bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] font-bold shadow-xs"
+                      : "text-[var(--ds-fg-muted)] font-medium hover:text-[var(--ds-fg)]"
                   )}
                 >
-                  {historyFilter === tabKey && (
-                    <motion.div
-                      layoutId="activeHistoryFilterTab"
-                      className="absolute inset-0 bg-[var(--ds-accent-soft)] rounded-lg shadow-xs"
-                      transition={{ type: "spring", stiffness: 450, damping: 30 }}
-                    />
+                  <span>{tabLabel}</span>
+                  {tabKey === "unread" && unreadCount > 0 && (
+                    <span
+                      className={cn(
+                        "px-2 py-0 rounded-lg text-xs font-bold tabular-nums",
+                        historyFilter === "unread"
+                          ? "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)]"
+                          : "bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)]"
+                      )}
+                    >
+                      {unreadCount}
+                    </span>
                   )}
-                  <span className="relative z-20 flex items-center gap-2">
-                    {tabLabel}
-                    {tabKey === "unread" && (
-                      <AnimatePresence>
-                        {unreadCount > 0 && (
-                          <motion.span
-                            key="history-tab-unread-count"
-                            initial={{ scale: 0.8, opacity: 0 }}
-                            animate={{ scale: 1, opacity: 1 }}
-                            exit={{ scale: 0.8, opacity: 0 }}
-                            className={cn(
-                              "px-2 py-0 rounded-full text-xs font-bold transition-colors tabular-nums",
-                              historyFilter === "unread"
-                                ? "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)]"
-                                : "bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)]"
-                            )}
-                          >
-                            {unreadCount}
-                          </motion.span>
-                        )}
-                      </AnimatePresence>
-                    )}
-                  </span>
                 </button>
               ))}
             </div>
           </DialogHeader>
 
-          {/* Body with locked flex-1 & directional slide transition */}
           <div className="flex-1 min-h-0 overflow-y-auto overflow-x-hidden px-2 sm:px-4 py-2 relative flex flex-col">
-            {/* Subtle top loading indicator bar instead of full-page collapse */}
-            {historyLoading && (
-              <div className="absolute top-0 inset-x-0 h-1 bg-[var(--ds-accent-soft)] overflow-hidden z-20">
-                <motion.div
-                  className="h-full bg-[var(--ds-accent-solid)] w-1/3 rounded-full"
-                  animate={{ x: ["-100%", "350%"] }}
-                  transition={{ repeat: Infinity, duration: 1.1, ease: "easeInOut" }}
-                />
-              </div>
+            {historyLoading && historyItems.length > 0 && (
+              <p role="status" className="text-xs text-[var(--ds-fg-muted)] px-2 py-1">
+                Memperbarui riwayat...
+              </p>
             )}
 
             <AnimatePresence mode="wait" custom={historyDirection}>
               {historyLoading && historyItems.length === 0 ? (
-                <motion.div
+                <div
                   key="history-loading"
-                  initial={{ opacity: 0 }}
-                  animate={{ opacity: 1 }}
-                  exit={{ opacity: 0 }}
-                  transition={{ duration: 0.15 }}
+                  role="status"
                   className="h-full min-h-[340px] flex flex-col items-center justify-center text-[var(--ds-fg-muted)] gap-2 my-auto"
                 >
-                  <Loader2 className="w-6 h-6 animate-spin text-[var(--ds-accent-fg)]" />
+                  <Loader2 aria-hidden="true" className="w-6 h-6 animate-spin text-[var(--ds-accent-fg)]" />
                   <span className="text-xs">Memuat daftar riwayat...</span>
-                </motion.div>
+                </div>
               ) : historyItems.length === 0 ? (
                 <motion.div
                   key={`history-empty-${historyFilter}`}
@@ -918,7 +778,7 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
                   className="h-full min-h-[340px] flex flex-col items-center justify-center text-center px-4 my-auto"
                 >
                   <div className="w-14 h-14 rounded-3xl bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] flex items-center justify-center mx-auto mb-3 shadow-xs">
-                    <Bell className="w-6 h-6" />
+                    <Bell aria-hidden="true" className="w-6 h-6" />
                   </div>
                   <p className="text-sm font-semibold text-[var(--ds-fg)]">
                     {historyFilter === "unread"
@@ -941,48 +801,45 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
                   exit="exit"
                   className="space-y-2 flex-1"
                 >
-                  <motion.div variants={listContainerVariants} initial="hidden" animate="show">
-                    {historyItems.map((item) => (
-                      <NotificationRowItem key={item.id} item={item} variant="history" onSelect={handleItemClick} />
-                    ))}
-                  </motion.div>
+                  {historyItems.map((item) => (
+                    <NotificationRowItem key={item.id} item={item} variant="history" onSelect={handleItemClick} />
+                  ))}
                 </motion.div>
               )}
             </AnimatePresence>
           </div>
 
-          {/* Stable Fixed Footer (shrink-0 mt-auto) - ALWAYS rendered to lock bottom edge */}
-          <div className="shrink-0 h-12 flex items-center justify-between px-6 border-t border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface-muted)]">
+          <div className="shrink-0 min-h-14 py-2 flex items-center justify-between px-6 border-t border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface-muted)]">
             <span className="text-xs text-[var(--ds-fg-muted)] tabular-nums">
               {historyTotal > 0
                 ? `Halaman ${historyPage} dari ${historyTotalPages} (${historyTotal} item)`
                 : `0 item`}
             </span>
             <div className="flex items-center gap-2">
-              <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fetchHistory(historyPage - 1)}
-                  disabled={historyPage <= 1 || historyLoading}
-                  className="h-8 w-8 p-0 rounded-lg cursor-pointer"
-                  title="Halaman Sebelumnya"
-                >
-                  <ChevronLeft className="w-4 h-4" />
-                </Button>
-              </motion.div>
-              <motion.div whileHover={{ scale: 1.05 }} whileTap={{ scale: 0.95 }}>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  onClick={() => fetchHistory(historyPage + 1)}
-                  disabled={historyPage >= historyTotalPages || historyLoading}
-                  className="h-8 w-8 p-0 rounded-lg cursor-pointer"
-                  title="Halaman Selanjutnya"
-                >
-                  <ChevronRight className="w-4 h-4" />
-                </Button>
-              </motion.div>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fetchHistory(historyPage - 1)}
+                disabled={historyPage <= 1 || historyLoading}
+                className="min-h-11 min-w-11 p-0 rounded-lg cursor-pointer"
+                aria-label="Halaman sebelumnya"
+                title="Halaman sebelumnya"
+              >
+                <ChevronLeft aria-hidden="true" className="w-4 h-4" />
+              </Button>
+              <Button
+                type="button"
+                variant="outline"
+                size="sm"
+                onClick={() => fetchHistory(historyPage + 1)}
+                disabled={historyPage >= historyTotalPages || historyLoading}
+                className="min-h-11 min-w-11 p-0 rounded-lg cursor-pointer"
+                aria-label="Halaman selanjutnya"
+                title="Halaman selanjutnya"
+              >
+                <ChevronRight aria-hidden="true" className="w-4 h-4" />
+              </Button>
             </div>
           </div>
         </DialogContent>

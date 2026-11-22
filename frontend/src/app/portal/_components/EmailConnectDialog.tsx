@@ -5,7 +5,6 @@ import {
   Mail,
   AlertTriangle,
   ShieldCheck,
-  ArrowRight,
   Loader2,
   RefreshCw,
   Send,
@@ -164,20 +163,19 @@ export function EmailConnectDialog({
 
   return (
     <>
-      {/* Banner Notifikasi jika email belum aktif/resmi */}
       {needsVerification && (
-        <div className="w-full rounded-3xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-4 shadow-xs">
+        <div className="w-full rounded-2xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-4 shadow-xs">
           <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
             <div className="flex items-start gap-3">
               <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ds-surface)] border border-[var(--ds-status-warning-border)] text-[var(--ds-status-warning-fg)]">
-                <AlertTriangle className="h-4 w-4" />
+                <AlertTriangle aria-hidden="true" className="h-4 w-4" />
               </div>
               <div>
-                <h4 className="text-xs font-bold text-[var(--ds-status-warning-fg)]">
+                <p className="text-xs font-bold text-[var(--ds-status-warning-fg)]">
                   {isLocalEmail
                     ? "Hubungkan Akun Gmail Pribadi Anda"
                     : "Email Anda Belum Terverifikasi"}
-                </h4>
+                </p>
                 <p className="text-xs text-[var(--ds-status-warning-fg)] mt-1 max-w-xl leading-normal">
                   {isLocalEmail
                     ? "Akun Anda saat ini menggunakan email placeholder sistem. Hubungkan Gmail Anda untuk menerima notifikasi persetujuan cuti, surat tugas, dan pemulihan kata sandi mandiri."
@@ -192,33 +190,30 @@ export function EmailConnectDialog({
                   setShowChangeForm(true);
                   setOpen(true);
                 }}
-                size="sm"
-                className="shrink-0 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs cursor-pointer"
+                className="min-h-11 px-3 shrink-0 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
               >
-                <Mail className="w-4 h-4 mr-2" />
+                <Mail aria-hidden="true" className="w-4 h-4 mr-2" />
                 Hubungkan Gmail
               </Button>
             ) : cooldown > 0 ? (
               <div className="flex items-center gap-2 shrink-0">
                 <Button
                   disabled
-                  size="sm"
-                  className="bg-amber-600/80 dark:bg-amber-700/70 text-white font-semibold rounded-lg shadow-xs cursor-not-allowed opacity-90 tabular-nums"
+                  className="min-h-11 px-3 bg-[var(--ds-surface)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)] text-xs font-semibold rounded-lg shadow-xs cursor-not-allowed tabular-nums"
                 >
-                  <RefreshCw className="w-4 h-4 mr-2 animate-spin text-amber-100" />
+                  <RefreshCw aria-hidden="true" className="w-4 h-4 mr-2" />
                   Tunggu ({cooldown}s)
                 </Button>
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   onClick={() => {
                     setShowChangeForm(true);
                     setOpen(true);
                   }}
-                  className="text-xs rounded-lg border-[var(--ds-status-warning-border)] text-[var(--ds-status-warning-fg)] hover:bg-[var(--ds-surface)] bg-[var(--ds-surface)] font-semibold cursor-pointer"
+                  className="min-h-11 px-3 text-xs rounded-lg border-[var(--ds-status-warning-border)] text-[var(--ds-status-warning-fg)] hover:bg-[var(--ds-surface)] bg-[var(--ds-surface)] font-semibold cursor-pointer"
                 >
-                  <Pencil className="w-4 h-4 mr-1" />
+                  <Pencil aria-hidden="true" className="w-4 h-4 mr-1" />
                   Ganti Email
                 </Button>
               </div>
@@ -228,10 +223,9 @@ export function EmailConnectDialog({
                   setShowChangeForm(false);
                   setOpen(true);
                 }}
-                size="sm"
-                className="shrink-0 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs cursor-pointer"
+                className="min-h-11 px-3 shrink-0 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
               >
-                <Mail className="w-4 h-4 mr-2" />
+                <Mail aria-hidden="true" className="w-4 h-4 mr-2" />
                 Kirim Ulang / Ganti
               </Button>
             )}
@@ -239,12 +233,11 @@ export function EmailConnectDialog({
         </div>
       )}
 
-      {/* Modal Hubungkan / Perbarui Email */}
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent data-module="portal" className="sm:max-w-md rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg">
+        <DialogContent data-module="portal" className="sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg">
           <DialogHeader>
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] mb-2">
-              <ShieldCheck className="h-6 w-6" />
+              <ShieldCheck aria-hidden="true" className="h-6 w-6" />
             </div>
             <DialogTitle className="text-center text-xl font-bold text-[var(--ds-fg)]">
               {isLocalEmail ? "Hubungkan Alamat Email" : "Verifikasi Alamat Email"}
@@ -260,7 +253,6 @@ export function EmailConnectDialog({
             </div>
           )}
 
-          {/* Skenario 1: Email asli sudah terisi tapi belum diverifikasi */}
           {!isLocalEmail && !showChangeForm ? (
             <div className="space-y-4 pt-2">
               <div className="p-4 rounded-lg bg-[var(--ds-status-warning-bg)] border border-[var(--ds-status-warning-border)] space-y-2 text-center">
@@ -270,8 +262,8 @@ export function EmailConnectDialog({
                 <span className="text-sm font-bold text-[var(--ds-fg)] block font-mono">
                   {currentEmail}
                 </span>
-                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-semibold bg-[var(--ds-surface)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)]">
-                  <AlertTriangle className="w-3 h-3" />
+                <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold bg-[var(--ds-surface)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)]">
+                  <AlertTriangle aria-hidden="true" className="w-3 h-3" />
                   Belum Terverifikasi
                 </span>
               </div>
@@ -285,17 +277,17 @@ export function EmailConnectDialog({
                 >
                   {resending ? (
                     <>
-                      <Loader2 className="w-4 h-4 animate-spin" />
+                      <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" />
                       <span>Mengirim Tautan Verifikasi...</span>
                     </>
                   ) : cooldown > 0 ? (
                     <>
-                      <RefreshCw className="w-4 h-4 animate-spin" />
+                      <RefreshCw aria-hidden="true" className="w-4 h-4" />
                       <span>Tautan Telah Dikirim (Tunggu {cooldown}s)</span>
                     </>
                   ) : (
                     <>
-                      <Send className="w-4 h-4" />
+                      <Send aria-hidden="true" className="w-4 h-4" />
                       <span>Kirim Ulang Tautan Verifikasi</span>
                     </>
                   )}
@@ -305,15 +297,14 @@ export function EmailConnectDialog({
                   type="button"
                   variant="ghost"
                   onClick={() => setShowChangeForm(true)}
-                  className="w-full text-xs text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] font-semibold rounded-lg cursor-pointer"
+                  className="w-full min-h-11 text-xs text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] font-semibold rounded-lg cursor-pointer"
                 >
-                  <Pencil className="w-4 h-4 mr-2" />
+                  <Pencil aria-hidden="true" className="w-4 h-4 mr-2" />
                   Ganti ke Alamat Email Lain
                 </Button>
               </div>
             </div>
           ) : (
-            /* Skenario 2: Form Input Email Baru (Wajib kata sandi saat ini) */
             <form onSubmit={handleSubmit} className="space-y-4 pt-2">
               <div className="space-y-2">
                 <Label htmlFor="new-email" className="text-xs font-semibold text-[var(--ds-fg)]">
@@ -326,7 +317,7 @@ export function EmailConnectDialog({
                   value={newEmail}
                   onChange={(e) => setNewEmail(e.target.value)}
                   required
-                  className="h-10 text-sm rounded-lg"
+                  className="h-11 text-sm rounded-lg"
                   autoFocus
                 />
               </div>
@@ -344,7 +335,7 @@ export function EmailConnectDialog({
                   value={currentPassword}
                   onChange={(e) => setCurrentPassword(e.target.value)}
                   required
-                  className="h-10 text-sm rounded-lg"
+                  className="h-11 text-sm rounded-lg"
                 />
                 <p className="text-xs text-[var(--ds-fg-muted)]">
                   Diperlukan untuk memverifikasi bahwa perubahan dilakukan oleh pemilik akun sah.
@@ -356,10 +347,9 @@ export function EmailConnectDialog({
                   <Button
                     type="button"
                     variant="ghost"
-                    size="sm"
                     onClick={() => setShowChangeForm(false)}
                     disabled={loading}
-                    className="text-xs rounded-lg cursor-pointer"
+                    className="min-h-11 px-3 text-xs rounded-lg cursor-pointer"
                   >
                     Kembali
                   </Button>
@@ -367,29 +357,24 @@ export function EmailConnectDialog({
                 <Button
                   type="button"
                   variant="outline"
-                  size="sm"
                   onClick={() => setOpen(false)}
                   disabled={loading}
-                  className="text-xs rounded-lg cursor-pointer"
+                  className="min-h-11 px-3 text-xs rounded-lg cursor-pointer"
                 >
                   Batal
                 </Button>
                 <Button
                   type="submit"
-                  size="sm"
                   disabled={loading}
-                  className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs rounded-lg shadow-xs cursor-pointer"
+                  className="min-h-11 px-3 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs rounded-lg shadow-xs cursor-pointer"
                 >
                   {loading ? (
                     <>
-                      <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                      <Loader2 aria-hidden="true" className="w-4 h-4 mr-2 animate-spin" />
                       Menyimpan...
                     </>
                   ) : (
-                    <>
-                      Simpan & Kirim Tautan
-                      <ArrowRight className="w-4 h-4 ml-2" />
-                    </>
+                    "Simpan & Kirim Tautan"
                   )}
                 </Button>
               </div>

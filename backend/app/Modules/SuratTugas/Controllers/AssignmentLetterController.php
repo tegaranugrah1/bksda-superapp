@@ -127,7 +127,7 @@ class AssignmentLetterController extends Controller
             if (! $isAdmin && ! $isCreator) {
                 $surat->makeHidden(['keterangan']);
             }
-            $surat->setAttribute('sumber_dana_label', $this->resolveSumberDanaLabel($surat));
+            AssignmentLetter::attachSumberDanaLabels([$surat]);
         }
 
         return response()->json([
@@ -323,7 +323,7 @@ class AssignmentLetterController extends Controller
 
     private function loadExpenseNamesByCode(): array
     {
-        return AssignmentLetter::loadExpenseNamesByCode();
+        return AssignmentLetter::loadExpenseTemplatesByCode();
     }
 
     private function resolveSumberDanaLabel(AssignmentLetter $letter, ?array $expenseNamesByCode = null): ?string
@@ -650,7 +650,7 @@ class AssignmentLetterController extends Controller
             if (! $isAdmin && ! $isCreator) {
                 $surat->makeHidden(['keterangan']);
             }
-            $surat->setAttribute('sumber_dana_label', $this->resolveSumberDanaLabel($surat));
+            AssignmentLetter::attachSumberDanaLabels([$surat]);
         }
 
         return response()->json([

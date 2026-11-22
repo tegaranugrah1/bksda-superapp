@@ -200,9 +200,11 @@ const SHORT_SUMBER_DANA_MAP: ReadonlyArray<[RegExp, string]> = [
 /**
  * Singkat tampilan sumber dana untuk kolom tabel inbox (misal: "DIPA", "FOLU", "KJA", "MITRA", "DL 1").
  */
-export function formatShortSumberDana(sumberDana?: string | null): string {
+export function formatShortSumberDana(sumberDana?: string | null, shortLabel?: string | null): string {
+  if (shortLabel?.trim()) return shortLabel.trim();
   if (!sumberDana) return "-";
   const s = sumberDana.toUpperCase().trim();
+  if (s === "OTHER" || s === "LAINNYA") return "Lainnya";
   const matched = SHORT_SUMBER_DANA_MAP.find(([pattern]) => pattern.test(s));
   if (matched) return matched[1];
   return s.length > 6 ? s.slice(0, 6).trim() : s;
@@ -225,7 +227,12 @@ const FORMAL_SUMBER_DANA_MAP: ReadonlyArray<[RegExp, string]> = [
  * Format nama resmi/panjang sumber dana untuk tampilan detail surat tugas
  * (sesuai template resmi di http://localhost:3000/surat-tugas).
  */
-export function formatFormalSumberDana(sumberDana?: string | null, other?: string | null): string {
+export function formatFormalSumberDana(
+  sumberDana?: string | null,
+  other?: string | null,
+  formalLabel?: string | null
+): string {
+  if (formalLabel?.trim()) return formalLabel.trim();
   if (!sumberDana) return "-";
   const s = sumberDana.trim();
   const lower = s.toLowerCase();

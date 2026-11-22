@@ -9,10 +9,17 @@ import {
 } from "@/app/kepegawaian/_lib/employee-helpers";
 import { authStore, parseAuthSnapshot } from "@/lib/auth-store";
 import { toast } from "sonner";
-import { Calendar, Send, X, MapPin, Phone, CheckCircle2 } from "lucide-react";
+import { Calendar, Send, MapPin, Phone, CheckCircle2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
+import {
+  Dialog,
+  DialogContent,
+  DialogDescription,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 
 interface LeaveRequestDialogProps {
   open: boolean;
@@ -44,6 +51,7 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
     pending_cuti_tahunan?: number;
     sisa_cuti_dapat_diajukan?: number;
   } | null>(null);
+  const [balanceStatus, setBalanceStatus] = useState<"loading" | "ready" | "unavailable">("loading");
 
   const [leaveTypes, setLeaveTypes] = useState<Array<{
     id: number;
@@ -75,15 +83,31 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
   }, [form.tanggal_mulai, currentYear]);
 
   useEffect(() => {
+    let active = true;
     if (open) {
+      setBalanceStatus("loading");
       api.get(`/me/leave-balance?year=${currentYear}`)
         .then((res) => {
-          if (res?.data?.data) setLeaveBalance(res.data.data);
+          if (!active) return;
+          if (res?.data?.data) {
+            setLeaveBalance(res.data.data);
+            setBalanceStatus("ready");
+          } else {
+            setLeaveBalance(null);
+            setBalanceStatus("unavailable");
+          }
         })
-        .catch(() => {});
+        .catch(() => {
+          if (!active) return;
+          setLeaveBalance(null);
+          setBalanceStatus("unavailable");
+        });
     } else {
       loadedHolidayRangeRef.current = null;
     }
+    return () => {
+      active = false;
+    };
   }, [open, currentYear]);
 
   useEffect(() => {
@@ -169,36 +193,31 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
   const hasInvalidDateRange =
     !form.tanggal_mulai || !form.tanggal_selesai || form.tanggal_mulai > form.tanggal_selesai;
 
-  if (!open) return null;
-
   return (
-    <div data-module="portal" className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 backdrop-blur-sm p-4 overflow-y-auto">
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl w-full max-w-lg shadow-lg p-6 relative">
-        <button
-          onClick={onClose}
-          className="absolute top-4 right-4 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] p-2 rounded-lg cursor-pointer"
-        >
-          <X className="w-5 h-5" />
-        </button>
-
-        <div className="flex items-center gap-3 mb-4">
-          <div className="p-2 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)]">
-            <Calendar className="w-5 h-5" />
+    <Dialog open={open} onOpenChange={(nextOpen) => !nextOpen && onClose()}>
+      <DialogContent
+        data-module="portal"
+        className="sm:max-w-lg rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg max-h-[90dvh] overflow-y-auto"
+      >
+        <DialogHeader className="pr-8">
+          <div className="flex items-center gap-3">
+            <div className="p-2 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] shrink-0">
+              <Calendar aria-hidden="true" className="w-5 h-5" />
+            </div>
+            <div>
+              <DialogTitle className="text-xl font-bold text-[var(--ds-fg)]">
+                Formulir Permintaan Cuti Mandiri
+              </DialogTitle>
+              <DialogDescription className="text-xs text-[var(--ds-fg-muted)] mt-1">
+                Isi data pengajuan cuti secara lengkap untuk diterbitkan formulirnya.
+              </DialogDescription>
+            </div>
           </div>
-          <div>
-            <h3 className="text-xl font-bold text-[var(--ds-fg)]">
-              Formulir Permintaan Cuti Mandiri
-            </h3>
-            <p className="text-xs text-[var(--ds-fg-muted)]">
-              Isi data pengajuan cuti secara lengkap untuk diterbitkan formulirnya.
-            </p>
-          </div>
-        </div>
+        </DialogHeader>
 
-        {/* Banner Informatif Sisa Cuti */}
-        <div className="bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] rounded-lg p-4 mb-4 flex items-center justify-between shadow-xs">
+        <div className="bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] rounded-lg p-4 flex items-center justify-between gap-3 shadow-xs">
           <div className="flex items-center gap-2">
-            <CheckCircle2 className="w-5 h-5 text-[var(--ds-accent-fg)] shrink-0" />
+            <CheckCircle2 aria-hidden="true" className="w-5 h-5 text-[var(--ds-accent-fg)] shrink-0" />
             <div>
               <span className="text-xs font-bold text-[var(--ds-fg)] block leading-tight tabular-nums">
                 Sisa Hak Cuti Tahunan ({currentYear})
@@ -208,9 +227,13 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
               </span>
             </div>
           </div>
-          <div className="text-right">
-            <span className="text-xl font-bold text-[var(--ds-accent-fg)] tabular-nums">
-              {leaveBalance ? (leaveBalance.sisa_cuti_dapat_diajukan ?? leaveBalance.sisa_cuti_tersedia) : 12} Hari
+          <div className="text-right shrink-0">
+            <span className="text-sm sm:text-xl font-bold text-[var(--ds-accent-fg)] tabular-nums">
+              {balanceStatus === "loading"
+                ? "Memuat..."
+                : leaveBalance
+                  ? `${leaveBalance.sisa_cuti_dapat_diajukan ?? leaveBalance.sisa_cuti_tersedia} Hari`
+                  : "Belum tersedia"}
             </span>
             {leaveBalance && (leaveBalance.pending_cuti_tahunan ?? 0) > 0 && (
               <span className="text-xs text-[var(--ds-status-warning-fg)] block font-semibold tabular-nums">
@@ -246,18 +269,18 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
               toast.error("Pengajuan cuti tidak boleh lintas tahun kalender. Silakan ajukan terpisah per tahun.");
               return;
             }
-            const availableQuota = leaveBalance
-              ? (leaveBalance.sisa_cuti_dapat_diajukan ?? leaveBalance.sisa_cuti_tersedia)
-              : 12;
             const cutsQuota = selectedLeaveType
               ? selectedLeaveType.potong_kuota_tahunan
               : form.jenis_cuti.toLowerCase().includes("tahunan");
 
-            if (cutsQuota && leaveBalance && calculatedDays > availableQuota) {
-              toast.error(
-                `Jumlah hari cuti (${calculatedDays} hari) melebihi sisa hak cuti tahunan yang dapat diajukan (${availableQuota} hari).`
-              );
-              return;
+            if (cutsQuota && leaveBalance) {
+              const availableQuota = leaveBalance.sisa_cuti_dapat_diajukan ?? leaveBalance.sisa_cuti_tersedia;
+              if (calculatedDays > availableQuota) {
+                toast.error(
+                  `Jumlah hari cuti (${calculatedDays} hari) melebihi sisa hak cuti tahunan yang dapat diajukan (${availableQuota} hari).`
+                );
+                return;
+              }
             }
             if (selectedLeaveType?.maks_hari && calculatedDays > selectedLeaveType.maks_hari) {
               toast.error(
@@ -282,10 +305,9 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
           }}
           className="space-y-4"
         >
-          {/* Jenis Cuti */}
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-xs font-semibold text-[var(--ds-fg)]">
+              <label htmlFor="leave-jenis" className="text-xs font-semibold text-[var(--ds-fg)]">
                 Jenis Cuti Yang Diambil *
               </label>
               {selectedLeaveType?.maks_hari && (
@@ -295,9 +317,10 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
               )}
             </div>
             <select
+              id="leave-jenis"
               value={form.jenis_cuti}
               onChange={(e) => setForm({ ...form, jenis_cuti: e.target.value })}
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-xs font-semibold text-[var(--ds-fg)]"
+              className="w-full min-h-11 px-3 py-2 rounded-lg bg-[var(--ds-surface)] border border-[var(--ds-border-control)] text-xs font-semibold text-[var(--ds-fg)] cursor-pointer"
             >
               {availableLeaveOptions.map((opt) => (
                 <option key={opt} value={opt}>
@@ -307,34 +330,34 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
             </select>
           </div>
 
-          {/* Tanggal Mulai & Tanggal Selesai */}
           <div className="space-y-2">
-            <div className="grid grid-cols-2 gap-3">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label className="text-xs font-semibold text-[var(--ds-fg)] block mb-1">
+                <label htmlFor="leave-start" className="text-xs font-semibold text-[var(--ds-fg)] block mb-1">
                   Mulai Tanggal *
                 </label>
                 <Input
+                  id="leave-start"
                   type="date"
                   value={form.tanggal_mulai}
                   onChange={(e) => setForm({ ...form, tanggal_mulai: e.target.value })}
-                  className="text-xs font-semibold rounded-lg tabular-nums"
+                  className="min-h-11 text-xs font-semibold rounded-lg tabular-nums"
                 />
               </div>
               <div>
-                <label className="text-xs font-semibold text-[var(--ds-fg)] block mb-1">
+                <label htmlFor="leave-end" className="text-xs font-semibold text-[var(--ds-fg)] block mb-1">
                   Sampai Tanggal *
                 </label>
                 <Input
+                  id="leave-end"
                   type="date"
                   value={form.tanggal_selesai}
                   onChange={(e) => setForm({ ...form, tanggal_selesai: e.target.value })}
-                  className="text-xs font-semibold rounded-lg tabular-nums"
+                  className="min-h-11 text-xs font-semibold rounded-lg tabular-nums"
                 />
               </div>
             </div>
 
-            {/* Indikator Durasi Cuti */}
             <div className="flex items-center justify-between px-3 py-2 rounded-lg bg-[var(--ds-status-info-bg)] border border-[var(--ds-status-info-border)] text-xs">
               <span className="text-[var(--ds-fg-muted)] font-medium">
                 Lamanya Cuti ({isHariKerja ? "Hari Kerja" : "Hari Kalender"}):
@@ -347,49 +370,49 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
             </div>
           </div>
 
-          {/* Alasan Cuti */}
           <div>
-            <label className="text-xs font-semibold text-[var(--ds-fg)] block mb-1">
+            <label htmlFor="leave-reason" className="text-xs font-semibold text-[var(--ds-fg)] block mb-1">
               Alasan Cuti *
             </label>
             <Textarea
+              id="leave-reason"
               rows={2}
               value={form.alasan_cuti}
               onChange={(e) => setForm({ ...form, alasan_cuti: e.target.value })}
-              placeholder="Contoh: Perpanjang SIM di Balikpapan / Acara keluarga..."
+              placeholder="Contoh: Keperluan keluarga atau pengurusan administrasi"
               className="text-xs rounded-lg"
               required
             />
           </div>
 
-          {/* Alamat Selama Menjalankan Cuti */}
           <div>
-            <label className="text-xs font-semibold text-[var(--ds-fg)] mb-1 flex items-center gap-2">
-              <MapPin className="w-4 h-4 text-[var(--ds-fg-muted)]" />
-              Alamat Selama Menjalankan Cuti *
+            <label htmlFor="leave-address" className="text-xs font-semibold text-[var(--ds-fg)] mb-1 flex items-center gap-2">
+              <MapPin aria-hidden="true" className="w-4 h-4 text-[var(--ds-fg-muted)]" />
+              <span>Alamat Selama Menjalankan Cuti *</span>
             </label>
             <Input
+              id="leave-address"
               type="text"
               value={form.alamat_menjalankan_cuti}
               onChange={(e) => setForm({ ...form, alamat_menjalankan_cuti: e.target.value })}
-              placeholder="Contoh: Jl. Sudirman No. 12, Balikpapan"
-              className="text-xs rounded-lg"
+              placeholder="Contoh: Alamat lengkap selama masa cuti"
+              className="min-h-11 text-xs rounded-lg"
               required
             />
           </div>
 
-          {/* Nomor Telepon */}
           <div>
-            <label className="text-xs font-semibold text-[var(--ds-fg)] mb-1 flex items-center gap-2">
-              <Phone className="w-4 h-4 text-[var(--ds-fg-muted)]" />
-              Nomor Telepon Kontak Cuti
+            <label htmlFor="leave-phone" className="text-xs font-semibold text-[var(--ds-fg)] mb-1 flex items-center gap-2">
+              <Phone aria-hidden="true" className="w-4 h-4 text-[var(--ds-fg-muted)]" />
+              <span>Nomor Telepon Kontak Cuti</span>
             </label>
             <Input
+              id="leave-phone"
               type="text"
               value={form.telepon}
               onChange={(e) => setForm({ ...form, telepon: e.target.value })}
-              placeholder="Contoh: 081351458775"
-              className="text-xs rounded-lg tabular-nums"
+              placeholder="08xxxxxxxxxx"
+              className="min-h-11 text-xs rounded-lg tabular-nums"
             />
           </div>
 
@@ -399,7 +422,7 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
               variant="outline"
               size="sm"
               onClick={onClose}
-              className="text-xs rounded-lg cursor-pointer"
+              className="min-h-11 text-xs rounded-lg cursor-pointer"
             >
               Batal
             </Button>
@@ -407,14 +430,14 @@ export function LeaveRequestDialog({ open, onClose, onSuccess }: LeaveRequestDia
               type="submit"
               size="sm"
               disabled={submitMutation.isPending || calculatedDays <= 0 || calculatedDays > 365 || ((selectedLeaveType ? selectedLeaveType.potong_kuota_tahunan : form.jenis_cuti.toLowerCase().includes("tahunan")) && leaveBalance !== null && calculatedDays > (leaveBalance.sisa_cuti_dapat_diajukan ?? leaveBalance.sisa_cuti_tersedia))}
-              className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-bold rounded-lg gap-2 shadow-xs cursor-pointer"
+              className="min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-bold rounded-lg gap-2 shadow-xs cursor-pointer"
             >
-              <Send className="w-4 h-4" />
+              <Send aria-hidden="true" className="w-4 h-4" />
               {submitMutation.isPending ? "Mengirim..." : "Kirim Pengajuan Cuti"}
             </Button>
           </div>
         </form>
-      </div>
-    </div>
+      </DialogContent>
+    </Dialog>
   );
 }

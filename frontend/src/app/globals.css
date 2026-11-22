@@ -3,10 +3,8 @@
 @custom-variant dark (&:is(.dark *));
 
 @theme {
-  /* Mapping Font ke Tailwind Classes */
-  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
-  --font-mono: var(--font-geist-mono), ui-monospace, SFMono-Regular, monospace;
-  --font-public: var(--font-public-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-sans: ui-sans-serif, system-ui, sans-serif;
+  --font-mono: ui-monospace, SFMono-Regular, monospace;
 
   /* Mapping CSS Variables ke Tailwind Color Utility */
   --color-background: hsl(var(--background));
@@ -127,6 +125,12 @@
   }
   body {
     @apply bg-background text-foreground antialiased selection:bg-primary/20;
+  }
+  :where(a[href], button:not(:disabled), summary, select:not(:disabled), label[for], [role="button"]:not([aria-disabled="true"]), [role="tab"]:not([aria-disabled="true"]), [role="switch"]:not([aria-disabled="true"]), input[type="checkbox"]:not(:disabled), input[type="radio"]:not(:disabled)) {
+    cursor: pointer;
+  }
+  :where(button:disabled, select:disabled, input:disabled, textarea:disabled, [aria-disabled="true"]) {
+    cursor: not-allowed;
   }
 }
 
@@ -342,6 +346,53 @@
 [data-module="portal"] :is(button, a)[data-variant="outline"]:hover {
   background: var(--ds-surface-muted);
   border-color: var(--ds-border-control);
+}
+
+[data-module="portal"] select {
+  border-color: var(--ds-border-control);
+}
+
+[data-module="portal"] select:focus {
+  outline: none;
+}
+
+[data-module="portal"] :is(input, textarea, select):not([aria-invalid="true"]):focus-visible {
+  outline: none;
+  border-color: var(--ds-accent-fg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-accent-fg) 20%, transparent);
+}
+
+[data-module="portal"] :is(button, a, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--ds-accent-fg);
+  outline-offset: 2px;
+}
+
+[data-module="portal"] :is(button, a)[data-slot="button"]:focus-visible {
+  box-shadow: none;
+}
+
+[data-module="portal"] :is(button, a)[data-slot="button"]:not([data-variant="outline"]):focus-visible {
+  border-color: transparent;
+}
+
+[data-module="portal"] :is(button, a)[data-slot="button"][data-variant="outline"]:focus-visible {
+  border-color: var(--ds-border-control);
+}
+
+[data-module="portal"] [data-slot="dialog-close"] {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-module="portal"] *,
+  [data-module="portal"] *::before,
+  [data-module="portal"] *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
 }
 
 /* Prevent shadcn Button's focus-visible:border-ring/ring-3 from painting a mismatched double inner border under module outlines. */

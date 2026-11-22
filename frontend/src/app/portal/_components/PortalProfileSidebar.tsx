@@ -10,7 +10,6 @@ import {
   Camera,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
-import { motion } from "framer-motion";
 import { api } from "@/lib/api";
 import { ChangePasswordModal } from "./SecurityModals";
 import { toast } from "sonner";
@@ -78,8 +77,8 @@ export function PortalProfileSidebar({
   const displayDept = employee?.department || "Balai KSDA Kalimantan Timur";
   const displayEmail = employee?.email || user?.email || "-";
   const displayPhone = employee?.phone || "-";
+  const isEmployeeActive = employee?.is_active !== false;
 
-  // Dialog States
   const [editDialogOpen, setEditDialogOpen] = useState(false);
   const [editData, setEditData] = useState({ email: "", phone: "", current_password: "" });
   const [editLoading, setEditLoading] = useState(false);
@@ -212,24 +211,24 @@ export function PortalProfileSidebar({
 
     const profileCard = (
     <div className={cn("bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 p-4 shadow-xs space-y-4 relative flex flex-col justify-between", part === "profile" && "h-full", className)}>
-      {/* Edit Profile Icon (Top Right Pencil) */}
       <button
         type="button"
         onClick={openEditDialog}
-        title="Edit Informasi Kontak Profil"
-        className="absolute top-4 right-4 p-2 rounded-full text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
+        aria-label="Edit informasi kontak profil"
+        title="Edit informasi kontak profil"
+        className="absolute top-3 right-3 inline-flex items-center justify-center min-h-11 min-w-11 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
       >
-        <Pencil className="w-4 h-4" />
+        <Pencil aria-hidden="true" className="w-4 h-4" />
       </button>
 
       <div className="space-y-4">
-        {/* Avatar Header */}
         <div className="flex flex-col items-center text-center space-y-3">
-          <div className="relative group">
+          <div className="relative">
             <input
               ref={fileInputRef}
               type="file"
               accept="image/jpeg,image/png,image/webp"
+              aria-label="Pilih file foto profil"
               className="hidden"
               onChange={handlePhotoSelect}
             />
@@ -237,7 +236,7 @@ export function PortalProfileSidebar({
               {employee?.photo ? (
                 <Image
                   src={`${employee.photo}${employee.photo.includes("?") ? "&" : "?"}v=${photoVersion}`}
-                  alt={displayName}
+                  alt={`Foto profil ${displayName}`}
                   width={80}
                   height={80}
                   loading="eager"
@@ -245,59 +244,65 @@ export function PortalProfileSidebar({
                   unoptimized
                 />
               ) : (
-                <div className="w-full h-full bg-[var(--ds-accent-solid)] flex items-center justify-center text-[var(--ds-accent-on-solid)] text-2xl font-bold">
+                <div className="w-full h-full bg-[var(--ds-accent-solid)] flex items-center justify-center text-[var(--ds-accent-on-solid)] text-2xl font-bold" aria-hidden="true">
                   {displayName.charAt(0).toUpperCase()}
                 </div>
               )}
             </div>
-            {/* Camera Action Button */}
             <button
               type="button"
               onClick={() => fileInputRef.current?.click()}
-              title="Ganti Foto Profil"
-              className="absolute bottom-0 right-0 p-2 rounded-full bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] shadow-xs border-2 border-[var(--ds-surface)] transition-all hover:scale-110 active:scale-95 cursor-pointer z-10"
+              aria-label="Ganti foto profil"
+              title="Ganti foto profil"
+              className="absolute -bottom-2 -right-2 inline-flex items-center justify-center min-h-11 min-w-11 rounded-full bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] shadow-xs border-2 border-[var(--ds-surface)] transition-colors cursor-pointer z-10"
             >
-              <Camera className="w-4 h-4" />
+              <Camera aria-hidden="true" className="w-4 h-4" />
             </button>
-            {/* Status Pill */}
-            <div className="absolute -bottom-2 left-1/2 -translate-x-1/2 bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] text-xs font-bold px-2 rounded-full shadow-xs flex items-center gap-1 z-20">
-              <span className="w-2 h-2 rounded-full bg-current animate-pulse"></span>
-              AKTIF
-            </div>
           </div>
 
-          <div className="space-y-1 pt-2">
-            <h3 className="text-sm font-bold text-[var(--ds-fg)] leading-tight">
+          <div className="space-y-2 pt-1">
+            <p className="text-sm font-bold text-[var(--ds-fg)] leading-tight">
               {displayName}
-            </h3>
-            <p className="text-xs font-mono font-medium text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] px-3 py-1 rounded-full border border-[var(--ds-accent-soft-border)] inline-block tabular-nums">
-              {displayNip}
             </p>
+            <div className="flex flex-wrap items-center justify-center gap-1">
+              <span
+                className={cn(
+                  "text-xs font-semibold px-2 py-1 rounded-lg border",
+                  isEmployeeActive
+                    ? "bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border-[var(--ds-status-success-border)]"
+                    : "bg-[var(--ds-status-neutral-bg)] text-[var(--ds-status-neutral-fg)] border-[var(--ds-status-neutral-border)]"
+                )}
+              >
+                {isEmployeeActive ? "Aktif" : "Nonaktif"}
+              </span>
+              <span className="text-xs font-mono font-medium text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] px-3 py-1 rounded-lg border border-[var(--ds-accent-soft-border)] tabular-nums">
+                {displayNip}
+              </span>
+            </div>
           </div>
         </div>
 
-        {/* Info Details List */}
         <div className="space-y-3 pt-3 border-t border-slate-200/70 dark:border-zinc-800 text-xs">
           <div className="flex items-start gap-3 text-[var(--ds-fg-muted)]">
-            <UserCheck className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0 mt-1" />
+            <UserCheck aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0 mt-1" />
             <div className="min-w-0">
-              <span className="text-xs uppercase font-bold text-[var(--ds-fg-muted)] block">Jabatan</span>
+              <span className="text-xs font-semibold text-[var(--ds-fg-muted)] block">Jabatan</span>
               <span className="font-semibold text-[var(--ds-fg)]">{displayPosition}</span>
             </div>
           </div>
 
           <div className="flex items-start gap-3 text-[var(--ds-fg-muted)]">
-            <Building className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0 mt-1" />
+            <Building aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0 mt-1" />
             <div className="min-w-0">
-              <span className="text-xs uppercase font-bold text-[var(--ds-fg-muted)] block">Unit Kerja</span>
+              <span className="text-xs font-semibold text-[var(--ds-fg-muted)] block">Unit Kerja</span>
               <span className="font-semibold text-[var(--ds-fg)]">{displayDept}</span>
             </div>
           </div>
 
           <div className="flex items-start gap-3 text-[var(--ds-fg-muted)]">
-            <Mail className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0 mt-1" />
+            <Mail aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0 mt-1" />
             <div className="min-w-0 flex-1">
-              <span className="text-xs uppercase font-bold text-[var(--ds-fg-muted)] block">Email</span>
+              <span className="text-xs font-semibold text-[var(--ds-fg-muted)] block">Email</span>
               <span className="font-semibold text-[var(--ds-fg)] truncate block">
                 {displayEmail}
               </span>
@@ -305,9 +310,9 @@ export function PortalProfileSidebar({
           </div>
 
           <div className="flex items-start gap-3 text-[var(--ds-fg-muted)]">
-            <Phone className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0 mt-1" />
+            <Phone aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0 mt-1" />
             <div className="min-w-0">
-              <span className="text-xs uppercase font-bold text-[var(--ds-fg-muted)] block">Telepon / WhatsApp</span>
+              <span className="text-xs font-semibold text-[var(--ds-fg-muted)] block">Telepon / WhatsApp</span>
               <span className="font-semibold text-[var(--ds-fg)] tabular-nums">
                 {displayPhone}
               </span>
@@ -316,40 +321,38 @@ export function PortalProfileSidebar({
         </div>
       </div>
 
-      {/* Single Ganti Password Button pinned to bottom */}
       <div className="pt-2 mt-auto">
         <button
           type="button"
           onClick={() => setPwDialogOpen(true)}
-          className="w-full flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[var(--ds-fg)] bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] hover:text-[var(--ds-accent-fg)] transition-colors border border-slate-200/80 dark:border-zinc-800 cursor-pointer"
+          className="w-full min-h-11 flex items-center justify-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold text-[var(--ds-fg)] bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] hover:text-[var(--ds-accent-fg)] transition-colors border border-slate-200/80 dark:border-zinc-800 cursor-pointer"
         >
-          <Key className="w-4 h-4 text-[var(--ds-fg-muted)]" />
+          <Key aria-hidden="true" className="w-4 h-4 text-[var(--ds-fg-muted)]" />
           <span>Ganti Password</span>
         </button>
       </div>
     </div>
   );
 
+  const isMmp = Boolean(employee?.nip && employee.nip.toUpperCase().startsWith("MMP-"));
+  const navItems = [
+    { id: "dashboard", label: "Dashboard Utama", icon: LayoutDashboard, count: 0 },
+    { id: "pinjaman", label: "Pinjaman Aktif", icon: HandHelping, count: pinjamanCount },
+    { id: "aset", label: "Aset Saya", icon: Briefcase, count: assetCount },
+    { id: "surat_tugas", label: "Surat Tugas & Laporan", icon: ClipboardList, count: suratTugasCount },
+    ...(!isMmp ? [{ id: "cuti", label: "Pengajuan Cuti", icon: Calendar, count: leaveCount }] : []),
+    { id: "visum", label: "Visum SPD", icon: FileSpreadsheet, count: 0 },
+    { id: "kalkulator_dinas", label: "Kalkulator Dinas", icon: Calculator, count: 0 },
+  ];
+
   const menuCard = (
-    <div className={cn("bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 p-4 shadow-xs flex flex-col justify-between", part === "menu" && "h-full", className)}>
-      <div className="space-y-1">
-        <p className="px-3 py-1 text-xs uppercase tracking-wider font-bold text-[var(--ds-fg-muted)]">
+    <div className={cn("bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 p-4 shadow-xs flex flex-col justify-between gap-3", part === "menu" && "h-full", className)}>
+      <nav aria-label="Navigasi Portal" className="space-y-1">
+        <p className="px-3 py-1 text-xs font-bold text-[var(--ds-fg-muted)]">
           Menu Utama
         </p>
 
-        {/* 1 s.d. 7: Vertical Nav Items with Sliding Indicator */}
-        {(() => {
-          const isMmp = Boolean(employee?.nip && employee.nip.toUpperCase().startsWith("MMP-"));
-          return [
-            { id: "dashboard", label: "Dashboard Utama", icon: LayoutDashboard, count: 0 },
-            { id: "pinjaman", label: "Pinjaman Aktif", icon: HandHelping, count: pinjamanCount },
-            { id: "aset", label: "Aset Saya", icon: Briefcase, count: assetCount },
-            { id: "surat_tugas", label: "Surat Tugas & Laporan", icon: ClipboardList, count: suratTugasCount },
-            ...(!isMmp ? [{ id: "cuti", label: "Pengajuan Cuti", icon: Calendar, count: leaveCount }] : []),
-            { id: "visum", label: "Visum SPD", icon: FileSpreadsheet, badgeText: "Baru", badgeClass: "bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)]" },
-            { id: "kalkulator_dinas", label: "Kalkulator Dinas", icon: Calculator, badgeText: "Estimasi", badgeClass: "bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)]" },
-          ];
-        })().map((item) => {
+        {navItems.map((item) => {
           const Icon = item.icon;
           const isActive = activeNavTab === item.id && !isInlineReportOpen;
           return (
@@ -357,84 +360,69 @@ export function PortalProfileSidebar({
               key={item.id}
               type="button"
               onClick={() => onSelectNavTab(item.id)}
+              aria-current={isActive ? "page" : undefined}
               className={cn(
-                "relative w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-semibold transition-colors text-left select-none cursor-pointer",
-                isActive ? "text-[var(--ds-accent-fg)] font-bold"
-                  : "text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)] hover:text-[var(--ds-accent-fg)]"
+                "w-full min-h-11 flex items-center justify-between px-3 py-2 rounded-lg text-xs transition-colors text-left select-none cursor-pointer border",
+                isActive
+                  ? "bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border-[var(--ds-accent-soft-border)] font-bold shadow-xs"
+                  : "border-transparent text-[var(--ds-fg-secondary)] font-semibold hover:bg-[var(--ds-surface-muted)] hover:text-[var(--ds-accent-fg)]"
               )}
             >
-              {isActive && (
-                <motion.span
-                  layoutId="activePortalSidebarIndicator"
-                  className="absolute inset-0 bg-[var(--ds-accent-soft)] rounded-lg shadow-xs border border-[var(--ds-accent-soft-border)]"
-                  transition={{ type: "spring", stiffness: 420, damping: 32 }}
-                />
-              )}
-              <div className={cn("flex items-center gap-3 relative z-10", isActive && "text-[var(--ds-accent-fg)]")}>
-                <Icon className={cn("w-4 h-4", isActive ? "text-[var(--ds-accent-fg)]" : "text-[var(--ds-fg-muted)]")} />
+              <div className={cn("flex items-center gap-3", isActive && "text-[var(--ds-accent-fg)]")}>
+                <Icon aria-hidden="true" className={cn("w-4 h-4", isActive ? "text-[var(--ds-accent-fg)]" : "text-[var(--ds-fg-muted)]")} />
                 <span>{item.label}</span>
               </div>
-              {item.count !== undefined && item.count > 0 && (
+              {item.count > 0 && (
                 <span
                   className={cn(
-                    "relative z-10 px-2 py-0 rounded-full text-xs font-bold tabular-nums",
-                    isActive ? "bg-[var(--ds-surface)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)]"
+                    "px-2 py-0.5 rounded-lg text-xs font-bold tabular-nums",
+                    isActive
+                      ? "bg-[var(--ds-surface)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)]"
                       : "bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] border border-slate-200/80 dark:border-zinc-800"
                   )}
                 >
                   {item.count}
                 </span>
               )}
-              {item.badgeText && (
-                <span
-                  className={cn(
-                    "relative z-10 px-2 py-0 rounded-full text-xs font-bold",
-                    isActive ? "bg-[var(--ds-surface)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)]" : item.badgeClass
-                  )}
-                >
-                  {item.badgeText}
-                </span>
-              )}
             </button>
           );
         })}
-      </div>
+      </nav>
 
-      {/* FAST ACTION: BUAT LAPORAN DROPDOWN */}
       {onOpenInlineReport && (
         <div className="pt-3 mt-auto border-t border-slate-200/70 dark:border-zinc-800">
           <DropdownMenu>
-            <DropdownMenuTrigger className="w-full flex items-center justify-between px-3 py-2 font-bold text-xs rounded-lg shadow-xs bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] transition-all focus:outline-none cursor-pointer">
+            <DropdownMenuTrigger className="w-full min-h-11 flex items-center justify-between px-3 py-2 font-bold text-xs rounded-lg shadow-xs bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] transition-colors cursor-pointer">
               <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4" />
+                <FileText aria-hidden="true" className="w-4 h-4" />
                 <span>{isInlineReportOpen ? "Form Laporan Aktif" : "Buat Laporan"}</span>
               </div>
-              <ChevronDown className="w-4 h-4 opacity-80" />
+              <ChevronDown aria-hidden="true" className="w-4 h-4 opacity-80" />
             </DropdownMenuTrigger>
             <DropdownMenuContent data-module="portal" align="start" className="w-64 p-2 rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-lg bg-[var(--ds-surface)]">
               <DropdownMenuItem
                 onClick={() => onOpenInlineReport("general")}
-                className="flex items-start gap-3 p-2 rounded-lg cursor-pointer hover:bg-[var(--ds-surface-muted)] focus-visible:bg-[var(--ds-accent-soft)] transition-colors"
+                className="flex items-start gap-3 p-3 min-h-11 rounded-lg cursor-pointer hover:bg-[var(--ds-surface-muted)] focus-visible:bg-[var(--ds-accent-soft)] transition-colors"
               >
-                <div className="p-2 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] shrink-0 mt-1">
-                  <FileCheck className="w-4 h-4" />
+                <div className="p-2 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] shrink-0">
+                  <FileCheck aria-hidden="true" className="w-4 h-4" />
                 </div>
                 <div>
                   <p className="text-xs font-bold text-[var(--ds-fg)]">1. Laporan Pelaksanaan ST</p>
-                  <p className="text-xs text-[var(--ds-fg-muted)] font-normal">Buka Mode Inline Form Laporan</p>
+                  <p className="text-xs text-[var(--ds-fg-muted)] font-normal">Buka formulir laporan</p>
                 </div>
               </DropdownMenuItem>
 
               <DropdownMenuItem
                 onClick={() => onOpenInlineReport("smart_patrol")}
-                className="flex items-start gap-3 p-2 rounded-lg cursor-pointer hover:bg-[var(--ds-surface-muted)] focus-visible:bg-[var(--ds-accent-soft)] transition-colors"
+                className="flex items-start gap-3 p-3 min-h-11 rounded-lg cursor-pointer hover:bg-[var(--ds-surface-muted)] focus-visible:bg-[var(--ds-accent-soft)] transition-colors"
               >
-                <div className="p-2 rounded-lg bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)] shrink-0 mt-1">
-                  <FileSpreadsheet className="w-4 h-4" />
+                <div className="p-2 rounded-lg bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)] shrink-0">
+                  <FileSpreadsheet aria-hidden="true" className="w-4 h-4" />
                 </div>
                 <div>
                   <p className="text-xs font-bold text-[var(--ds-fg)]">2. Laporan SMART PATROL</p>
-                  <p className="text-xs text-[var(--ds-fg-muted)] font-normal">Buka Form Patroli Kawasan</p>
+                  <p className="text-xs text-[var(--ds-fg-muted)] font-normal">Buka formulir patroli kawasan</p>
                 </div>
               </DropdownMenuItem>
             </DropdownMenuContent>
@@ -446,12 +434,11 @@ export function PortalProfileSidebar({
 
   const dialogs = (
     <>
-      {/* DIALOG EDIT PROFIL KONTAK */}
       <Dialog open={editDialogOpen} onOpenChange={setEditDialogOpen}>
         <DialogContent data-module="portal" className="sm:max-w-md rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg">
           <DialogHeader>
             <DialogTitle className="text-xl font-bold text-[var(--ds-fg)] flex items-center gap-2">
-              <Pencil className="w-5 h-5 text-[var(--ds-accent-fg)]" />
+              <Pencil aria-hidden="true" className="w-5 h-5 text-[var(--ds-accent-fg)]" />
               Edit Informasi Profil Kontak
             </DialogTitle>
             <DialogDescription className="text-xs text-[var(--ds-fg-muted)]">
@@ -461,49 +448,52 @@ export function PortalProfileSidebar({
 
           <form onSubmit={handleSaveProfile} className="space-y-4 py-2">
             <div className="space-y-2">
-              <Label className="text-xs font-bold text-[var(--ds-fg)]">Email</Label>
+              <Label htmlFor="portal-profile-email" className="text-xs font-bold text-[var(--ds-fg)]">Email</Label>
               <div className="relative">
-                <Mail className="w-4 h-4 text-[var(--ds-fg-muted)] absolute left-3 top-3" />
+                <Mail aria-hidden="true" className="w-4 h-4 text-[var(--ds-fg-muted)] absolute left-3 top-3.5" />
                 <Input
+                  id="portal-profile-email"
                   type="email"
-                  placeholder="contoh@ksdae.go.id"
+                  placeholder="nama@ksdae.go.id"
                   value={editData.email}
                   onChange={(e) => setEditData({ ...editData, email: e.target.value })}
-                  className="pl-9 text-sm rounded-lg"
+                  className="min-h-11 pl-9 text-sm rounded-lg"
                 />
               </div>
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-bold text-[var(--ds-fg)]">Nomor Telepon / WhatsApp</Label>
+              <Label htmlFor="portal-profile-phone" className="text-xs font-bold text-[var(--ds-fg)]">Nomor Telepon / WhatsApp</Label>
               <div className="relative">
-                <Phone className="w-4 h-4 text-[var(--ds-fg-muted)] absolute left-3 top-3" />
+                <Phone aria-hidden="true" className="w-4 h-4 text-[var(--ds-fg-muted)] absolute left-3 top-3.5" />
                 <Input
+                  id="portal-profile-phone"
                   type="text"
-                  placeholder="08123456789"
+                  placeholder="08xxxxxxxxxx"
                   value={editData.phone}
                   onChange={(e) => setEditData({ ...editData, phone: e.target.value })}
-                  className="pl-9 text-sm rounded-lg tabular-nums"
+                  className="min-h-11 pl-9 text-sm rounded-lg tabular-nums"
                 />
               </div>
             </div>
 
             {editData.email.trim().toLowerCase() !== (employee?.email || user?.email || "").toLowerCase() && (
               <div className="space-y-2 rounded-lg p-3 bg-[var(--ds-status-warning-bg)] border border-[var(--ds-status-warning-border)]">
-                <Label className="text-xs font-bold flex justify-between items-center text-[var(--ds-status-warning-fg)]">
+                <Label htmlFor="portal-profile-password" className="text-xs font-bold flex justify-between items-center text-[var(--ds-status-warning-fg)]">
                   <span>Kata Sandi Akun Saat Ini</span>
                   <span className="text-xs font-normal text-[var(--ds-status-warning-fg)]">Wajib konfirmasi</span>
                 </Label>
                 <div className="relative mt-1">
-                  <Lock className="w-4 h-4 text-[var(--ds-fg-muted)] absolute left-3 top-3" />
+                  <Lock aria-hidden="true" className="w-4 h-4 text-[var(--ds-fg-muted)] absolute left-3 top-3.5" />
                   <Input
+                    id="portal-profile-password"
                     type="password"
                     autoComplete="current-password"
                     required
                     placeholder="Masukkan kata sandi login Anda"
                     value={editData.current_password}
                     onChange={(e) => setEditData({ ...editData, current_password: e.target.value })}
-                    className="pl-9 text-sm rounded-lg bg-[var(--ds-surface)]"
+                    className="min-h-11 pl-9 text-sm rounded-lg bg-[var(--ds-surface)]"
                   />
                 </div>
                 <p className="text-xs text-[var(--ds-status-warning-fg)]">
@@ -513,29 +503,27 @@ export function PortalProfileSidebar({
             )}
 
             <DialogFooter className="pt-2">
-              <Button type="button" variant="outline" onClick={() => setEditDialogOpen(false)} className="rounded-lg text-xs cursor-pointer">
+              <Button type="button" variant="outline" onClick={() => setEditDialogOpen(false)} className="min-h-11 rounded-lg text-xs cursor-pointer">
                 Batal
               </Button>
-              <Button type="submit" disabled={editLoading} className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg text-xs font-semibold shadow-xs cursor-pointer">
-                {editLoading ? <Loader2 className="w-4 h-4 animate-spin" /> : "Simpan Perubahan"}
+              <Button type="submit" disabled={editLoading} className="min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg text-xs font-semibold shadow-xs cursor-pointer">
+                {editLoading ? <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin" /> : "Simpan Perubahan"}
               </Button>
             </DialogFooter>
           </form>
         </DialogContent>
       </Dialog>
 
-      {/* DIALOG GANTI PASSWORD (REUSED FROM SecurityModals) */}
       <ChangePasswordModal
         open={pwDialogOpen}
         onClose={() => setPwDialogOpen(false)}
       />
 
-      {/* DIALOG PREVIEW GANTI FOTO */}
       <Dialog open={photoDialogOpen} onOpenChange={(open) => !open && closePhotoDialog()}>
         <DialogContent data-module="portal" className="sm:max-w-sm rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg text-center">
           <DialogHeader className="text-center sm:text-center">
             <DialogTitle className="text-xl font-bold text-[var(--ds-fg)] flex items-center justify-center gap-2">
-              <Camera className="w-5 h-5 text-[var(--ds-accent-fg)]" />
+              <Camera aria-hidden="true" className="w-5 h-5 text-[var(--ds-accent-fg)]" />
               Pratinjau Foto Profil
             </DialogTitle>
             <DialogDescription className="text-xs text-[var(--ds-fg-muted)]">
@@ -550,6 +538,8 @@ export function PortalProfileSidebar({
                 <img
                   src={photoPreviewUrl}
                   alt="Pratinjau foto profil baru"
+                  width={144}
+                  height={144}
                   className="w-full h-full object-cover"
                 />
               )}
@@ -567,7 +557,7 @@ export function PortalProfileSidebar({
               variant="outline"
               onClick={closePhotoDialog}
               disabled={photoLoading}
-              className="rounded-lg text-xs w-full sm:w-auto cursor-pointer"
+              className="min-h-11 rounded-lg text-xs w-full sm:w-auto cursor-pointer"
             >
               Batal
             </Button>
@@ -575,11 +565,11 @@ export function PortalProfileSidebar({
               type="button"
               onClick={handleUploadPhoto}
               disabled={photoLoading}
-              className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg text-xs font-semibold shadow-xs w-full sm:w-auto cursor-pointer"
+              className="min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg text-xs font-semibold shadow-xs w-full sm:w-auto cursor-pointer"
             >
               {photoLoading ? (
                 <>
-                  <Loader2 className="w-4 h-4 animate-spin mr-2" />
+                  <Loader2 aria-hidden="true" className="w-4 h-4 animate-spin mr-2" />
                   Mengunggah...
                 </>
               ) : (

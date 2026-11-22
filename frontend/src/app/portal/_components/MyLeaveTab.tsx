@@ -13,6 +13,8 @@ import { toast } from "sonner";
 
 interface MyLeaveTabProps {
   myLeaveRequests: LeaveRequestPrintData[];
+  error?: string | null;
+  onRetry?: () => void;
   onOpenLeaveDialog: () => void;
   onPrintLeave: (item: LeaveRequestPrintData) => void;
   onCancelLeave?: (id: number) => void;
@@ -51,6 +53,8 @@ function getLeaveStatusBadge(item: LeaveRequestPrintData): { label: string; clas
 
 export function MyLeaveTab({
   myLeaveRequests,
+  error,
+  onRetry,
   onOpenLeaveDialog,
   onPrintLeave,
   onCancelLeave,
@@ -113,24 +117,24 @@ export function MyLeaveTab({
     <div className="p-4 sm:p-6 space-y-4">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-semibold text-[var(--ds-fg)] flex items-center gap-2 flex-wrap">
-            <span>Riwayat & Pengajuan Cuti Saya</span>
+          <h1 className="text-base font-semibold text-[var(--ds-fg)] flex items-center gap-2 flex-wrap">
+            <span>Riwayat &amp; Pengajuan Cuti Saya</span>
             <span className="text-xs font-medium text-[var(--ds-fg-muted)] tabular-nums">
               {filteredRequests.length} Data
             </span>
-          </h3>
+          </h1>
           <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
             Daftar seluruh riwayat surat izin cuti resmi (SI/ST) dan pengajuan mandiri Anda.
           </p>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex flex-wrap items-center gap-2">
           {availableYears.length > 0 && (
             <select
               value={selectedYear}
               onChange={(e) => setSelectedYear(e.target.value)}
               aria-label="Filter tahun cuti"
-              className="h-9 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs font-semibold text-[var(--ds-fg)] outline-none tabular-nums cursor-pointer"
+              className="min-h-11 px-3 rounded-lg border border-[var(--ds-border-control)] bg-[var(--ds-surface)] text-xs font-semibold text-[var(--ds-fg)] tabular-nums cursor-pointer"
             >
               <option value="all">Semua Tahun</option>
               {availableYears.map((yr) => (
@@ -142,18 +146,30 @@ export function MyLeaveTab({
           )}
 
           <Button
+            type="button"
             onClick={onOpenLeaveDialog}
-            className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-bold text-xs h-9 rounded-lg shadow-xs gap-2 cursor-pointer"
+            className="min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-bold text-xs rounded-lg shadow-xs gap-2 cursor-pointer"
           >
-            <Plus className="w-4 h-4" />
+            <Plus aria-hidden="true" className="w-4 h-4" />
             Ajukan Cuti Baru
           </Button>
         </div>
       </div>
 
+      {error && (
+        <div role="alert" className="p-4 rounded-lg border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] flex items-center justify-between gap-3 text-xs text-[var(--ds-status-danger-fg)]">
+          <span className="font-medium">{error}</span>
+          {onRetry && (
+            <Button type="button" variant="outline" size="sm" onClick={onRetry} className="min-h-11 rounded-lg text-xs cursor-pointer">
+              Muat Ulang
+            </Button>
+          )}
+        </div>
+      )}
+
       {filteredRequests.length === 0 ? (
         <div className="p-12 text-center bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 rounded-lg space-y-3">
-          <Calendar className="w-10 h-10 text-[var(--ds-fg-muted)] mx-auto" />
+          <Calendar aria-hidden="true" className="w-10 h-10 text-[var(--ds-fg-muted)] mx-auto" />
           <p className="text-sm font-bold text-[var(--ds-fg)]">
             Belum Ada Riwayat Cuti
           </p>
@@ -183,7 +199,7 @@ export function MyLeaveTab({
                 hidden: { opacity: 0, y: 10 },
                 show: { opacity: 1, y: 0, transition: { duration: 0.25, ease: "easeOut" } }
               }}
-              className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl p-4 sm:p-5 space-y-4"
+              className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-lg p-4 sm:p-5 space-y-4"
             >
               <div className="flex items-start justify-between border-b border-slate-200/70 dark:border-zinc-800 pb-3 gap-2">
                 <div>
@@ -196,7 +212,7 @@ export function MyLeaveTab({
                       return (
                         <span
                           className={cn(
-                            "text-xs font-medium px-2 py-0.5 rounded-md",
+                            "text-xs font-medium px-2 py-0.5 rounded-lg",
                             badge.className
                           )}
                         >
@@ -215,7 +231,7 @@ export function MyLeaveTab({
                     </div>
                   )}
                 </div>
-                <span className="text-xs font-bold px-3 py-1 rounded-full bg-[var(--ds-surface)] text-[var(--ds-fg)] border border-slate-200/80 dark:border-zinc-800 shrink-0 tabular-nums">
+                <span className="text-xs font-bold px-3 py-1 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] border border-slate-200/80 dark:border-zinc-800 shrink-0 tabular-nums">
                   {item.jumlah_hari} Hari
                 </span>
               </div>
@@ -248,10 +264,11 @@ export function MyLeaveTab({
                 <div className="flex flex-wrap items-center gap-2">
                   {(item.status?.toUpperCase() === "PENGAJUAN" || item.status?.toUpperCase() === "PENDING") && onCancelLeave && item.id && (
                     <Button
+                      type="button"
                       size="sm"
                       variant="outline"
                       onClick={() => onCancelLeave(item.id!)}
-                      className="border-[var(--ds-status-danger-border)] text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] text-xs h-8 rounded-lg font-bold cursor-pointer"
+                      className="min-h-11 border-[var(--ds-status-danger-border)] text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] text-xs rounded-lg font-bold cursor-pointer"
                     >
                       Batalkan
                     </Button>
@@ -264,12 +281,10 @@ export function MyLeaveTab({
                     const hasSuratIzin = !!(item.scan_surat_izin_path || item.scan_surat_path);
                     const hasFormulir = !!item.scan_formulir_path;
 
-                    // 1. Status Ditolak: Sembunyikan seluruh tombol aksi
                     if (isRejected) {
                       return null;
                     }
 
-                    // 2. Status Disetujui: Tombol Cetak Formulir Cuti HILANG, digantikan tombol berkas fisik/scan resmi
                     if (isApproved) {
                       return (
                         <>
@@ -288,14 +303,14 @@ export function MyLeaveTab({
                               }
                             }}
                             className={cn(
-                              "font-medium text-xs min-h-9 h-auto py-2 rounded-lg gap-2 transition-colors border",
+                              "font-medium text-xs min-h-11 h-auto py-2 rounded-lg gap-2 transition-colors border",
                               hasSuratIzin
                                 ? "bg-[var(--ds-surface)] hover:bg-[var(--ds-secondary-hover)] text-[var(--ds-fg)] border-[var(--ds-border-control)] cursor-pointer"
                                 : "bg-[var(--ds-disabled-bg)] text-[var(--ds-disabled-fg)] border border-slate-200/80 dark:border-zinc-800 cursor-not-allowed"
                             )}
                             title={hasSuratIzin ? "Lihat Surat Izin Cuti Resmi (TTE Kepala Balai)" : "Menunggu Unggahan Admin"}
                           >
-                            <FileCheck className="w-4 h-4" />
+                            <FileCheck aria-hidden="true" className="w-4 h-4" />
                             <span>Surat Izin (Fisik/TTE)</span>
                           </Button>
 
@@ -314,31 +329,30 @@ export function MyLeaveTab({
                               }
                             }}
                             className={cn(
-                              "font-medium text-xs min-h-9 h-auto py-2 rounded-lg gap-2 transition-colors border",
+                              "font-medium text-xs min-h-11 h-auto py-2 rounded-lg gap-2 transition-colors border",
                               hasFormulir
                                 ? "bg-[var(--ds-surface)] hover:bg-[var(--ds-secondary-hover)] text-[var(--ds-fg)] border-[var(--ds-border-control)] cursor-pointer"
                                 : "bg-[var(--ds-disabled-bg)] text-[var(--ds-disabled-fg)] border border-slate-200/80 dark:border-zinc-800 cursor-not-allowed"
                             )}
                             title={hasFormulir ? "Lihat Scan Formulir Cuti (TTD Manual & Cap Balai)" : "Menunggu Unggahan Admin"}
                           >
-                            <FileText className="w-4 h-4" />
+                            <FileText aria-hidden="true" className="w-4 h-4" />
                             <span>Formulir Scan</span>
                           </Button>
                         </>
                       );
                     }
 
-                    // 3. Status Pengajuan / Verifikasi Atasan: Tombol Cetak Formulir Cuti aktif
                     return (
                       <Button
                         type="button"
                         size="sm"
                         onClick={() => onPrintLeave(item)}
                         variant="outline"
-                        className="bg-[var(--ds-surface)] hover:bg-[var(--ds-secondary-hover)] text-[var(--ds-fg)] border-[var(--ds-border-control)] font-medium text-xs min-h-9 h-auto py-2 rounded-lg gap-2 cursor-pointer"
+                        className="bg-[var(--ds-surface)] hover:bg-[var(--ds-secondary-hover)] text-[var(--ds-fg)] border-[var(--ds-border-control)] font-medium text-xs min-h-11 h-auto py-2 rounded-lg gap-2 cursor-pointer"
                         title="Cetak Formulir Cuti untuk penandatanganan fisik"
                       >
-                        <Printer className="w-4 h-4" />
+                        <Printer aria-hidden="true" className="w-4 h-4" />
                         Cetak Formulir Cuti
                       </Button>
                     );

@@ -32,6 +32,8 @@ export interface AssignmentLetter {
   tempat_tujuan: string;
   sumber_dana: string;
   sumber_dana_other: string | null;
+  sumber_dana_label?: string | null;
+  sumber_dana_short_label?: string | null;
   template_type: string | null;
   dasar?: LetterItem[] | null;
   file_surat_path: string | null;

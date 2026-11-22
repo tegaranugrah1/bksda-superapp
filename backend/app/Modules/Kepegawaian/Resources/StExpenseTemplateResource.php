@@ -12,6 +12,7 @@ class StExpenseTemplateResource extends JsonResource
         return [
             'id' => $this->id,
             'name' => $this->name,
+            'short_label' => $this->short_label,
             'code' => $this->code,
             'category' => $this->category,
             'biaya_text' => $this->biaya_text,

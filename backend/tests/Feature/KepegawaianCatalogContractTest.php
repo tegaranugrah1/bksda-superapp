@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Kepegawaian\Models\StExpenseTemplate;
 use App\Modules\Kepegawaian\Models\StTemplate;
 use App\Modules\Kepegawaian\Services\StTemplateService;
+use App\Modules\SuratTugas\Models\AssignmentLetter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Tests\TestCase;
 
@@ -18,7 +19,7 @@ class KepegawaianCatalogContractTest extends TestCase
         $this->actingAs(User::factory()->create(['role' => 'super_admin']), 'sanctum');
         foreach ([
             ['st-task-types', ['nama' => 'Dummy task', 'kode' => 'dummy-reserved', 'mode_lokasi' => 'tempat_saja', 'aturan_durasi' => 'fleksibel'], 'kode'],
-            ['st-expense-templates', ['name' => 'Dummy expense', 'code' => 'dummy-reserved'], 'code'],
+            ['st-expense-templates', ['name' => 'Dummy expense', 'short_label' => 'DUMMY', 'code' => 'dummy-reserved'], 'code'],
         ] as [$resource, $payload, $key]) {
             $url = '/api/kepegawaian/'.$resource;
             $id = $this->postJson($url, $payload)->assertCreated()->json('data.id');
@@ -44,12 +45,12 @@ class KepegawaianCatalogContractTest extends TestCase
     {
         $this->actingAs(User::factory()->create(['role' => 'super_admin']), 'sanctum');
         $url = '/api/kepegawaian/st-expense-templates';
-        $this->postJson($url, ['name' => 'Dummy invalid default', 'is_default' => true, 'is_active' => false])->assertUnprocessable();
-        $id = $this->postJson($url, ['name' => 'Dummy active default', 'is_default' => true])->assertCreated()->json('data.id');
+        $this->postJson($url, ['name' => 'Dummy invalid default', 'short_label' => 'DUMMY', 'is_default' => true, 'is_active' => false])->assertUnprocessable();
+        $id = $this->postJson($url, ['name' => 'Dummy active default', 'short_label' => 'DUMMY', 'is_default' => true])->assertCreated()->json('data.id');
         $this->putJson($url.'/'.$id, ['is_active' => false])->assertUnprocessable();
         $this->patchJson($url.'/'.$id.'/toggle-active', ['is_active' => false])->assertUnprocessable();
         $this->assertTrue(StExpenseTemplate::findOrFail($id)->is_active);
-        $other = $this->postJson($url, ['name' => 'Dummy inactive option', 'is_active' => false])->assertCreated()->json('data.id');
+        $other = $this->postJson($url, ['name' => 'Dummy inactive option', 'short_label' => 'DUMMY2', 'is_active' => false])->assertCreated()->json('data.id');
         $this->postJson($url.'/'.$other.'/set-default')->assertOk()->assertJsonPath('data.is_active', true);
         $this->assertFalse(StExpenseTemplate::findOrFail($id)->is_default);
     }
@@ -70,5 +71,58 @@ class KepegawaianCatalogContractTest extends TestCase
             $this->assertTrue($old->fresh()->is_default, 'The previous default must survive a failed replacement.');
             $this->assertFalse($next->fresh()->is_default);
         }
+    }
+
+    public function test_expense_template_short_label_validation_and_assignment_letter_resolution(): void
+    {
+        $this->actingAs(User::factory()->create(['role' => 'super_admin']), 'sanctum');
+        $url = '/api/kepegawaian/st-expense-templates';
+
+        // Missing or oversized short_label (> 20 chars) must fail validation.
+        $this->postJson($url, [
+            'name' => 'Dana Kerjasama Baru',
+            'code' => 'pks-baru',
+            'category' => 'kerjasama',
+            'biaya_text' => 'Dibebankan pada mitra.',
+        ])->assertUnprocessable()->assertJsonValidationErrors('short_label');
+
+        $this->postJson($url, [
+            'name' => 'Dana Kerjasama Baru',
+            'short_label' => 'LABEL LEBIH DARI 20 KARAKTER',
+            'code' => 'pks-baru',
+            'category' => 'kerjasama',
+            'biaya_text' => 'Dibebankan pada mitra.',
+        ])->assertUnprocessable()->assertJsonValidationErrors('short_label');
+
+        // Valid create, update, and duplicate preserve short_label.
+        $created = $this->postJson($url, [
+            'name' => 'Dana Kerjasama PT Baru Tbk',
+            'short_label' => 'PKS BARU',
+            'code' => 'pks-baru',
+            'category' => 'kerjasama',
+            'biaya_text' => 'Dibebankan pada mitra.',
+        ])->assertCreated()->assertJsonPath('data.short_label', 'PKS BARU');
+
+        $id = $created->json('data.id');
+        $this->putJson($url.'/'.$id, ['short_label' => 'PKS B'])
+            ->assertOk()
+            ->assertJsonPath('data.short_label', 'PKS B');
+
+        $this->postJson($url.'/'.$id.'/duplicate')
+            ->assertCreated()
+            ->assertJsonPath('data.short_label', 'PKS B');
+
+        // AssignmentLetter resolves full label + short label from DB (code & legacy full name) and handles 'other'.
+        $custom = new AssignmentLetter(['sumber_dana' => 'pks-baru']);
+        $legacyName = new AssignmentLetter(['sumber_dana' => 'Dana Kerjasama PT Baru Tbk']);
+        $other = new AssignmentLetter(['sumber_dana' => 'other', 'sumber_dana_other' => 'Hibah Daerah Kaltim']);
+        AssignmentLetter::attachSumberDanaLabels([$custom, $legacyName, $other]);
+
+        $this->assertSame('Dana Kerjasama PT Baru Tbk', $custom->getAttribute('sumber_dana_label'));
+        $this->assertSame('PKS B', $custom->getAttribute('sumber_dana_short_label'));
+        $this->assertSame('Dana Kerjasama PT Baru Tbk', $legacyName->getAttribute('sumber_dana_label'));
+        $this->assertSame('PKS B', $legacyName->getAttribute('sumber_dana_short_label'));
+        $this->assertSame('Hibah Daerah Kaltim', $other->getAttribute('sumber_dana_label'));
+        $this->assertSame('Lainnya', $other->getAttribute('sumber_dana_short_label'));
     }
 }

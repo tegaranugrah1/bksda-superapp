@@ -102,10 +102,10 @@ export function ChangePasswordModal({
 
   return (
     <Dialog open={open} onOpenChange={isMandatory ? () => {} : (isOpen) => !isOpen && onClose?.()}>
-      <DialogContent data-module="portal" className={cn("sm:max-w-md rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg", isMandatory && "[&>button]:hidden")}>
+      <DialogContent data-module="portal" className={cn("sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg", isMandatory && "[&>button]:hidden")}>
         <DialogHeader>
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)] mb-2">
-            <Lock className="h-6 w-6" />
+            <Lock aria-hidden="true" className="h-6 w-6" />
           </div>
           <DialogTitle className="text-center text-xl font-bold text-[var(--ds-fg)]">
             {isMandatory ? "Wajib Mengubah Kata Sandi" : "Ubah Kata Sandi Akun"}
@@ -125,52 +125,56 @@ export function ChangePasswordModal({
           )}
 
           <div className="space-y-2">
-            <Label className="text-xs font-semibold text-[var(--ds-fg)]">
+            <Label htmlFor="pw-current" className="text-xs font-semibold text-[var(--ds-fg)]">
               {isMandatory ? "Kata Sandi Sementara Saat Ini" : "Kata Sandi Saat Ini"}
             </Label>
             <Input
+              id="pw-current"
               type="password"
               autoComplete="current-password"
               placeholder={isMandatory ? "Masukkan password sementara" : "Masukkan password aktif"}
               value={currentPassword}
               onChange={(e) => setCurrentPassword(e.target.value)}
               required
-              className="h-10 text-sm rounded-lg"
+              className="h-11 text-sm rounded-lg"
             />
           </div>
 
           <div className="space-y-2">
-            <Label className="text-xs font-semibold text-[var(--ds-fg)]">Kata Sandi Baru</Label>
+            <Label htmlFor="pw-new" className="text-xs font-semibold text-[var(--ds-fg)]">Kata Sandi Baru</Label>
             <div className="relative">
               <Input
+                id="pw-new"
                 type={showPassword ? "text" : "password"}
                 autoComplete="new-password"
                 placeholder="Minimal 8 karakter"
                 value={newPassword}
                 onChange={(e) => setNewPassword(e.target.value)}
                 required
-                className="h-10 text-sm pr-10 rounded-lg"
+                className="h-11 text-sm pr-12 rounded-lg"
               />
               <button
                 type="button"
+                aria-label={showPassword ? "Sembunyikan kata sandi" : "Tampilkan kata sandi"}
                 onClick={() => setShowPassword(!showPassword)}
-                className="absolute right-3 top-1/2 -translate-y-1/2 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] cursor-pointer"
+                className="absolute right-0 top-1/2 -translate-y-1/2 min-h-11 min-w-11 inline-flex items-center justify-center text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] cursor-pointer rounded-lg"
               >
-                {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
+                {showPassword ? <EyeOff aria-hidden="true" className="w-4 h-4" /> : <Eye aria-hidden="true" className="w-4 h-4" />}
               </button>
             </div>
           </div>
 
           <div className="space-y-2">
-            <Label className="text-xs font-semibold text-[var(--ds-fg)]">Konfirmasi Kata Sandi Baru</Label>
+            <Label htmlFor="pw-confirm" className="text-xs font-semibold text-[var(--ds-fg)]">Konfirmasi Kata Sandi Baru</Label>
             <Input
+              id="pw-confirm"
               type={showPassword ? "text" : "password"}
               autoComplete="new-password"
               placeholder="Ulangi kata sandi baru"
               value={confirmation}
               onChange={(e) => setConfirmation(e.target.value)}
               required
-              className="h-10 text-sm rounded-lg"
+              className="h-11 text-sm rounded-lg"
             />
           </div>
 
@@ -181,7 +185,7 @@ export function ChangePasswordModal({
                 variant="outline"
                 onClick={onClose}
                 disabled={loading}
-                className="w-1/2 rounded-lg text-xs h-10 cursor-pointer"
+                className="w-1/2 rounded-lg text-xs min-h-11 cursor-pointer"
               >
                 Batal
               </Button>
@@ -190,13 +194,13 @@ export function ChangePasswordModal({
               type="submit"
               disabled={loading}
               className={cn(
-                "bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs h-10 rounded-lg shadow-xs cursor-pointer",
+                "bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs min-h-11 rounded-lg shadow-xs cursor-pointer",
                 isMandatory ? "w-full mt-2" : "w-1/2"
               )}
             >
               {loading ? (
                 <>
-                  <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                  <Loader2 aria-hidden="true" className="w-4 h-4 mr-2 animate-spin" />
                   Menyimpan...
                 </>
               ) : isMandatory ? (
@@ -290,10 +294,10 @@ export function TwoFactorSetupModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-module="portal" className="sm:max-w-md rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg">
+      <DialogContent data-module="portal" className="sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg">
         <DialogHeader>
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] mb-2">
-            <ShieldCheck className="h-6 w-6" />
+            <ShieldCheck aria-hidden="true" className="h-6 w-6" />
           </div>
           <DialogTitle className="text-center text-xl font-bold text-[var(--ds-fg)]">
             {step === "recovery" ? "Simpan Recovery Code Anda" : "Autentikasi Dua Langkah (2FA)"}
@@ -306,8 +310,9 @@ export function TwoFactorSetupModal({
         </DialogHeader>
 
         {step === "loading" ? (
-          <div className="flex h-48 items-center justify-center">
-            <Loader2 className="h-8 w-8 animate-spin text-[var(--ds-accent-fg)]" />
+          <div role="status" className="flex flex-col gap-2 h-48 items-center justify-center text-xs text-[var(--ds-fg-muted)]">
+            <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-[var(--ds-accent-fg)]" />
+            <span>Menyiapkan pengaturan 2FA...</span>
           </div>
         ) : step === "scan" ? (
           <form onSubmit={handleConfirm} className="space-y-4 pt-1">
@@ -317,7 +322,6 @@ export function TwoFactorSetupModal({
               </div>
             )}
 
-            {/* QR Code Container */}
             <div className="flex flex-col items-center justify-center p-4 rounded-lg bg-white border border-slate-200/80 dark:border-zinc-800 shadow-xs">
               {qrUri && (
                 <div className="p-2 bg-white rounded-lg">
@@ -325,7 +329,7 @@ export function TwoFactorSetupModal({
                 </div>
               )}
               <div className="mt-3 text-center">
-                <p className="text-xs text-slate-600 uppercase tracking-wider font-semibold">
+                <p className="text-xs text-slate-600 font-semibold">
                   Atau masukkan kunci manual:
                 </p>
                 <code className="text-xs font-mono font-bold text-slate-900 bg-slate-100 px-2 py-1 rounded-lg select-all">
@@ -335,8 +339,9 @@ export function TwoFactorSetupModal({
             </div>
 
             <div className="space-y-2">
-              <Label className="text-xs font-semibold text-[var(--ds-fg)]">Kode 6-Digit dari Aplikasi</Label>
+              <Label htmlFor="totp-code" className="text-xs font-semibold text-[var(--ds-fg)]">Kode 6-Digit dari Aplikasi</Label>
               <Input
+                id="totp-code"
                 type="text"
                 inputMode="numeric"
                 autoComplete="one-time-code"
@@ -350,18 +355,17 @@ export function TwoFactorSetupModal({
             </div>
 
             <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" size="sm" onClick={() => onOpenChange(false)} className="rounded-lg text-xs cursor-pointer">
+              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="min-h-11 px-3 rounded-lg text-xs cursor-pointer">
                 Batal
               </Button>
               <Button
                 type="submit"
-                size="sm"
                 disabled={submitting}
-                className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs text-xs cursor-pointer"
+                className="min-h-11 px-3 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs text-xs cursor-pointer"
               >
                 {submitting ? (
                   <>
-                    <Loader2 className="w-4 h-4 mr-2 animate-spin" />
+                    <Loader2 aria-hidden="true" className="w-4 h-4 mr-2 animate-spin" />
                     Memverifikasi...
                   </>
                 ) : (
@@ -383,22 +387,20 @@ export function TwoFactorSetupModal({
             <Button
               type="button"
               variant="outline"
-              size="sm"
               onClick={copyRecoveryCodes}
-              className="w-full text-xs font-semibold rounded-lg cursor-pointer"
+              className="w-full min-h-11 text-xs font-semibold rounded-lg cursor-pointer"
             >
-              {copied ? <Check className="w-4 h-4 mr-2 text-[var(--ds-accent-fg)]" /> : <Copy className="w-4 h-4 mr-2" />}
+              {copied ? <Check aria-hidden="true" className="w-4 h-4 mr-2 text-[var(--ds-accent-fg)]" /> : <Copy aria-hidden="true" className="w-4 h-4 mr-2" />}
               {copied ? "Berhasil Disalin!" : "Salin Semua Kode"}
             </Button>
 
             <Button
               type="button"
-              size="sm"
               onClick={() => {
                 onOpenChange(false);
                 onSuccess?.();
               }}
-              className="w-full bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs text-xs cursor-pointer"
+              className="w-full min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs text-xs cursor-pointer"
             >
               Selesai & Simpan
             </Button>

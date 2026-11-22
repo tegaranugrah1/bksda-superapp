@@ -1055,8 +1055,8 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/SuratTugas/Controllers/AssignmentLetterController.php": {
-    "mtime": 1795324147.3590927,
-    "ast_hash": "c76d042b326116a59172a28e37e9b787",
+    "mtime": 1795330277.9724765,
+    "ast_hash": "af279f5b74e85d59c20c81ffccc656e7",
     "semantic_hash": ""
   },
   "backend/app/Modules/SuratTugas/Migrations/2026_05_09_000001_create_st_assignment_letters_table.php": {
@@ -1110,8 +1110,8 @@
     "semantic_hash": "ef1cca231a7e138e45bb92c678384ebf"
   },
   "backend/app/Modules/SuratTugas/Models/AssignmentLetter.php": {
-    "mtime": 1795164153.761993,
-    "ast_hash": "b6b4867b1f2f9f83f5057463bb84b97d",
+    "mtime": 1795330639.3090136,
+    "ast_hash": "73ee6b49ec83a0c7bf3ef1f4e1033d9d",
     "semantic_hash": ""
   },
   "backend/app/Modules/SuratTugas/Models/AssignmentLetterEmployee.php": {
@@ -2190,8 +2190,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/surat-tugas/_lib/types.ts": {
-    "mtime": 1794925443.363329,
-    "ast_hash": "e25537b283cd3eaf1783c75a6acbeaaa",
+    "mtime": 1795330315.468483,
+    "ast_hash": "6bdcc7b75420b3f75468667ec9cc0465",
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/surat-tugas/_lib/untuk-helpers.ts": {
@@ -2215,13 +2215,13 @@
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/surat-tugas/inbox/_lib/status-helpers.ts": {
-    "mtime": 1794869180.8219538,
-    "ast_hash": "944912f6d7a93317f94da5b57f3e0ede",
+    "mtime": 1795330330.4508593,
+    "ast_hash": "b06a3fcfce23714ca2e55b5037a62c50",
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/surat-tugas/inbox/_lib/types.ts": {
-    "mtime": 1791454900.8003702,
-    "ast_hash": "2ef79cb464d699b1ac04c4ed72f7017b",
+    "mtime": 1795330317.153242,
+    "ast_hash": "588a47276191afd8dbb3adc145462a3e",
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/surat-tugas/inbox/page.tsx": {
@@ -2260,13 +2260,13 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/LeaveRequestDialog.tsx": {
-    "mtime": 1795142094.2667098,
-    "ast_hash": "2a3cef308ca943b4494aee2c6a3b06eb",
+    "mtime": 1795327317.0447743,
+    "ast_hash": "fd4b654d6146fb1b38ca5590d76aa00e",
     "semantic_hash": ""
   },
   "frontend/src/app/portal/page.tsx": {
-    "mtime": 1795164153.8000803,
-    "ast_hash": "c9bcc7e4890500d307f7a3ee32a6dcb7",
+    "mtime": 1795330321.2883651,
+    "ast_hash": "d3cb9fd65a5c0fc0b536344ecb96b8b0",
     "semantic_hash": ""
   },
   "frontend/src/app/portal/surat-tugas/[id]/page.tsx": {
@@ -2400,9 +2400,9 @@
     "semantic_hash": "affdaf8bd8dda0dc4a6c50e1dd7f7d77"
   },
   "frontend/src/components/ui/button.tsx": {
-    "mtime": 1778141729.790871,
-    "ast_hash": "ce5f5b6f5375ef7965c266c34cf8ac78",
-    "semantic_hash": "ce5f5b6f5375ef7965c266c34cf8ac78"
+    "mtime": 1795327003.5540326,
+    "ast_hash": "211f781eff826e69d703219cacff56ff",
+    "semantic_hash": ""
   },
   "frontend/src/components/ui/checkbox.tsx": {
     "mtime": 1778296612.3050983,
@@ -2505,8 +2505,8 @@
     "semantic_hash": ""
   },
   "frontend/src/lib/letter-utils.ts": {
-    "mtime": 1795164153.8030841,
-    "ast_hash": "4e34b04d91710d9021003098e37fe3b8",
+    "mtime": 1795330641.1250236,
+    "ast_hash": "ce1dc7b89fa15c27a1e5ab8812af503c",
     "semantic_hash": ""
   },
   "frontend/src/lib/utils.ts": {
@@ -5055,8 +5055,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/SuratTugasTab.tsx": {
-    "mtime": 1795164153.7990794,
-    "ast_hash": "7a1225236a3da9660883213583cc3589",
+    "mtime": 1795330326.9741993,
+    "ast_hash": "0c8976722da722ad81d78afb6a1fe486",
     "semantic_hash": ""
   },
   "frontend/src/app/bmn/_lib/asset-utils.ts": {
@@ -5085,13 +5085,13 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/MyAssetsTab.tsx": {
-    "mtime": 1795164153.79808,
-    "ast_hash": "907991eec4ade1bf8eedf0a3261b401b",
+    "mtime": 1795327322.3380265,
+    "ast_hash": "e264ef87559c2e3f09d5741b84752180",
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/MyLeaveTab.tsx": {
-    "mtime": 1795164153.7990794,
-    "ast_hash": "5546237a9eafdd5510e7a9b175b4798c",
+    "mtime": 1795327327.2191906,
+    "ast_hash": "d9279b94349058d53bdce0aca88b2d27",
     "semantic_hash": ""
   },
   "frontend/src/app/surat-tugas/_components/EmployeeSelectionStep.tsx": {
@@ -5120,8 +5120,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/ActiveLoansTab.tsx": {
-    "mtime": 1794843708.7891545,
-    "ast_hash": "eed75688930bf8664a0dacce84e83fe5",
+    "mtime": 1795327318.9693365,
+    "ast_hash": "13f4e0f34c293bf9b10f1b381776215a",
     "semantic_hash": ""
   },
   "mobile/src/features/profile/ChangePasswordModal.tsx": {
@@ -5150,8 +5150,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/GeneralReportInlineForm.tsx": {
-    "mtime": 1794869625.002011,
-    "ast_hash": "834595faa99f65c6d544d99c51ea75f7",
+    "mtime": 1795327577.1323402,
+    "ast_hash": "42fec5cfd6282312ec1d089dbbdca528",
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Controllers/StTemplateController.php": {
@@ -5245,28 +5245,28 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/PortalHeaderBanner.tsx": {
-    "mtime": 1794999484.4967213,
-    "ast_hash": "08db3286ba1ff66bc4c0addb359c8927",
+    "mtime": 1795327023.1967204,
+    "ast_hash": "058a8452d46d12eecbee8a5aab423037",
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/PortalInfoSidebar.tsx": {
-    "mtime": 1794999484.5514195,
-    "ast_hash": "05df5cf8c26e679eea42bfeea30846ff",
+    "mtime": 1795327025.841051,
+    "ast_hash": "022199b64d83099cc74da0db627f376c",
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/PortalProfileSidebar.tsx": {
-    "mtime": 1794999484.662463,
-    "ast_hash": "ee0dec20aa51e69a66a1eb6c74fc1ca7",
+    "mtime": 1795327103.7598896,
+    "ast_hash": "174dea083a59704c7dc6d083b65d4a04",
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/PortalQuickStats.tsx": {
-    "mtime": 1794999484.7213452,
-    "ast_hash": "7a24df32ac3c9bf127ada40e275c5bc1",
+    "mtime": 1795328247.5230625,
+    "ast_hash": "23c8fbda0b3e2a5d33b2c184792f3bed",
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/SmartPatrolInlineForm.tsx": {
-    "mtime": 1794869683.7510958,
-    "ast_hash": "b07054e4bea8269e52e1e46773339ba4",
+    "mtime": 1795327968.382954,
+    "ast_hash": "4e357ea6686758dafded5ff5539eeedd",
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/SmartPatrolPrint.tsx": {
@@ -5420,28 +5420,28 @@
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Models/StExpenseTemplate.php": {
-    "mtime": 1794155236.3129125,
-    "ast_hash": "6b5132fe9be999e22b217eb57249122b",
+    "mtime": 1795330248.5463548,
+    "ast_hash": "5a346040a712ee62002ce7c5bf18838a",
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Requests/StoreStExpenseTemplateRequest.php": {
-    "mtime": 1794920229.0439734,
-    "ast_hash": "589fd71170fd45d88ea949bff8c77625",
+    "mtime": 1795330251.6835291,
+    "ast_hash": "2c08c9b5b972aef5f84971cd729dbdbb",
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Requests/UpdateStExpenseTemplateRequest.php": {
-    "mtime": 1794920231.0313115,
-    "ast_hash": "fd636bc107ffcf2b88974d1a9efef18a",
+    "mtime": 1795330253.0960279,
+    "ast_hash": "61ef6dc6e58a8a42a35f179619ea8551",
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Resources/StExpenseTemplateResource.php": {
-    "mtime": 1793618266.323059,
-    "ast_hash": "e8dad57459e0a514eaeb2c786f200d4b",
+    "mtime": 1795330256.0165687,
+    "ast_hash": "2f8c20ef7362e7079809e883a48b5874",
     "semantic_hash": ""
   },
   "backend/app/Modules/Kepegawaian/Services/StExpenseTemplateService.php": {
-    "mtime": 1795324119.3540328,
-    "ast_hash": "3b1f858587bbda8ca533daf8913d028f",
+    "mtime": 1795330274.6139498,
+    "ast_hash": "c6916559ca69f646352ed59f9bc7e039",
     "semantic_hash": ""
   },
   "backend/app/Modules/Keuangan/Controllers/SpjController.php": {
@@ -5510,8 +5510,8 @@
     "semantic_hash": ""
   },
   "backend/database/seeders/StExpenseTemplateSeeder.php": {
-    "mtime": 1791807652.9383457,
-    "ast_hash": "098fda50baf13cd21b17a7e49fb98884",
+    "mtime": 1795330457.3197176,
+    "ast_hash": "c45affe68a70591274917084bd2439d4",
     "semantic_hash": ""
   },
   "backend/tests/Feature/KeuanganSpjTest.php": {
@@ -5545,8 +5545,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/keuangan/_components/VisumSpdTab.tsx": {
-    "mtime": 1794850296.5842793,
-    "ast_hash": "0d95acf723ef7f65703ee42b524d1804",
+    "mtime": 1795327688.1962674,
+    "ast_hash": "50088ea7f19dd73ba7f6cf629ad178a8",
     "semantic_hash": ""
   },
   "frontend/src/app/keuangan/_components/steps/SearchableOfficialSelect.tsx": {
@@ -5750,13 +5750,13 @@
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/surat-tugas/inbox/_components/GmailReaderView.tsx": {
-    "mtime": 1794868501.020542,
-    "ast_hash": "8fea1ce60e2fce3c0732490fe5992159",
+    "mtime": 1795330333.6605573,
+    "ast_hash": "69e79835785fa5fbdef8d0869f749535",
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/surat-tugas/inbox/_components/GmailRowItem.tsx": {
-    "mtime": 1794868501.021068,
-    "ast_hash": "76712ce269f6c7868f279de0589e50b4",
+    "mtime": 1795330331.921492,
+    "ast_hash": "7304bf12baff34b2bf0af43befdb0442",
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/surat-tugas/inbox/_components/GmailStatusTabs.tsx": {
@@ -6110,8 +6110,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/settings/st-templates/_components/ExpenseTemplatesTab.tsx": {
-    "mtime": 1794832090.621355,
-    "ast_hash": "caaa4c909d237023a1f16c4678be07e0",
+    "mtime": 1795330360.2464554,
+    "ast_hash": "74a5a76a6b6ad9eec00aed946c6958aa",
     "semantic_hash": ""
   },
   "frontend/src/app/kepegawaian/settings/st-templates/_components/StTemplatesTab.tsx": {
@@ -6155,8 +6155,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/KalkulatorDinasTab.tsx": {
-    "mtime": 1794844150.725974,
-    "ast_hash": "3c81f2d7d02642b70b5f8d169d951248",
+    "mtime": 1795327513.8647063,
+    "ast_hash": "81fddf55afde634031d0fae02c42671e",
     "semantic_hash": ""
   },
   "frontend/src/app/dereporting/eksternal/[id]/page.tsx": {
@@ -6600,8 +6600,8 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/NotificationBell.tsx": {
-    "mtime": 1794954101.1316185,
-    "ast_hash": "b2fc117e1a58054fa51bcc3195a32ff4",
+    "mtime": 1795327110.412325,
+    "ast_hash": "908fd71ca1b32c4f0311765ca02b8ebc",
     "semantic_hash": ""
   },
   "backend/tests/self_check_public_surat_tugas.php": {
@@ -6845,13 +6845,13 @@
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/EmailConnectDialog.tsx": {
-    "mtime": 1794843471.0099106,
-    "ast_hash": "8036767b76e0d1a5fbfdf22b544379aa",
+    "mtime": 1795327442.4380696,
+    "ast_hash": "51226bd58ca44b292ddf22f90594e87c",
     "semantic_hash": ""
   },
   "frontend/src/app/portal/_components/SecurityModals.tsx": {
-    "mtime": 1794844152.0159013,
-    "ast_hash": "017cc53091e49a3ee5403845c90d7d02",
+    "mtime": 1795327444.7971861,
+    "ast_hash": "c65e15a4f7b1b52e967a5da2c19d2035",
     "semantic_hash": ""
   },
   "frontend/src/app/reset-password/page.tsx": {
@@ -6975,8 +6975,8 @@
     "semantic_hash": ""
   },
   "backend/tests/Feature/SuratTugasSecurityPentestTest.php": {
-    "mtime": 1795164153.7700202,
-    "ast_hash": "c12f105feb44206ec62721a32cb66f8f",
+    "mtime": 1795330279.735253,
+    "ast_hash": "a4b0a4f9df3243dda88d0d7838ab6673",
     "semantic_hash": ""
   },
   "backend/tests/Security/leave-concurrency.php": {
@@ -8305,8 +8305,8 @@
     "semantic_hash": ""
   },
   "backend/tests/Feature/KepegawaianCatalogContractTest.php": {
-    "mtime": 1794155236.326913,
-    "ast_hash": "d6a0d098ebad8038c8b34db47cc3e76b",
+    "mtime": 1795330643.0109365,
+    "ast_hash": "583f5a6d7a20797ec9ed176961fbf9be",
     "semantic_hash": ""
   },
   "backend/tests/Feature/MealAllowanceContractRegressionTest.php": {
@@ -9362,6 +9362,31 @@
   "backend/tests/Feature/Pass9SecurityAuditTest.php": {
     "mtime": 1795324477.1079893,
     "ast_hash": "2821788544cf1c24cbc2ca9b14c3746e",
+    "semantic_hash": ""
+  },
+  "frontend/src/app/portal/layout.tsx": {
+    "mtime": 1795327005.163102,
+    "ast_hash": "7afa04a1f6aa0cf4226256d17ff16f6f",
+    "semantic_hash": ""
+  },
+  "anti-slop/audit-001-2026-11-22.md": {
+    "mtime": 1795326010.2277124,
+    "ast_hash": "708d0a2a37e3e6b7ea57e6565e55a7d9",
+    "semantic_hash": ""
+  },
+  "anti-slop/audit-002-2026-11-22.md": {
+    "mtime": 1795326515.8987224,
+    "ast_hash": "b44f5ad7b51808518c50aaaa3f36fc91",
+    "semantic_hash": ""
+  },
+  "anti-slop/report-002-2026-11-22.md": {
+    "mtime": 1795328717.2837894,
+    "ast_hash": "812084bd9fa009ff0940678c8e8af194",
+    "semantic_hash": ""
+  },
+  "backend/database/migrations/2026_11_22_000001_add_short_label_to_st_expense_templates_table.php": {
+    "mtime": 1795330246.6423838,
+    "ast_hash": "a32326a415e5aa5e1f901067a3d78ba4",
     "semantic_hash": ""
   }
 }

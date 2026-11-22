@@ -473,8 +473,24 @@ const SUMBER_DANA_FULL_NAMES: Record<string, string> = {
   dl1: "DL 1 / Tanpa Biaya",
 };
 
+const SUMBER_DANA_SHORT_NAMES: Record<string, string> = {
+  dipa: "DIPA",
+  folu_nc23: "FOLU",
+  folu: "FOLU",
+  kideco: "KJA",
+  kja: "KJA",
+  multi_jayantara: "MJA",
+  mja: "MJA",
+  cop: "COP",
+  tjiwi_kimia: "TJIWI",
+  bosf: "BOSF",
+  can: "CAN",
+  alert: "ALERT",
+  dl1: "DL 1",
+};
+
 /**
- * Format label sumber dana Surat Tugas untuk tampilan Portal Web.
+ * Format label sumber dana lengkap (formal) Surat Tugas untuk tooltip / tampilan detail.
  */
 export function formatSumberDanaLabel(
   sumberDana?: string | null,
@@ -488,4 +504,26 @@ export function formatSumberDanaLabel(
   if (lower === "other") return (sumberDanaOther || "").trim() || "Lainnya";
   if (SUMBER_DANA_FULL_NAMES[lower]) return SUMBER_DANA_FULL_NAMES[lower];
   return raw;
+}
+
+/**
+ * Format label singkat sumber dana (maks. 20 karakter) untuk bar metadata Portal Web.
+ */
+export function formatSumberDanaShortLabel(
+  sumberDana?: string | null,
+  sumberDanaShortLabel?: string | null
+): string {
+  if (sumberDanaShortLabel?.trim()) return sumberDanaShortLabel.trim();
+  const raw = (sumberDana || "").trim();
+  if (!raw) return "";
+  const lower = raw.toLowerCase();
+  if (lower === "other") return "Lainnya";
+  if (SUMBER_DANA_SHORT_NAMES[lower]) return SUMBER_DANA_SHORT_NAMES[lower];
+  const matchedFull = Object.entries(SUMBER_DANA_FULL_NAMES).find(
+    ([, full]) => full.toLowerCase() === lower
+  );
+  if (matchedFull && SUMBER_DANA_SHORT_NAMES[matchedFull[0]]) {
+    return SUMBER_DANA_SHORT_NAMES[matchedFull[0]];
+  }
+  return raw.length > 20 ? raw.slice(0, 20).trim() : raw;
 }
