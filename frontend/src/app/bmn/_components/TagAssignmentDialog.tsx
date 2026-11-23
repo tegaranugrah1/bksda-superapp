@@ -339,7 +339,7 @@ export function TagAssignmentDialog({
                   value={searchQuery}
                   onChange={(e) => setSearchQuery(e.target.value)}
                   placeholder="Cari tag (nama atau deskripsi)..."
-                  className="w-full min-h-11 h-11 pl-9 pr-10 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 placeholder:text-[var(--ds-fg-muted)]"
+                  className="w-full min-h-11 h-11 pl-9 pr-10 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg placeholder:text-[var(--ds-fg-muted)]"
                 />
                 {searchQuery && (
                   <button

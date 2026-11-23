@@ -443,7 +443,7 @@ export default function BmnAuctionCandidatesPage() {
                   setPerPage(Number(e.target.value));
                   setPage(1);
                 }}
-                className="min-h-11 h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-2 text-xs text-[var(--ds-fg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+                className="min-h-11 h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-2 text-xs text-[var(--ds-fg-secondary)]"
               >
                 <option value={10}>10 / halaman</option>
                 <option value={50}>50 / halaman</option>

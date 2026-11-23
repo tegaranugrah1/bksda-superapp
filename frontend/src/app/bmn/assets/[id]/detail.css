@@ -13,13 +13,10 @@
 }
 .bmn-detail-ui [data-slot="button"][data-variant="outline"]:not(.bmn-danger):active { background: var(--ds-secondary-active); }
 .bmn-detail-ui .bmn-currency-field { background: var(--ds-surface); }
-.bmn-detail-ui .bmn-currency-field:focus-within { outline: 2px solid var(--ds-accent-fg); outline-offset: 2px; }
-.bmn-detail-ui .bmn-currency-field input { border: 0; background: transparent; }
-.bmn-detail-ui .bmn-currency-field input:focus-visible { outline: none; }
 .bmn-detail-ui [role="tabpanel"]:focus-visible { outline: 2px solid var(--ds-accent-fg); outline-offset: 4px; border-radius: 8px; }
 .bmn-detail-ui [role="tablist"] { padding: 4px; scroll-padding-inline: 4px; }
 .bmn-detail-ui [role="tab"] { min-height: 44px; }
-.bmn-detail-ui input:not([type="checkbox"]):not([type="radio"]), .bmn-detail-ui select { min-height: 44px; caret-color: var(--ds-accent-fg); }
+.bmn-detail-ui input:not([type="checkbox"], [type="radio"], [type="file"], [data-plain]), .bmn-detail-ui select { min-height: 44px; caret-color: var(--ds-accent-fg); }
 .bmn-detail-ui ::selection { background: var(--ds-accent-soft-border); color: var(--ds-fg); }
 .bmn-detail-ui .bmn-photo-upload { transition: background-color 150ms ease-out, border-color 150ms ease-out; }
 .bmn-detail-ui .bmn-photo-upload:has(.bmn-photo-upload-trigger:not(:disabled):is(:hover, :focus-visible)) {

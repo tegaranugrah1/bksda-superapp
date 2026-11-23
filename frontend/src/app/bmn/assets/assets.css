@@ -52,13 +52,13 @@
   transition: background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out, transform 150ms cubic-bezier(0.16, 1, 0.3, 1);
 }
 
-.bmn-assets-ui :is(button, a, input, select):focus-visible {
+.bmn-assets-ui :is(button, a, input:is([type="checkbox"], [type="radio"], [type="file"]), [role="menuitem"]):focus-visible {
   outline: 2px solid var(--ds-accent-fg);
   outline-offset: 2px;
   box-shadow: none;
 }
 
-.bmn-assets-ui :is(input:not([type="checkbox"]), select) {
+.bmn-assets-ui :is(input:not([type="checkbox"], [type="radio"], [type="file"], [data-plain]), select) {
   background-color: var(--ds-surface);
   color: var(--ds-fg);
   border-color: var(--ds-border-subtle);

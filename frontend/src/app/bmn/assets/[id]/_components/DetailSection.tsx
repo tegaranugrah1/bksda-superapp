@@ -59,7 +59,7 @@ export function FormInputRow({
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value)}
           placeholder={placeholder || `Isi ${label}...`}
-          className="w-full min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+          className="w-full min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)]"
         />
         {badge}
       </div>
@@ -95,7 +95,7 @@ export function FormSelectRow({
           aria-label={label}
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value)}
-          className="w-full min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+          className="w-full min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)]"
         >
           <option value="">{placeholder}</option>
           {options.map((opt) => (
@@ -129,11 +129,12 @@ export function FormCurrencyRow({
     <div className="flex items-center hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors duration-150">
       <div className="w-2/5 px-3 sm:px-5 py-3 text-xs font-semibold text-[var(--ds-fg-muted)]">{label}</div>
       <div className="w-3/5 min-w-0 break-words px-3 sm:px-5 py-2">
-        <div className="flex items-center min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] bmn-currency-field focus-within:outline-2 focus-within:outline-[var(--ds-accent-fg)] focus-within:outline-offset-2">
+        <div className="flex items-center min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] bmn-currency-field">
           <span className="text-xs text-[var(--ds-fg-muted)] mr-2 font-medium">Rp</span>
           <input
             aria-label={label}
             type="text"
+            data-plain
             value={value ? Number(String(value).replace(/\D/g, "")).toLocaleString("id-ID") : ""}
             onChange={(e) => {
               const raw = e.target.value.replace(/\D/g, "");
@@ -175,7 +176,7 @@ export function FormEmployeeRow({
           value={value ?? ""}
           onChange={(e) => onChange(e.target.value)}
           placeholder="Pilih atau ketik nama pegawai..."
-          className="w-full min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+          className="w-full min-h-11 px-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-xs text-[var(--ds-fg)]"
         />
         <datalist id={datalistId}>
           {employees.map((emp) => (

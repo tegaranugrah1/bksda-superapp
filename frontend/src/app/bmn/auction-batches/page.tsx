@@ -173,7 +173,7 @@ export default function BmnAuctionBatchesListPage() {
               aria-label="Status paket lelang"
               value={statusFilter}
               onChange={handleStatusFilterChange}
-              className="min-h-11 h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-sm text-[var(--ds-fg-secondary)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 min-w-44"
+              className="min-h-11 h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-sm text-[var(--ds-fg-secondary)] min-w-44"
             >
               <option value="">Semua Status</option>
               <option value="DRAFT">Draft</option>

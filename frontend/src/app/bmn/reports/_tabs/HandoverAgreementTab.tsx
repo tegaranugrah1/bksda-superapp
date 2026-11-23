@@ -1034,9 +1034,10 @@ export function HandoverAgreementTab({
                     </PopoverTrigger>
                     <PopoverContent data-module="bmn" aria-label="Pilih barang dari data BMN" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[680px] max-w-[calc(100vw-2rem)] p-0 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg" align="start">
                       <div className="flex max-h-125 flex-col">
-                        <div className="flex items-center border-b border-slate-200/70 dark:border-zinc-800 px-3 py-2">
+                        <div className="flex items-center min-h-11 rounded-t-2xl border-b border-slate-200/70 dark:border-zinc-800 px-3 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ds-accent-fg)]">
                           <Search className="mr-2 h-4 w-4 shrink-0 text-[var(--ds-fg-muted)]" />
                           <Input
+                            data-plain
                             className="h-9 border-0 bg-transparent px-0 text-sm shadow-none outline-none"
                             placeholder="Ketik nama barang, merk/tipe, atau NUP..."
                             aria-label="Cari barang BMN"

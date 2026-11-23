@@ -455,10 +455,11 @@ export function CoveringLetterTab({
                   <div className="grid grid-cols-2 gap-2">
                     <label className="block">
                       <span className="text-xs font-semibold text-[var(--ds-fg-muted)]">Nomor Urut</span>
-                      <div className="mt-1 flex items-center rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 text-xs">
+                      <div className="mt-1 flex items-center min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-xs bmn-field-group">
                         <span className="font-mono text-[var(--ds-fg-muted)] mr-1 select-none">SP.</span>
                         <input
                           aria-label="Nomor Urut Surat Pengantar"
+                          data-plain
                   value={coveringSequence}
                           onChange={(e) => setCoveringSequence(e.target.value)}
                           placeholder="52"

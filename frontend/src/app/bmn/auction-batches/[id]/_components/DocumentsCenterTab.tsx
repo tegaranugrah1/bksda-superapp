@@ -575,10 +575,11 @@ export function DocumentsCenterTab({ batch, phaseFilter, checklist, onRefetch, f
               </Button>
             </PopoverTrigger>
             <PopoverContent data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-popover w-[min(560px,calc(100vw-2rem))] p-0 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg" align="end">
-              <div className="border-b border-slate-200/70 dark:border-zinc-800 px-3 py-2">
-                <div className="flex items-center gap-2">
+              <div className="rounded-t-2xl border-b border-slate-200/70 dark:border-zinc-800 px-3 min-h-11 flex items-center focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ds-accent-fg)]">
+                <div className="flex items-center gap-2 w-full">
                   <Search className="h-4 w-4 shrink-0 text-[var(--ds-fg-muted)]" />
                   <Input
+                    data-plain
                     aria-label="Cari Kepala Balai"
                     value={kepalaSearch}
                     onChange={(event) => setKepalaSearch(event.target.value)}

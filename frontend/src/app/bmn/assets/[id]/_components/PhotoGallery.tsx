@@ -549,7 +549,7 @@ export const PhotoGallery = forwardRef<PhotoGalleryRef, PhotoGalleryProps>(funct
             value={geotagInput}
             onChange={(e) => setGeotagInput(e.target.value)}
             placeholder="Tempel tautan Google Drive / Foto Geotag..."
-            className="flex-1 min-h-11 px-3 py-2 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+            className="flex-1 min-h-11 px-3 py-2 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)]"
           />
           <div className="flex items-center gap-2">
             <Button size="sm" onClick={handleSaveGeotag} className="bmn-button bmn-primary min-h-11 text-xs rounded-lg">
@@ -712,7 +712,7 @@ function PhotoCardSlot({
             }}
             disabled={savingFrontLocation}
             placeholder="Ketik lokasi spesifik..."
-            className="mt-2 min-h-11 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-2 text-center text-xs font-medium text-[var(--ds-fg-muted)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+            className="mt-2 min-h-11 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-2 text-center text-xs font-medium text-[var(--ds-fg-muted)]"
           />
         )}
         {isFrontView && !canWrite && frontLocationDraft && (

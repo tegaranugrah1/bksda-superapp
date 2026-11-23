@@ -100,10 +100,11 @@ export function TagFilterCombobox({
         align="start"
       >
         {/* Search input */}
-        <div className="flex items-center border-b border-slate-200/70 dark:border-zinc-800 px-3 py-2 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ds-accent-fg)]">
+        <div className="flex items-center min-h-11 rounded-t-2xl border-b border-slate-200/70 dark:border-zinc-800 px-3 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ds-accent-fg)]">
           <Search className="w-4 h-4 text-[var(--ds-fg-muted)] mr-2 shrink-0" />
           <input
             type="text"
+            data-plain
             aria-label="Cari tag aset"
             placeholder="Cari tag aset..."
             value={search}

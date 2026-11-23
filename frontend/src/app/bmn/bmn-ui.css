@@ -36,12 +36,25 @@
 .bmn-standard-ui :is(button, a)[data-variant][data-variant="destructive"]:active { background: var(--ds-danger-active); }
 .bmn-standard-ui :is(button, a)[data-variant][data-variant="destructive"]:focus-visible { outline-color: var(--ds-danger-focus); }
 .bmn-standard-ui :is(button, a)[data-variant]:disabled { background: var(--ds-disabled-bg) !important; color: var(--ds-disabled-fg) !important; opacity: 1; transform: none; }
-.bmn-standard-ui :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, [data-slot="select-trigger"]) { background: var(--ds-surface); color: var(--ds-fg); border-color: var(--ds-border-subtle); min-height: 44px; }
+.bmn-standard-ui :is(input:not([type="checkbox"], [type="radio"], [type="file"], [data-plain]), select, textarea:not([data-plain]), [data-slot="select-trigger"]) { background: var(--ds-surface); color: var(--ds-fg); border-color: var(--ds-border-subtle); min-height: 44px; }
 .bmn-standard-ui textarea { transition: background-color 150ms ease-out, color 150ms ease-out, border-color 150ms ease-out; }
-.bmn-standard-ui :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, [data-slot="select-trigger"]):focus-visible,
-.bmn-assets-ui :is(input:not([type="checkbox"]):not([type="radio"]), select, textarea, [data-slot="select-trigger"]):focus-visible,
-.bmn-standard-ui .bmn-currency-field:focus-within,
-.bmn-assets-ui .bmn-currency-field:focus-within { outline: 2px solid var(--ds-accent-fg); outline-offset: 2px; box-shadow: none; }
+.bmn-standard-ui :is(input[type="checkbox"], input[type="radio"], input[type="file"]):focus-visible { outline: 2px solid var(--ds-accent-fg); outline-offset: 2px; box-shadow: none; }
+:is(.bmn-standard-ui, .bmn-assets-ui) :is(input:not([type="checkbox"], [type="radio"], [type="file"], [data-plain]), select, textarea:not([data-plain]), [data-slot="select-trigger"]):is(:focus, :focus-visible),
+:is(.bmn-standard-ui, .bmn-assets-ui) :is(.bmn-currency-field, .bmn-field-group):focus-within {
+  outline: none;
+  border-color: var(--ds-accent-fg);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ds-accent-fg) 15%, transparent);
+}
+:is(.bmn-standard-ui, .bmn-assets-ui) :is(input[data-plain], textarea[data-plain], .bmn-currency-field input, .bmn-field-group input) {
+  border: 0;
+  background: transparent;
+  min-height: 0;
+}
+:is(.bmn-standard-ui, .bmn-assets-ui) :is(input[data-plain], textarea[data-plain], .bmn-currency-field input, .bmn-field-group input):is(:focus, :focus-visible) {
+  outline: none;
+  box-shadow: none;
+  border-color: transparent;
+}
 .bmn-standard-ui [role="tabpanel"]:focus-visible { outline: 2px solid var(--ds-accent-fg); outline-offset: 2px; border-radius: 8px; }
 .bmn-standard-ui [role="tablist"] { padding: 4px; scroll-padding-inline: 4px; }
 .bmn-standard-ui [role="tab"] { scroll-margin-inline: 4px; }
@@ -82,9 +95,9 @@
 .bmn-standard-ui .bmn-workflow-tabs [role="tab"][aria-selected="true"] { background: transparent; color: var(--ds-accent-fg); }
 .bmn-standard-ui .bmn-workflow-tabs [role="tab"]:focus-visible { outline: 2px solid var(--ds-accent-fg); outline-offset: 2px; box-shadow: none; }
 
-.bmn-standard-ui .kk-page :is(input:not([type="checkbox"]):not([type="radio"]), textarea, select) { background: #fff; color: #111; border-color: #c8c8c8; min-height: 16px; caret-color: #047857; }
+.bmn-standard-ui .kk-page :is(input:not([type="checkbox"], [type="radio"], [type="file"], [data-plain]), textarea:not([data-plain]), select) { background: #fff; color: #111; border-color: #c8c8c8; min-height: 16px; caret-color: #047857; }
 .bmn-standard-ui .kk-page :is(input, textarea)::placeholder { color: #52525b; }
-.bmn-standard-ui .kk-page :is(input, textarea, select):focus-visible { outline-color: #047857; }
+.bmn-standard-ui .kk-page :is(input:not([type="checkbox"], [type="radio"], [type="file"], [data-plain]), textarea:not([data-plain]), select):is(:focus, :focus-visible) { outline: none; border-color: #047857; box-shadow: 0 0 0 2px rgba(4, 120, 87, 0.18); }
 
 .bmn-standard-ui .bmn-status-toggle:hover { border-color: var(--ds-status-warning-fg); }
 

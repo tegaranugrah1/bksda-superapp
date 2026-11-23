@@ -106,11 +106,12 @@ export function EmployeeSelect({
           <ChevronsUpDown className="ml-2 h-4 w-4 shrink-0 opacity-50" />
         </Button>
       </PopoverTrigger>
-      <PopoverContent data-module={contentModule} className={cn("w-[400px] p-0", contentClassName)} align="start">
+      <PopoverContent data-module={contentModule} className={cn("w-[400px] p-0 overflow-hidden", contentClassName)} align="start">
         <div className="flex flex-col max-h-[300px]">
-          <div className="flex items-center border-b px-3">
+          <div className="flex items-center border-b px-3 focus-within:ring-2 focus-within:ring-inset focus-within:ring-[var(--ds-accent-fg)]">
             <Search className="mr-2 h-4 w-4 shrink-0 opacity-50" />
             <Input
+              data-plain
               className="flex h-11 w-full rounded-md bg-transparent py-3 text-sm outline-none placeholder:text-muted-foreground disabled:cursor-not-allowed disabled:opacity-50 border-0 focus-visible:ring-0 px-0"
               placeholder="Cari nama atau NIP..."
               aria-label="Cari pegawai berdasarkan nama atau NIP"

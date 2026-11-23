@@ -432,7 +432,7 @@ export default function BmnAssetsPage() {
             placeholder="Cari nama, kode, merk..."
             value={searchTerm}
             onChange={(e) => { setSearchTerm(e.target.value); setPageState(1); updateUrl({ search: e.target.value, page: 1 }); }}
-            className="w-full min-h-11 h-11 pl-9 pr-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+            className="w-full min-h-11 h-11 pl-9 pr-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm text-[var(--ds-fg)]"
           />
         </div>
         <div className="relative w-full sm:w-48">
@@ -443,7 +443,7 @@ export default function BmnAssetsPage() {
             placeholder="Cari NUP (baru/lama)..."
             value={nupTerm}
             onChange={(e) => { setNupTerm(e.target.value); setPageState(1); updateUrl({ nup: e.target.value, page: 1 }); }}
-            className="w-full min-h-11 h-11 pl-9 pr-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+            className="w-full min-h-11 h-11 pl-9 pr-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm text-[var(--ds-fg)]"
           />
         </div>
         <div className="flex flex-wrap gap-1 bg-[var(--ds-surface-muted)] p-1 rounded-lg">
@@ -482,7 +482,7 @@ export default function BmnAssetsPage() {
           aria-label="Filter jenis BMN"
           value={jenisFilter}
           onChange={(e) => { setJenisFilter(e.target.value); setPageState(1); updateUrl({ jenis_bmn: e.target.value, page: 1 }); }}
-          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 max-w-[200px]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] max-w-[200px]"
         >
           <option value="Semua">Semua Jenis BMN</option>
           {assetTypes && assetTypes.length > 0 ? (
@@ -507,7 +507,7 @@ export default function BmnAssetsPage() {
           aria-label="Filter lokasi aset"
           value={lokasiFilter}
           onChange={(e) => { setLokasiFilter(e.target.value); setPageState(1); updateUrl({ lokasi_ruang: e.target.value, page: 1 }); }}
-          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 max-w-[220px]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] max-w-[220px]"
         >
           <option value="Semua">Semua Lokasi</option>
           <optgroup label="Unit Kerja, Resor & Ruangan (Master Lokasi)">
@@ -567,7 +567,7 @@ export default function BmnAssetsPage() {
               updateUrl({ tahun: val, tahun_from: "", tahun_to: "", page: 1 });
             }
           }}
-          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)]"
         >
           <option value="Semua">Semua Tahun</option>
           <option value="range">Rentang Tahun...</option>
@@ -591,7 +591,7 @@ export default function BmnAssetsPage() {
               updateUrl({ modified_preset: val, modified_from: "", modified_to: "", page: 1 });
             }
           }}
-          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)]"
         >
           <option value="">Semua Waktu Diubah</option>
           <option value="today">Diubah Hari Ini</option>
@@ -608,7 +608,7 @@ export default function BmnAssetsPage() {
             setPageState(1);
             updateUrl({ sort: val, page: 1 });
           }}
-          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)]"
         >
           <option value="updated_desc">Urut: Terbaru Diubah</option>
           <option value="created_desc">Urut: Terbaru Dibuat</option>
@@ -1083,7 +1083,7 @@ export default function BmnAssetsPage() {
               aria-label="Jumlah aset per halaman"
               value={perPage}
               onChange={(e) => { setPerPage(Number(e.target.value)); }}
-              className="min-h-11 h-11 px-2 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2"
+              className="min-h-11 h-11 px-2 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)]"
             >
               <option value={10}>10 / halaman</option>
               <option value={50}>50 / halaman</option>
