@@ -2,24 +2,24 @@
 
 import React, { useState } from "react";
 import {
-  Folder,
-  FileText,
-  FileImage,
-  FileVideo,
-  FileSpreadsheet,
-  FileArchive,
-  File,
-  MoreVertical,
-  Star,
   Download,
-  Trash2,
   Edit2,
   Eye,
-  RotateCcw,
-  Share2,
+  File,
+  FileArchive,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
+  Folder,
   FolderInput,
   Lock,
+  MoreVertical,
+  RotateCcw,
+  Share2,
   Shield,
+  Star,
+  Trash2,
 } from "lucide-react";
 import {
   DropdownMenu,
@@ -28,7 +28,12 @@ import {
   DropdownMenuSeparator,
   DropdownMenuTrigger,
 } from "@/components/ui/dropdown-menu";
-import { Dialog, DialogContent, DialogHeader, DialogTitle } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -69,15 +74,25 @@ interface DriveFileListProps {
   canWrite: boolean;
   isDriveAdmin?: boolean;
   onAssignManager?: (folder: DriveFolderItem) => void;
-  onTransferOwnership?: (type: "folder" | "file", item: DriveFolderItem | DriveFileItem) => void;
+  onTransferOwnership?: (
+    type: "folder" | "file",
+    item: DriveFolderItem | DriveFileItem
+  ) => void;
   onOpenFolder: (folderId: number) => void;
   onPreviewFile: (file: DriveFileItem) => void;
   onDownloadFile: (file: DriveFileItem) => void;
   onShareFile?: (file: DriveFileItem) => void;
   onDownloadFolderZip?: (folder: DriveFolderItem) => void;
-  onMoveItem?: (type: "folder" | "file", item: DriveFolderItem | DriveFileItem) => void;
+  onMoveItem?: (
+    type: "folder" | "file",
+    item: DriveFolderItem | DriveFileItem
+  ) => void;
   onToggleStar: (type: "folder" | "file", id: number) => void;
-  onRename: (type: "folder" | "file", id: number, newName: string) => Promise<void>;
+  onRename: (
+    type: "folder" | "file",
+    id: number,
+    newName: string
+  ) => Promise<void>;
   onTrash: (type: "folder" | "file", id: number) => void;
   onRestore: (type: "folder" | "file", id: number) => void;
   onForceDelete: (type: "folder" | "file", id: number) => void;
@@ -85,14 +100,44 @@ interface DriveFileListProps {
 
 function getFileIcon(mime: string) {
   const m = mime.toLowerCase();
-  if (m.includes("image")) return <FileImage className="w-5 h-5 text-emerald-500" />;
-  if (m.includes("video")) return <FileVideo className="w-5 h-5 text-purple-500" />;
-  if (m.includes("pdf")) return <FileText className="w-5 h-5 text-rose-500" />;
+  if (m.includes("image"))
+    return (
+      <FileImage
+        className="w-5 h-5 text-[var(--ds-accent-fg)] shrink-0"
+        aria-hidden="true"
+      />
+    );
+  if (m.includes("video"))
+    return (
+      <FileVideo
+        className="w-5 h-5 text-[var(--ds-status-info-fg)] shrink-0"
+        aria-hidden="true"
+      />
+    );
+  if (m.includes("pdf"))
+    return (
+      <FileText
+        className="w-5 h-5 text-[var(--ds-status-danger-fg)] shrink-0"
+        aria-hidden="true"
+      />
+    );
   if (m.includes("sheet") || m.includes("excel") || m.includes("csv"))
-    return <FileSpreadsheet className="w-5 h-5 text-green-600" />;
+    return (
+      <FileSpreadsheet
+        className="w-5 h-5 text-[var(--ds-status-success-fg)] shrink-0"
+        aria-hidden="true"
+      />
+    );
   if (m.includes("zip") || m.includes("tar") || m.includes("rar"))
-    return <FileArchive className="w-5 h-5 text-amber-500" />;
-  return <File className="w-5 h-5 text-slate-400" />;
+    return (
+      <FileArchive
+        className="w-5 h-5 text-[var(--ds-status-warning-fg)] shrink-0"
+        aria-hidden="true"
+      />
+    );
+  return (
+    <File className="w-5 h-5 text-[var(--ds-fg-muted)] shrink-0" aria-hidden="true" />
+  );
 }
 
 export function DriveFileList({
@@ -116,7 +161,11 @@ export function DriveFileList({
   onRestore,
   onForceDelete,
 }: DriveFileListProps) {
-  const [renameItem, setRenameItem] = useState<{ type: "folder" | "file"; id: number; name: string } | null>(null);
+  const [renameItem, setRenameItem] = useState<{
+    type: "folder" | "file";
+    id: number;
+    name: string;
+  } | null>(null);
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState(false);
 
@@ -136,17 +185,17 @@ export function DriveFileList({
 
   if (isEmpty) {
     return (
-      <div className="flex flex-col items-center justify-center p-16 rounded-3xl bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 text-center">
-        <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-100 dark:bg-slate-800 text-slate-400 mb-3">
-          <Folder className="h-8 w-8" />
+      <div className="flex flex-col items-center justify-center p-14 rounded-2xl bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] shadow-xs text-center">
+        <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] mb-3">
+          <Folder className="h-7 w-7" aria-hidden="true" />
         </div>
-        <h3 className="text-sm font-bold text-slate-800 dark:text-slate-200">
+        <h2 className="text-sm font-semibold text-[var(--ds-fg)]">
           {isTrash ? "Tempat Sampah Kosong" : "Belum Ada Berkas atau Folder"}
-        </h3>
-        <p className="text-xs text-slate-400 mt-1 max-w-sm">
+        </h2>
+        <p className="text-xs text-[var(--ds-fg-muted)] mt-1 max-w-sm">
           {isTrash
             ? "Berkas atau folder yang Anda hapus akan tersimpan di sini selama 30 hari sebelum dimusnahkan."
-            : "Gunakan tombol Unggah di pojok kanan atas atau seret berkas Anda ke area ini untuk menyimpan."}
+            : "Gunakan tombol Unggah di kanan atas untuk menyimpan dokumen ke penyimpanan awan BKSDA."}
         </p>
       </div>
     );
@@ -155,259 +204,410 @@ export function DriveFileList({
   return (
     <>
       <div className="space-y-6">
-        {/* Folders Section */}
         {folders.length > 0 && (
           <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 px-1">
+            <h2 className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider mb-3 px-1 tabular-nums">
               Folder ({folders.length})
-            </h3>
+            </h2>
             <div
               className={cn(
                 viewMode === "grid"
                   ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"
-                  : "space-y-1.5"
+                  : "space-y-2"
               )}
             >
               {folders.map((folder) => {
                 const folderCanWrite = folder.can_write ?? canWrite;
                 return (
-                <div
-                  key={folder.id}
-                  onDoubleClick={() => !isTrash && onOpenFolder(folder.id)}
-                  className={cn(
-                    "group flex items-center justify-between p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 transition-all hover:shadow-xs hover:border-emerald-500/50 cursor-pointer select-none",
-                    viewMode === "grid" ? "flex-col items-start gap-3" : "flex-row"
-                  )}
-                >
                   <div
-                    onClick={() => !isTrash && onOpenFolder(folder.id)}
-                    className="flex items-center gap-2.5 truncate w-full"
+                    key={folder.id}
+                    onDoubleClick={() => !isTrash && onOpenFolder(folder.id)}
+                    className={cn(
+                      "group flex items-center justify-between p-3.5 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-xs transition-colors hover:border-[var(--module-primary)]/50 cursor-pointer select-none",
+                      viewMode === "grid"
+                        ? "flex-col items-start gap-3"
+                        : "flex-row gap-3"
+                    )}
                   >
-                    <Folder className="w-5 h-5 text-amber-500 shrink-0 fill-amber-500/20" />
-                    <span className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
-                      {folder.name}
-                    </span>
-                    {folder.is_restricted && (
-                      <span
-                        className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-bold bg-amber-500/10 text-amber-600 dark:text-amber-400 border border-amber-500/20 shrink-0"
-                        title={folder.folder_scope === "resor" ? "Folder Terisolasi Resor (Hanya Staf Resor & Superadmin)" : "Folder Terbatas"}
-                      >
-                        <Lock className="w-2.5 h-2.5" />
-                        <span>{folder.folder_scope === "resor" ? "Resor" : "Terbatas"}</span>
+                    <button
+                      type="button"
+                      onClick={() => !isTrash && onOpenFolder(folder.id)}
+                      className="flex items-center gap-2.5 truncate w-full text-left min-w-0"
+                    >
+                      <Folder
+                        className="w-5 h-5 text-[var(--ds-status-warning-fg)] shrink-0"
+                        aria-hidden="true"
+                      />
+                      <span className="text-xs font-semibold text-[var(--ds-fg)] truncate">
+                        {folder.name}
                       </span>
-                    )}
-                  </div>
+                      {folder.is_restricted && (
+                        <span
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)] shrink-0"
+                          title={
+                            folder.folder_scope === "resor"
+                              ? "Folder Terisolasi Resor (Hanya Staf Resor & Superadmin)"
+                              : "Folder Terbatas"
+                          }
+                        >
+                          <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+                          <span>
+                            {folder.folder_scope === "resor"
+                              ? "Resor"
+                              : "Terbatas"}
+                          </span>
+                        </span>
+                      )}
+                    </button>
 
-                  <div className="flex items-center gap-1 shrink-0 self-end">
-                    {!isTrash && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleStar("folder", folder.id);
-                        }}
-                        className={cn(
-                          "p-1 rounded-md transition-opacity",
-                          folder.is_starred
-                            ? "text-amber-500 opacity-100"
-                            : "text-slate-300 hover:text-slate-500 opacity-0 group-hover:opacity-100"
-                        )}
-                      >
-                        <Star className="w-3.5 h-3.5 fill-current" />
-                      </button>
-                    )}
+                    <div className="flex items-center gap-1 shrink-0 self-end">
+                      {!isTrash && (
+                        <button
+                          type="button"
+                          aria-label={
+                            folder.is_starred
+                              ? `Hapus bintang folder ${folder.name}`
+                              : `Beri bintang folder ${folder.name}`
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleStar("folder", folder.id);
+                          }}
+                          className={cn(
+                            "inline-flex items-center justify-center min-h-8 min-w-8 rounded-lg transition-opacity",
+                            folder.is_starred
+                              ? "text-[var(--ds-status-warning-fg)] opacity-100"
+                              : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] opacity-0 group-hover:opacity-100 focus:opacity-100"
+                          )}
+                        >
+                          <Star
+                            className={cn(
+                              "w-3.5 h-3.5",
+                              folder.is_starred && "fill-current"
+                            )}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      )}
 
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400">
-                          <MoreVertical className="w-3.5 h-3.5" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-40 text-xs">
-                        {!isTrash ? (
-                          <>
-                            <DropdownMenuItem onClick={() => onOpenFolder(folder.id)}>
-                              <Eye className="w-3.5 h-3.5 mr-2" /> Buka
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onDownloadFolderZip?.(folder)}>
-                              <FileArchive className="w-3.5 h-3.5 mr-2 text-amber-500" /> Unduh sebagai ZIP
-                            </DropdownMenuItem>
-                            {isDriveAdmin && folder.is_restricted && (
-                              <DropdownMenuItem onClick={() => onAssignManager?.(folder)}>
-                                <Shield className="w-3.5 h-3.5 mr-2 text-indigo-500" /> Atur Admin Resor
-                              </DropdownMenuItem>
-                            )}
-                            {folderCanWrite && (
-                              <>
-                                <DropdownMenuItem onClick={() => onMoveItem?.("folder", folder)}>
-                                  <FolderInput className="w-3.5 h-3.5 mr-2 text-blue-500" /> Pindahkan ke...
-                                </DropdownMenuItem>
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    setRenameItem({ type: "folder", id: folder.id, name: folder.name });
-                                    setNewName(folder.name);
-                                  }}
-                                >
-                                  <Edit2 className="w-3.5 h-3.5 mr-2" /> Ganti Nama
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  onClick={() => onTrash("folder", folder.id)}
-                                  className="text-rose-600 focus:text-rose-600"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5 mr-2" /> Buang ke Sampah
-                                </DropdownMenuItem>
-                              </>
-                            )}
-                          </>
-                        ) : (
-                          folderCanWrite ? (
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Opsi folder ${folder.name}`}
+                            className="h-8 w-8 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
+                          >
+                            <MoreVertical className="w-4 h-4" aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          data-module="drive"
+                          align="end"
+                          className="w-44 text-xs bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)]"
+                        >
+                          {!isTrash ? (
                             <>
-                              <DropdownMenuItem onClick={() => onRestore("folder", folder.id)}>
-                                <RotateCcw className="w-3.5 h-3.5 mr-2" /> Pulihkan
+                              <DropdownMenuItem
+                                onClick={() => onOpenFolder(folder.id)}
+                              >
+                                <Eye className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
+                                Buka
                               </DropdownMenuItem>
                               <DropdownMenuItem
-                                onClick={() => onForceDelete("folder", folder.id)}
-                                className="text-rose-600 focus:text-rose-600 font-bold"
+                                onClick={() => onDownloadFolderZip?.(folder)}
                               >
-                                <Trash2 className="w-3.5 h-3.5 mr-2" /> Hapus Permanen
+                                <FileArchive
+                                  className="w-3.5 h-3.5 mr-2 text-[var(--ds-status-warning-fg)]"
+                                  aria-hidden="true"
+                                />
+                                Unduh sebagai ZIP
+                              </DropdownMenuItem>
+                              {isDriveAdmin && folder.is_restricted && (
+                                <DropdownMenuItem
+                                  onClick={() => onAssignManager?.(folder)}
+                                >
+                                  <Shield
+                                    className="w-3.5 h-3.5 mr-2 text-[var(--ds-accent-fg)]"
+                                    aria-hidden="true"
+                                  />
+                                  Atur Admin Resor
+                                </DropdownMenuItem>
+                              )}
+                              {folderCanWrite && (
+                                <>
+                                  <DropdownMenuItem
+                                    onClick={() =>
+                                      onMoveItem?.("folder", folder)
+                                    }
+                                  >
+                                    <FolderInput
+                                      className="w-3.5 h-3.5 mr-2 text-[var(--ds-status-info-fg)]"
+                                      aria-hidden="true"
+                                    />
+                                    Pindahkan ke...
+                                  </DropdownMenuItem>
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setRenameItem({
+                                        type: "folder",
+                                        id: folder.id,
+                                        name: folder.name,
+                                      });
+                                      setNewName(folder.name);
+                                    }}
+                                  >
+                                    <Edit2
+                                      className="w-3.5 h-3.5 mr-2"
+                                      aria-hidden="true"
+                                    />
+                                    Ganti Nama
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onClick={() => onTrash("folder", folder.id)}
+                                    className="text-[var(--ds-status-danger-fg)] focus:text-[var(--ds-status-danger-fg)]"
+                                  >
+                                    <Trash2
+                                      className="w-3.5 h-3.5 mr-2"
+                                      aria-hidden="true"
+                                    />
+                                    Buang ke Sampah
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </>
+                          ) : folderCanWrite ? (
+                            <>
+                              <DropdownMenuItem
+                                onClick={() => onRestore("folder", folder.id)}
+                              >
+                                <RotateCcw
+                                  className="w-3.5 h-3.5 mr-2"
+                                  aria-hidden="true"
+                                />
+                                Pulihkan
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() =>
+                                  onForceDelete("folder", folder.id)
+                                }
+                                className="text-[var(--ds-status-danger-fg)] focus:text-[var(--ds-status-danger-fg)] font-semibold"
+                              >
+                                <Trash2
+                                  className="w-3.5 h-3.5 mr-2"
+                                  aria-hidden="true"
+                                />
+                                Hapus Permanen
                               </DropdownMenuItem>
                             </>
-                          ) : null
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </div>
-                </div>
                 );
               })}
             </div>
           </div>
         )}
 
-        {/* Files Section */}
         {files.length > 0 && (
           <div>
-            <h3 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-3 px-1">
+            <h2 className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider mb-3 px-1 tabular-nums">
               Berkas ({files.length})
-            </h3>
+            </h2>
             <div
               className={cn(
                 viewMode === "grid"
                   ? "grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-3"
-                  : "space-y-1.5"
+                  : "space-y-2"
               )}
             >
               {files.map((file) => {
                 const fileCanWrite = file.can_write ?? canWrite;
                 return (
-                <div
-                  key={file.id}
-                  onDoubleClick={() => !isTrash && onPreviewFile(file)}
-                  className={cn(
-                    "group flex items-center justify-between p-3 rounded-2xl border border-slate-200/80 dark:border-slate-800 bg-white dark:bg-slate-900 transition-all hover:shadow-xs hover:border-emerald-500/50 cursor-pointer select-none",
-                    viewMode === "grid" ? "flex-col items-start gap-3" : "flex-row"
-                  )}
-                >
                   <div
-                    onClick={() => !isTrash && onPreviewFile(file)}
-                    className="flex items-center gap-2.5 truncate w-full"
-                  >
-                    {getFileIcon(file.mime_type)}
-                    <div className="truncate min-w-0">
-                      <p className="text-xs font-bold text-slate-800 dark:text-slate-200 truncate">
-                        {file.name}
-                      </p>
-                      <p className="text-[10px] text-slate-400">
-                        {formatBytes(file.size_bytes)}
-                      </p>
-                    </div>
-                  </div>
-
-                  <div className="flex items-center gap-1 shrink-0 self-end">
-                    {!isTrash && (
-                      <button
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          onToggleStar("file", file.id);
-                        }}
-                        className={cn(
-                          "p-1 rounded-md transition-opacity",
-                          file.is_starred
-                            ? "text-amber-500 opacity-100"
-                            : "text-slate-300 hover:text-slate-500 opacity-0 group-hover:opacity-100"
-                        )}
-                      >
-                        <Star className="w-3.5 h-3.5 fill-current" />
-                      </button>
+                    key={file.id}
+                    onDoubleClick={() => !isTrash && onPreviewFile(file)}
+                    className={cn(
+                      "group flex items-center justify-between p-3.5 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-xs transition-colors hover:border-[var(--module-primary)]/50 cursor-pointer select-none",
+                      viewMode === "grid"
+                        ? "flex-col items-start gap-3"
+                        : "flex-row gap-3"
                     )}
+                  >
+                    <button
+                      type="button"
+                      onClick={() => !isTrash && onPreviewFile(file)}
+                      className="flex items-center gap-2.5 truncate w-full text-left min-w-0"
+                    >
+                      {getFileIcon(file.mime_type)}
+                      <div className="truncate min-w-0">
+                        <p className="text-xs font-semibold text-[var(--ds-fg)] truncate">
+                          {file.name}
+                        </p>
+                        <p className="text-[11px] text-[var(--ds-fg-muted)] tabular-nums">
+                          {formatBytes(file.size_bytes)}
+                        </p>
+                      </div>
+                    </button>
 
-                    <DropdownMenu>
-                      <DropdownMenuTrigger asChild>
-                        <Button variant="ghost" size="icon" className="h-7 w-7 text-slate-400">
-                          <MoreVertical className="w-3.5 h-3.5" />
-                        </Button>
-                      </DropdownMenuTrigger>
-                      <DropdownMenuContent align="end" className="w-40 text-xs">
-                        {!isTrash ? (
-                          <>
-                            <DropdownMenuItem onClick={() => onPreviewFile(file)}>
-                              <Eye className="w-3.5 h-3.5 mr-2" /> Preview
-                            </DropdownMenuItem>
-                            <DropdownMenuItem onClick={() => onDownloadFile(file)}>
-                              <Download className="w-3.5 h-3.5 mr-2" /> Unduh
-                            </DropdownMenuItem>
-                            {fileCanWrite && (
-                              <>
-                                <DropdownMenuItem onClick={() => onMoveItem?.("file", file)}>
-                                  <FolderInput className="w-3.5 h-3.5 mr-2 text-blue-500" /> Pindahkan ke...
-                                </DropdownMenuItem>
-                                {onShareFile && (
-                                  <DropdownMenuItem onClick={() => onShareFile(file)}>
-                                    <Share2 className="w-3.5 h-3.5 mr-2 text-indigo-500" /> Bagikan Berkas
-                                  </DropdownMenuItem>
-                                )}
-                                {onTransferOwnership && (
-                                  <DropdownMenuItem onClick={() => onTransferOwnership("file", file)}>
-                                    <Shield className="w-3.5 h-3.5 mr-2 text-amber-500" /> Alihkan Kepemilikan
-                                  </DropdownMenuItem>
-                                )}
-                                <DropdownMenuItem
-                                  onClick={() => {
-                                    setRenameItem({ type: "file", id: file.id, name: file.name });
-                                    setNewName(file.name);
-                                  }}
-                                >
-                                  <Edit2 className="w-3.5 h-3.5 mr-2" /> Ganti Nama
-                                </DropdownMenuItem>
-                                <DropdownMenuSeparator />
-                                <DropdownMenuItem
-                                  onClick={() => onTrash("file", file.id)}
-                                  className="text-rose-600 focus:text-rose-600"
-                                >
-                                  <Trash2 className="w-3.5 h-3.5 mr-2" /> Buang ke Sampah
-                                </DropdownMenuItem>
-                              </>
+                    <div className="flex items-center gap-1 shrink-0 self-end">
+                      {!isTrash && (
+                        <button
+                          type="button"
+                          aria-label={
+                            file.is_starred
+                              ? `Hapus bintang berkas ${file.name}`
+                              : `Beri bintang berkas ${file.name}`
+                          }
+                          onClick={(e) => {
+                            e.stopPropagation();
+                            onToggleStar("file", file.id);
+                          }}
+                          className={cn(
+                            "inline-flex items-center justify-center min-h-8 min-w-8 rounded-lg transition-opacity",
+                            file.is_starred
+                              ? "text-[var(--ds-status-warning-fg)] opacity-100"
+                              : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] opacity-0 group-hover:opacity-100 focus:opacity-100"
+                          )}
+                        >
+                          <Star
+                            className={cn(
+                              "w-3.5 h-3.5",
+                              file.is_starred && "fill-current"
                             )}
-                          </>
-                        ) : (
-                          fileCanWrite ? (
+                            aria-hidden="true"
+                          />
+                        </button>
+                      )}
+
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            type="button"
+                            variant="ghost"
+                            size="icon"
+                            aria-label={`Opsi berkas ${file.name}`}
+                            className="h-8 w-8 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
+                          >
+                            <MoreVertical className="w-4 h-4" aria-hidden="true" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent
+                          data-module="drive"
+                          align="end"
+                          className="w-44 text-xs bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)]"
+                        >
+                          {!isTrash ? (
                             <>
-                              <DropdownMenuItem onClick={() => onRestore("file", file.id)}>
-                                <RotateCcw className="w-3.5 h-3.5 mr-2" /> Pulihkan
+                              <DropdownMenuItem onClick={() => onPreviewFile(file)}>
+                                <Eye className="w-3.5 h-3.5 mr-2" aria-hidden="true" />
+                                Preview
+                              </DropdownMenuItem>
+                              <DropdownMenuItem
+                                onClick={() => onDownloadFile(file)}
+                              >
+                                <Download
+                                  className="w-3.5 h-3.5 mr-2"
+                                  aria-hidden="true"
+                                />
+                                Unduh
+                              </DropdownMenuItem>
+                              {fileCanWrite && (
+                                <>
+                                  <DropdownMenuItem
+                                    onClick={() => onMoveItem?.("file", file)}
+                                  >
+                                    <FolderInput
+                                      className="w-3.5 h-3.5 mr-2 text-[var(--ds-status-info-fg)]"
+                                      aria-hidden="true"
+                                    />
+                                    Pindahkan ke...
+                                  </DropdownMenuItem>
+                                  {onShareFile && (
+                                    <DropdownMenuItem
+                                      onClick={() => onShareFile(file)}
+                                    >
+                                      <Share2
+                                        className="w-3.5 h-3.5 mr-2 text-[var(--ds-accent-fg)]"
+                                        aria-hidden="true"
+                                      />
+                                      Bagikan Berkas
+                                    </DropdownMenuItem>
+                                  )}
+                                  {onTransferOwnership && (
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        onTransferOwnership("file", file)
+                                      }
+                                    >
+                                      <Shield
+                                        className="w-3.5 h-3.5 mr-2 text-[var(--ds-status-warning-fg)]"
+                                        aria-hidden="true"
+                                      />
+                                      Alihkan Kepemilikan
+                                    </DropdownMenuItem>
+                                  )}
+                                  <DropdownMenuItem
+                                    onClick={() => {
+                                      setRenameItem({
+                                        type: "file",
+                                        id: file.id,
+                                        name: file.name,
+                                      });
+                                      setNewName(file.name);
+                                    }}
+                                  >
+                                    <Edit2
+                                      className="w-3.5 h-3.5 mr-2"
+                                      aria-hidden="true"
+                                    />
+                                    Ganti Nama
+                                  </DropdownMenuItem>
+                                  <DropdownMenuSeparator />
+                                  <DropdownMenuItem
+                                    onClick={() => onTrash("file", file.id)}
+                                    className="text-[var(--ds-status-danger-fg)] focus:text-[var(--ds-status-danger-fg)]"
+                                  >
+                                    <Trash2
+                                      className="w-3.5 h-3.5 mr-2"
+                                      aria-hidden="true"
+                                    />
+                                    Buang ke Sampah
+                                  </DropdownMenuItem>
+                                </>
+                              )}
+                            </>
+                          ) : fileCanWrite ? (
+                            <>
+                              <DropdownMenuItem
+                                onClick={() => onRestore("file", file.id)}
+                              >
+                                <RotateCcw
+                                  className="w-3.5 h-3.5 mr-2"
+                                  aria-hidden="true"
+                                />
+                                Pulihkan
                               </DropdownMenuItem>
                               <DropdownMenuItem
                                 onClick={() => onForceDelete("file", file.id)}
-                                className="text-rose-600 focus:text-rose-600 font-bold"
+                                className="text-[var(--ds-status-danger-fg)] focus:text-[var(--ds-status-danger-fg)] font-semibold"
                               >
-                                <Trash2 className="w-3.5 h-3.5 mr-2" /> Hapus Permanen
+                                <Trash2
+                                  className="w-3.5 h-3.5 mr-2"
+                                  aria-hidden="true"
+                                />
+                                Hapus Permanen
                               </DropdownMenuItem>
                             </>
-                          ) : null
-                        )}
-                      </DropdownMenuContent>
-                    </DropdownMenu>
+                          ) : null}
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
                   </div>
-                </div>
                 );
               })}
             </div>
@@ -415,25 +615,29 @@ export function DriveFileList({
         )}
       </div>
 
-      {/* Rename Dialog */}
       <Dialog open={renameItem !== null} onOpenChange={() => setRenameItem(null)}>
-        <DialogContent className="sm:max-w-md">
+        <DialogContent
+          data-module="drive"
+          className="sm:max-w-md rounded-2xl p-6 bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)]"
+        >
           <DialogHeader>
-            <DialogTitle className="text-base font-bold">
+            <DialogTitle className="text-base font-semibold text-[var(--ds-fg)]">
               Ganti Nama {renameItem?.type === "folder" ? "Folder" : "Berkas"}
             </DialogTitle>
           </DialogHeader>
 
           <form onSubmit={handleRenameSubmit} className="space-y-4 pt-2">
             <div className="space-y-1.5">
-              <Label className="text-xs font-semibold">Nama Baru</Label>
+              <Label className="text-xs font-semibold text-[var(--ds-fg)]">
+                Nama Baru
+              </Label>
               <Input
                 type="text"
                 value={newName}
                 onChange={(e) => setNewName(e.target.value)}
                 autoFocus
                 required
-                className="h-10 text-sm"
+                className="h-10 text-sm bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)]"
               />
             </div>
 
@@ -444,6 +648,7 @@ export function DriveFileList({
                 size="sm"
                 onClick={() => setRenameItem(null)}
                 disabled={renaming}
+                className="min-h-9 rounded-xl text-xs"
               >
                 Batal
               </Button>
@@ -451,7 +656,7 @@ export function DriveFileList({
                 type="submit"
                 size="sm"
                 disabled={renaming || !newName.trim()}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold"
+                className="min-h-9 rounded-xl text-xs bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold"
               >
                 {renaming ? "Menyimpan..." : "Simpan Perubahan"}
               </Button>

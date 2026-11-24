@@ -2,13 +2,18 @@
 
 import React, { useState, useEffect } from "react";
 import {
-  X,
   Download,
-  Loader2,
-  FileText,
   FileQuestion,
+  FileText,
+  Loader2,
+  X,
 } from "lucide-react";
-import { Dialog, DialogContent } from "@/components/ui/dialog";
+import {
+  Dialog,
+  DialogContent,
+  DialogHeader,
+  DialogTitle,
+} from "@/components/ui/dialog";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
@@ -27,6 +32,7 @@ export function DrivePreviewModal({ file, onClose }: DrivePreviewModalProps) {
   } | null>(null);
   const [loading, setLoading] = useState(false);
 
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (file) {
       setLoading(true);
@@ -44,6 +50,7 @@ export function DrivePreviewModal({ file, onClose }: DrivePreviewModalProps) {
         });
     }
   }, [file]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   if (!file) return null;
 
@@ -66,12 +73,20 @@ export function DrivePreviewModal({ file, onClose }: DrivePreviewModalProps) {
 
   return (
     <Dialog open={file !== null} onOpenChange={onClose}>
-      <DialogContent className="max-w-4xl h-[85vh] flex flex-col p-0 overflow-hidden bg-slate-900 border-slate-800 text-white">
-        {/* Header */}
-        <div className="flex items-center justify-between px-6 py-4 border-b border-slate-800 shrink-0 bg-slate-900/90 backdrop-blur-sm">
-          <div className="flex items-center gap-3 truncate pr-4">
-            <FileText className="w-5 h-5 text-emerald-400 shrink-0" />
-            <span className="text-sm font-bold truncate">{file.name}</span>
+      <DialogContent
+        data-module="drive"
+        className="max-w-4xl h-[85vh] flex flex-col p-0 overflow-hidden bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)] rounded-2xl"
+      >
+        <DialogHeader className="sr-only">
+          <DialogTitle>Pratinjau {file.name}</DialogTitle>
+        </DialogHeader>
+
+        <div className="flex items-center justify-between px-5 py-3.5 border-b border-[var(--ds-border-subtle)] shrink-0 bg-[var(--ds-surface)]">
+          <div className="flex items-center gap-2.5 truncate pr-4">
+            <div className="w-8 h-8 rounded-lg bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] text-[var(--ds-accent-fg)] flex items-center justify-center shrink-0">
+              <FileText className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <span className="text-sm font-semibold truncate">{file.name}</span>
           </div>
 
           <div className="flex items-center gap-2 shrink-0">
@@ -79,31 +94,33 @@ export function DrivePreviewModal({ file, onClose }: DrivePreviewModalProps) {
               variant="outline"
               size="sm"
               onClick={handleDownload}
-              className="h-8 text-xs font-semibold bg-slate-800 hover:bg-slate-700 border-slate-700 text-slate-200"
+              className="min-h-9 text-xs font-semibold rounded-xl"
             >
-              <Download className="w-3.5 h-3.5 mr-1.5" />
+              <Download className="w-3.5 h-3.5 mr-1.5" aria-hidden="true" />
               Unduh
             </Button>
             <Button
               variant="ghost"
               size="icon"
               onClick={onClose}
-              className="h-8 w-8 text-slate-400 hover:text-white hover:bg-slate-800"
+              aria-label="Tutup pratinjau"
+              className="min-h-9 min-w-9 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] rounded-xl"
             >
-              <X className="w-4 h-4" />
+              <X className="w-4 h-4" aria-hidden="true" />
             </Button>
           </div>
         </div>
 
-        {/* Viewer Body */}
-        <div className="flex-1 min-h-0 flex items-center justify-center p-4 bg-slate-950">
+        <div className="flex-1 min-h-0 flex items-center justify-center p-4 bg-[var(--ds-surface-muted)]">
           {loading ? (
             <div className="flex flex-col items-center gap-2">
-              <Loader2 className="w-8 h-8 animate-spin text-emerald-500" />
-              <p className="text-xs text-slate-400 font-medium">Memuat pratinjau...</p>
+              <Loader2 className="w-8 h-8 animate-spin text-[var(--ds-accent-fg)]" />
+              <p className="text-xs text-[var(--ds-fg-muted)] font-medium">
+                Memuat pratinjau...
+              </p>
             </div>
           ) : !urlData ? (
-            <div className="text-center text-slate-400">
+            <div className="text-center text-[var(--ds-fg-muted)]">
               <p className="text-xs">Pratinjau tidak tersedia.</p>
             </div>
           ) : isImage ? (
@@ -112,13 +129,13 @@ export function DrivePreviewModal({ file, onClose }: DrivePreviewModalProps) {
               <img
                 src={urlData.url}
                 alt={file.name}
-                className="max-h-[70vh] max-w-full object-contain rounded-lg shadow-xl"
+                className="max-h-[70vh] max-w-full object-contain rounded-lg shadow-sm border border-[var(--ds-border-subtle)]"
               />
             </div>
           ) : isPdf ? (
             <iframe
               src={urlData.url}
-              className="w-full h-full rounded-lg border-0 shadow-xl"
+              className="w-full h-full rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)]"
               title={file.name}
             />
           ) : isVideo ? (
@@ -126,24 +143,25 @@ export function DrivePreviewModal({ file, onClose }: DrivePreviewModalProps) {
               controls
               autoPlay
               src={urlData.url}
-              className="max-h-[70vh] max-w-full rounded-lg shadow-xl"
+              className="max-h-[70vh] max-w-full rounded-lg border border-[var(--ds-border-subtle)]"
             />
           ) : (
-            <div className="flex flex-col items-center justify-center p-8 text-center max-w-md">
-              <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-slate-800 text-slate-400 mb-4">
-                <FileQuestion className="h-8 w-8" />
+            <div className="flex flex-col items-center justify-center p-8 text-center max-w-md bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl shadow-xs">
+              <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] mb-4">
+                <FileQuestion className="h-7 w-7" aria-hidden="true" />
               </div>
-              <h4 className="text-sm font-bold text-slate-200">
+              <h4 className="text-sm font-semibold text-[var(--ds-fg)]">
                 Pratinjau Langsung Tidak Didukung
               </h4>
-              <p className="text-xs text-slate-400 mt-1 mb-6">
-                Tipe berkas ini tidak dapat ditampilkan langsung di browser. Silakan unduh berkas untuk membukanya di komputer Anda.
+              <p className="text-xs text-[var(--ds-fg-muted)] mt-1 mb-5">
+                Tipe berkas ini tidak dapat ditampilkan langsung di browser.
+                Silakan unduh berkas untuk membukanya di komputer Anda.
               </p>
               <Button
                 onClick={handleDownload}
-                className="bg-emerald-600 hover:bg-emerald-700 text-white font-semibold text-xs"
+                className="min-h-10 px-4 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs rounded-xl"
               >
-                <Download className="w-4 h-4 mr-2" />
+                <Download className="w-4 h-4 mr-2" aria-hidden="true" />
                 Unduh Berkas Sekarang
               </Button>
             </div>

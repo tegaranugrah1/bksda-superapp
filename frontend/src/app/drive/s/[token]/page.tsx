@@ -1,21 +1,21 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useEffect, useState } from "react";
 import Image from "next/image";
 import { useParams } from "next/navigation";
 import {
-  Download,
-  Lock,
-  FileText,
-  FileImage,
-  FileVideo,
-  FileSpreadsheet,
-  FileArchive,
-  File,
-  ShieldCheck,
   AlertCircle,
-  Loader2,
   Calendar,
+  Download,
+  File,
+  FileArchive,
+  FileImage,
+  FileSpreadsheet,
+  FileText,
+  FileVideo,
+  Loader2,
+  Lock,
+  ShieldCheck,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -26,14 +26,44 @@ import { formatBytes } from "@/lib/utils";
 
 function getFileIcon(mime: string) {
   const m = (mime || "").toLowerCase();
-  if (m.includes("image")) return <FileImage className="w-12 h-12 text-emerald-500" />;
-  if (m.includes("video")) return <FileVideo className="w-12 h-12 text-purple-500" />;
-  if (m.includes("pdf")) return <FileText className="w-12 h-12 text-rose-500" />;
+  if (m.includes("image"))
+    return (
+      <FileImage
+        className="w-11 h-11 text-[var(--ds-accent-fg)]"
+        aria-hidden="true"
+      />
+    );
+  if (m.includes("video"))
+    return (
+      <FileVideo
+        className="w-11 h-11 text-[var(--ds-status-info-fg)]"
+        aria-hidden="true"
+      />
+    );
+  if (m.includes("pdf"))
+    return (
+      <FileText
+        className="w-11 h-11 text-[var(--ds-status-danger-fg)]"
+        aria-hidden="true"
+      />
+    );
   if (m.includes("sheet") || m.includes("excel") || m.includes("csv"))
-    return <FileSpreadsheet className="w-12 h-12 text-green-600" />;
+    return (
+      <FileSpreadsheet
+        className="w-11 h-11 text-[var(--ds-status-success-fg)]"
+        aria-hidden="true"
+      />
+    );
   if (m.includes("zip") || m.includes("tar") || m.includes("rar"))
-    return <FileArchive className="w-12 h-12 text-amber-500" />;
-  return <File className="w-12 h-12 text-slate-400" />;
+    return (
+      <FileArchive
+        className="w-11 h-11 text-[var(--ds-status-warning-fg)]"
+        aria-hidden="true"
+      />
+    );
+  return (
+    <File className="w-11 h-11 text-[var(--ds-fg-muted)]" aria-hidden="true" />
+  );
 }
 
 interface PublicFileInfo {
@@ -65,9 +95,10 @@ export default function PublicSharePage() {
       .then((res) => {
         setFileInfo(res.data);
       })
-      .catch((err) => {
+      .catch((err: unknown) => {
+        const e = err as { response?: { data?: { message?: string } } };
         const msg =
-          err?.response?.data?.message ||
+          e?.response?.data?.message ||
           "Tautan berkas ini tidak ditemukan, telah dicabut, atau sudah kedaluwarsa.";
         setError(msg);
       })
@@ -95,13 +126,20 @@ export default function PublicSharePage() {
         toast.success("Mengunduh berkas...");
         window.location.href = res.data.url;
       }
-    } catch (err: any) {
-      if (err?.response?.status === 401) {
-        setPasswordError(err?.response?.data?.message || "Kata sandi yang Anda masukkan salah.");
-      } else if (err?.response?.status === 429) {
+    } catch (err: unknown) {
+      const e = err as {
+        response?: { status?: number; data?: { message?: string } };
+      };
+      if (e?.response?.status === 401) {
+        setPasswordError(
+          e?.response?.data?.message || "Kata sandi yang Anda masukkan salah."
+        );
+      } else if (e?.response?.status === 429) {
         toast.error("Terlalu banyak percobaan. Harap tunggu beberapa saat.");
       } else {
-        toast.error(err?.response?.data?.message || "Gagal mengunduh berkas.");
+        toast.error(
+          e?.response?.data?.message || "Gagal mengunduh berkas."
+        );
       }
     } finally {
       setDownloading(false);
@@ -109,9 +147,11 @@ export default function PublicSharePage() {
   };
 
   return (
-    <div className="min-h-screen bg-linear-to-b from-slate-50 via-slate-100 to-emerald-50 dark:from-slate-950 dark:via-slate-900 dark:to-emerald-950 flex flex-col items-center justify-between p-4 sm:p-6 md:p-10 text-slate-900 dark:text-slate-100">
-      {/* Header */}
-      <header className="w-full max-w-xl flex items-center justify-between pb-6 border-b border-slate-200/80 dark:border-slate-800">
+    <div
+      data-module="drive"
+      className="min-h-screen bg-[var(--ds-canvas)] text-[var(--ds-fg)] font-sans flex flex-col items-center p-4 sm:p-6 md:p-10"
+    >
+      <header className="w-full max-w-xl flex items-center justify-between pb-5 border-b border-[var(--ds-border-subtle)]">
         <div className="flex items-center gap-3">
           <Image
             src="/logo_bksda.png"
@@ -122,63 +162,66 @@ export default function PublicSharePage() {
             priority
           />
           <div>
-            <h1 className="text-sm font-extrabold text-emerald-800 dark:text-emerald-400 leading-tight">
-              BKSDA KALIMANTAN TIMUR
+            <h1 className="text-sm font-semibold text-[var(--ds-accent-fg)] leading-tight">
+              BKSDA Kalimantan Timur
             </h1>
-            <p className="text-[11px] text-slate-400 font-medium">Layanan Berbagi Dokumen Resmi</p>
+            <p className="text-xs text-[var(--ds-fg-muted)] font-medium">
+              Layanan Berbagi Dokumen Resmi
+            </p>
           </div>
         </div>
 
-        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-emerald-100/80 dark:bg-emerald-900/40 text-emerald-800 dark:text-emerald-300 text-xs font-bold border border-emerald-500/20">
-          <ShieldCheck className="w-3.5 h-3.5" />
+        <div className="flex items-center gap-1.5 px-3 py-1 rounded-full bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] text-xs font-semibold border border-[var(--ds-accent-soft-border)]">
+          <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
           <span>Tautan Aman</span>
         </div>
       </header>
 
-      {/* Main Card */}
       <main className="w-full max-w-md my-auto py-8">
         {loading ? (
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-10 text-center shadow-lg space-y-4">
-            <Loader2 className="w-10 h-10 text-emerald-600 animate-spin mx-auto" />
-            <p className="text-xs font-semibold text-slate-400">Menghubungkan ke BKSDA Cloud Drive...</p>
+          <div className="bg-[var(--ds-surface)] rounded-2xl border border-[var(--ds-border-subtle)] p-10 text-center shadow-xs space-y-4">
+            <Loader2 className="w-9 h-9 text-[var(--ds-accent-fg)] animate-spin mx-auto" />
+            <p className="text-xs font-medium text-[var(--ds-fg-muted)]">
+              Menghubungkan ke BKSDA Drive...
+            </p>
           </div>
         ) : error ? (
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-rose-200 dark:border-rose-900/50 p-8 text-center shadow-lg space-y-4">
-            <div className="w-14 h-14 rounded-2xl bg-rose-100 dark:bg-rose-900/40 text-rose-600 dark:text-rose-400 flex items-center justify-center mx-auto">
-              <AlertCircle className="w-8 h-8" />
+          <div className="bg-[var(--ds-surface)] rounded-2xl border border-[var(--ds-status-danger-border)] p-8 text-center shadow-xs space-y-4">
+            <div className="w-14 h-14 rounded-2xl bg-[var(--ds-status-danger-bg)] border border-[var(--ds-status-danger-border)] text-[var(--ds-status-danger-fg)] flex items-center justify-center mx-auto">
+              <AlertCircle className="w-7 h-7" aria-hidden="true" />
             </div>
             <div>
-              <h2 className="text-base font-bold text-slate-900 dark:text-slate-100">
+              <h2 className="text-base font-semibold text-[var(--ds-fg)]">
                 Tautan Tidak Dapat Dibuka
               </h2>
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 max-w-xs mx-auto">
+              <p className="text-xs text-[var(--ds-fg-muted)] mt-1 max-w-xs mx-auto">
                 {error}
               </p>
             </div>
           </div>
         ) : fileInfo ? (
-          <div className="bg-white dark:bg-slate-900 rounded-3xl border border-slate-200/80 dark:border-slate-800 p-8 shadow-xl space-y-6">
-            {/* File Icon & Info */}
+          <div className="bg-[var(--ds-surface)] rounded-2xl border border-[var(--ds-border-subtle)] p-6 sm:p-8 shadow-xs space-y-6">
             <div className="text-center space-y-3">
-              <div className="w-20 h-20 rounded-3xl bg-slate-100 dark:bg-slate-800 flex items-center justify-center mx-auto shadow-inner">
+              <div className="w-20 h-20 rounded-2xl bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] flex items-center justify-center mx-auto">
                 {getFileIcon(fileInfo.mime_type)}
               </div>
               <div className="space-y-1">
-                <h2 className="text-base font-bold text-slate-900 dark:text-slate-100 break-words line-clamp-2 px-2">
+                <h2 className="text-base font-semibold text-[var(--ds-fg)] break-words line-clamp-2 px-2">
                   {fileInfo.file_name}
                 </h2>
-                <div className="flex items-center justify-center gap-2 text-xs text-slate-400 font-medium">
+                <div className="flex items-center justify-center gap-2 text-xs text-[var(--ds-fg-muted)] font-medium tabular-nums">
                   <span>{formatBytes(fileInfo.size_bytes)}</span>
-                  <span>•</span>
-                  <span>{fileInfo.mime_type.split("/")[1]?.toUpperCase() || "FILE"}</span>
+                  <span aria-hidden="true">•</span>
+                  <span>
+                    {fileInfo.mime_type.split("/")[1]?.toUpperCase() || "FILE"}
+                  </span>
                 </div>
               </div>
             </div>
 
-            {/* Expiry Badge */}
             {fileInfo.expires_at && (
-              <div className="flex items-center justify-center gap-1.5 text-[11px] font-semibold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/40 border border-amber-200 dark:border-amber-800/60 rounded-xl py-2 px-3">
-                <Calendar className="w-3.5 h-3.5 shrink-0" />
+              <div className="flex items-center justify-center gap-1.5 text-xs font-medium bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)] rounded-xl py-2 px-3 tabular-nums">
+                <Calendar className="w-3.5 h-3.5 shrink-0" aria-hidden="true" />
                 <span>
                   Berlaku hingga:{" "}
                   {new Date(fileInfo.expires_at).toLocaleDateString("id-ID", {
@@ -192,12 +235,17 @@ export default function PublicSharePage() {
               </div>
             )}
 
-            {/* Password Form or Direct Download */}
             {fileInfo.requires_password ? (
               <form onSubmit={handleDownload} className="space-y-4">
                 <div className="space-y-1.5 text-left">
-                  <Label htmlFor="share-password" className="text-xs font-bold text-slate-700 dark:text-slate-300 flex items-center gap-1.5">
-                    <Lock className="w-3.5 h-3.5 text-emerald-600" />
+                  <Label
+                    htmlFor="share-password"
+                    className="text-xs font-semibold text-[var(--ds-fg)] flex items-center gap-1.5"
+                  >
+                    <Lock
+                      className="w-3.5 h-3.5 text-[var(--ds-accent-fg)]"
+                      aria-hidden="true"
+                    />
                     <span>Kata Sandi Dokumen</span>
                   </Label>
                   <Input
@@ -212,18 +260,20 @@ export default function PublicSharePage() {
                       setPasswordError(null);
                     }}
                     placeholder="Masukkan kata sandi..."
-                    className="rounded-xl text-xs h-10"
+                    className="rounded-xl text-xs h-10 bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)]"
                     autoFocus
                   />
                   {passwordError && (
-                    <p className="text-[11px] text-rose-500 font-semibold">{passwordError}</p>
+                    <p className="text-xs text-[var(--ds-status-danger-fg)] font-medium">
+                      {passwordError}
+                    </p>
                   )}
                 </div>
 
                 <Button
                   type="submit"
                   disabled={downloading}
-                  className="w-full h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all gap-2"
+                  className="w-full min-h-11 rounded-xl bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs transition-colors gap-2"
                 >
                   {downloading ? (
                     <>
@@ -232,7 +282,7 @@ export default function PublicSharePage() {
                     </>
                   ) : (
                     <>
-                      <Download className="w-4 h-4" />
+                      <Download className="w-4 h-4" aria-hidden="true" />
                       <span>Buka & Unduh Berkas</span>
                     </>
                   )}
@@ -243,7 +293,7 @@ export default function PublicSharePage() {
                 type="button"
                 onClick={() => handleDownload()}
                 disabled={downloading}
-                className="w-full h-11 rounded-2xl bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-xs shadow-md transition-all gap-2"
+                className="w-full min-h-11 rounded-xl bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs transition-colors gap-2"
               >
                 {downloading ? (
                   <>
@@ -252,7 +302,7 @@ export default function PublicSharePage() {
                   </>
                 ) : (
                   <>
-                    <Download className="w-4 h-4" />
+                    <Download className="w-4 h-4" aria-hidden="true" />
                     <span>Unduh Berkas Sekarang</span>
                   </>
                 )}
@@ -261,13 +311,6 @@ export default function PublicSharePage() {
           </div>
         ) : null}
       </main>
-
-      {/* Footer */}
-      <footer className="w-full max-w-xl text-center pt-6 border-t border-slate-200/80 dark:border-slate-800 text-[11px] text-slate-400">
-        <p>
-          Balai Konservasi Sumber Daya Alam Kalimantan Timur • Sistem Manajemen Dokumen Awan Terpadu
-        </p>
-      </footer>
     </div>
   );
 }

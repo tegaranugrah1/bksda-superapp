@@ -64,7 +64,9 @@ interface OperationalModuleShellProps {
   groupOrder: readonly string[];
   isItemActive: (href: string, pathname: string) => boolean;
   isItemVisible?: (item: OperationalSidebarItem) => boolean;
-  customSidebarContent?: React.ReactNode;
+  customSidebarContent?:
+    | React.ReactNode
+    | ((ctx: { collapsed: boolean; closeMobile: () => void }) => React.ReactNode);
   isRouteForbidden?: boolean;
   children: React.ReactNode;
 }
@@ -390,11 +392,15 @@ export function OperationalModuleShell({
 
                 {customSidebarContent ? (
                   <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain pr-0.5 custom-scrollbar">
-                    {customSidebarContent}
+                    {typeof customSidebarContent === "function"
+                      ? customSidebarContent({
+                          collapsed,
+                          closeMobile: () => setIsOpen(false),
+                        })
+                      : customSidebarContent}
                   </div>
                 ) : (
-                <>
-                {/* Grouped Navigation */}
+                /* Grouped Navigation */
                 <nav
                   aria-label={sidebarAriaLabel}
                   className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-0.5 custom-scrollbar"
@@ -449,6 +455,7 @@ export function OperationalModuleShell({
                     );
                   })}
                 </nav>
+                )}
 
                 {/* Compact Session Footer + Logout */}
                 <div className="shrink-0 pt-2.5 border-t border-[var(--color-divider)] space-y-1.5">
@@ -464,8 +471,6 @@ export function OperationalModuleShell({
                   )}
                   <LogoutButton collapsed={collapsed} />
                 </div>
-                </>
-                )}
               </div>
             </aside>
 

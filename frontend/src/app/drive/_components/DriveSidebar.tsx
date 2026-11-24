@@ -2,14 +2,13 @@
 
 import React from "react";
 import {
+  Building2,
+  ChevronDown,
   HardDrive,
-  Users2,
+  Share2,
   Star,
   Trash2,
-  Cloud,
-  ChevronDown,
-  Building2,
-  Share2,
+  Users2,
 } from "lucide-react";
 import { cn, formatBytes } from "@/lib/utils";
 
@@ -32,8 +31,12 @@ interface DriveSidebarProps {
   currentFilter: "all" | "starred" | "trash" | "shared_with_me";
   units: DriveUnitItem[];
   storage: StorageStats;
+  collapsed?: boolean;
+  onNavigate?: () => void;
   onSelectSpace: (space: string) => void;
-  onSelectFilter: (filter: "all" | "starred" | "trash" | "shared_with_me") => void;
+  onSelectFilter: (
+    filter: "all" | "starred" | "trash" | "shared_with_me"
+  ) => void;
 }
 
 export function DriveSidebar({
@@ -41,84 +44,122 @@ export function DriveSidebar({
   currentFilter,
   units,
   storage,
+  collapsed = false,
+  onNavigate,
   onSelectSpace,
   onSelectFilter,
 }: DriveSidebarProps) {
   const [unitsExpanded, setUnitsExpanded] = React.useState(true);
 
+  const navItemClass = (active: boolean) =>
+    cn(
+      "group relative w-full flex items-center min-h-11 rounded-[var(--radius-md)] text-[13px] transition-colors duration-150 select-none cursor-pointer text-left",
+      collapsed ? "justify-center px-2 py-2" : "gap-2.5 px-2.5 py-2",
+      active
+        ? "bg-[var(--module-accent)] text-[var(--module-heading)] font-semibold"
+        : "text-[var(--ds-fg-secondary)] font-medium hover:bg-[var(--module-soft)]/70 hover:text-[var(--ds-fg)]"
+    );
+
+  const navIconClass = (active: boolean) =>
+    cn(
+      "w-[18px] h-[18px] shrink-0 transition-colors",
+      active
+        ? "text-[var(--module-primary)]"
+        : "text-[var(--ds-fg-muted)] group-hover:text-[var(--ds-fg-secondary)]"
+    );
+
+  const quotaBarClass =
+    storage.used_percent > 90
+      ? "bg-[var(--ds-danger-solid)]"
+      : storage.used_percent > 75
+        ? "bg-[var(--color-warning)]"
+        : "bg-[var(--module-primary)]";
+
   return (
-    <aside className="w-full lg:w-64 shrink-0 flex flex-col justify-between p-4 bg-white dark:bg-slate-900 border border-slate-200/80 dark:border-slate-800 rounded-3xl shadow-xs">
-      <div className="space-y-6">
-        {/* Drive Brand Header */}
-        <div className="flex items-center gap-2.5 px-2">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-emerald-600 text-white shadow-xs">
-            <Cloud className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-sm font-extrabold text-slate-900 dark:text-slate-100">BKSDA Drive</h2>
-            <p className="text-[10px] font-semibold text-slate-400">Penyimpanan Awan Resmi</p>
-          </div>
-        </div>
-
-        {/* Navigation Sections */}
-        <nav className="space-y-1">
-          {/* Drive Saya */}
-          <button
-            onClick={() => {
-              onSelectSpace("my");
-              onSelectFilter("all");
-            }}
-            className={cn(
-              "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left",
+    <div className="flex-1 flex flex-col justify-between gap-4">
+      <nav aria-label="Ruang penyimpanan BKSDA Drive" className="space-y-1">
+        <button
+          type="button"
+          onClick={() => {
+            onSelectSpace("my");
+            onSelectFilter("all");
+            onNavigate?.();
+          }}
+          title={collapsed ? "Drive Saya" : undefined}
+          aria-label="Drive Saya"
+          aria-current={
+            currentSpace === "my" && currentFilter === "all" ? "page" : undefined
+          }
+          className={navItemClass(
+            currentSpace === "my" && currentFilter === "all"
+          )}
+        >
+          <HardDrive
+            aria-hidden="true"
+            className={navIconClass(
               currentSpace === "my" && currentFilter === "all"
-                ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-400 shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/60"
             )}
-          >
-            <HardDrive className="w-4 h-4" />
-            <span>Drive Saya</span>
-          </button>
+          />
+          {!collapsed && <span className="flex-1 truncate">Drive Saya</span>}
+        </button>
 
-          {/* Drive Bersama (Units Header) */}
+        {!collapsed && units.length > 0 && (
           <div className="pt-2">
             <button
+              type="button"
               onClick={() => setUnitsExpanded(!unitsExpanded)}
-              className="w-full flex items-center justify-between px-3 py-1.5 text-[11px] font-bold text-slate-400 uppercase tracking-wider hover:text-slate-600 dark:hover:text-slate-200"
+              aria-expanded={unitsExpanded}
+              className="w-full flex items-center justify-between px-2.5 py-1.5 text-xs font-medium text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] transition-colors"
             >
               <span className="flex items-center gap-1.5">
-                <Users2 className="w-3.5 h-3.5" />
+                <Users2 className="w-3.5 h-3.5" aria-hidden="true" />
                 Drive Bersama
               </span>
               <ChevronDown
-                className={cn("w-3.5 h-3.5 transition-transform", !unitsExpanded && "-rotate-90")}
+                aria-hidden="true"
+                className={cn(
+                  "w-3.5 h-3.5 transition-transform",
+                  !unitsExpanded && "-rotate-90"
+                )}
               />
             </button>
 
-            {/* Units List */}
             {unitsExpanded && (
-              <div className="mt-1 space-y-0.5 pl-2">
+              <div className="mt-1 space-y-0.5 pl-1.5">
                 {units.map((u) => {
-                  const isSelected = currentSpace === String(u.id) && currentFilter === "all";
+                  const isSelected =
+                    currentSpace === String(u.id) && currentFilter === "all";
                   return (
                     <button
                       key={u.id}
+                      type="button"
                       onClick={() => {
                         onSelectSpace(String(u.id));
                         onSelectFilter("all");
+                        onNavigate?.();
                       }}
+                      aria-current={isSelected ? "page" : undefined}
                       className={cn(
-                        "w-full flex items-center justify-between px-2.5 py-2 rounded-lg text-xs font-medium transition-all text-left truncate",
+                        "w-full flex items-center justify-between gap-2 min-h-10 px-2.5 py-1.5 rounded-[var(--radius-md)] text-xs transition-colors text-left",
                         isSelected
-                          ? "bg-emerald-50 text-emerald-700 font-bold dark:bg-emerald-950/40 dark:text-emerald-400"
-                          : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/60"
+                          ? "bg-[var(--module-accent)] text-[var(--module-heading)] font-semibold"
+                          : "text-[var(--ds-fg-secondary)] font-medium hover:bg-[var(--module-soft)]/70 hover:text-[var(--ds-fg)]"
                       )}
                     >
-                      <span className="flex items-center gap-2 truncate">
-                        <Building2 className="w-3.5 h-3.5 shrink-0 opacity-70" />
+                      <span className="flex items-center gap-2 min-w-0">
+                        <Building2
+                          aria-hidden="true"
+                          className={cn(
+                            "w-3.5 h-3.5 shrink-0",
+                            isSelected
+                              ? "text-[var(--module-primary)]"
+                              : "text-[var(--ds-fg-muted)]"
+                          )}
+                        />
                         <span className="truncate">{u.name}</span>
                       </span>
                       {u.role && (
-                        <span className="text-[9px] px-1.5 py-0.2 rounded-sm bg-slate-100 dark:bg-slate-800 text-slate-500 uppercase font-semibold shrink-0">
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] uppercase font-medium shrink-0">
                           {u.role}
                         </span>
                       )}
@@ -128,74 +169,86 @@ export function DriveSidebar({
               </div>
             )}
           </div>
+        )}
 
-          {/* Dibagikan ke Saya */}
-          <button
-            onClick={() => onSelectFilter("shared_with_me")}
-            className={cn(
-              "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left",
-              currentFilter === "shared_with_me"
-                ? "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-400 shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/60"
-            )}
-          >
-            <Share2 className="w-4 h-4 text-indigo-500" />
-            <span>Dibagikan ke Saya</span>
-          </button>
-
-          {/* Berbintang */}
-          <button
-            onClick={() => onSelectFilter("starred")}
-            className={cn(
-              "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left",
-              currentFilter === "starred"
-                ? "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-400 shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/60"
-            )}
-          >
-            <Star className="w-4 h-4 text-amber-500" />
-            <span>Berbintang</span>
-          </button>
-
-          {/* Sampah */}
-          <button
-            onClick={() => onSelectFilter("trash")}
-            className={cn(
-              "w-full flex items-center gap-3 px-3 py-2.5 rounded-xl text-xs font-bold transition-all text-left",
-              currentFilter === "trash"
-                ? "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-400 shadow-xs"
-                : "text-slate-600 hover:bg-slate-100 dark:text-slate-400 dark:hover:bg-slate-800/60"
-            )}
-          >
-            <Trash2 className="w-4 h-4" />
-            <span>Sampah</span>
-          </button>
-        </nav>
-      </div>
-
-      {/* Storage Quota Card */}
-      <div className="mt-8 p-3.5 rounded-2xl bg-slate-50 dark:bg-slate-950/60 border border-slate-200/60 dark:border-slate-800/60">
-        <div className="flex items-center justify-between text-xs font-bold text-slate-700 dark:text-slate-300 mb-1.5">
-          <span>Kapasitas</span>
-          <span>{storage.used_percent}%</span>
-        </div>
-        <div className="w-full h-2 rounded-full bg-slate-200 dark:bg-slate-800 overflow-hidden">
-          <div
-            className={cn(
-              "h-full rounded-full transition-all duration-500",
-              storage.used_percent > 90
-                ? "bg-rose-500"
-                : storage.used_percent > 75
-                ? "bg-amber-500"
-                : "bg-emerald-500"
-            )}
-            style={{ width: `${Math.min(100, storage.used_percent)}%` }}
+        <button
+          type="button"
+          onClick={() => {
+            onSelectFilter("shared_with_me");
+            onNavigate?.();
+          }}
+          title={collapsed ? "Dibagikan ke Saya" : undefined}
+          aria-label="Dibagikan ke Saya"
+          aria-current={currentFilter === "shared_with_me" ? "page" : undefined}
+          className={navItemClass(currentFilter === "shared_with_me")}
+        >
+          <Share2
+            aria-hidden="true"
+            className={navIconClass(currentFilter === "shared_with_me")}
           />
+          {!collapsed && (
+            <span className="flex-1 truncate">Dibagikan ke Saya</span>
+          )}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onSelectFilter("starred");
+            onNavigate?.();
+          }}
+          title={collapsed ? "Berbintang" : undefined}
+          aria-label="Berbintang"
+          aria-current={currentFilter === "starred" ? "page" : undefined}
+          className={navItemClass(currentFilter === "starred")}
+        >
+          <Star
+            aria-hidden="true"
+            className={navIconClass(currentFilter === "starred")}
+          />
+          {!collapsed && <span className="flex-1 truncate">Berbintang</span>}
+        </button>
+
+        <button
+          type="button"
+          onClick={() => {
+            onSelectFilter("trash");
+            onNavigate?.();
+          }}
+          title={collapsed ? "Sampah" : undefined}
+          aria-label="Sampah"
+          aria-current={currentFilter === "trash" ? "page" : undefined}
+          className={navItemClass(currentFilter === "trash")}
+        >
+          <Trash2
+            aria-hidden="true"
+            className={navIconClass(currentFilter === "trash")}
+          />
+          {!collapsed && <span className="flex-1 truncate">Sampah</span>}
+        </button>
+      </nav>
+
+      {!collapsed && (
+        <div className="p-3.5 rounded-xl bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)]">
+          <div className="flex items-center justify-between text-xs font-semibold text-[var(--ds-fg)] mb-1.5 tabular-nums">
+            <span>Kapasitas</span>
+            <span>{storage.used_percent}%</span>
+          </div>
+          <div className="w-full h-2 rounded-full bg-[var(--ds-surface-muted)] overflow-hidden border border-[var(--ds-border-subtle)]">
+            <div
+              className={cn(
+                "h-full rounded-full transition-all duration-500",
+                quotaBarClass
+              )}
+              style={{ width: `${Math.min(100, storage.used_percent)}%` }}
+            />
+          </div>
+          <p className="text-[11px] text-[var(--ds-fg-muted)] mt-2 tabular-nums">
+            Terpakai {formatBytes(storage.used_bytes)} dari{" "}
+            {formatBytes(storage.quota_bytes)}
+          </p>
         </div>
-        <p className="text-[11px] text-slate-500 mt-2">
-          Terpakai {formatBytes(storage.used_bytes)} dari {formatBytes(storage.quota_bytes)}
-        </p>
-      </div>
-    </aside>
+      )}
+    </div>
   );
 }
