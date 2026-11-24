@@ -1,15 +1,16 @@
 "use client";
 
 import { useState, FormEvent, useMemo } from "react";
+import Link from "next/link";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { sanitizeHtml } from "@/lib/utils";
-import { Newspaper, Save, ArrowLeft, Loader2, ImagePlus } from "lucide-react";
+import { ArrowLeft, ImagePlus, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
 import dynamic from "next/dynamic";
+import { PageHeader } from "@/components/layout/page-header";
 
-// Dynamic Import: Rich Text Editor hanya dimuat di sisi klien
 const ReactQuill = dynamic(() => import("react-quill-new"), { ssr: false });
 import "react-quill-new/dist/quill.snow.css";
 
@@ -18,12 +19,11 @@ interface Category {
   nama: string;
 }
 
-// Quill toolbar modules with justify alignment
 const QUILL_MODULES = {
   toolbar: [
     [{ header: [1, 2, 3, false] }],
     ["bold", "italic", "underline", "strike"],
-    [{ align: [] }], // includes left, center, right, justify
+    [{ align: [] }],
     [{ list: "ordered" }, { list: "bullet" }],
     [{ indent: "-1" }, { indent: "+1" }],
     ["blockquote", "code-block"],
@@ -65,7 +65,6 @@ export default function CreateInformasiPage() {
 
   const modules = useMemo(() => QUILL_MODULES, []);
 
-  // Ambil daftar Kategori untuk Dropdown
   const { data: categories } = useQuery({
     queryKey: ["cms-categories"],
     queryFn: async () => {
@@ -123,29 +122,28 @@ export default function CreateInformasiPage() {
   };
 
   return (
-    <div className="p-6 md:p-10 space-y-8 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* Header */}
-      <div className="flex items-center gap-4">
-        <button
-          onClick={() => router.back()}
-          className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)] font-sans">
+      <div>
+        <Link
+          href="/cms/informasi"
+          className="inline-flex items-center gap-1.5 text-xs font-semibold text-[var(--ds-fg-secondary)] hover:text-[var(--ds-accent-fg)] transition-colors"
         >
-          <ArrowLeft className="w-5 h-5 text-zinc-500 dark:text-zinc-400" />
-        </button>
-        <div>
-          <h1 className="text-2xl font-black text-zinc-900 dark:text-white flex items-center gap-3">
-            <Newspaper className="w-7 h-7 text-teal-500" /> Tulis Berita Baru
-          </h1>
-          <p className="text-zinc-500 dark:text-zinc-400 text-sm mt-1">
-            Isi formulir di bawah untuk membuat konten berita.
-          </p>
-        </div>
+          <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+          Kembali ke Daftar Berita
+        </Link>
       </div>
 
-      <form onSubmit={handleSubmit} className="max-w-4xl mx-auto space-y-6">
-        {/* Judul */}
+      <PageHeader
+        title="Tulis Berita Baru"
+        description="Isi formulir di bawah untuk membuat konten berita website BKSDA."
+      />
+
+      <form
+        onSubmit={handleSubmit}
+        className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl p-5 sm:p-6 shadow-xs space-y-5"
+      >
         <div>
-          <label className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase mb-1.5">
+          <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
             Judul Berita *
           </label>
           <input
@@ -154,20 +152,19 @@ export default function CreateInformasiPage() {
             onChange={(e) => setJudul(e.target.value)}
             maxLength={500}
             placeholder="Contoh: BKSDA Lepasliarkan 5 Ekor Elang Jawa ke Habitat Asli"
-            className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
+            className="w-full h-11 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl px-4 text-sm text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)] transition-colors"
           />
         </div>
 
-        {/* Kategori + Sumber (2 Kolom) */}
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
           <div>
-            <label className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase mb-1.5">
+            <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
               Kategori
             </label>
             <select
               value={categoryId}
               onChange={(e) => setCategoryId(e.target.value)}
-              className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all"
+              className="w-full h-11 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl px-4 text-sm text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)] transition-colors"
             >
               <option value="">— Pilih Kategori —</option>
               {categories?.map((cat: Category) => (
@@ -178,7 +175,7 @@ export default function CreateInformasiPage() {
             </select>
           </div>
           <div>
-            <label className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase mb-1.5">
+            <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
               Sumber
             </label>
             <input
@@ -186,21 +183,23 @@ export default function CreateInformasiPage() {
               value={sumber}
               onChange={(e) => setSumber(e.target.value)}
               maxLength={255}
-              placeholder="Opsional: Kompas.com"
-              className="w-full bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl px-4 py-3 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
+              placeholder="Opsional: Humas BKSDA Kaltim"
+              className="w-full h-11 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl px-4 text-sm text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)] transition-colors"
             />
           </div>
         </div>
 
-        {/* Thumbnail Upload + Preview */}
         <div>
-          <label className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase mb-1.5">
+          <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
             Thumbnail
           </label>
           <div className="flex items-start gap-4">
-            <label className="flex-1 flex items-center justify-center gap-3 bg-zinc-50 dark:bg-zinc-900 border-2 border-dashed border-zinc-300 dark:border-zinc-700 rounded-xl px-4 py-6 cursor-pointer hover:border-teal-500 transition-all group">
-              <ImagePlus className="w-6 h-6 text-zinc-400 dark:text-zinc-500 group-hover:text-teal-400 transition-colors" />
-              <span className="text-sm text-zinc-500 dark:text-zinc-500 group-hover:text-zinc-700 dark:group-hover:text-zinc-300">
+            <label className="flex-1 flex items-center justify-center gap-3 bg-[var(--ds-surface-muted)]/60 border-2 border-dashed border-[var(--ds-border-subtle)] hover:border-[var(--module-primary)] rounded-xl px-4 py-6 cursor-pointer transition-colors group">
+              <ImagePlus
+                className="w-6 h-6 text-[var(--ds-fg-muted)] group-hover:text-[var(--ds-accent-fg)] transition-colors"
+                aria-hidden="true"
+              />
+              <span className="text-sm text-[var(--ds-fg-secondary)]">
                 {thumbnail ? thumbnail.name : "Klik untuk unggah gambar"}
               </span>
               <input
@@ -215,18 +214,17 @@ export default function CreateInformasiPage() {
               <img
                 src={thumbnailPreview}
                 alt="Preview"
-                className="w-24 h-24 rounded-xl object-cover border border-zinc-200 dark:border-zinc-700"
+                className="w-24 h-24 rounded-xl object-cover border border-[var(--ds-border-subtle)]"
               />
             )}
           </div>
         </div>
 
-        {/* Rich Text Editor */}
         <div>
-          <label className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase mb-1.5">
+          <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
             Konten Berita *
           </label>
-          <div className="rounded-xl overflow-hidden border border-zinc-200 dark:border-zinc-800 [&_.ql-toolbar.ql-snow]:!bg-zinc-50 dark:[&_.ql-toolbar.ql-snow]:!bg-zinc-800 [&_.ql-toolbar.ql-snow]:!border-b [&_.ql-toolbar.ql-snow]:!border-zinc-200 dark:[&_.ql-toolbar.ql-snow]:!border-zinc-700 [&_.ql-container.ql-snow]:!border-none [&_.ql-editor]:!bg-white dark:[&_.ql-editor]:!bg-zinc-900 [&_.ql-editor]:!text-zinc-900 dark:[&_.ql-editor]:!text-white [&_.ql-editor]:!min-h-[350px] [&_.ql-editor]:!text-base [&_.ql-editor]:!leading-relaxed [&_.ql-editor.ql-blank::before]:!text-zinc-400 dark:[&_.ql-editor.ql-blank::before]:!text-zinc-600 [&_.ql-snow_.ql-stroke]:!stroke-zinc-600 dark:[&_.ql-snow_.ql-stroke]:!stroke-zinc-400 [&_.ql-snow_.ql-fill]:!fill-zinc-600 dark:[&_.ql-snow_.ql-fill]:!fill-zinc-400 [&_.ql-snow_.ql-picker-label]:!text-zinc-600 dark:[&_.ql-snow_.ql-picker-label]:!text-zinc-400">
+          <div className="rounded-xl overflow-hidden border border-[var(--ds-border-subtle)] [&_.ql-toolbar.ql-snow]:!bg-[var(--ds-surface-muted)] [&_.ql-toolbar.ql-snow]:!border-0 [&_.ql-toolbar.ql-snow]:!border-b [&_.ql-toolbar.ql-snow]:!border-[var(--ds-border-subtle)] [&_.ql-container.ql-snow]:!border-none [&_.ql-editor]:!bg-[var(--ds-surface)] [&_.ql-editor]:!text-[var(--ds-fg)] [&_.ql-editor]:!min-h-[350px] [&_.ql-editor]:!text-base [&_.ql-editor]:!leading-relaxed [&_.ql-editor.ql-blank::before]:!text-[var(--ds-fg-muted)] [&_.ql-snow_.ql-stroke]:!stroke-[var(--ds-fg-secondary)] [&_.ql-snow_.ql-fill]:!fill-[var(--ds-fg-secondary)] [&_.ql-snow_.ql-picker-label]:!text-[var(--ds-fg-secondary)]">
             <ReactQuill
               theme="snow"
               value={konten}
@@ -238,33 +236,31 @@ export default function CreateInformasiPage() {
           </div>
         </div>
 
-        {/* Toggle Terbitkan */}
-        <div className="flex items-center gap-3 bg-zinc-50 dark:bg-zinc-900/50 border border-zinc-200 dark:border-zinc-800 rounded-xl p-4">
+        <div className="flex items-center gap-3 bg-[var(--ds-surface-muted)]/60 border border-[var(--ds-border-subtle)] rounded-xl p-4">
           <input
             type="checkbox"
             id="publish"
             checked={isPublished}
             onChange={(e) => setIsPublished(e.target.checked)}
-            className="w-4 h-4 rounded accent-teal-500"
+            className="w-4 h-4 rounded accent-[var(--module-primary)]"
           />
           <label
             htmlFor="publish"
-            className="text-sm text-zinc-700 dark:text-zinc-300 font-medium cursor-pointer"
+            className="text-sm text-[var(--ds-fg)] font-medium cursor-pointer"
           >
             Langsung terbitkan setelah disimpan
           </label>
         </div>
 
-        {/* Tombol Simpan */}
         <button
           type="submit"
           disabled={isSubmitting}
-          className="flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-500 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50 w-full md:w-auto"
+          className="inline-flex items-center justify-center gap-2 min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] px-6 rounded-xl font-semibold text-sm transition-colors disabled:opacity-50 w-full md:w-auto"
         >
           {isSubmitting ? (
-            <Loader2 className="w-5 h-5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
-            <Save className="w-5 h-5" />
+            <Save className="w-4 h-4" aria-hidden="true" />
           )}
           {isSubmitting
             ? "Menyimpan..."

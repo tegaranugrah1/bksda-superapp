@@ -13,7 +13,7 @@ const config: CrudPageConfig = {
     searchPlaceholder: "Cari label menu...",
     columns: [
         { key: "label", label: "Label Menu" },
-        { key: "url", label: "URL Tujuan", render: (v) => <span className="text-xs text-teal-400 font-mono">{String(v)}</span> },
+        { key: "url", label: "URL Tujuan", render: (v) => <span className="text-xs text-[var(--ds-accent-fg)] font-mono">{String(v)}</span> },
         { key: "posisi", label: "Posisi", render: (v) => v === "header" ? "🔝 Header" : "🔻 Footer" },
         { key: "urutan", label: "Urutan" },
         { key: "is_active", label: "Aktif", render: (v) => v ? "✅" : "❌" },

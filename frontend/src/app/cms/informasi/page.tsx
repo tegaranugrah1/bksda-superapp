@@ -1,21 +1,22 @@
 "use client";
 
 import { useState } from "react";
-import { useQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import Link from "next/link";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import {
-  Newspaper,
-  Plus,
-  Search,
-  Loader2,
   Eye,
   EyeOff,
+  Loader2,
+  Newspaper,
   Pencil,
+  Plus,
+  Search,
   Trash2,
 } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { toast } from "sonner";
-import Link from "next/link";
+import { PageHeader } from "@/components/layout/page-header";
 
 interface Category {
   id: number;
@@ -44,7 +45,6 @@ export default function CMSInformasiPage() {
   const [searchTerm, setSearchTerm] = useState("");
   const debouncedSearch = useDebounce(searchTerm, 500);
 
-  // Penarikan Data Berita
   const { data: response, isLoading } = useQuery({
     queryKey: ["cms-informasi", debouncedSearch, page],
     queryFn: async () => {
@@ -56,7 +56,6 @@ export default function CMSInformasiPage() {
     placeholderData: (previousData) => previousData,
   });
 
-  // Mutasi: Toggle Status Publikasi
   const toggleMutation = useMutation({
     mutationFn: (id: number) =>
       api.patch(`/cms/admin/informasi/${id}/toggle-publish`),
@@ -67,7 +66,6 @@ export default function CMSInformasiPage() {
     onError: () => toast.error("Gagal mengubah status."),
   });
 
-  // Mutasi: Hapus Berita
   const deleteMutation = useMutation({
     mutationFn: (id: number) => api.delete(`/cms/admin/informasi/${id}`),
     onSuccess: () => {
@@ -78,89 +76,83 @@ export default function CMSInformasiPage() {
   });
 
   return (
-    <div className="p-6 md:p-10 space-y-6 animate-in fade-in slide-in-from-bottom-4 duration-500">
-      {/* Header */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-4">
-        <div>
-          <h1 className="text-3xl font-black text-zinc-900 dark:text-white tracking-tight flex items-center gap-3">
-            <Newspaper className="w-8 h-8 text-teal-500" /> Kelola Berita
-          </h1>
-          <p className="text-zinc-500 dark:text-zinc-400 mt-2 text-sm">
-            Tulis, terbitkan, dan kelola seluruh konten berita website BKSDA.
-          </p>
-        </div>
-        <div className="flex items-center gap-3">
-          <div className="relative group">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-zinc-400 dark:text-zinc-500 group-focus-within:text-teal-500 transition-colors" />
-            <input
-              type="text"
-              placeholder="Cari judul berita..."
-              value={searchTerm}
-              onChange={(e) => {
-                setSearchTerm(e.target.value);
-                setPage(1);
-              }}
-              className="pl-10 pr-4 py-2 bg-zinc-100 dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-xl text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all w-56 placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
-            />
-          </div>
-          <Link
-            href="/cms/informasi/create"
-            className="flex items-center gap-2 bg-teal-600 hover:bg-teal-500 text-white px-4 py-2 rounded-xl font-bold text-sm transition-all"
-          >
-            <Plus className="w-4 h-4" /> Tulis Berita
-          </Link>
-        </div>
-      </div>
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)] font-sans">
+      <PageHeader
+        title="Kelola Berita"
+        description="Tulis, terbitkan, dan kelola seluruh konten berita website BKSDA."
+        actions={
+          <div className="flex flex-wrap items-center gap-2.5 w-full sm:w-auto">
+            <div className="relative flex-1 sm:w-56">
+              <Search
+                className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ds-fg-muted)]"
+                aria-hidden="true"
+              />
+              <input
+                type="search"
+                aria-label="Cari judul berita"
+                placeholder="Cari judul berita..."
+                value={searchTerm}
+                onChange={(e) => {
+                  setSearchTerm(e.target.value);
+                  setPage(1);
+                }}
+                className="w-full h-10 pl-9 pr-3.5 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl text-xs text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)] transition-colors"
+              />
+            </div>
 
-      {/* Tabel */}
-      <div className="bg-white dark:bg-zinc-950/50 border border-zinc-200 dark:border-zinc-800/80 rounded-2xl overflow-hidden shadow-2xl backdrop-blur-sm">
-        <div className="overflow-x-auto">
+            <Link
+              href="/cms/informasi/create"
+              className="inline-flex items-center justify-center gap-2 min-h-10 px-4 rounded-xl bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-semibold transition-colors shrink-0"
+            >
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              Tulis Berita
+            </Link>
+          </div>
+        }
+      />
+
+      <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl overflow-hidden shadow-xs">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Tabel Daftar Berita"
+          className="overflow-x-auto focus:outline-none"
+        >
           <table className="w-full text-left border-collapse whitespace-nowrap">
             <thead>
-              <tr className="bg-zinc-50 dark:bg-zinc-900/80 border-b border-zinc-200 dark:border-zinc-800">
-                <th className="p-4 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase">
-                  Berita
-                </th>
-                <th className="p-4 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase">
-                  Kategori
-                </th>
-                <th className="p-4 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase">
-                  Status
-                </th>
-                <th className="p-4 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase">
-                  Views
-                </th>
-                <th className="p-4 text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase text-center">
-                  Aksi
-                </th>
+              <tr className="bg-[var(--ds-surface-muted)]/60 border-b border-[var(--ds-border-subtle)] text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
+                <th className="p-4">Berita</th>
+                <th className="p-4">Kategori</th>
+                <th className="p-4">Status</th>
+                <th className="p-4">Views</th>
+                <th className="p-4 text-center">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-zinc-100 dark:divide-zinc-800/50">
+            <tbody className="divide-y divide-[var(--ds-border-subtle)] text-sm">
               {isLoading ? (
                 <tr>
-                  <td colSpan={5} className="p-12 text-center text-teal-500">
-                    <Loader2 className="w-8 h-8 animate-spin mx-auto mb-3" />
-                    <span className="text-sm font-bold uppercase tracking-widest">
-                      Memuat Arsip Berita...
+                  <td colSpan={5} className="p-12 text-center text-[var(--ds-accent-fg)]">
+                    <Loader2 className="w-7 h-7 animate-spin mx-auto mb-2.5" />
+                    <span className="text-xs font-medium text-[var(--ds-fg-muted)]">
+                      Memuat arsip berita...
                     </span>
                   </td>
                 </tr>
-              ) : response?.data?.length === 0 ? (
+              ) : !response?.data || response.data.length === 0 ? (
                 <tr>
-                  <td colSpan={5} className="p-12 text-center text-zinc-500">
+                  <td colSpan={5} className="p-12 text-center text-[var(--ds-fg-muted)]">
                     Belum ada berita.
                   </td>
                 </tr>
               ) : (
-                response?.data?.map((berita: BeritaItem) => (
+                response.data.map((berita: BeritaItem) => (
                   <tr
                     key={berita.id}
-                    className="hover:bg-zinc-50 dark:hover:bg-zinc-900/40 transition-colors"
+                    className="hover:bg-[var(--ds-surface-muted)]/50 transition-colors"
                   >
                     <td className="p-4">
                       <div className="flex items-center gap-3">
-                        {/* Mini Thumbnail */}
-                        <div className="w-12 h-12 rounded-lg bg-zinc-100 dark:bg-zinc-800 overflow-hidden shrink-0">
+                        <div className="w-12 h-12 rounded-lg bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] overflow-hidden shrink-0">
                           {berita.thumbnail_path ? (
                             // eslint-disable-next-line @next/next/no-img-element
                             <img
@@ -170,72 +162,84 @@ export default function CMSInformasiPage() {
                             />
                           ) : (
                             <div className="w-full h-full flex items-center justify-center">
-                              <Newspaper className="w-5 h-5 text-zinc-400 dark:text-zinc-600" />
+                              <Newspaper
+                                className="w-5 h-5 text-[var(--ds-fg-muted)]"
+                                aria-hidden="true"
+                              />
                             </div>
                           )}
                         </div>
                         <div>
-                          <p className="font-bold text-zinc-800 dark:text-zinc-200 text-sm max-w-[250px] truncate">
+                          <p className="font-semibold text-[var(--ds-fg)] text-sm max-w-[260px] truncate">
                             {berita.judul}
                           </p>
-                          <p className="text-[11px] text-zinc-500 mt-0.5">
+                          <p className="text-xs text-[var(--ds-fg-muted)] mt-0.5 tabular-nums">
                             {berita.published_at
-                              ? new Date(
-                                  berita.published_at,
-                                ).toLocaleDateString("id-ID", {
-                                  day: "numeric",
-                                  month: "long",
-                                  year: "numeric",
-                                })
+                              ? new Date(berita.published_at).toLocaleDateString(
+                                  "id-ID",
+                                  {
+                                    day: "numeric",
+                                    month: "long",
+                                    year: "numeric",
+                                  }
+                                )
                               : "Belum diterbitkan"}
                           </p>
                         </div>
                       </div>
                     </td>
                     <td className="p-4">
-                      <span className="text-xs bg-teal-500/10 text-teal-600 dark:text-teal-400 px-2 py-1 rounded-lg border border-teal-500/20 font-medium">
+                      <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)]">
                         {berita.category?.nama || "Tanpa Kategori"}
                       </span>
                     </td>
                     <td className="p-4">
                       {berita.is_published ? (
-                        <span className="text-xs bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 px-2 py-1 rounded-lg border border-emerald-500/20 font-bold">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border border-[var(--ds-status-success-border)]">
                           Terbit
                         </span>
                       ) : (
-                        <span className="text-xs bg-amber-500/10 text-amber-600 dark:text-amber-400 px-2 py-1 rounded-lg border border-amber-500/20 font-bold">
+                        <span className="inline-flex items-center px-2.5 py-1 rounded-lg text-xs font-semibold bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)]">
                           Draft
                         </span>
                       )}
                     </td>
-                    <td className="p-4 text-sm text-zinc-500 dark:text-zinc-400 font-mono">
+                    <td className="p-4 text-sm text-[var(--ds-fg-secondary)] tabular-nums">
                       {berita.views_count || 0}
                     </td>
-                    <td className="p-4">
-                      <div className="flex items-center justify-center gap-1">
-                        {/* Toggle Publikasi */}
+                    <td className="p-4 text-center">
+                      <div className="inline-flex items-center justify-center gap-1.5">
                         <button
+                          type="button"
                           onClick={() => toggleMutation.mutate(berita.id)}
-                          className="p-2 hover:bg-teal-500/10 rounded-lg transition-colors group"
+                          aria-label={
+                            berita.is_published
+                              ? `Tarik ${berita.judul} ke Draft`
+                              : `Terbitkan ${berita.judul}`
+                          }
                           title={
                             berita.is_published ? "Tarik ke Draft" : "Terbitkan"
                           }
+                          className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-accent-soft)] text-[var(--ds-fg-secondary)] hover:text-[var(--ds-accent-fg)] transition-colors"
                         >
                           {berita.is_published ? (
-                            <EyeOff className="w-4 h-4 text-zinc-400 dark:text-zinc-500 group-hover:text-amber-500 dark:group-hover:text-amber-400" />
+                            <EyeOff className="w-4 h-4" aria-hidden="true" />
                           ) : (
-                            <Eye className="w-4 h-4 text-zinc-400 dark:text-zinc-500 group-hover:text-emerald-500 dark:group-hover:text-emerald-400" />
+                            <Eye className="w-4 h-4" aria-hidden="true" />
                           )}
                         </button>
-                        {/* Edit */}
+
                         <Link
                           href={`/cms/informasi/${berita.id}`}
-                          className="p-2 hover:bg-teal-500/10 rounded-lg transition-colors group"
+                          aria-label={`Edit ${berita.judul}`}
+                          title="Edit"
+                          className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-accent-soft)] text-[var(--ds-fg-secondary)] hover:text-[var(--ds-accent-fg)] transition-colors"
                         >
-                          <Pencil className="w-4 h-4 text-zinc-400 dark:text-zinc-500 group-hover:text-teal-500 dark:group-hover:text-teal-400" />
+                          <Pencil className="w-4 h-4" aria-hidden="true" />
                         </Link>
-                        {/* Hapus */}
+
                         <button
+                          type="button"
                           onClick={() => {
                             toast("Yakin hapus berita ini?", {
                               action: {
@@ -244,9 +248,11 @@ export default function CMSInformasiPage() {
                               },
                             });
                           }}
-                          className="p-2 hover:bg-red-500/10 rounded-lg transition-colors group"
+                          aria-label={`Hapus ${berita.judul}`}
+                          title="Hapus"
+                          className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-status-danger-bg)] text-[var(--ds-fg-secondary)] hover:text-[var(--ds-status-danger-fg)] transition-colors"
                         >
-                          <Trash2 className="w-4 h-4 text-zinc-400 dark:text-zinc-500 group-hover:text-red-500 dark:group-hover:text-red-400" />
+                          <Trash2 className="w-4 h-4" aria-hidden="true" />
                         </button>
                       </div>
                     </td>
@@ -256,23 +262,25 @@ export default function CMSInformasiPage() {
             </tbody>
           </table>
         </div>
-        {/* Pagination */}
-        <div className="p-4 bg-zinc-50 dark:bg-zinc-950 border-t border-zinc-200 dark:border-zinc-800 flex items-center justify-between text-sm">
-          <span className="text-zinc-500 font-medium">
+
+        <div className="px-4 py-3 bg-[var(--ds-surface-muted)]/40 border-t border-[var(--ds-border-subtle)] flex items-center justify-between text-xs">
+          <span className="text-[var(--ds-fg-muted)] font-medium tabular-nums">
             Hal. {page} dari {response?.last_page || 1}
           </span>
           <div className="flex gap-2">
             <button
+              type="button"
               disabled={page === 1}
               onClick={() => setPage((p) => p - 1)}
-              className="px-3 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
+              className="min-h-9 px-3 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg)] rounded-lg hover:bg-[var(--ds-surface-muted)] disabled:opacity-45 font-medium transition-colors"
             >
               Prev
             </button>
             <button
+              type="button"
               disabled={!response?.next_page_url}
               onClick={() => setPage((p) => p + 1)}
-              className="px-3 py-1 bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 text-zinc-700 dark:text-zinc-300 rounded hover:bg-zinc-50 dark:hover:bg-zinc-800 disabled:opacity-50"
+              className="min-h-9 px-3 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg)] rounded-lg hover:bg-[var(--ds-surface-muted)] disabled:opacity-45 font-medium transition-colors"
             >
               Next
             </button>

@@ -3,8 +3,9 @@
 import { useState, useEffect, useRef, FormEvent } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Settings, Save, Loader2, ImagePlus } from "lucide-react";
+import { ImagePlus, Loader2, Save } from "lucide-react";
 import { toast } from "sonner";
+import { PageHeader } from "@/components/layout/page-header";
 
 function Field({
   label,
@@ -22,28 +23,28 @@ function Field({
   if (type === "textarea") {
     return (
       <div>
-        <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">
+        <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
           {label}
         </label>
         <textarea
           value={value}
           onChange={(e) => onChange(field, e.target.value)}
           rows={3}
-          className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-teal-500 transition-all resize-none"
+          className="w-full bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl px-4 py-3 text-sm text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)] transition-colors resize-none"
         />
       </div>
     );
   }
   return (
     <div>
-      <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">
+      <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
         {label}
       </label>
       <input
         type={type}
         value={value}
         onChange={(e) => onChange(field, e.target.value)}
-        className="w-full bg-zinc-900 border border-zinc-800 rounded-xl px-4 py-3 text-sm text-white focus:outline-none focus:border-teal-500 transition-all"
+        className="w-full h-11 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl px-4 text-sm text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)] transition-colors"
       />
     </div>
   );
@@ -57,19 +58,19 @@ export default function WebsiteSettingsPage() {
   const [isSaving, setIsSaving] = useState(false);
   const prevDataRef = useRef<unknown>(null);
 
-  // Tarik data pengaturan yang sudah ada
   const { data, isLoading } = useQuery({
     queryKey: ["cms-website-settings"],
     queryFn: async () => (await api.get("/cms/admin/website")).data?.data,
   });
 
-  // Isi form saat data berubah - hanya jika data benar-benar berbeda
+  /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
     if (data && data !== prevDataRef.current) {
       prevDataRef.current = data;
       setForm(data as Record<string, unknown>);
     }
   }, [data]);
+  /* eslint-enable react-hooks/set-state-in-effect */
 
   const handleChange = (key: string, value: string) => {
     setForm((prev) => ({ ...prev, [key]: value }));
@@ -110,28 +111,29 @@ export default function WebsiteSettingsPage() {
     }
   };
 
-  if (isLoading)
+  if (isLoading) {
     return (
-      <div className="p-10 text-center">
-        <Loader2 className="w-8 h-8 animate-spin text-teal-500 mx-auto" />
+      <div className="w-full p-16 flex flex-col items-center justify-center text-[var(--ds-accent-fg)]">
+        <Loader2 className="w-8 h-8 animate-spin mb-2" />
+        <p className="text-xs font-medium text-[var(--ds-fg-muted)]">
+          Memuat pengaturan website...
+        </p>
       </div>
     );
+  }
 
   return (
-    <div className="p-6 md:p-10 max-w-3xl animate-in fade-in slide-in-from-bottom-4 duration-500">
-      <h1 className="text-3xl font-black text-white flex items-center gap-3 mb-2">
-        <Settings className="w-8 h-8 text-teal-500" /> Pengaturan Website
-      </h1>
-      <p className="text-zinc-400 text-sm mb-8">
-        Konfigurasi identitas dan kontak website publik BKSDA.
-      </p>
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)] font-sans">
+      <PageHeader
+        title="Pengaturan Website"
+        description="Konfigurasi identitas, kontak resmi, media sosial, dan logo website publik BKSDA."
+      />
 
-      <form onSubmit={handleSubmit} className="space-y-6">
-        {/* Identitas */}
-        <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5 space-y-4">
-          <p className="text-xs font-black text-zinc-500 uppercase tracking-widest">
+      <form onSubmit={handleSubmit} className="space-y-5">
+        <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
+          <h2 className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
             Identitas Instansi
-          </p>
+          </h2>
           <Field
             label="Nama Instansi"
             field="nama_instansi"
@@ -175,11 +177,10 @@ export default function WebsiteSettingsPage() {
           />
         </div>
 
-        {/* Sosial Media */}
-        <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5 space-y-4">
-          <p className="text-xs font-black text-zinc-500 uppercase tracking-widest">
+        <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
+          <h2 className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
             Sosial Media
-          </p>
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <Field
               label="Facebook"
@@ -212,19 +213,21 @@ export default function WebsiteSettingsPage() {
           </div>
         </div>
 
-        {/* Logo & Favicon */}
-        <div className="bg-zinc-900/50 border border-zinc-800 rounded-2xl p-5 space-y-4">
-          <p className="text-xs font-black text-zinc-500 uppercase tracking-widest">
+        <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl p-5 sm:p-6 space-y-4 shadow-xs">
+          <h2 className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
             Branding
-          </p>
+          </h2>
           <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">
+              <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
                 Logo
               </label>
-              <label className="flex items-center gap-2 bg-zinc-900 border-2 border-dashed border-zinc-700 rounded-xl px-4 py-4 cursor-pointer hover:border-teal-500 transition-all">
-                <ImagePlus className="w-5 h-5 text-zinc-500" />
-                <span className="text-sm text-zinc-500">
+              <label className="flex items-center gap-3 bg-[var(--ds-surface-muted)]/60 border-2 border-dashed border-[var(--ds-border-subtle)] hover:border-[var(--module-primary)] rounded-xl px-4 py-4 cursor-pointer transition-colors">
+                <ImagePlus
+                  className="w-5 h-5 text-[var(--ds-fg-muted)]"
+                  aria-hidden="true"
+                />
+                <span className="text-sm text-[var(--ds-fg-secondary)]">
                   {logo ? logo.name : "Pilih logo..."}
                 </span>
                 <input
@@ -236,12 +239,15 @@ export default function WebsiteSettingsPage() {
               </label>
             </div>
             <div>
-              <label className="block text-xs font-bold text-zinc-400 uppercase mb-1.5">
+              <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
                 Favicon
               </label>
-              <label className="flex items-center gap-2 bg-zinc-900 border-2 border-dashed border-zinc-700 rounded-xl px-4 py-4 cursor-pointer hover:border-teal-500 transition-all">
-                <ImagePlus className="w-5 h-5 text-zinc-500" />
-                <span className="text-sm text-zinc-500">
+              <label className="flex items-center gap-3 bg-[var(--ds-surface-muted)]/60 border-2 border-dashed border-[var(--ds-border-subtle)] hover:border-[var(--module-primary)] rounded-xl px-4 py-4 cursor-pointer transition-colors">
+                <ImagePlus
+                  className="w-5 h-5 text-[var(--ds-fg-muted)]"
+                  aria-hidden="true"
+                />
+                <span className="text-sm text-[var(--ds-fg-secondary)]">
                   {favicon ? favicon.name : "Pilih favicon..."}
                 </span>
                 <input
@@ -258,13 +264,13 @@ export default function WebsiteSettingsPage() {
         <button
           type="submit"
           disabled={isSaving}
-          className="flex items-center gap-2 bg-teal-600 hover:bg-teal-500 text-white px-6 py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50"
+          className="inline-flex items-center justify-center gap-2 min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] px-6 rounded-xl font-semibold text-sm transition-colors disabled:opacity-50"
         >
           {isSaving ? (
-            <Loader2 className="w-5 h-5 animate-spin" />
+            <Loader2 className="w-4 h-4 animate-spin" />
           ) : (
-            <Save className="w-5 h-5" />
-          )}{" "}
+            <Save className="w-4 h-4" aria-hidden="true" />
+          )}
           Simpan Pengaturan
         </button>
       </form>

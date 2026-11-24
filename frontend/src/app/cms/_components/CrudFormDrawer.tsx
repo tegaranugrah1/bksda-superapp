@@ -3,7 +3,7 @@
 import { useState, useEffect, useRef, FormEvent } from "react";
 import { useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { X, Save, Loader2 } from "lucide-react";
+import { Loader2, Save, X } from "lucide-react";
 import { toast } from "sonner";
 import type { CrudPageConfig } from "./types";
 
@@ -106,33 +106,34 @@ export default function CrudFormDrawer({
   if (!open) return null;
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
-      {/* Backdrop */}
-      <div
-        className="absolute inset-0 bg-black/60 backdrop-blur-sm"
-        onClick={onClose}
-      />
+    <div
+      data-module="cms"
+      role="dialog"
+      aria-modal="true"
+      aria-label={isEditing ? "Edit Data" : "Tambah Data"}
+      className="fixed inset-0 z-50 flex items-center justify-center p-4"
+    >
+      <div className="absolute inset-0 bg-black/60" onClick={onClose} />
 
-      {/* Dialog */}
-      <div className="relative w-full max-w-lg max-h-[85vh] bg-white dark:bg-zinc-900 border border-zinc-200 dark:border-zinc-800 rounded-2xl shadow-2xl overflow-y-auto animate-in fade-in zoom-in-95 duration-200 p-6">
-        {/* Header */}
-        <div className="flex items-center justify-between mb-6">
-          <h2 className="text-xl font-black text-zinc-900 dark:text-white">
+      <div className="relative w-full max-w-lg max-h-[85vh] bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl shadow-lg overflow-y-auto animate-in fade-in zoom-in-95 duration-200 p-6">
+        <div className="flex items-center justify-between pb-3 border-b border-[var(--ds-border-subtle)] mb-5">
+          <h2 className="text-lg font-semibold text-[var(--ds-fg)]">
             {isEditing ? "Edit Data" : "Tambah Data"}
           </h2>
           <button
+            type="button"
             onClick={onClose}
-            className="p-2 hover:bg-zinc-100 dark:hover:bg-zinc-800 rounded-lg transition-colors"
+            aria-label="Tutup dialog"
+            className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] transition-colors"
           >
-            <X className="w-5 h-5 text-zinc-400" />
+            <X className="w-5 h-5" aria-hidden="true" />
           </button>
         </div>
 
-        {/* Form */}
         <form onSubmit={handleSubmit} className="space-y-4">
           {config.fields.map((field) => (
             <div key={field.key}>
-              <label className="block text-xs font-bold text-zinc-500 dark:text-zinc-400 uppercase mb-1.5">
+              <label className="block text-xs font-semibold text-[var(--ds-fg-secondary)] uppercase tracking-wide mb-1.5">
                 {field.label} {field.required && "*"}
               </label>
               {field.type === "textarea" ? (
@@ -144,7 +145,7 @@ export default function CrudFormDrawer({
                   rows={4}
                   placeholder={field.placeholder}
                   maxLength={field.maxLength}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-3 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all resize-none placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
+                  className="w-full bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl px-4 py-3 text-sm text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)] transition-colors resize-none"
                 />
               ) : field.type === "select" ? (
                 <select
@@ -152,7 +153,7 @@ export default function CrudFormDrawer({
                   onChange={(e) =>
                     setFormData((p) => ({ ...p, [field.key]: e.target.value }))
                   }
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-3 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all"
+                  className="w-full h-11 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl px-4 text-sm text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)] transition-colors"
                 >
                   <option value="">— Pilih —</option>
                   {field.options?.map((opt) => (
@@ -172,7 +173,7 @@ export default function CrudFormDrawer({
                         [field.key]: e.target.files![0],
                       }));
                   }}
-                  className="w-full text-sm text-zinc-600 dark:text-zinc-400 file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-sm file:font-bold file:bg-teal-600 file:text-white hover:file:bg-teal-500 file:cursor-pointer"
+                  className="w-full text-sm text-[var(--ds-fg-secondary)] file:mr-3 file:py-2 file:px-4 file:rounded-xl file:border-0 file:text-xs file:font-semibold file:bg-[var(--ds-accent-solid)] file:text-[var(--ds-accent-on-solid)] hover:file:bg-[var(--ds-accent-hover)] file:cursor-pointer"
                 />
               ) : field.type === "checkbox" ? (
                 <label className="flex items-center gap-2 cursor-pointer">
@@ -185,9 +186,9 @@ export default function CrudFormDrawer({
                         [field.key]: e.target.checked,
                       }))
                     }
-                    className="w-4 h-4 rounded accent-teal-500"
+                    className="w-4 h-4 rounded accent-[var(--module-primary)]"
                   />
-                  <span className="text-sm text-zinc-600 dark:text-zinc-300">
+                  <span className="text-sm text-[var(--ds-fg-secondary)]">
                     {field.placeholder}
                   </span>
                 </label>
@@ -206,30 +207,29 @@ export default function CrudFormDrawer({
                   }
                   placeholder={field.placeholder}
                   maxLength={field.maxLength}
-                  className="w-full bg-zinc-50 dark:bg-zinc-950 border border-zinc-200 dark:border-zinc-700 rounded-xl px-4 py-3 text-sm text-zinc-900 dark:text-white focus:outline-none focus:border-teal-500 focus:ring-1 focus:ring-teal-500 transition-all placeholder:text-zinc-400 dark:placeholder:text-zinc-600"
+                  className="w-full h-11 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-xl px-4 text-sm text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)] transition-colors"
                 />
               )}
             </div>
           ))}
 
-          {/* Actions */}
           <div className="flex items-center gap-3 pt-2">
             <button
               type="button"
               onClick={onClose}
-              className="flex-1 py-3 rounded-xl font-bold text-sm text-zinc-600 dark:text-zinc-400 bg-zinc-100 dark:bg-zinc-800 hover:bg-zinc-200 dark:hover:bg-zinc-700 transition-all"
+              className="flex-1 min-h-11 rounded-xl font-semibold text-sm text-[var(--ds-fg)] bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] hover:bg-[var(--ds-secondary-hover)] transition-colors"
             >
               Batal
             </button>
             <button
               type="submit"
               disabled={isSubmitting}
-              className="flex-1 flex items-center justify-center gap-2 bg-teal-600 hover:bg-teal-500 text-white py-3 rounded-xl font-bold text-sm transition-all disabled:opacity-50"
+              className="flex-1 inline-flex items-center justify-center gap-2 min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-xl font-semibold text-sm transition-colors disabled:opacity-50"
             >
               {isSubmitting ? (
-                <Loader2 className="w-5 h-5 animate-spin" />
+                <Loader2 className="w-4 h-4 animate-spin" />
               ) : (
-                <Save className="w-5 h-5" />
+                <Save className="w-4 h-4" aria-hidden="true" />
               )}
               {isSubmitting ? "Menyimpan..." : "Simpan"}
             </button>
