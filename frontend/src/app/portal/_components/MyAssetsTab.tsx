@@ -174,7 +174,7 @@ export function AssetPhotoLightbox({
               {formatMerkTipe(asset.merk, asset.tipe, asset.merk_tipe) ? ` - ${formatMerkTipe(asset.merk, asset.tipe, asset.merk_tipe)}` : ""}
             </h2>
             <div className="flex items-center gap-2 text-xs text-slate-300 mt-1 tabular-nums">
-              <span className="font-mono text-emerald-300">NUP: {asset.nup}</span>
+              <span className="font-sans text-emerald-300">NUP: {asset.nup}</span>
               {asset.no_polisi && <span>{asset.no_polisi}</span>}
               <span>{currentPhoto.label}</span>
               {activePhotos.length > 1 && (
@@ -444,7 +444,7 @@ export function MyAssetsTab({
                       <span className="block text-xs text-[var(--ds-fg-muted)] mb-1 truncate">{merkDisplay}</span>
                     )}
                     <span className="flex items-center gap-2 mt-1 flex-wrap">
-                      <span className="text-xs font-mono text-[var(--ds-fg-muted)] bg-[var(--ds-surface-muted)] px-2 py-0.5 rounded-lg tabular-nums">{asset.kode_barang}</span>
+                      <span className="text-xs font-sans text-[var(--ds-fg-muted)] bg-[var(--ds-surface-muted)] px-2 py-0.5 rounded-lg tabular-nums">{asset.kode_barang}</span>
                       <span className="text-xs text-[var(--ds-fg-muted)] tabular-nums">NUP: {asset.nup}</span>
                       {asset.nup_lama && (
                         <span className="text-xs text-[var(--ds-fg-muted)] tabular-nums">NUP Lama: {asset.nup_lama}</span>
@@ -583,7 +583,7 @@ export function MyAssetsTab({
 
                   <span className="pt-2 border-t border-slate-200/70 dark:border-zinc-800 flex items-center justify-between w-full">
                     <span className="flex flex-col">
-                      <span className="text-xs font-mono text-[var(--ds-fg-muted)] tabular-nums">
+                      <span className="text-xs font-sans text-[var(--ds-fg-muted)] tabular-nums">
                         {asset.kode_barang}
                       </span>
                       <span className="text-xs font-bold text-[var(--ds-fg)] tabular-nums">

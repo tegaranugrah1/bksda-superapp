@@ -211,7 +211,7 @@ export function ActiveLoansTab({
                     <span className="block text-xs text-[var(--ds-fg-muted)] mb-1 truncate">{merkDisplay}</span>
                   )}
                   <span className="flex items-center gap-2 mt-1 flex-wrap">
-                    <span className="text-xs font-mono text-[var(--ds-fg-muted)] bg-[var(--ds-surface-muted)] px-2 py-0.5 rounded-lg tabular-nums">
+                    <span className="text-xs font-sans text-[var(--ds-fg-muted)] bg-[var(--ds-surface-muted)] px-2 py-0.5 rounded-lg tabular-nums">
                       {asset.kode_barang}
                     </span>
                     <span className="text-xs text-[var(--ds-fg-muted)] tabular-nums">NUP: {asset.nup}</span>
@@ -393,7 +393,7 @@ export function ActiveLoansTab({
 
                   <span className="pt-2 border-t border-slate-200/70 dark:border-zinc-800 flex items-center justify-between w-full">
                     <span className="flex flex-col">
-                      <span className="text-xs font-mono text-[var(--ds-fg-muted)] tabular-nums">
+                      <span className="text-xs font-sans text-[var(--ds-fg-muted)] tabular-nums">
                         {asset.kode_barang}
                       </span>
                       <span className="text-xs font-bold text-[var(--ds-fg)] tabular-nums">

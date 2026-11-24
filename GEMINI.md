@@ -16,3 +16,13 @@ For version-specific docs, use `/org/project/version` from the `library` output 
 
 If a command fails with a quota error, inform the user and suggest `npx ctx7@latest login` or setting `CONTEXT7_API_KEY` env var for higher limits. Do not silently fall back to training data.
 <!-- context7 -->
+
+<!-- design-system -->
+## Design System Reference (`DESIGN.md`)
+
+`DESIGN.md` at the repository root is the Single Source of Truth for all UI/UX, visual design, layout, typography, component styling, branding, responsive behavior, and module accent colors (`Soft Forest Workspace` for Web, `Soft Forest Native UI` for Mobile).
+
+- Read `DESIGN.md` before making any UI/UX or frontend/mobile design changes, and keep edits strictly within the requested scope.
+- Do not modify `DESIGN.md` without explicit user approval.
+- If a conflict arises between new instructions, existing code, and `DESIGN.md`, explain the conflict before applying changes that affect design standards.
+<!-- design-system -->

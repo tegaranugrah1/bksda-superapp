@@ -560,13 +560,13 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
         <PopoverTrigger asChild>
           <button
             type="button"
-            className="relative inline-flex items-center justify-center min-h-11 min-w-11 p-2 rounded-lg text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--ds-surface-muted)] transition-colors cursor-pointer"
+            className="relative inline-flex items-center justify-center min-h-11 min-w-11 p-2 rounded-[var(--radius-md)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] hover:bg-[var(--color-sidebar)] transition-colors cursor-pointer"
             title="Notifikasi"
             aria-label={unreadCount > 0 ? `Lihat notifikasi, ${unreadCount} belum dibaca` : "Lihat notifikasi"}
           >
             <Bell aria-hidden="true" className="w-5 h-5" />
             {unreadCount > 0 && (
-              <span className="absolute top-1 right-1 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-[var(--ds-accent-solid)] text-xs font-bold text-[var(--ds-accent-on-solid)] shadow-xs pointer-events-none tabular-nums">
+              <span className="absolute top-1.5 right-1.5 flex h-4 min-w-4 px-1 items-center justify-center rounded-full bg-[var(--ds-accent-solid)] text-[11px] font-bold text-[var(--ds-accent-on-solid)] pointer-events-none tabular-nums">
                 {unreadCount > 99 ? "99+" : unreadCount}
               </span>
             )}
@@ -577,9 +577,9 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
           data-module="portal"
           align="end"
           sideOffset={8}
-          className="w-[340px] sm:w-96 max-w-[calc(100vw-2rem)] p-0 rounded-3xl shadow-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] overflow-hidden flex flex-col h-[480px] max-h-[85vh]"
+          className="w-[340px] sm:w-96 max-w-[calc(100vw-2rem)] p-0 rounded-[var(--radius-xl)] shadow-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] overflow-hidden flex flex-col h-[480px] max-h-[85vh]"
         >
-          <div className="shrink-0 px-4 py-3 border-b border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface-muted)]">
+          <div className="shrink-0 px-4 py-3 border-b border-[var(--color-divider)] bg-[var(--color-sidebar)]">
             <div className="flex items-center justify-between mb-2">
               <div className="flex items-center gap-2">
                 <span className="font-bold text-sm text-[var(--ds-fg)]">

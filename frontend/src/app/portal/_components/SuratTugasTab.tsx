@@ -207,7 +207,7 @@ export function SuratTugasTab({
                   </div>
 
                   {st.nomor_surat && (
-                    <p className="font-mono text-xs font-medium text-[var(--ds-fg-secondary)] tabular-nums break-all sm:break-words">
+                    <p className="font-sans text-xs font-medium text-[var(--ds-fg-secondary)] tabular-nums break-all sm:break-words">
                       {st.nomor_surat}
                     </p>
                   )}

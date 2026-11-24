@@ -7,10 +7,19 @@ import Link from "next/link";
 import {
   Loader2, LogOut, Users, Package,
   Boxes, FileText, LayoutGrid, Mail, Banknote, Cloud, ShieldCheck, Menu, X,
+  ArrowUpRight, ChevronDown, User as UserIcon, Key,
 } from "lucide-react";
 import { RouteGuard } from "@/components/RouteGuard";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { Button } from "@/components/ui/button";
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuItem,
+  DropdownMenuLabel,
+  DropdownMenuSeparator,
+  DropdownMenuTrigger,
+} from "@/components/ui/dropdown-menu";
 import { toast } from "sonner";
 import { api, clearGetCache } from "@/lib/api";
 import { cn } from "@/lib/utils";
@@ -24,15 +33,16 @@ import { SuratTugasTab } from "./_components/SuratTugasTab";
 import { MyAssetsTab, AssetItem } from "./_components/MyAssetsTab";
 import { MyLeaveTab } from "./_components/MyLeaveTab";
 import { ActiveLoansTab, BorrowedAssetItem } from "./_components/ActiveLoansTab";
-import { PortalProfileSidebar } from "./_components/PortalProfileSidebar";
+import { PortalProfileSidebar, getPortalPhotoUrl } from "./_components/PortalProfileSidebar";
+import { PortalProfileView } from "./_components/PortalProfileView";
 import { PortalHeaderBanner } from "./_components/PortalHeaderBanner";
 import { PortalQuickStats } from "./_components/PortalQuickStats";
 import { PortalInfoSidebar } from "./_components/PortalInfoSidebar";
 import { NotificationBell, type PortalNotificationItem } from "./_components/NotificationBell";
 import { EmailConnectDialog } from "./_components/EmailConnectDialog";
-import { MandatoryChangePasswordModal, TwoFactorSetupModal } from "./_components/SecurityModals";
+import { ChangePasswordModal, MandatoryChangePasswordModal, TwoFactorSetupModal } from "./_components/SecurityModals";
 
-const VALID_PORTAL_TABS = ["dashboard", "pinjaman", "aset", "surat_tugas", "cuti", "visum", "kalkulator_dinas"];
+const VALID_PORTAL_TABS = ["dashboard", "pinjaman", "aset", "surat_tugas", "cuti", "visum", "kalkulator_dinas", "profil"];
 
 const renderTabLoading = (color = "text-[var(--ds-accent-fg)]") => function TabLoading() {
   return (
@@ -117,79 +127,75 @@ type SuratTugasDetail = SuratTugasPreviewData;
 function PortalSkeleton() {
   return (
     <MotionConfig reducedMotion="user">
-      <div data-module="portal" className="min-h-screen bg-[var(--ds-canvas)]">
-        <header className="sticky top-0 z-50 bg-[var(--ds-surface)] border-b border-slate-200/70 dark:border-zinc-800 shadow-xs">
-          <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2 flex items-center justify-between gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex items-center gap-2 shrink-0">
-                <div className="p-1 bg-white shadow-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg shrink-0">
-                  <Image src="/logo_bksda.png" alt="Logo BKSDA" width={28} height={28} className="w-7 h-7 object-contain" />
-                </div>
-                <div>
-                  <span className="text-xs sm:text-sm font-bold text-[var(--ds-fg)] leading-tight block">BKSDA KALTIM</span>
-                  <span className="text-xs font-semibold text-[var(--ds-accent-fg)] leading-tight block">Portal Pegawai</span>
-                </div>
-              </div>
-              <div className="hidden md:flex items-center gap-2 pl-3 border-l border-slate-200/70 dark:border-zinc-800 shrink-0">
-                <div className="p-1 bg-white shadow-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg shrink-0">
-                  <Image src="/kemenhutlogo.png" alt="Logo Kementerian Kehutanan" width={28} height={28} className="w-7 h-7 object-contain" />
-                </div>
-                <div className="flex flex-col justify-center leading-tight">
-                  <p className="text-xs font-bold text-[var(--ds-accent-fg)] leading-tight whitespace-nowrap">
-                    Kementerian Kehutanan
-                  </p>
-                  <p className="text-xs font-medium text-[var(--ds-fg-muted)] leading-tight whitespace-nowrap">
-                    Balai KSDA Kalimantan Timur
-                  </p>
-                </div>
+      <div data-module="portal" className="portal-shell bg-[var(--color-background)]">
+        <header className="sticky top-0 z-50 h-16 bg-[var(--ds-surface)] border-b border-[var(--ds-border-subtle)]">
+          <div className="max-w-[1720px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
+            <div className="flex items-center gap-2.5 min-w-0">
+              <Image src="/kemenhutlogo.png" alt="Logo Kementerian Kehutanan" width={36} height={36} className="w-9 h-9 object-contain shrink-0" />
+              <Image src="/logo_bksda.png" alt="Logo BKSDA Kalimantan Timur" width={30} height={30} className="hidden sm:block w-[30px] h-[30px] object-contain shrink-0" />
+              <div className="min-w-0">
+                <span className="text-sm font-semibold text-[var(--ds-fg)] leading-tight block">BKSDA Kaltim</span>
+                <span className="text-xs text-[var(--ds-fg-muted)] leading-tight block">Portal Pegawai · Kementerian Kehutanan</span>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2 shrink-0">
-              <div className="w-11 h-11 rounded-lg bg-slate-200 dark:bg-zinc-800 animate-pulse" />
+              <div className="w-10 h-10 rounded-[var(--radius-md)] bg-[var(--ds-surface-muted)] animate-pulse" />
             </div>
           </div>
         </header>
 
-        <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
-          <div className="hidden lg:flex lg:col-span-4 xl:col-span-3 2xl:col-span-3 flex-col space-y-4">
-            <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 p-6 space-y-4 shadow-xs">
-              <div className="w-20 h-20 rounded-full bg-slate-200 dark:bg-zinc-800 mx-auto animate-pulse" />
-              <div className="space-y-2 text-center">
-                <div className="w-36 h-4 bg-slate-200 dark:bg-zinc-800 rounded-sm mx-auto animate-pulse" />
-                <div className="w-24 h-3 bg-slate-100 dark:bg-zinc-800 rounded-sm mx-auto animate-pulse" />
+        <div className="portal-body w-full max-w-[1720px] mx-auto flex">
+          <div className="portal-sidebar-col hidden lg:flex shrink-0 bg-[var(--color-sidebar)] border-r border-[var(--ds-border-subtle)]">
+            <div className="sticky top-[var(--portal-header-h)] self-start max-h-[calc(100dvh-var(--portal-header-h))] w-full p-4 flex flex-col gap-3.5">
+            <div className="bg-[var(--color-soft-accent)] border border-[var(--ds-accent-soft-border)] rounded-[var(--radius-lg)] p-3 space-y-2.5">
+              <div className="flex items-center gap-2.5">
+                <div className="w-10 h-10 rounded-full bg-[var(--ds-surface)] animate-pulse shrink-0" />
+                <div className="space-y-1.5 flex-1">
+                  <div className="w-28 h-3.5 bg-[var(--ds-surface)] rounded-sm animate-pulse" />
+                  <div className="w-20 h-3 bg-[var(--ds-surface)] rounded-sm animate-pulse" />
+                </div>
               </div>
-              <div className="space-y-2 pt-4 border-t border-slate-200/70 dark:border-zinc-800">
-                <div className="w-full h-10 bg-slate-100 dark:bg-zinc-800/60 rounded-lg animate-pulse" />
-                <div className="w-full h-10 bg-slate-100 dark:bg-zinc-800/60 rounded-lg animate-pulse" />
-                <div className="w-full h-10 bg-slate-100 dark:bg-zinc-800/60 rounded-lg animate-pulse" />
-              </div>
+              <div className="w-full h-9 bg-[var(--ds-surface)] rounded-[var(--radius-md)] animate-pulse" />
+            </div>
+            <div className="space-y-1.5">
+              <div className="w-full h-9 bg-[var(--ds-surface-muted)] rounded-[var(--radius-md)] animate-pulse" />
+              <div className="w-full h-9 bg-[var(--ds-surface-muted)] rounded-[var(--radius-md)] animate-pulse" />
+              <div className="w-full h-9 bg-[var(--ds-surface-muted)] rounded-[var(--radius-md)] animate-pulse" />
+              <div className="w-full h-9 bg-[var(--ds-surface-muted)] rounded-[var(--radius-md)] animate-pulse" />
+            </div>
             </div>
           </div>
 
-          <main className="col-span-1 lg:col-span-8 xl:col-span-9 2xl:col-span-6 space-y-6 w-full">
-            <div className="rounded-3xl bg-linear-to-r from-[#1e5433] via-[#164227] to-[#153e24] p-6 text-white shadow-xs space-y-3 animate-pulse">
-              <div className="w-32 h-4 bg-[#1e5433]/60 rounded-sm" />
-              <div className="w-64 h-7 bg-[#1e5433]/80 rounded-sm" />
-              <div className="w-96 max-w-full h-3 bg-[#1e5433]/50 rounded-sm" />
-            </div>
-
-            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-              {[1, 2, 3, 4].map((i) => (
-                <div key={i} className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 p-4 shadow-xs h-24 animate-pulse" />
-              ))}
-            </div>
-
-            <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 shadow-xs p-6 min-h-75">
-              <div className="w-48 h-5 bg-slate-200 dark:bg-zinc-800 rounded-sm animate-pulse mb-4" />
-              <div className="space-y-3">
-                <div className="w-full h-14 bg-slate-100 dark:bg-zinc-800/60 rounded-lg animate-pulse" />
-                <div className="w-full h-14 bg-slate-100 dark:bg-zinc-800/60 rounded-lg animate-pulse" />
+          <div className="flex-1 min-w-0 p-4 sm:p-5 lg:p-6 flex flex-col xl:flex-row gap-5 items-start">
+            <main className="portal-main-container flex-1 min-w-0 w-full space-y-5">
+              <div className="flex items-center justify-between gap-2">
+                <div className="w-36 h-7 bg-[var(--ds-surface-muted)] rounded-sm animate-pulse" />
+                <div className="w-40 h-4 bg-[var(--ds-surface-muted)] rounded-sm animate-pulse" />
               </div>
-            </div>
-          </main>
 
-          <div className="hidden 2xl:block 2xl:col-span-3 space-y-6">
-            <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 p-6 shadow-xs h-64 animate-pulse" />
+              <div className="rounded-[var(--radius-xl)] bg-[var(--color-soft-sage)] border border-[var(--ds-accent-soft-border)] p-5 space-y-2.5 animate-pulse">
+                <div className="w-28 h-4 bg-[var(--ds-surface)]/70 rounded-sm" />
+                <div className="w-56 h-7 bg-[var(--ds-surface)]/80 rounded-sm" />
+                <div className="w-80 max-w-full h-4 bg-[var(--ds-surface)]/60 rounded-sm" />
+              </div>
+
+              <div className="portal-summary-grid">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="bg-[var(--ds-surface)] rounded-[var(--radius-lg)] border border-[var(--ds-border-subtle)] p-4 h-[100px] animate-pulse" />
+                ))}
+              </div>
+
+              <div className="portal-module-grid">
+                {[1, 2, 3, 4].map((i) => (
+                  <div key={i} className="bg-[var(--ds-surface)] rounded-[var(--radius-lg)] border border-[var(--ds-border-subtle)] p-3.5 h-[96px] animate-pulse" />
+                ))}
+              </div>
+            </main>
+
+            <div className="hidden xl:block w-[280px] 2xl:w-[292px] shrink-0 space-y-3.5">
+              <div className="bg-[var(--ds-surface)] rounded-[var(--radius-lg)] border border-[var(--ds-border-subtle)] p-4 h-44 animate-pulse" />
+              <div className="bg-[var(--color-soft-accent)] rounded-[var(--radius-lg)] border border-[var(--ds-accent-soft-border)] p-4 h-32 animate-pulse" />
+            </div>
           </div>
         </div>
       </div>
@@ -198,14 +204,14 @@ function PortalSkeleton() {
 }
 
 const ALL_MODULE_CARDS = [
-  { key: "kepegawaian", href: "/kepegawaian", label: "Kepegawaian", desc: "Surat Tugas & SDM", icon: Users, color: "text-[var(--ds-status-info-fg)]", bg: "bg-[var(--ds-status-info-bg)]", border: "border-[var(--ds-status-info-border)]" },
-  { key: "keuangan", href: "/keuangan", label: "Keuangan", desc: "SPJ & Visum SPD", icon: Banknote, color: "text-[var(--ds-status-warning-fg)]", bg: "bg-[var(--ds-status-warning-bg)]", border: "border-[var(--ds-status-warning-border)]" },
-  { key: "bmn", href: "/bmn", label: "BMN", desc: "Barang Milik Negara", icon: Package, color: "text-[var(--ds-accent-fg)]", bg: "bg-[var(--ds-accent-soft)]", border: "border-[var(--ds-accent-soft-border)]" },
-  { key: "inventory", href: "/inventory", label: "Persediaan", desc: "Stok ATK & Logistik", icon: Boxes, color: "text-[var(--ds-accent-fg)]", bg: "bg-[var(--ds-accent-soft)]", border: "border-[var(--ds-accent-soft-border)]" },
-  { key: "dereporting", href: "/dereporting", label: "DeReporting", desc: "Laporan & Patroli", icon: FileText, color: "text-[var(--ds-status-warning-fg)]", bg: "bg-[var(--ds-status-warning-bg)]", border: "border-[var(--ds-status-warning-border)]" },
-  { key: "cms", href: "/cms", label: "CMS Portal", desc: "Manajemen Konten", icon: LayoutGrid, color: "text-[var(--ds-accent-fg)]", bg: "bg-[var(--ds-accent-soft)]", border: "border-[var(--ds-accent-soft-border)]" },
-  { key: "surat", href: "/surat", label: "Persuratan", desc: "Naskah Dinas & Disposisi", icon: Mail, color: "text-[var(--ds-status-info-fg)]", bg: "bg-[var(--ds-status-info-bg)]", border: "border-[var(--ds-status-info-border)]" },
-  { key: "drive", href: "/drive", label: "BKSDA Drive", desc: "Cloud & Arsip Dokumen", icon: Cloud, color: "text-[var(--ds-accent-fg)]", bg: "bg-[var(--ds-accent-soft)]", border: "border-[var(--ds-accent-soft-border)]" },
+  { key: "kepegawaian", href: "/kepegawaian", label: "Kepegawaian", desc: "Surat Tugas & SDM", icon: Users },
+  { key: "keuangan", href: "/keuangan", label: "Keuangan", desc: "SPJ & Visum SPD", icon: Banknote },
+  { key: "bmn", href: "/bmn", label: "BMN", desc: "Barang Milik Negara", icon: Package },
+  { key: "inventory", href: "/inventory", label: "Persediaan", desc: "Stok ATK & Logistik", icon: Boxes },
+  { key: "dereporting", href: "/dereporting", label: "DeReporting", desc: "Laporan & Patroli", icon: FileText },
+  { key: "cms", href: "/cms", label: "CMS Portal", desc: "Manajemen Konten", icon: LayoutGrid },
+  { key: "surat", href: "/surat", label: "Persuratan", desc: "Naskah Dinas & Disposisi", icon: Mail },
+  { key: "drive", href: "/drive", label: "BKSDA Drive", desc: "Cloud & Arsip Dokumen", icon: Cloud },
 ] as const;
 
 function PortalContent() {
@@ -224,11 +230,6 @@ function PortalContent() {
     return "dashboard";
   });
 
-  useEffect(() => {
-    if (typeof window !== "undefined" && activeNavTab) {
-      localStorage.setItem("bksda_portal_nav_tab", activeNavTab);
-    }
-  }, [activeNavTab]);
   const [suratTugas, setSuratTugas] = useState<SuratTugasItem[]>([]);
   const [stLoading, setStLoading] = useState(false);
   const [stError, setStError] = useState<string | null>(null);
@@ -264,6 +265,20 @@ function PortalContent() {
   // General Report Builder state
   const [inlineFormType, setInlineFormType] = useState<"general" | "smart_patrol" | null>(null);
   const [activeKalkulatorStId, setActiveKalkulatorStId] = useState<string>("");
+
+  const prevNavKeyRef = useRef<string | null>(null);
+  useEffect(() => {
+    if (typeof window !== "undefined" && activeNavTab) {
+      localStorage.setItem("bksda_portal_nav_tab", activeNavTab);
+    }
+    const navKey = `${activeNavTab}:${inlineFormType ?? ""}`;
+    if (prevNavKeyRef.current !== null && prevNavKeyRef.current !== navKey) {
+      if (typeof window !== "undefined") {
+        window.scrollTo({ top: 0, behavior: "auto" });
+      }
+    }
+    prevNavKeyRef.current = navKey;
+  }, [activeNavTab, inlineFormType]);
 
   const filteredMyAssets = useMemo(() => {
     if (!data?.my_assets) return myAssets;
@@ -414,6 +429,9 @@ function PortalContent() {
   const [myLeaveRequests, setMyLeaveRequests] = useState<LeaveRequestPrintData[]>([]);
   const [leaveError, setLeaveError] = useState<string | null>(null);
   const [leaveDialogOpen, setLeaveDialogOpen] = useState(false);
+  const [pwDialogOpen, setPwDialogOpen] = useState(false);
+  const [emailDialogOpen, setEmailDialogOpen] = useState(false);
+  const [photoVersion, setPhotoVersion] = useState(0);
   const [forcePasswordChangeOpen, setForcePasswordChangeOpen] = useState(false);
   const [setup2FaOpen, setSetup2FaOpen] = useState(false);
   const [printLeaveData, setPrintLeaveData] = useState<LeaveRequestPrintData | null>(null);
@@ -521,6 +539,10 @@ function PortalContent() {
     initialFetchDoneRef.current = true;
     if (typeof window !== "undefined") {
       const params = new URLSearchParams(window.location.search);
+      const requestedTab = params.get("tab");
+      if (requestedTab && VALID_PORTAL_TABS.includes(requestedTab)) {
+        setActiveNavTab(requestedTab);
+      }
       if (params.get("email_verified") === "1") {
         toast.success("Selamat! Alamat email Anda berhasil diverifikasi. Notifikasi resmi dan pemulihan kata sandi kini aktif.");
         try { localStorage.removeItem("bksda_portal_dashboard_cache"); } catch {}
@@ -688,6 +710,17 @@ function PortalContent() {
     [modules]
   );
 
+  const formattedToday = useMemo(
+    () =>
+      new Date().toLocaleDateString("id-ID", {
+        weekday: "long",
+        day: "numeric",
+        month: "long",
+        year: "numeric",
+      }),
+    []
+  );
+
   if (loading && !data) {
     return <PortalSkeleton />;
   }
@@ -696,8 +729,8 @@ function PortalContent() {
     return (
       <MotionConfig reducedMotion="user">
         <div data-module="portal" className="flex min-h-screen w-full flex-col items-center justify-center bg-[var(--ds-canvas)] p-4">
-          <p className="text-[var(--ds-fg)] font-bold mb-3">{fetchError || "Gagal memuat data"}</p>
-          <Button type="button" onClick={fetchDashboard} className="min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg cursor-pointer">
+          <p className="text-[var(--ds-fg)] font-semibold mb-3">{fetchError || "Gagal memuat data"}</p>
+          <Button type="button" onClick={fetchDashboard} className="min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-[var(--radius-md)] cursor-pointer">
             Coba Lagi
           </Button>
         </div>
@@ -705,38 +738,60 @@ function PortalContent() {
     );
   }
 
+  const displayName = data.employee?.name || data.user.name;
+  const displayPositionOrRole =
+    data.employee?.position ||
+    (data.user.role === "super_admin" ? "Super Administrator" : data.user.role);
+  const headerPhotoSrc = getPortalPhotoUrl(data.employee?.photo, photoVersion);
+  const isSuperAdminMode =
+    data.user.role === "super_admin" &&
+    (!data.employee || (!data.employee.rank && (leaveBalanceUnavailable || !myLeaveBalance)));
+  const showRightPanel =
+    !inlineFormType &&
+    activeNavTab !== "visum" &&
+    activeNavTab !== "kalkulator_dinas" &&
+    activeNavTab !== "profil";
+
   return (
     <MotionConfig reducedMotion="user">
-      <div data-module="portal" className="min-h-screen flex flex-col bg-[var(--ds-canvas)] print:bg-transparent">
-        <header className="sticky top-0 z-50 bg-[var(--ds-surface)] border-b border-slate-200/70 dark:border-zinc-800 shadow-xs print:hidden">
-          <div className="max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 min-h-16 py-2 flex items-center justify-between gap-2 sm:gap-4">
-            <div className="flex items-center gap-3 min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
-                <div className="p-1 bg-white shadow-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg shrink-0">
-                  <Image src="/logo_bksda.png" alt="Logo BKSDA" width={28} height={28} className="w-7 h-7 object-contain" />
-                </div>
-                <div className="min-w-0">
-                  <span className="text-xs sm:text-sm font-bold text-[var(--ds-fg)] leading-tight block truncate">BKSDA KALTIM</span>
-                  <span className="text-xs font-semibold text-[var(--ds-accent-fg)] leading-tight block truncate">Portal Pegawai</span>
-                </div>
+      <div data-module="portal" className="portal-shell bg-[var(--color-background)] text-[var(--ds-fg)] print:block print:min-h-0 print:bg-transparent">
+        <header className="sticky top-0 z-50 h-16 bg-[var(--ds-surface)] border-b border-[var(--ds-border-subtle)] print:hidden">
+          <div className="max-w-[1720px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-3">
+            <button
+              type="button"
+              onClick={() => {
+                setInlineFormType(null);
+                setActiveNavTab("dashboard");
+              }}
+              className="flex items-center gap-2.5 min-w-0 text-left rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] cursor-pointer"
+            >
+              <div className="flex items-center gap-1.5 shrink-0">
+                <Image
+                  src="/kemenhutlogo.png"
+                  alt="Logo Kementerian Kehutanan"
+                  width={36}
+                  height={36}
+                  className="w-9 h-9 object-contain shrink-0"
+                />
+                <Image
+                  src="/logo_bksda.png"
+                  alt="Logo BKSDA Kalimantan Timur"
+                  width={30}
+                  height={30}
+                  className="hidden sm:block w-[30px] h-[30px] object-contain shrink-0"
+                />
               </div>
-
-              <div className="hidden md:flex items-center gap-2 pl-3 border-l border-slate-200/70 dark:border-zinc-800 shrink-0">
-                <div className="p-1 bg-white shadow-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg shrink-0">
-                  <Image src="/kemenhutlogo.png" alt="Logo Kementerian Kehutanan" width={28} height={28} className="w-7 h-7 object-contain" />
-                </div>
-                <div className="flex flex-col justify-center leading-tight">
-                  <p className="text-xs font-bold text-[var(--ds-accent-fg)] leading-tight whitespace-nowrap">
-                    Kementerian Kehutanan
-                  </p>
-                  <p className="text-xs font-medium text-[var(--ds-fg-muted)] leading-tight whitespace-nowrap">
-                    Balai KSDA Kalimantan Timur
-                  </p>
-                </div>
+              <div className="min-w-0">
+                <span className="text-sm font-semibold text-[var(--ds-fg)] leading-tight block truncate">
+                  BKSDA Kaltim
+                </span>
+                <span className="text-xs text-[var(--ds-fg-muted)] leading-tight block truncate">
+                  Portal Pegawai · Kementerian Kehutanan
+                </span>
               </div>
-            </div>
+            </button>
 
-            <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0">
+            <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
               <Button
                 ref={mobileMenuBtnRef}
                 type="button"
@@ -746,46 +801,93 @@ function PortalContent() {
                 aria-expanded={mobileMenuOpen}
                 aria-controls="portal-mobile-nav"
                 aria-label={mobileMenuOpen ? "Tutup menu navigasi" : "Buka menu navigasi"}
-                className="lg:hidden min-h-11 min-w-11 sm:px-3 gap-2 rounded-lg text-xs font-semibold cursor-pointer"
+                className="lg:hidden min-h-11 min-w-11 sm:px-3 gap-2 rounded-[var(--radius-md)] border-[var(--ds-border-subtle)] text-xs font-semibold cursor-pointer"
               >
                 {mobileMenuOpen ? <X aria-hidden="true" className="h-4 w-4" /> : <Menu aria-hidden="true" className="h-4 w-4" />}
                 <span className="hidden sm:inline">Menu</span>
               </Button>
-              <ThemeToggle className="min-h-11 min-w-11" />
+
+              <ThemeToggle className="min-h-11 min-w-11 rounded-[var(--radius-md)] border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--color-sidebar)] hover:border-[var(--ds-accent-fg)]/45 shadow-none" />
               <NotificationBell onSelectTab={handleNotificationNavigate} onNotification={handleNotificationChange} onRefresh={handleNotificationRefresh} />
 
-              <div className="hidden sm:flex items-center gap-2 pl-2 border-l border-slate-200/70 dark:border-zinc-800 shrink-0">
-                <div className="w-8 h-8 rounded-full bg-[var(--ds-accent-solid)] flex items-center justify-center text-[var(--ds-accent-on-solid)] font-bold text-xs shadow-xs" aria-hidden="true">
-                  {(data.employee?.name || data.user.name).charAt(0)}
-                </div>
-                <div className="text-left">
-                  <p className="text-xs font-bold text-[var(--ds-fg)] leading-tight truncate max-w-45">
-                    {data.employee?.name || data.user.name}
-                  </p>
-                  <p className="text-xs text-[var(--ds-fg-muted)] truncate max-w-45">
-                    {data.employee?.position || data.user.role}
-                  </p>
-                </div>
-              </div>
+              <DropdownMenu>
+                <DropdownMenuTrigger
+                  aria-label="Menu akun pengguna"
+                  className="min-h-11 inline-flex items-center gap-2.5 pl-1.5 pr-2 py-1 rounded-[var(--radius-md)] border border-transparent hover:border-[var(--ds-border-subtle)] hover:bg-[var(--color-sidebar)] transition-colors duration-150 cursor-pointer shrink-0"
+                >
+                  <div className="w-8 h-8 rounded-full overflow-hidden bg-[var(--ds-accent-solid)] flex items-center justify-center text-[var(--ds-accent-on-solid)] font-semibold text-xs shrink-0">
+                    {headerPhotoSrc ? (
+                      <Image
+                        src={headerPhotoSrc}
+                        alt={`Avatar ${displayName}`}
+                        width={32}
+                        height={32}
+                        className="w-full h-full object-cover"
+                        unoptimized
+                      />
+                    ) : (
+                      <span aria-hidden="true">{displayName.charAt(0).toUpperCase()}</span>
+                    )}
+                  </div>
+                  <div className="hidden sm:block text-left min-w-0">
+                    <p className="text-[13px] font-semibold text-[var(--ds-fg)] leading-tight truncate max-w-44">
+                      {displayName}
+                    </p>
+                    <p className="text-xs text-[var(--ds-fg-muted)] leading-tight truncate max-w-44">
+                      {displayPositionOrRole}
+                    </p>
+                  </div>
+                  <ChevronDown aria-hidden="true" className="hidden sm:block w-4 h-4 text-[var(--ds-fg-muted)] shrink-0" />
+                </DropdownMenuTrigger>
 
-              <Button
-                type="button"
-                variant="ghost"
-                size="sm"
-                onClick={handleLogout}
-                aria-label="Keluar dari Portal"
-                title="Keluar dari Portal"
-                className="min-h-11 min-w-11 text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-surface-muted)] rounded-lg transition-colors shrink-0 cursor-pointer"
-              >
-                <LogOut aria-hidden="true" className="h-4 w-4" />
-              </Button>
+                <DropdownMenuContent
+                  data-module="portal"
+                  align="end"
+                  sideOffset={6}
+                  className="w-60 p-1.5 rounded-[var(--radius-lg)] border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-md"
+                >
+                  <DropdownMenuLabel className="px-2.5 py-2 font-normal">
+                    <p className="text-[13px] font-semibold text-[var(--ds-fg)] truncate">{displayName}</p>
+                    <p className="text-xs font-sans text-[var(--ds-fg-muted)] truncate tabular-nums">
+                      {data.employee?.nip || data.user.username}
+                    </p>
+                  </DropdownMenuLabel>
+                  <DropdownMenuSeparator className="bg-[var(--color-divider)]" />
+                  <DropdownMenuItem
+                    onClick={() => {
+                      setInlineFormType(null);
+                      setActiveNavTab("profil");
+                    }}
+                    className="min-h-10 px-2.5 py-2 rounded-[var(--radius-sm)] text-[13px] font-medium text-[var(--ds-fg)] hover:bg-[var(--color-soft-accent)] focus:bg-[var(--color-soft-accent)] cursor-pointer gap-2.5"
+                  >
+                    <UserIcon aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)]" />
+                    <span>Profil Saya</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuItem
+                    onClick={() => setPwDialogOpen(true)}
+                    className="min-h-10 px-2.5 py-2 rounded-[var(--radius-sm)] text-[13px] font-medium text-[var(--ds-fg)] hover:bg-[var(--color-soft-accent)] focus:bg-[var(--color-soft-accent)] cursor-pointer gap-2.5"
+                  >
+                    <Key aria-hidden="true" className="w-4 h-4 text-[var(--ds-fg-muted)]" />
+                    <span>Ganti Password</span>
+                  </DropdownMenuItem>
+                  <DropdownMenuSeparator className="bg-[var(--color-divider)]" />
+                  <DropdownMenuItem
+                    variant="destructive"
+                    onClick={handleLogout}
+                    className="min-h-10 px-2.5 py-2 rounded-[var(--radius-sm)] text-[13px] font-semibold text-[var(--color-error)] hover:bg-[var(--color-error-bg)] focus:bg-[var(--color-error-bg)] cursor-pointer gap-2.5"
+                  >
+                    <LogOut aria-hidden="true" className="w-4 h-4" />
+                    <span>Keluar dari Portal</span>
+                  </DropdownMenuItem>
+                </DropdownMenuContent>
+              </DropdownMenu>
             </div>
           </div>
         </header>
 
-        <div className={cn("flex-1 w-full max-w-[1720px] mx-auto px-4 sm:px-6 lg:px-8 py-6 grid grid-cols-1 lg:grid-cols-12 gap-6 items-start print:p-0 print:m-0 print:block print:max-w-none", printLeaveData && "print:hidden")}>
+        <div className={cn("portal-body w-full max-w-[1720px] mx-auto flex flex-col lg:flex-row print:p-0 print:m-0 print:block print:max-w-none", printLeaveData && "print:hidden")}>
           {mobileMenuOpen && (
-            <div id="portal-mobile-nav" className="lg:hidden col-span-1 print:hidden">
+            <div id="portal-mobile-nav" className="lg:hidden bg-[var(--color-sidebar)] border-b border-[var(--ds-border-subtle)] p-4 print:hidden">
               <PortalProfileSidebar
                 user={data.user}
                 employee={data.employee}
@@ -804,276 +906,313 @@ function PortalContent() {
                   setMobileMenuOpen(false);
                 }}
                 isInlineReportOpen={inlineFormType !== null}
-                onRefreshDashboard={fetchDashboard}
+                photoVersion={photoVersion}
               />
             </div>
           )}
 
-          <div className="hidden lg:flex lg:col-span-4 xl:col-span-3 2xl:col-span-3 flex-col print:hidden">
-            <PortalProfileSidebar
-              user={data.user}
-              employee={data.employee}
-              activeNavTab={activeNavTab}
-              onSelectNavTab={(navTab) => {
-                setInlineFormType(null);
-                setActiveNavTab(navTab);
-              }}
-              pinjamanCount={data.my_assets.length}
-              assetCount={filteredMyAssets.length}
-              suratTugasCount={suratTugas.length}
-              leaveCount={myLeaveRequests.length}
-              onOpenInlineReport={(type) => setInlineFormType(type)}
-              isInlineReportOpen={inlineFormType !== null}
-              onRefreshDashboard={fetchDashboard}
-            />
+          <div className="portal-sidebar-col hidden lg:flex shrink-0 bg-[var(--color-sidebar)] border-r border-[var(--ds-border-subtle)] print:hidden">
+            <div className="portal-sidebar-sticky sticky top-[var(--portal-header-h)] self-start max-h-[calc(100dvh-var(--portal-header-h))] w-full p-4 flex flex-col min-h-0">
+              <PortalProfileSidebar
+                user={data.user}
+                employee={data.employee}
+                activeNavTab={activeNavTab}
+                onSelectNavTab={(navTab) => {
+                  setInlineFormType(null);
+                  setActiveNavTab(navTab);
+                }}
+                pinjamanCount={data.my_assets.length}
+                assetCount={filteredMyAssets.length}
+                suratTugasCount={suratTugas.length}
+                leaveCount={myLeaveRequests.length}
+                onOpenInlineReport={(type) => setInlineFormType(type)}
+                isInlineReportOpen={inlineFormType !== null}
+                photoVersion={photoVersion}
+                className="flex-1 min-h-0"
+              />
+            </div>
           </div>
 
-          <main className={cn(
-            "min-w-0 space-y-6 w-full print:m-0 print:p-0 print:space-y-0 print:block",
-            activeNavTab === "visum" || activeNavTab === "kalkulator_dinas"
-              ? "col-span-1 lg:col-span-8 xl:col-span-9 2xl:col-span-9"
-              : "col-span-1 lg:col-span-8 xl:col-span-9 2xl:col-span-6"
-          )}>
-            <EmailConnectDialog
-              currentEmail={data.user.email}
-              isVerified={Boolean(data.user.email_verified_at)}
-              initialCooldown={data.user.email_cooldown_remaining || 0}
-              onSuccess={fetchDashboard}
-            />
-            <AnimatePresence mode="wait" initial={false}>
-              <motion.div
-                key={inlineFormType ? `inline-${inlineFormType}` : `tab-${activeNavTab}`}
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                exit={{ opacity: 0, y: -8 }}
-                transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
-                className="w-full space-y-6"
-              >
-                {inlineFormType === "general" ? (
-                  <GeneralReportInlineForm
-                    onBack={() => {
-                      setInlineFormType(null);
-                      setActiveNavTab("dashboard");
-                    }}
-                  />
-                ) : inlineFormType === "smart_patrol" ? (
-                  <SmartPatrolInlineForm
-                    onBack={() => {
-                      setInlineFormType(null);
-                      setActiveNavTab("dashboard");
-                    }}
-                  />
-                ) : activeNavTab === "dashboard" ? (
-                  <div className="space-y-6">
-                    <PortalHeaderBanner
-                      displayName={data.employee?.name || data.user.name}
-                      onOpenVisum={() => {
+          <div className="flex-1 min-w-0 p-4 sm:p-5 lg:p-6 flex flex-col xl:flex-row items-start gap-5 print:p-0 print:m-0 print:block">
+            <main className="portal-main-container flex-1 min-w-0 w-full space-y-4 sm:space-y-5 print:m-0 print:p-0 print:space-y-0 print:block">
+              <EmailConnectDialog
+                currentEmail={data.user.email}
+                isVerified={Boolean(data.user.email_verified_at)}
+                initialCooldown={data.user.email_cooldown_remaining || 0}
+                onSuccess={fetchDashboard}
+                open={emailDialogOpen}
+                onOpenChange={setEmailDialogOpen}
+                showBanner={activeNavTab === "dashboard" && !inlineFormType}
+              />
+              <AnimatePresence mode="wait" initial={false}>
+                <motion.div
+                  key={inlineFormType ? `inline-${inlineFormType}` : `tab-${activeNavTab}`}
+                  initial={{ opacity: 0, y: 8 }}
+                  animate={{ opacity: 1, y: 0 }}
+                  exit={{ opacity: 0, y: -6 }}
+                  transition={{ duration: 0.16, ease: [0.22, 1, 0.36, 1] }}
+                  className="w-full space-y-4 sm:space-y-5"
+                >
+                  {inlineFormType === "general" ? (
+                    <GeneralReportInlineForm
+                      onBack={() => {
                         setInlineFormType(null);
-                        setActiveNavTab("visum");
+                        setActiveNavTab("dashboard");
                       }}
-                      onOpenKalkulator={() => {
+                    />
+                  ) : inlineFormType === "smart_patrol" ? (
+                    <SmartPatrolInlineForm
+                      onBack={() => {
                         setInlineFormType(null);
-                        setActiveNavTab("kalkulator_dinas");
+                        setActiveNavTab("dashboard");
                       }}
-                      className="min-h-[145px]"
                     />
-                    <PortalQuickStats
-                      rank={data.employee?.rank}
-                      activeSuratTugasCount={suratTugas.length}
-                      myAssetsCount={filteredMyAssets.length}
-                      leaveBalance={myLeaveBalance}
-                      leaveBalanceUnavailable={leaveBalanceUnavailable}
-                      year={currentYear}
-                      onSelectTab={(t) => setActiveNavTab(t)}
-                      isMmp={isMmp}
-                    />
-                    {moduleCards.length > 0 && (
-                      <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 p-4 sm:p-6 shadow-xs flex flex-col justify-between">
-                        <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
-                          <h2 className="text-sm font-bold text-[var(--ds-fg)]">
-                            Modul Sistem
-                          </h2>
-                          <span className="text-xs font-medium text-[var(--ds-fg-muted)] tabular-nums">
-                            {moduleCards.length} modul aktif
-                          </span>
-                        </div>
+                  ) : activeNavTab === "dashboard" ? (
+                    <div className="space-y-4 sm:space-y-5">
+                      <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-1">
+                        <h1 className="text-2xl sm:text-[26px] font-semibold tracking-tight text-[var(--ds-fg)] leading-tight">
+                          Dashboard
+                        </h1>
+                        <p className="text-[13px] text-[var(--ds-fg-muted)] tabular-nums">
+                          {formattedToday}
+                        </p>
+                      </div>
 
-                        {moduleCards.length >= 4 ? (
-                          <div className="grid grid-cols-2 sm:grid-cols-4 gap-4 flex-1 pt-4 items-stretch">
-                            {moduleCards.map((mod) => (
-                              <Link
-                                key={mod.key}
-                                href={mod.href}
-                                className="group bg-[var(--ds-surface)] rounded-lg border border-slate-200/80 dark:border-zinc-800 p-4 hover:border-[var(--ds-border-control)] hover:bg-[var(--ds-surface-muted)] transition-colors text-center flex flex-col items-center justify-center space-y-2 h-full cursor-pointer"
-                              >
-                                <div className={cn("w-10 h-10 rounded-lg flex items-center justify-center border", mod.bg, mod.color, mod.border)}>
-                                  <mod.icon aria-hidden="true" className="w-5 h-5" />
-                                </div>
-                                <div className="space-y-1 w-full">
-                                  <p className="text-xs font-bold text-[var(--ds-fg)] group-hover:text-[var(--ds-accent-fg)] transition-colors leading-tight">
-                                    {mod.label}
-                                  </p>
-                                  <p className="text-xs text-[var(--ds-fg-muted)] leading-snug">
-                                    {mod.desc}
-                                  </p>
-                                </div>
-                              </Link>
-                            ))}
+                      <PortalHeaderBanner
+                        displayName={displayName}
+                        onOpenVisum={() => {
+                          setInlineFormType(null);
+                          setActiveNavTab("visum");
+                        }}
+                        onOpenKalkulator={() => {
+                          setInlineFormType(null);
+                          setActiveNavTab("kalkulator_dinas");
+                        }}
+                      />
+
+                      <PortalQuickStats
+                        rank={data.employee?.rank}
+                        activeSuratTugasCount={suratTugas.length}
+                        myAssetsCount={filteredMyAssets.length}
+                        leaveBalance={myLeaveBalance}
+                        leaveBalanceUnavailable={leaveBalanceUnavailable}
+                        year={currentYear}
+                        onSelectTab={(t) => setActiveNavTab(t)}
+                        isMmp={isMmp}
+                        isSuperAdminMode={isSuperAdminMode}
+                        authorizedModuleCount={moduleCards.length}
+                        roleLabel="Super Admin"
+                      />
+
+                      {moduleCards.length > 0 && (
+                        <section aria-labelledby="portal-modules-heading">
+                          <div className="flex items-center justify-between gap-3 mb-3">
+                            <h2 id="portal-modules-heading" className="text-base font-semibold text-[var(--ds-fg)]">
+                              Modul sistem
+                            </h2>
+                            <span className="text-xs font-medium text-[var(--ds-fg-muted)] tabular-nums">
+                              {moduleCards.length} modul aktif
+                            </span>
                           </div>
-                        ) : (
-                          <div className="flex-1 flex flex-col justify-between pt-4 gap-4">
-                            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+
+                          {moduleCards.length >= 4 ? (
+                            <div className="portal-module-grid items-stretch">
                               {moduleCards.map((mod) => (
                                 <Link
                                   key={mod.key}
                                   href={mod.href}
-                                  className="group bg-[var(--ds-surface)] rounded-lg border border-slate-200/80 dark:border-zinc-800 p-4 hover:border-[var(--ds-border-control)] hover:bg-[var(--ds-surface-muted)] transition-colors flex items-center gap-3 cursor-pointer min-h-11"
+                                  className="group bg-[var(--ds-surface)] rounded-[var(--radius-lg)] border border-[var(--ds-border-subtle)] p-3.5 min-h-[96px] shadow-[var(--shadow-sm)] hover:border-[var(--ds-accent-fg)]/45 hover:bg-[var(--color-sidebar)] transition-colors duration-150 flex flex-col justify-between gap-2.5 h-full cursor-pointer"
                                 >
-                                  <div className={cn("w-10 h-10 rounded-lg flex items-center justify-center border shrink-0", mod.bg, mod.color, mod.border)}>
-                                    <mod.icon aria-hidden="true" className="w-5 h-5" />
+                                  <div className="flex items-start justify-between gap-2">
+                                    <div className="w-9 h-9 rounded-[var(--radius-md)] bg-[var(--color-soft-accent)] text-[var(--ds-accent-fg)] flex items-center justify-center shrink-0">
+                                      <mod.icon aria-hidden="true" className="w-[18px] h-[18px]" />
+                                    </div>
+                                    <ArrowUpRight
+                                      aria-hidden="true"
+                                      className="w-4 h-4 text-[var(--color-text-muted)] group-hover:text-[var(--ds-accent-fg)] transition-colors duration-150 shrink-0"
+                                    />
                                   </div>
-                                  <div className="space-y-1 min-w-0 flex-1">
-                                    <p className="text-xs font-bold text-[var(--ds-fg)] group-hover:text-[var(--ds-accent-fg)] transition-colors leading-tight">
+                                  <div className="space-y-0.5 min-w-0">
+                                    <p className="text-sm font-semibold text-[var(--ds-fg)] group-hover:text-[var(--ds-accent-fg)] transition-colors leading-snug truncate">
                                       {mod.label}
                                     </p>
-                                    <p className="text-xs text-[var(--ds-fg-muted)] leading-snug">
+                                    <p className="text-xs text-[var(--ds-fg-muted)] leading-snug truncate">
                                       {mod.desc}
                                     </p>
                                   </div>
                                 </Link>
                               ))}
                             </div>
-
-                            <div className="rounded-lg border border-dashed border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
-                              <div className="flex items-start gap-3">
-                                <div className="p-2 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] shrink-0 mt-1">
-                                  <ShieldCheck aria-hidden="true" className="w-4 h-4" />
-                                </div>
-                                <div>
-                                  <p className="text-xs font-bold text-[var(--ds-fg)]">
-                                    Butuh Hak Akses ke Modul Lain?
-                                  </p>
-                                  <p className="text-xs text-[var(--ds-fg-muted)] mt-1 max-w-md leading-relaxed">
-                                    Hak akses aplikasi Keuangan, BMN, atau Persuratan dikelola berbasis penugasan staf. Silakan ajukan izin ke Subbag Tata Usaha.
-                                  </p>
-                                </div>
+                          ) : (
+                            <div className="space-y-3.5">
+                              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3.5">
+                                {moduleCards.map((mod) => (
+                                  <Link
+                                    key={mod.key}
+                                    href={mod.href}
+                                    className="group bg-[var(--ds-surface)] rounded-[var(--radius-lg)] border border-[var(--ds-border-subtle)] p-3.5 min-h-[92px] shadow-[var(--shadow-sm)] hover:border-[var(--ds-accent-fg)]/45 hover:bg-[var(--color-sidebar)] transition-colors duration-150 flex items-center gap-3 cursor-pointer"
+                                  >
+                                    <div className="w-9 h-9 rounded-[var(--radius-md)] bg-[var(--color-soft-accent)] text-[var(--ds-accent-fg)] flex items-center justify-center shrink-0">
+                                      <mod.icon aria-hidden="true" className="w-[18px] h-[18px]" />
+                                    </div>
+                                    <div className="space-y-0.5 min-w-0 flex-1">
+                                      <p className="text-sm font-semibold text-[var(--ds-fg)] group-hover:text-[var(--ds-accent-fg)] transition-colors leading-snug">
+                                        {mod.label}
+                                      </p>
+                                      <p className="text-xs text-[var(--ds-fg-muted)] leading-snug">
+                                        {mod.desc}
+                                      </p>
+                                    </div>
+                                    <ArrowUpRight
+                                      aria-hidden="true"
+                                      className="w-4 h-4 text-[var(--color-text-muted)] group-hover:text-[var(--ds-accent-fg)] transition-colors duration-150 shrink-0"
+                                    />
+                                  </Link>
+                                ))}
                               </div>
-                              <a
-                                href="mailto:tu.bksdakaltim@ksdae.go.id?subject=Permohonan%20Akses%20Modul%20SuperApp"
-                                className="shrink-0 min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] shadow-xs transition-colors"
-                              >
-                                <Mail aria-hidden="true" className="w-4 h-4" />
-                                <span>Ajukan ke TU</span>
-                              </a>
-                            </div>
-                          </div>
-                        )}
-                      </div>
-                    )}
-                  </div>
-                ) : activeNavTab === "pinjaman" ? (
-                  <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 overflow-hidden shadow-xs">
-                    <ActiveLoansTab
-                      assets={data.my_assets as BorrowedAssetItem[]}
-                      highlightedId={highlightedLoanId}
-                      viewMode={loanViewMode}
-                      setViewMode={(mode) => {
-                        setLoanViewToggled(true);
-                        setLoanViewMode(mode);
-                      }}
-                    />
-                  </div>
-                ) : activeNavTab === "aset" ? (
-                  <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 overflow-hidden shadow-xs">
-                    <MyAssetsTab
-                      assetsLoading={assetsLoading}
-                      error={assetsError}
-                      onRetry={fetchAssets}
-                      filteredMyAssets={filteredMyAssets as AssetItem[]}
-                      highlightedId={highlightedAssetId}
-                      assetViewMode={assetViewMode}
-                      setAssetViewMode={(mode) => {
-                        setAssetViewToggled(true);
-                        setAssetViewMode(mode);
-                      }}
-                    />
-                  </div>
-                ) : activeNavTab === "surat_tugas" ? (
-                  <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 overflow-hidden shadow-xs">
-                    <SuratTugasTab
-                      stLoading={stLoading}
-                      error={stError}
-                      onRetry={() => fetchSuratTugas()}
-                      suratTugas={suratTugas}
-                      fetchSTDetail={fetchSTDetail}
-                      stDetailLoading={stDetailLoading}
-                      onOpenReportModal={(type) => setInlineFormType(type)}
-                      onOpenKalkulator={(stId) => {
-                        setInlineFormType(null);
-                        setActiveKalkulatorStId(stId);
-                        setActiveNavTab("kalkulator_dinas");
-                      }}
-                    />
-                  </div>
-                ) : activeNavTab === "cuti" ? (
-                  <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 overflow-hidden shadow-xs">
-                    <MyLeaveTab
-                      myLeaveRequests={myLeaveRequests}
-                      error={leaveError}
-                      onRetry={fetchMyLeaveRequests}
-                      activeLeaveId={activeLeaveId}
-                      onOpenLeaveDialog={() => setLeaveDialogOpen(true)}
-                      onCancelLeave={async (id) => {
-                        if (!confirm("Apakah Anda yakin ingin membatalkan permohonan cuti ini?")) return;
-                        try {
-                          await api.delete(`/me/leave-requests/${id}`);
-                          toast.success("Permohonan cuti berhasil dibatalkan.");
-                          fetchMyLeaveRequests();
-                        } catch (error: unknown) {
-                          const err = error as { response?: { data?: { message?: string } } };
-                          toast.error(err.response?.data?.message || "Gagal membatalkan permohonan cuti.");
-                        }
-                      }}
-                      onPrintLeave={handlePrintLeave}
-                      onConsumeActiveLeave={consumeActiveLeave}
-                      onLeaveUnavailable={handleLeaveUnavailable}
-                    />
-                  </div>
-                ) : activeNavTab === "visum" ? (
-                  <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 overflow-hidden shadow-xs p-4 md:p-6">
-                    <VisumSpdTab isPortal={true} suratTugasList={suratTugas} />
-                  </div>
-                ) : activeNavTab === "kalkulator_dinas" ? (
-                  <div className="bg-[var(--ds-surface)] rounded-3xl border border-slate-200/80 dark:border-zinc-800 overflow-hidden shadow-xs p-4 md:p-6 print:p-0 print:border-none print:shadow-none print:bg-transparent print:rounded-none">
-                    <KalkulatorDinasTab
-                      suratTugasList={suratTugas}
-                      currentUserName={data.employee?.name || data.user.name}
-                      initialSelectedStId={activeKalkulatorStId}
-                    />
-                  </div>
-                ) : null}
-              </motion.div>
-            </AnimatePresence>
-          </main>
 
-          {activeNavTab !== "visum" && activeNavTab !== "kalkulator_dinas" && (
-            <>
-              <div className="hidden 2xl:block 2xl:col-span-3 shrink-0 print:hidden font-sans">
+                              <div className="rounded-[var(--radius-lg)] border border-[var(--ds-accent-soft-border)] bg-[var(--color-soft-accent)] p-3.5 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                                <div className="flex items-start gap-3">
+                                  <div className="p-2 rounded-[var(--radius-sm)] bg-[var(--ds-surface)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] shrink-0 mt-0.5">
+                                    <ShieldCheck aria-hidden="true" className="w-4 h-4" />
+                                  </div>
+                                  <div>
+                                    <p className="text-[13px] font-semibold text-[var(--ds-fg)]">
+                                      Butuh hak akses ke modul lain?
+                                    </p>
+                                    <p className="text-xs text-[var(--ds-fg-muted)] mt-0.5 max-w-md leading-relaxed">
+                                      Hak akses aplikasi Keuangan, BMN, atau Persuratan dikelola berbasis penugasan staf. Ajukan izin ke Subbag Tata Usaha.
+                                    </p>
+                                  </div>
+                                </div>
+                                <a
+                                  href="mailto:tu.bksdakaltim@ksdae.go.id?subject=Permohonan%20Akses%20Modul%20SuperApp"
+                                  className="shrink-0 h-9 min-h-9 inline-flex items-center gap-2 px-3.5 rounded-[var(--radius-md)] text-[13px] font-semibold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] shadow-[var(--shadow-sm)] transition-colors duration-150"
+                                >
+                                  <Mail aria-hidden="true" className="w-4 h-4" />
+                                  <span>Ajukan ke TU</span>
+                                </a>
+                              </div>
+                            </div>
+                          )}
+                        </section>
+                      )}
+                    </div>
+                  ) : activeNavTab === "profil" ? (
+                    <PortalProfileView
+                      user={data.user}
+                      employee={data.employee}
+                      photoVersion={photoVersion}
+                      onPhotoUpdated={() => setPhotoVersion((v) => v + 1)}
+                      onRefreshDashboard={fetchDashboard}
+                      onOpenChangePassword={() => setPwDialogOpen(true)}
+                      onOpenEmailVerification={() => setEmailDialogOpen(true)}
+                      onLogout={handleLogout}
+                    />
+                  ) : activeNavTab === "pinjaman" ? (
+                    <div className="bg-[var(--ds-surface)] rounded-[var(--radius-xl)] border border-[var(--ds-border-subtle)] overflow-hidden shadow-[var(--shadow-sm)]">
+                      <ActiveLoansTab
+                        assets={data.my_assets as BorrowedAssetItem[]}
+                        highlightedId={highlightedLoanId}
+                        viewMode={loanViewMode}
+                        setViewMode={(mode) => {
+                          setLoanViewToggled(true);
+                          setLoanViewMode(mode);
+                        }}
+                      />
+                    </div>
+                  ) : activeNavTab === "aset" ? (
+                    <div className="bg-[var(--ds-surface)] rounded-[var(--radius-xl)] border border-[var(--ds-border-subtle)] overflow-hidden shadow-[var(--shadow-sm)]">
+                      <MyAssetsTab
+                        assetsLoading={assetsLoading}
+                        error={assetsError}
+                        onRetry={fetchAssets}
+                        filteredMyAssets={filteredMyAssets as AssetItem[]}
+                        highlightedId={highlightedAssetId}
+                        assetViewMode={assetViewMode}
+                        setAssetViewMode={(mode) => {
+                          setAssetViewToggled(true);
+                          setAssetViewMode(mode);
+                        }}
+                      />
+                    </div>
+                  ) : activeNavTab === "surat_tugas" ? (
+                    <div className="bg-[var(--ds-surface)] rounded-[var(--radius-xl)] border border-[var(--ds-border-subtle)] overflow-hidden shadow-[var(--shadow-sm)]">
+                      <SuratTugasTab
+                        stLoading={stLoading}
+                        error={stError}
+                        onRetry={() => fetchSuratTugas()}
+                        suratTugas={suratTugas}
+                        fetchSTDetail={fetchSTDetail}
+                        stDetailLoading={stDetailLoading}
+                        onOpenReportModal={(type) => setInlineFormType(type)}
+                        onOpenKalkulator={(stId) => {
+                          setInlineFormType(null);
+                          setActiveKalkulatorStId(stId);
+                          setActiveNavTab("kalkulator_dinas");
+                        }}
+                      />
+                    </div>
+                  ) : activeNavTab === "cuti" ? (
+                    <div className="bg-[var(--ds-surface)] rounded-[var(--radius-xl)] border border-[var(--ds-border-subtle)] overflow-hidden shadow-[var(--shadow-sm)]">
+                      <MyLeaveTab
+                        myLeaveRequests={myLeaveRequests}
+                        error={leaveError}
+                        onRetry={fetchMyLeaveRequests}
+                        activeLeaveId={activeLeaveId}
+                        onOpenLeaveDialog={() => setLeaveDialogOpen(true)}
+                        onCancelLeave={async (id) => {
+                          if (!confirm("Apakah Anda yakin ingin membatalkan permohonan cuti ini?")) return;
+                          try {
+                            await api.delete(`/me/leave-requests/${id}`);
+                            toast.success("Permohonan cuti berhasil dibatalkan.");
+                            fetchMyLeaveRequests();
+                          } catch (error: unknown) {
+                            const err = error as { response?: { data?: { message?: string } } };
+                            toast.error(err.response?.data?.message || "Gagal membatalkan permohonan cuti.");
+                          }
+                        }}
+                        onPrintLeave={handlePrintLeave}
+                        onConsumeActiveLeave={consumeActiveLeave}
+                        onLeaveUnavailable={handleLeaveUnavailable}
+                      />
+                    </div>
+                  ) : activeNavTab === "visum" ? (
+                    <div className="bg-[var(--ds-surface)] rounded-[var(--radius-xl)] border border-[var(--ds-border-subtle)] overflow-hidden shadow-[var(--shadow-sm)] p-4 md:p-6">
+                      <VisumSpdTab isPortal={true} suratTugasList={suratTugas} />
+                    </div>
+                  ) : activeNavTab === "kalkulator_dinas" ? (
+                    <div className="bg-[var(--ds-surface)] rounded-[var(--radius-xl)] border border-[var(--ds-border-subtle)] overflow-hidden shadow-[var(--shadow-sm)] p-4 md:p-6 print:p-0 print:border-none print:shadow-none print:bg-transparent print:rounded-none">
+                      <KalkulatorDinasTab
+                        suratTugasList={suratTugas}
+                        currentUserName={displayName}
+                        initialSelectedStId={activeKalkulatorStId}
+                      />
+                    </div>
+                  ) : null}
+                </motion.div>
+              </AnimatePresence>
+            </main>
+
+            {showRightPanel && (
+              <div className="w-full xl:w-[280px] 2xl:w-[292px] shrink-0 print:hidden">
                 <PortalInfoSidebar onOpenReport={() => setInlineFormType("general")} />
               </div>
-              <div className="col-span-1 lg:col-span-12 block 2xl:hidden pt-1 print:hidden">
-                <PortalInfoSidebar isHorizontal={true} onOpenReport={() => setInlineFormType("general")} />
-              </div>
-            </>
-          )}
+            )}
+          </div>
         </div>
 
-        <footer className="border-t border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface)] py-4 px-4 sm:px-6 lg:px-8 print:hidden">
+        <footer className="border-t border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] py-3 px-4 sm:px-6 print:hidden">
           <div className="max-w-[1720px] mx-auto flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--ds-fg-muted)]">
             <span className="tabular-nums">© {currentYear} Balai Konservasi Sumber Daya Alam Kalimantan Timur</span>
             <span>Kementerian Kehutanan Republik Indonesia</span>
           </div>
         </footer>
+
+        <ChangePasswordModal
+          open={pwDialogOpen}
+          onClose={() => setPwDialogOpen(false)}
+        />
 
         <LeaveRequestDialog
           open={leaveDialogOpen}

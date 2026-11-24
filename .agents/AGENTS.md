@@ -28,3 +28,9 @@ Rules:
 - Mark deliberate simplifications that cut a real corner with a known ceiling (global lock, O(n²) scan, naive heuristic) with a `ponytail:` comment naming the ceiling and upgrade path.
 
 Not lazy about: understanding the problem (read it fully and trace the real flow before picking a rung, a small diff you don't understand is just laziness dressed up as efficiency), input validation at trust boundaries, error handling that prevents data loss, security, accessibility, the calibration real hardware needs (the platform is never the spec ideal, a clock drifts, a sensor reads off), anything explicitly requested. Lazy code without its check is unfinished: non-trivial logic leaves ONE runnable check behind, the smallest thing that fails if the logic breaks (an assert-based demo/self-check or one small test file; no frameworks, no fixtures). Trivial one-liners need no test.
+
+## UI/UX & Design System (`DESIGN.md`)
+
+- `DESIGN.md` at the repository root is the authoritative Single Source of Truth for all UI/UX, visual design, layout, typography (`Plus Jakarta Sans`), component styling, branding, responsive behavior, and module accent colors (`Soft Forest Workspace` for Web, `Soft Forest Native UI` for Mobile).
+- Before implementing or refining any UI change, read `DESIGN.md` and audit the actual source code in scope; apply changes only within the explicitly requested scope without auto-redesigning other modules or altering `DESIGN.md` without user approval.
+- Report any conflict between new instructions, existing implementation, and `DESIGN.md` before making design-impacting changes.

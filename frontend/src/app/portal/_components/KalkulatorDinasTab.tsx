@@ -642,7 +642,7 @@ export function KalkulatorDinasTab({
               value={formatRibuan(uangPanjar)}
               onChange={(e) => setUangPanjar(parseRibuan(e.target.value))}
               placeholder="0 (Masukkan nominal panjar)"
-              className="min-h-11 rounded-lg text-xs font-mono font-bold text-[var(--ds-fg)] tabular-nums"
+              className="min-h-11 rounded-lg text-xs font-sans font-bold text-[var(--ds-fg)] tabular-nums"
             />
           </div>
         </div>
@@ -730,7 +730,7 @@ export function KalkulatorDinasTab({
                 setNewExp((prev) => ({ ...prev, nominal: formatRibuan(e.target.value) }))
               }
               placeholder="0"
-              className="min-h-11 rounded-lg text-xs font-mono font-bold tabular-nums"
+              className="min-h-11 rounded-lg text-xs font-sans font-bold tabular-nums"
             />
           </div>
 
@@ -913,7 +913,7 @@ export function KalkulatorDinasTab({
                           nominal: formatRibuan(e.target.value),
                         }))
                       }
-                      className="min-h-11 text-xs font-mono font-bold w-28 text-right rounded-lg tabular-nums"
+                      className="min-h-11 text-xs font-sans font-bold w-28 text-right rounded-lg tabular-nums"
                       placeholder="0"
                     />
                     <div className="flex items-center gap-1 shrink-0">
@@ -977,7 +977,7 @@ export function KalkulatorDinasTab({
                     </div>
 
                     <div className="flex items-center gap-1 shrink-0">
-                      <span className="font-mono font-bold text-[var(--ds-fg)] mr-1 tabular-nums">
+                      <span className="font-sans font-bold text-[var(--ds-fg)] mr-1 tabular-nums">
                         {formatRupiah(item.nominal)}
                       </span>
 
@@ -1085,7 +1085,7 @@ export function KalkulatorDinasTab({
                 <td className="border border-black p-1 text-center font-medium">
                   {item.isSpj !== false ? "Bisa SPJ" : "Non-SPJ"}
                 </td>
-                <td className="border border-black p-1 text-right font-mono">
+                <td className="border border-black p-1 text-right font-sans tabular-nums">
                   {formatRupiah(item.nominal)}
                 </td>
               </tr>
@@ -1094,7 +1094,7 @@ export function KalkulatorDinasTab({
               <td colSpan={5} className="border border-black p-1 text-right font-semibold">
                 SUBTOTAL BELANJA BISA SPJ:
               </td>
-              <td className="border border-black p-1 text-right font-mono font-semibold">
+              <td className="border border-black p-1 text-right font-sans tabular-nums font-semibold">
                 {formatRupiah(totalSpj)}
               </td>
             </tr>
@@ -1102,7 +1102,7 @@ export function KalkulatorDinasTab({
               <td colSpan={5} className="border border-black p-1 text-right font-semibold">
                 SUBTOTAL BELANJA NON-SPJ:
               </td>
-              <td className="border border-black p-1 text-right font-mono font-semibold">
+              <td className="border border-black p-1 text-right font-sans tabular-nums font-semibold">
                 {formatRupiah(totalNonSpj)}
               </td>
             </tr>
@@ -1110,7 +1110,7 @@ export function KalkulatorDinasTab({
               <td colSpan={5} className="border border-black p-1.5 text-right">
                 TOTAL PENGELUARAN KESELURUHAN:
               </td>
-              <td className="border border-black p-1.5 text-right font-mono">
+              <td className="border border-black p-1.5 text-right font-sans tabular-nums">
                 {formatRupiah(totalPengeluaran)}
               </td>
             </tr>

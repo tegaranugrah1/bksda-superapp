@@ -1,7 +1,7 @@
 "use client";
 
 import React from "react";
-import { Award, Calendar, FileCheck, Package } from "lucide-react";
+import { Award, Calendar, FileCheck, Package, ShieldCheck, LayoutGrid } from "lucide-react";
 
 interface PortalQuickStatsProps {
   rank?: string | null;
@@ -17,7 +17,27 @@ interface PortalQuickStatsProps {
   year?: number;
   onSelectTab?: (tab: "pinjaman" | "aset" | "surat_tugas" | "cuti") => void;
   isMmp?: boolean;
+  isSuperAdminMode?: boolean;
+  authorizedModuleCount?: number;
+  roleLabel?: string;
 }
+
+interface StatCardItem {
+  key: string;
+  tab?: "pinjaman" | "aset" | "surat_tugas" | "cuti";
+  icon: React.ComponentType<{ className?: string; "aria-hidden"?: boolean }>;
+  label: string;
+  value: string;
+  subtitle: string;
+  subtitleTone?: "default" | "accent" | "warning" | "info";
+}
+
+const SUBTITLE_TONE_CLASS: Record<NonNullable<StatCardItem["subtitleTone"]>, string> = {
+  default: "text-[var(--ds-fg-muted)]",
+  accent: "text-[var(--ds-accent-fg)]",
+  warning: "text-[var(--ds-status-warning-fg)]",
+  info: "text-[var(--ds-status-info-fg)]",
+};
 
 export function PortalQuickStats({
   rank,
@@ -28,6 +48,9 @@ export function PortalQuickStats({
   year,
   onSelectTab,
   isMmp = false,
+  isSuperAdminMode = false,
+  authorizedModuleCount = 0,
+  roleLabel = "Super Admin",
 }: PortalQuickStatsProps) {
   const trimmedRank = rank?.trim() || "";
   const rankMatch = trimmedRank.match(/^(.+?)\s*\(([^)]+)\)$/);
@@ -41,78 +64,138 @@ export function PortalQuickStats({
   const leaveSubtitle = leaveBalanceUnavailable || !leaveBalance
     ? "Saldo belum tersedia"
     : (leaveBalance.pending_cuti_tahunan ?? 0) > 0
-      ? `${leaveBalance.pending_cuti_tahunan} Hari Diajukan`
+      ? `${leaveBalance.pending_cuti_tahunan} hari diajukan`
       : "Siap diajukan";
 
-  const interactiveStats = [
-    ...(!isMmp ? [{
-      tab: "cuti" as const,
-      icon: Calendar,
-      iconBoxClass:
-        "bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border-[var(--ds-status-warning-border)]",
-      label: `Sisa cuti (${year || new Date().getFullYear()})`,
-      value: leaveBalance ? `${leaveBalance.sisa_cuti_tersedia} Hari Kerja` : "-",
-      subtitle: leaveSubtitle,
-      subtitleClass: leaveBalanceUnavailable || !leaveBalance ? "text-[var(--ds-fg-muted)]" : "text-[var(--ds-status-warning-fg)]",
-    }] : []),
-    {
-      tab: "surat_tugas" as const,
-      icon: FileCheck,
-      iconBoxClass:
-        "bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)] border-[var(--ds-status-info-border)]",
-      label: "Surat tugas",
-      value: `${activeSuratTugasCount} ST Aktif`,
-      subtitle: activeSuratTugasCount > 0 ? "Dalam penugasan" : "Tidak ada penugasan",
-      subtitleClass: "text-[var(--ds-status-info-fg)]",
-    },
-    {
-      tab: "aset" as const,
-      icon: Package,
-      iconBoxClass:
-        "bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border-[var(--ds-accent-soft-border)]",
-      label: "Aset saya",
-      value: `${myAssetsCount} Barang / Alat`,
-      subtitle: myAssetsCount > 0 ? "Dalam penguasaan" : "Tidak ada aset",
-      subtitleClass: "text-[var(--ds-accent-fg)]",
-    },
-  ];
+  const cards: StatCardItem[] = isSuperAdminMode
+    ? [
+        {
+          key: "access",
+          icon: ShieldCheck,
+          label: "Tingkat akses",
+          value: roleLabel,
+          subtitle: "Akses penuh sistem",
+          subtitleTone: "accent",
+        },
+        {
+          key: "modules",
+          icon: LayoutGrid,
+          label: "Modul sistem",
+          value: `${authorizedModuleCount} modul`,
+          subtitle: "Terotorisasi aktif",
+          subtitleTone: "default",
+        },
+        {
+          key: "surat_tugas",
+          tab: "surat_tugas",
+          icon: FileCheck,
+          label: "Surat tugas",
+          value: `${activeSuratTugasCount} ST aktif`,
+          subtitle: activeSuratTugasCount > 0 ? "Dalam penugasan" : "Tidak ada penugasan",
+          subtitleTone: activeSuratTugasCount > 0 ? "info" : "default",
+        },
+        {
+          key: "aset",
+          tab: "aset",
+          icon: Package,
+          label: "Aset saya",
+          value: `${myAssetsCount} barang`,
+          subtitle: myAssetsCount > 0 ? "Dalam penguasaan" : "Tidak ada aset",
+          subtitleTone: myAssetsCount > 0 ? "accent" : "default",
+        },
+      ]
+    : [
+        {
+          key: "rank",
+          icon: Award,
+          label: "Pangkat / Golongan",
+          value: rankValue,
+          subtitle: rankSubtitle,
+          subtitleTone: "default",
+        },
+        ...(!isMmp
+          ? [
+              {
+                key: "cuti",
+                tab: "cuti" as const,
+                icon: Calendar,
+                label: `Sisa cuti (${year || new Date().getFullYear()})`,
+                value: leaveBalance ? `${leaveBalance.sisa_cuti_tersedia} hari` : "-",
+                subtitle: leaveSubtitle,
+                subtitleTone: (leaveBalanceUnavailable || !leaveBalance ? "default" : "warning") as "default" | "warning",
+              },
+            ]
+          : []),
+        {
+          key: "surat_tugas",
+          tab: "surat_tugas",
+          icon: FileCheck,
+          label: "Surat tugas",
+          value: `${activeSuratTugasCount} ST aktif`,
+          subtitle: activeSuratTugasCount > 0 ? "Dalam penugasan" : "Tidak ada penugasan",
+          subtitleTone: activeSuratTugasCount > 0 ? "info" : "default",
+        },
+        {
+          key: "aset",
+          tab: "aset",
+          icon: Package,
+          label: "Aset saya",
+          value: `${myAssetsCount} barang`,
+          subtitle: myAssetsCount > 0 ? "Dalam penguasaan" : "Tidak ada aset",
+          subtitleTone: myAssetsCount > 0 ? "accent" : "default",
+        },
+      ];
 
   return (
-    <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-4 gap-4">
-      <div className="bg-[var(--ds-surface-muted)]/60 rounded-2xl border border-[var(--ds-border-subtle)] p-4 flex flex-col h-full">
-        <div className="flex items-center justify-between gap-2">
-          <p className="text-xs font-semibold text-[var(--ds-fg-muted)] whitespace-nowrap">Pangkat / Golongan</p>
-          <div className="p-1.5 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] shrink-0 border border-[var(--ds-border-subtle)]">
-            <Award aria-hidden="true" className="w-4 h-4" />
-          </div>
-        </div>
-        <p className="mt-2 text-sm font-bold text-[var(--ds-fg)] leading-snug tabular-nums break-words">
-          {rankValue}
-        </p>
-        <p className="mt-auto pt-1.5 text-xs text-[var(--ds-fg-muted)]">
-          {rankSubtitle}
-        </p>
-      </div>
+    <section aria-labelledby="portal-stats-heading">
+      <h2 id="portal-stats-heading" className="text-base font-semibold text-[var(--ds-fg)] mb-3">
+        {isSuperAdminMode ? "Ringkasan akses" : "Ringkasan pegawai"}
+      </h2>
 
-      {interactiveStats.map(({ tab, icon: Icon, iconBoxClass, label, value, subtitle, subtitleClass }) => (
-        <button
-          key={tab}
-          type="button"
-          onClick={() => onSelectTab?.(tab)}
-          className="text-left w-full h-full min-h-11 bg-[var(--ds-surface)] rounded-2xl border border-[var(--ds-border-subtle)] p-4 shadow-xs hover:border-[var(--ds-border-control)] hover:bg-[var(--ds-surface-muted)]/50 transition-colors flex flex-col cursor-pointer"
-        >
-          <div className="flex items-center justify-between gap-2 w-full">
-            <p className="text-xs font-semibold text-[var(--ds-fg-muted)]">
-              {label}
-            </p>
-            <div className={`p-1.5 rounded-lg shrink-0 border ${iconBoxClass}`}>
-              <Icon aria-hidden="true" className="w-4 h-4" />
+      <div className="portal-summary-grid">
+        {cards.map(({ key, tab, icon: Icon, label, value, subtitle, subtitleTone = "default" }) => {
+          const content = (
+            <>
+              <div className="flex items-center justify-between gap-1.5 w-full">
+                <span className="text-xs font-medium text-[var(--ds-fg-muted)] leading-tight">
+                  {label}
+                </span>
+                <span className="inline-flex h-7 w-7 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]">
+                  <Icon aria-hidden={true} className="w-3.5 h-3.5" />
+                </span>
+              </div>
+              <p className="mt-1.5 text-[20px] xl:text-[22px] font-semibold tracking-tight text-[var(--ds-fg)] leading-snug tabular-nums break-words">
+                {value}
+              </p>
+              <p className={`mt-auto pt-1 text-xs font-medium tabular-nums truncate ${SUBTITLE_TONE_CLASS[subtitleTone]}`}>
+                {subtitle}
+              </p>
+            </>
+          );
+
+          if (tab) {
+            return (
+              <button
+                key={key}
+                type="button"
+                onClick={() => onSelectTab?.(tab)}
+                className="text-left w-full h-full min-h-[98px] bg-[var(--ds-surface)] rounded-[var(--radius-lg)] border border-[var(--ds-border-subtle)] p-4 shadow-[var(--shadow-sm)] hover:border-[var(--ds-accent-fg)]/45 hover:bg-[var(--color-sidebar)] transition-colors duration-150 flex flex-col cursor-pointer"
+              >
+                {content}
+              </button>
+            );
+          }
+
+          return (
+            <div
+              key={key}
+              className="w-full h-full min-h-[98px] bg-[var(--ds-surface)] rounded-[var(--radius-lg)] border border-[var(--ds-border-subtle)] p-4 shadow-[var(--shadow-sm)] flex flex-col"
+            >
+              {content}
             </div>
-          </div>
-          <p className="mt-2 text-sm font-bold text-[var(--ds-fg)] leading-snug tabular-nums break-words">{value}</p>
-          <p className={`mt-auto pt-1.5 text-xs font-semibold tabular-nums ${subtitleClass}`}>{subtitle}</p>
-        </button>
-      ))}
-    </div>
+          );
+        })}
+      </div>
+    </section>
   );
 }

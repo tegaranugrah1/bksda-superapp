@@ -1,160 +1,337 @@
-# BKSDA Kaltim Superapp Mobile — Design Specification (DESIGN.md)
+# DESIGN.md — BKSDA Kaltim Design System
 
-## 🌲 Product Overview
-- **Application Name**: BKSDA Kaltim Superapp Mobile
-- **Organization**: Balai Konservasi Sumber Daya Alam Kalimantan Timur (Ministry of Environment and Forestry, Indonesia)
-- **Target Audience**: BKSDA Staff, Field Officers, Administrative Officers, and Leadership (Kepala Balai & Ka Sub Bag TU).
-- **Core Modules**:
-  1. **BMN (Barang Milik Negara)**: Asset Catalog, Vehicle Loan Requests, SPTJ & Power of Attorney Documents.
-  2. **Surat (Digital Letter Management)**: Surat Masuk Inbox, Real-Time 2-Up Disposition Sheets, Approval Flows.
-  3. **Inventory**: Consumable Stock Items, Transactions & Loan Records.
-  4. **Kepegawaian**: Employee Profile, SK History, & Module Access Permissions.
-  5. **DeReporting**: External & Public Field Reports.
+**Design language:** Soft Forest Workspace (Web) & Soft Forest Native UI (Mobile)  
+**Versi:** 1.0  
+**Status:** Baseline desain; penerapan per modul dilakukan hanya setelah instruksi eksplisit.  
+**Produk:** Portal Pegawai dan ekosistem modul Balai KSDA Kalimantan Timur — Kementerian Kehutanan Republik Indonesia.
 
----
+## 1. Tujuan dan aturan penggunaan dokumen
 
-## 🎨 Visual Design System & Aesthetics
+Dokumen ini adalah sumber acuan utama keputusan UI/UX untuk manusia dan AI coding agent. Gunakan bersama source code aktual, aturan proyek, dan pedoman identitas resmi instansi. Dokumen ini bukan perintah untuk langsung merombak seluruh aplikasi.
 
-### Theme: Modern Forest Emerald & Dark Glassmorphism
-A state-of-the-art dark theme inspired by lush forestry conservation, featuring glowing emerald accents, semi-transparent frosted glass surfaces, micro-animations, and clean Material You / Apple Human Interface geometry.
+- Sebelum mengubah kode, baca dokumen ini dan audit implementasi yang relevan.
+- Terapkan hanya scope yang diminta pengguna. Jangan otomatis meredesain modul lain atau versi perangkat lain.
+- Pertahankan hasil Portal Web yang telah disetujui; lakukan refinement terbatas jika ada masalah nyata.
+- Aturan global di bawah berlaku untuk desain baru; contoh layout, ukuran target, dan palet modul adalah baseline rancangan, bukan klaim bahwa semuanya sudah terimplementasi atau teruji.
+- Jika ditemukan konflik dengan kebutuhan fungsional, aksesibilitas, pedoman resmi, atau arsitektur existing, jelaskan konflik dan usulkan perubahan terkecil. Jangan diam-diam mengubah standar.
+- Jangan mengubah dokumen ini tanpa persetujuan pengguna atas perubahan keputusan desain.
 
-### 🎨 Color Palette
-- **Background Base**: `#061a12` (Deep Forest Dark)
-- **Background Secondary**: `#092318` (Dark Emerald Surface)
-- **Primary Accent**: `#10b981` (Electric Emerald)
-- **Secondary Accent**: `#059669` (Forest Emerald)
-- **Card Surface (Glassmorphism)**: `rgba(15, 41, 30, 0.75)` with `backdrop-filter: blur(16px)` and `border: 1px solid rgba(255, 255, 255, 0.1)`
-- **Text Primary**: `#ffffff` (Pure White)
-- **Text Secondary**: `#a7f3d0` (Soft Mint)
-- **Muted Text**: `rgba(167, 243, 208, 0.6)`
-- **Status Badges**:
-  - **Success / Available**: `#10b981` (Emerald Green)
-  - **Warning / Pending / Loaned**: `#f59e0b` (Warm Amber)
-  - **Urgent / High Priority**: `#ef4444` (Crimson Rose)
-  - **Information / Official**: `#3b82f6` (Ocean Blue)
+## 2. Filosofi desain
 
-### 🔤 Typography & Hierarchy
-- **Font Family**: Inter, Outfit, or Material You Sans-Serif
-- **Heading 1**: 28px, Bold, `#ffffff`, letter-spacing -0.5px
-- **Heading 2**: 20px, Semi-Bold, `#ffffff`
-- **Subtitle**: 16px, Medium, `#a7f3d0`
-- **Body Text**: 14px, Regular, `#ffffff`, line-height 1.5
-- **Caption / Badge**: 12px, Bold, Uppercase, letter-spacing +0.5px
+**Satu identitas institusi, satu design system, beberapa aksen modul.** Identitas pemerintah tetap jelas, dengan pengalaman penggunaan setara aplikasi modern yang matang.
 
-### 📐 Corner Radius & Component Elevation
-- **Cards & Modals**: `border-radius: 20px`
-- **Buttons & Input Fields**: `border-radius: 14px`
-- **Badges & Pills**: `border-radius: 9999px` (Full Pill)
-- **Glow Effects**: `box-shadow: 0 0 20px rgba(16, 185, 129, 0.25)`
+Desain harus soft, clean, profesional, tenang, natural, compact, accessible, dan production-ready. Web berorientasi workspace produktif; mobile berorientasi pengalaman native. Keduanya menggunakan fondasi yang sama tanpa harus memakai layout identik.
 
----
+Soft bukan berarti renggang; clean bukan berarti kosong. Utamakan hierarki informasi, keterbacaan, alignment, proporsi, efisiensi tugas dan konsistensi. Ruang kosong alami setelah konten selesai diperbolehkan; jangan menambahkan widget hanya untuk mengisi ruang.
 
-## 📱 Screen Architecture & Layouts
+### Larangan visual
 
-### Screen 0: Shared Web and Mobile Login
-- **Mode**: Operate. The user enters existing credentials; preserve login, validation, password visibility, web 2FA and password recovery behavior.
-- **Composition**: full-bleed Sangalaki photo from `/assets/images/background/sangalaki.png`, with a forest tint. Desktop web retains conservation copy at left and a glass login card at right. Narrow viewports use a single card; the native screen uses the same local photo asset.
-- **Glass card**: translucent fill, soft offset shadow and blur; retain the native card's green border. Web uses CSS backdrop blur, native uses Expo BlurView with the photo as BlurTargetView on Android. Light and dark surfaces keep form text readable.
-- **Identity**: one official Kemenhut logo inside the card, 48px image in a padded 66px frame. Rounded corners belong to the frame, never clip the image itself. The two identity lines are Kementerian Kehutanan / Balai KSDA Kalimantan Timur. Native institution subtitle uses 13/14px responsive type and stays within the ministry title's width.
-- **Theme**: native login shares ThemeContext with Portal; a 48px theme toggle keeps entered credentials intact. Web retains its existing theme toggle.
-- **Footer**: inside the card on both platforms: © {current year} Balai KSDA Kalimantan Timur, followed by Kementerian Kehutanan Republik Indonesia. No divider directly against the web submit button.
+- Glassmorphism, backdrop blur, kartu transparan, neumorphism, gradient dekoratif, neon.
+- Ilustrasi hutan, bentuk abstrak, hero pemasaran, ornamen tanpa fungsi.
+- Generic bento dashboard, card bertumpuk tanpa alasan, border berwarna pada semua card, shadow berlebihan.
+- Badge/pill yang tidak bermakna, warna pastel acak, uppercase berlebihan, ikon dekoratif berlebihan.
+- Statistik, progress bar, grafik, data pegawai, status, atau fitur fiktif.
+- Spacing berlebihan, teks penting terpotong, font terlalu kecil, scaling/zoom sebagai solusi layout.
 
-### Screen 1: Mobile Portal Hub (Home / Dashboard)
-- **Header**:
-  - Left: BKSDA Crest Logo with title "BKSDA Superapp".
-  - Right: User Profile Avatar with glowing border ring, greeting "Halo, Subagja", and Notification Bell with unread badge.
-- **Hero Stats Banner**:
-  - A gradient card (`#064e3b` to `#059669`) with 3 stat counters:
-    - **14** Disposisi Aktif
-    - **3** Peminjaman Aset
-    - **2** Laporan Masuk
-- **Module Navigation Grid (2x3 Layout)**:
-  - **Aset BMN**: Car/Truck icon, Emerald badge
-  - **Surat & Disposisi**: Mail/FileText icon, Cyan badge
-  - **Stok Inventaris**: Box/Package icon, Amber badge
-  - **Kepegawaian**: Users/UserCheck icon, Purple badge
-  - **DeReporting**: ShieldAlert icon, Rose badge
-  - **Portal Publik**: Globe/ExternalLink icon, Blue badge
-- **Recent Activity Stream**:
-  - Vertical list of frosted glass cards showing recent letters, loan statuses, and quick action buttons.
-- **Bottom Navigation**:
-  - Floating glassmorphism tab bar with 4 items: **Beranda**, **Aset BMN**, **Disposisi**, **Profil**.
+## 3. Global design tokens
 
-**Current mobile layout (18 November 2026):** The strong Forest Green color is limited to the app bar with official logo and controls. Below it, a soft dashboard sheet has rounded upper corners and contains the greeting/name/date, NIP/job profile card and working panels. Greeting text resolves to the normal text roles on this soft surface. The grouped summary is titled Ringkasan Pegawai and retains four cells, status colors and the previous type scale. Distinct spacing roles separate sections while equal module tiles stay close together. These local layout changes apply only to mobile; the web stays as committed in 22f96daa.
+Gunakan centralized theme/tokens sesuai framework existing. Nama CSS berikut adalah kontrak konseptual; petakan ke token aktual, jangan menduplikasi sistem tema.
 
-**Portal surface roles (mobile only):** Light canvas `#f1f6f0`, white cards, muted surface `#eaf1e8` and border `#d4e2d3`. Dark canvas `#101813`, cards `#1b2820`, raised/muted surface `#25362b` and border `#3b5242`. These named overrides live in `PORTAL_SURFACES` in PortalDashboardScreen, merged with the existing shared text/accent/status roles across Beranda, Tugas, Layanan and Profil. All four tabs share the same header, canvas, card surfaces and rounded content sheet in light and dark mode. Control borders are `#71836f` / `#849387`. The Forest Green app bar uses the same Kemenhut asset as login, with a 14px bold Kementerian Kehutanan title and 12px Balai KSDA Kalimantan Timur subtitle aligned at left. Theme and notification controls remain 48px at right; profile access is available from the NIP card and bottom navigation. The root backing matches the Forest Green header. A stationary, clipped `portal-body` View paints the rounded soft canvas outside the transparent ScrollView. On web it overlaps the header by 1px with compensating top padding to cover fractional seams without shifting the content; native keeps zero overlap. The same shell serves every portal tab; larger viewports retain centered content within that sheet. The inset NIP/job card matches the other card surfaces in each theme (white in light mode, `#1b2820` in dark mode); the decorative day/night icon is removed, leaving the single theme toggle next to notifications. Native status-bar text stays light above the green header while the portal screen is focused. The previous spacing rhythm and summary heading remain.
+```css
+:root {
+  --color-primary: #214F38;
+  --color-primary-hover: #193D2C;
+  --color-primary-dark: #183E2C;
+  --color-soft-sage: #DCE9DF;
+  --color-soft-accent: #E5EEE3;
+  --color-background: #F5F7F4;
+  --color-surface: #FFFFFF;
+  --color-sidebar: #FAFBF9;
+  --color-border: #E0E6DE;
+  --color-divider: #EDF0EB;
+  --color-text-primary: #202923;
+  --color-text-secondary: #68756C;
+  --color-text-muted: #849087;
+  --color-text-inverse: #FFFFFF;
+  --color-success: #287A50;
+  --color-success-bg: #E8F3EA;
+  --color-warning: #A46B19;
+  --color-warning-bg: #FCF4E3;
+  --color-error: #B83E49;
+  --color-error-bg: #FBEEEF;
+  --color-info: #315E9A;
+  --color-info-bg: #EDF3FB;
+  --radius-sm: 8px;
+  --radius-md: 10px;
+  --radius-lg: 12px;
+  --radius-xl: 16px;
+  --radius-2xl: 20px;
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 20px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --shadow-sm: 0 1px 2px rgba(32, 41, 35, 0.04);
+}
+```
 
+- Forest green untuk identitas global, aksi Portal dan akun; sage untuk welcome/header; putih solid untuk panel; off-white untuk background.
+- Border halus, shadow minimal. Gunakan warna status hanya untuk makna status, bukan identitas modul.
+- Token muted dan warning tidak otomatis memenuhi kontras pada semua permukaan. Validasi WCAG AA (4.5:1 teks normal, 3:1 teks besar; 3:1 untuk komponen visual relevan); gunakan varian lebih gelap bila diperlukan, tanpa mengganti identitas palet.
+- Pertahankan dark mode dan theme toggle existing. Buat pemetaan semantic token dark mode terpusat; palet dark spesifik belum dikunci. Jangan sekadar invert warna, dan jangan menggunakan warna light-mode secara paksa.
 
+## 4. Module accent system
 
-**Personal leave history (19 November 2026, web/mobile):** Use neutral card surfaces, plain tabular document numbers, quiet status labels and matching outlined document actions. Keep amber/red reserved for pending/rejected status and green BKSDA for the application CTA. Approval notes use a muted neutral surface. Web cards retain their responsive two-column layout with content-sized heights; mobile quota is one quiet grouped summary instead of a large green panel. Preserve the mobile date-row layout. Remove the presentation-only `SI:` prefix while retaining the actual official number, and omit the mobile scan-upload waiting helper. Availability, filtering, cancellation, printing and scan access retain their existing behavior.
+Palet berikut adalah usulan baseline yang telah dibahas untuk pengembangan lintas modul; Portal adalah baseline visual yang telah disetujui. Penerapan modul lain belum berarti telah disetujui per layar atau telah dikerjakan.
 
+| Modul | Karakter | Primary | Hover | Soft surface |
+|---|---|---|---|---|
+| Portal | Forest Green | `#214F38` | `#193D2C` | `#DCE9DF` |
+| Kepegawaian | Muted Professional Blue | `#3D6599` | `#304F78` | `#E8EEF7` |
+| BMN | Natural Emerald | `#36745B` | `#285842` | `#E5EEE7` |
+| Persuratan | Muted Teal | `#326F78` | `#285760` | `#E4EEF0` |
+| Keuangan | Warm Bronze | `#926B35` | `#73532A` | `#F3ECDF` |
+| Persediaan | Earth Olive | `#776747` | `#5F5239` | `#EFECE3` |
+| DeReporting | Muted Violet | `#725E91` | `#584771` | `#EEE9F4` |
+| CMS Portal | Slate Blue | `#536779` | `#414F5E` | `#E8EDF2` |
+| BKSDA Drive | Steel Blue | `#527A89` | `#40616D` | `#E7EFF2` |
 
-**Personal BMN counts (19 November 2026):** Mobile follows the web portal's separation: remove every active loan asset ID from `/me/assets` before calculating the permanent list/count. Normalize numeric/string asset IDs; the loan record ID is not the asset ID. Reuse this filtered list in dashboard, service entry, categories/search, profile and detail lists. Personal BMN lists use live data only: empty is zero, with no sample assets/loans or fallback to a stale dashboard summary. Returning a loan lets the latest API ownership list determine whether the asset becomes permanent again. Permanent asset grid cards show category and location values directly after cube/location icons, without visible Jenis/Lokasi labels; screen-reader descriptions retain those meanings.
+Kepegawaian: heading khusus `#263D59`, accent tambahan `#DFE8F4`.
 
+Arsitektur tema terdiri dari tiga lapisan: global foundation, module accent, semantic status. Gunakan token `--module-primary`, `--module-hover`, `--module-soft`, dan varian heading/focus jika diperlukan, terisolasi pada scope modul. Jangan mengganti `--color-primary` global secara tidak sengaja ketika berpindah modul.
 
-**Mobile service/profile spacing (19 November 2026):** Keep Tugas and the shared listStack rhythm unchanged. Layanan's main service stack uses the responsive x4 gap capped at 16px, while the helpdesk retains its more generous separation. Profile menus use x3 capped at 12px; separate the metrics from menus with x6 capped at 20px, and keep logout outside the menu group with a 24px top margin. Card dimensions, interior padding, shape, typography and colors stay unchanged.
+| Tetap global | Boleh mengikuti aksen modul |
+|---|---|
+| Background, surface, sidebar, border, divider | Ikon identitas modul, menu/tab aktif |
+| Tipografi, ukuran, spacing, radius, elevation | Primary action lokal, link, focus ring |
+| Branding resmi dan identitas akun | Header kontekstual, grafik non-semantic |
+| Success, warning, error, info | Indikator navigasi lokal |
 
+Jangan membedakan status hanya dengan warna. Grafik kategori gunakan label dan legenda; grafik kondisi aset mempertahankan semantic green/warning/red. Warna berbeda tidak berarti layout dan komponen berbeda total.
 
-**Personal SPT form (mobile, 19 November 2026):** The portal quick action opens a three-stage employee/details/success flow. Reuse the portal composition (Kemenhut identity, fixed colored app bar, rounded content body, restrained grouped cards), with Surat Tugas web roles: light accent #0369a1/on-solid white, dark accent #38bdf8/on-solid #0f172a, dark header #082f49; neutral canvas/card surfaces follow the web module. Global theme preference applies. Inputs and actions are at least 44–48px, fields have visible labels, and web focus/selection uses the module accent. Center the three step indicators in equal columns and connect their circles with a neutral track filled in module blue as progress advances. Group detail fields into task/location (with wording preview at its bottom), schedule, funding/approval, and attachments/notes. Preserve picker content through its closing animation and restore focus before hiding the originating screen. Task/funding options come from the same public settings as web, refreshed on each form visit while preserving an unfinished draft. Keep client preview and submitted wording identical, support configured patterns/per-person schedules/PM/PLH/section agreement, and use inline validation. Show task/leave conflicts in a separate warning card after scheduling, matching web warning roles in both themes; emphasize employee names and date ranges in bold, and underline the dates with amber. Calendar days and quick presets must respect the main period for personnel, with end dates bounded by the corresponding start; changing the main period keeps personnel schedules within it. The shared API remains authoritative for permissions and issuance.
+## 5. Tipografi global
 
-### Screen 2: BMN Asset Catalog & Loan Tracker
-- **Search & Filter Bar**:
-  - Glass search field: "Cari Nama Aset, NUP, atau Plat Nomor...".
-  - Horizontal pill tags: "Semua Aset", "Kendaraan", "Elektronik", "Dipinjam".
-- **Featured BMN Asset Card**:
-  - Toyota Hilux Double Cabin 4x4, Code `3.02.01.01.002`, NUP `00012`, Plat `KT 8192 BKS`.
-  - Status tag: "Dipinjam oleh Subagja (Ka Sub Bag TU)".
-  - Action buttons: "Lihat Surat Kuasa PDF", "Scan QR Aset", "Cetak SPTJ".
-- **Asset List View**:
-  - Glass cards with asset thumbnails, status tags ("Tersedia" green, "Dipinjam" amber), and chevron arrow.
-- **Floating Action Button (FAB)**:
-  - Glowing emerald (+) button at bottom right: "Ajukan Peminjaman Aset Baru".
+Font utama: **Plus Jakarta Sans**, fallback sans-serif sesuai proyek. Gunakan satu font pada web dan mobile. `font-sans` harus menunjuk font utama yang benar. Gunakan regular 400, medium 500, semibold 600; bold 700 hanya bila perlu.
 
-### Screen 3: Modul Surat Masuk (2 Halaman Utama: Input & Daftar)
-- **Halaman 3A: Form Input Surat Masuk & Cetak Lembar Disposisi**:
-  - Top Bar: Title "Input Surat Masuk", Auto-increment Agenda No `1016`.
-  - Field Input Utama: No. Surat (`SURAT/BKSDA/2026/1016`), Tanggal Surat, Tanggal Terima Agenda, Asal Surat (`Apekli`), Lampiran (`3 Set`), Isi Ringkas / Perihal.
-  - Pengelolaan 9-10 Daftar Diteruskan Kepada Yth:
-    - 1. Ka Sub Bag TU
-    - 2. Urusan Umum dan Perlengkapan
-    - 3. Urusan Kepegawaian
-    - 4. Urusan Program
-    - 5. Urusan Keuangan
-    - 6. Urusan Data Evlap dan Humas
-    - 7. Urusan Teknis
-    - 8. Urusan Perlindungan
-    - 9. PPK FOLU NC 2030
-    - **+ Tambah Baris ke-10 (Kustom / Item Baru)**
-  - Catatan Disposisi text box & Sifat Surat (Biasa, Penting, Sangat Penting, Rahasia, Segera, Kilat).
-  - Canvas Pratinjau Real-Time Lembar Disposisi Official BKSDA Kaltim (Latar Putih, Font Agency FB & Arial Nova Cond, Border Hitam Presisi).
-  - Pilihan Posisi Cetak: `Cetak 1-Up (Kiri/Kanan)` atau `Cetak 2-Up (Side-by-Side 330mm)`.
-  - Tombol Utama: "Cetak Lembar Disposisi" (Glowing Emerald) dan "Simpan Data Surat".
-- **Halaman 3B: Daftar & Riwayat Surat Masuk**:
-  - Search field: "Cari No. Agenda, No. Surat, Perihal, atau Asal Surat...".
-  - Filter pills: "Semua Surat", "Sangat Penting", "Penting", "Biasa".
-  - List Riwayat Surat Masuk (Sorted Agenda Descending: `1015`, `1014`, `1013`).
-  - Card detail: Agenda `1015` | Date `25/07/26` | No. Surat `SURAT/BKSDA/2026` | Asal `Apekli` | Perihal "Permohonan Pengadaan Obat-Obatan Translokasi Badak Sumatera".
-  - Tombol Aksi Cepat: "Cetak Ulang Disposisi" (Outline Emerald button) & "Edit Data Surat".
+| Elemen | Web | Mobile |
+|---|---|---|
+| Welcome heading | 26–32px / 600 | 22–24px / 600 |
+| Page title | 24–28px / 600 | 24px / 600 |
+| Section title | 16–18px / 600 | 16px / 600 |
+| Card title | 14–16px / 500–600 | 14–16px / 500–600 |
+| Body | 14px / 400 | 14px / 400 |
+| Supporting text | 12–13px | 12–13px |
+| Metric | 20–26px / 600 | 24–26px / 600 |
+| Button | 13–14px / 500 | 13–14px / 500 |
+| Navigation | 13–14px | 11–12px bottom label |
 
-### Screen 4: Employee Profile & Module Access Control
-- **User Profile Header**:
-  - Avatar, Name: "Drs. Ahmad Subagja, M.Si.", NIP: "19850412 201012 1 002", Position: "Kepala Sub Bagian TU".
-- **Module Permissions Card**:
-  - Active module toggles with green status dots (Core, BMN, Inventory, DeReporting, Surat).
-- **Settings List**:
-  - Security, Power of Attorney History, Notification Settings, SIMONDOK Guide, and Red Logout Button.
+Gunakan sentence case. Nama lengkap dan jabatan boleh wrap alami. Jangan mengecilkan font atau menghapus gelar untuk memaksakan satu baris. Identitas utama dan nomor dokumen penting tidak boleh terpotong tanpa akses jelas ke nilai lengkap.
 
----
+**Monospace hanya untuk konten teknis:** source code, JSON, terminal, log, debugging. NIP, username, email, nomor ST/SPPD/DIPA, kode barang, NUP, telepon, tanggal, nilai keuangan, statistik dan identifier administratif menggunakan Plus Jakarta Sans. Gunakan `font-variant-numeric: tabular-nums` / `tabular-nums` pada angka dan identifier yang relevan jika font mendukungnya. Jangan mengubah nilai asli atau mengonversi identifier menjadi angka yang menghilangkan nol awal.
 
-## 🚀 Design Principles
-1. **Zero Placeholder Rule**: Use real BKSDA data (NIP, Plat Kendaraan, No Agenda, Surat BKSDA).
-2. **High Contrast & Readability**: White text on dark glass cards ensures 100% legibility in field operations.
-3. **Smooth Micro-Animations**: Subtle hover/press scale effects on cards and floating navigation.
+## 6. Komponen bersama
 
+| Komponen | Web | Mobile |
+|---|---|---|
+| Page padding | 20–24px | 16px |
+| Section gap | 20–24px | 20–24px |
+| Card gap | 12–16px | 12px |
+| Card padding | 12–24px sesuai fungsi | 12–16px |
+| Card radius | 12–16px | 16–18px |
+| Button/input radius | 10px | 12px |
+| Icon container radius | 10–12px | 10–14px |
+| Button height | 36–44px sesuai konteks | target sentuh ≥44px |
+| Sidebar row | 40–44px | — |
 
-**Employee profile in the mobile portal (19 November 2026):** Preserve the portal header, forest/mint accents, card surfaces and established spacing. Show the linked employee identity and photo; use real account/empty states when no employee, contact value or leave balance is available. Contact fields are grouped in one card, with a visible edit action; the avatar camera opens a confirmed upload preview. Employment details are read-only current data, and history actions open the existing personal lists. Contact/photo/password forms share a themed, scrollable sheet with 44px icon controls and 48px fields/actions. A changed email requires current-password confirmation, and successful password reset requires signing in again. Do not invent HR history, helpdesk contacts, leave balances or personal activity to fill empty states.
+- Gunakan Lucide atau icon family existing yang kompatibel, konsisten, umumnya 18–20px; stroke sekitar 1.75–2px. Jangan tambah dependency tanpa kebutuhan.
+- Primary action solid; secondary action putih/netral dengan border halus jika perlu. Destructive action menggunakan semantic error dan konfirmasi yang sesuai; letakkan hapus yang jarang dipakai di overflow menu bila tetap mudah ditemukan dan sesuai flow existing.
+- Card berdasarkan isi, bukan fixed height yang menyebabkan clipping. Gunakan grouped lists/divider untuk menu, kontak, pengaturan, referensi dan data sejenis.
+- Table: header jelas, baris compact, alignment angka konsisten, status terbaca, aksi tidak berlebihan. Pada viewport sempit, tabel boleh memiliki horizontal scroll lokal jika memang diperlukan; bukan overflow seluruh halaman.
+- Form/dialog: label jelas, validation existing, focus management, keyboard access, error message dekat field. Pertahankan loading, empty, error, disabled, success state.
+- Badge hanya untuk status atau count bermakna. Progress bar hanya untuk ukuran kuantitatif yang valid, bukan label format dokumen.
 
+## 7. Branding dan header
 
-**Mobile portal refactor, 19 November 2026:** Preserve the approved header, surfaces, colors, card shapes and spacing. `createPortalStyles` is extracted verbatim into `portalStyles.ts`; refactoring must not become a redesign. Use truthful unavailable states for missing balances. Security/setup and notifications reuse the themed sheet. Public availability warnings retain the existing card style while omitting stored private schedule details. Runtime/visual regression of the implementation remains pending; see `docs/mobile-portal-refactor.md`.
+Gunakan **Subtle Institutional Branding (alternatif B)**. Gunakan aset logo asli existing; jangan menggambar ulang, recolor, atau mengambil logo acak dari internet. Ikuti pedoman resmi jika tersedia. Warna UI tidak harus identik dengan warna logo.
 
-**Mobile unified Portal color policy (21 November 2026):** All mobile modules (BMN, Kepegawaian, and future modules) standardize on the Mobile Portal Forest Green palette rather than per-module web accents: app bar/backing `#1e5433`; light canvas `#f1f6f0`, white cards, muted `#eaf1e8`, border `#d4e2d3`, control border `#71836f`, accent `#1e5433` (hover `#164227`, on-solid `#ffffff`, soft `#edf3ee`, soft-border `#dce8dd`); dark canvas `#101813`, cards `#1b2820`, raised/muted `#25362b`, border `#3b5242`, control border `#849387`, accent `#86efac` (hover `#bbf7d0`, on-solid `#0f172a`, soft `#0d281a`, soft-border `#24583a`). Semantic status colors remain universal by meaning. Rollout starts with BMN Mobile, adopting Kepegawaian Mobile's curved shell, floating 5-slot bottom nav (`Beranda`, `Aset`, center `[+]` direct to `BmnLoanCreate`, `Pinjaman`, `Lainnya`), card-tab filters, and `open`/`tab` transitions; Kepegawaian Mobile and other mobile modules will migrate in a follow-up step.
+- Login/splash: logo resmi dan nama instansi jelas; ukuran sekitar 64–80px sebagai target visual, tunduk pedoman resmi.
+- Portal Web: header putih solid, border bawah halus, logo kementerian 32–40px, nama BKSDA Kaltim dan label Portal Pegawai · Kementerian Kehutanan. Jika logo BKSDA wajib atau sudah menjadi branding yang disetujui, pertahankan dua logo dalam satu cluster ringkas, seperti hasil Portal Web terakhir.
+- Beranda Portal Mobile: logo kecil 32–36px, BKSDA Kaltim / Portal Pegawai, theme toggle dan notifikasi; nama pegawai menjadi fokus utama. Header sage solid.
+- Profil: logo resmi di bagian identitas organisasi, bersama nama Kementerian Kehutanan dan Balai KSDA Kalimantan Timur.
+- Halaman tugas/layanan: contextual page title, tidak perlu mengulang banner/logo institusi besar.
+- Modul: gunakan nama dan ikon modul, label BKSDA Kaltim, module switcher dan theme toggle existing. Tidak wajib mengulang logo pada setiap halaman modul. Untuk landing mobile modul Kepegawaian, contoh terakhir menggunakan logo kecil; keputusan penerapan dapat mengikuti konsistensi shell dan kebutuhan branding, tanpa banner besar.
+- Header web mempertahankan avatar, identitas akun, notifikasi/unread count dan menu akun existing. Header modul tidak perlu menjadi card putih besar terpisah jika dapat terintegrasi dengan workspace.
+
+## 8. Web — Soft Forest Workspace
+
+### Application shell
+
+Portal desktop mempertahankan tiga area: sidebar kiri, workspace fleksibel, panel referensi kanan; header global di atas dan footer di bawah. Modul operasional boleh memakai sidebar + workspace lebar tanpa panel kanan jika tidak dibutuhkan.
+
+| Area | Target |
+|---|---|
+| Header | 64px (hingga 72px bila perlu) |
+| Sidebar desktop besar | 288px |
+| Sidebar desktop standar | 280px |
+| Sidebar laptop terbatas | 240–256px |
+| Panel kanan | 280–300px; 288px cocok untuk desktop besar |
+| Workspace | Fluid, min-width: 0 |
+| Wrapper | Max-width sekitar 1600px sebagai baseline; evaluasi ruang aktual |
+| Column gap | 20–24px |
+
+Jangan mengorbankan grid desktop empat kolom hanya demi sidebar lebih lebar. Gunakan ruang aktual kontainer; jika sempit, panel kanan dapat turun ke bawah sebelum memaksakan card sempit. Sidebar tablet dapat collapse/drawer sesuai arsitektur existing.
+
+### Sidebar dan akun
+
+Compact account summary soft accent: avatar 40–44px, nama lengkap 14px semibold, jabatan 12–13px, status akun, tombol Profil Saya. Padding 12–16px, gap 10–12px. Horizontal identity layout dengan `min-width:0` pada text wrapper, `flex-shrink:0` pada avatar; nama dan jabatan wrap alami tanpa ellipsis/line-clamp. Untuk nama sangat panjang card bertambah tinggi secara natural.
+
+Menu Portal existing: Dashboard Utama, Pinjaman Aktif, Aset Saya, Surat Tugas & Laporan, Pengajuan Cuti, Visum SPD, Kalkulator Dinas. Pertahankan dynamic counter, active state soft sage, Buat Laporan beserta submenu. Sidebar harus mudah dijangkau saat scroll; jangan menempatkan Buat Laporan di akhir dokumen yang jauh dari viewport.
+
+Klik akun atau Profil Saya membuka halaman profil pada workspace yang sama; akun header juga menuju profil yang sama. Jangan membuka tab baru. Informasi lengkap dan edit profil tidak perlu memenuhi sidebar secara permanen.
+
+### Dashboard Portal Pegawai
+
+- Heading Dashboard dan tanggal dinamis dalam satu baris jika cukup ruang.
+- Conditional email verification/Gmail alert compact (target 64–80px), pertahankan semua aksi existing.
+- Welcome sage solid, target 140–160px jika konten memungkinkan, sapaan/nama, deskripsi, Kalkulator Dinas dan Buat Visum SPD.
+- Empat summary: Pangkat/Golongan, Sisa cuti, Surat tugas, Aset saya; satu baris desktop jika cukup ruang.
+- Module launcher menggunakan daftar aktual yang terotorisasi. Contoh screenshot pegawai terakhir memiliki 4 modul, tetapi jangan hardcode jumlah maupun daftar.
+- Panel kanan: Referensi Kedinasan (DIPA dan BMN dalam grouped white surface), Panduan Laporan ST soft accent, Pusat Bantuan Subbag TU white surface. Pertahankan konten, kontak dan ketentuan existing.
+
+### Dashboard Super Admin
+
+Shell sama, tetapi ringkasan sesuai role dan ketersediaan data. Tingkat akses, jumlah modul terotorisasi, surat tugas dan aset jika relevan. Jangan memprioritaskan pangkat/saldo cuti yang tidak berlaku atau menambah analitik fiktif. Delapan modul pada screenshot admin adalah contoh kondisi data, bukan permission hardcode.
+
+### Desktop grid dan density
+
+Gunakan container width aktual (container queries atau pendekatan setara), bukan viewport breakpoint saja. Target:
+
+| Lebar workspace | Summary | Module launcher |
+|---|---|---|
+| ≥760px | 4 kolom | 4 kolom |
+| 570–759px | 2 kolom | 3 kolom |
+| 400–569px | 2 kolom | 2 kolom |
+| <400px | 1–2 sesuai keterbacaan | 1–2 sesuai keterbacaan |
+
+Threshold adalah titik awal; validasi terhadap label panjang, padding, panel dan lebar aktual. Summary card target 96–112px, module card 90–110px; ukuran mengikuti isi. Admin 8 modul menjadi 4×2, pegawai 4 modul menjadi 4×1 pada desktop memadai. Jangan meniru preview chat dua kolom sebagai layout desktop.
+
+### Profil Saya (web)
+
+Workspace tersendiri dengan header/sidebar tetap. Identity section sage: foto/avatar, nama, NIP/username, jabatan/role, status, ubah foto, logo dan identitas organisasi. Informasi akun grouped white surface (nama, NIP/username, jabatan, unit kerja, email, telepon/WhatsApp dan field existing), edit profil. Keamanan akun: kata sandi, verifikasi email, Gmail, perbarui data dan logout sesuai fungsi yang tersedia. Gunakan grid informasi yang terbaca; jangan membentangkan konten secara tidak perlu atau menambah fitur fiktif.
+
+## 9. Viewport dan scroll management
+
+- Dashboard pendek tidak boleh memiliki vertical scroll tambahan hanya karena layout shell; halaman panjang harus tetap dapat di-scroll.
+- Header tidak menutupi heading, alert atau profil sidebar; footer di bawah viewport jika konten pendek, tidak menutupi konten panjang.
+- Audit `html`, `body`, root, wrapper, `min-height:100vh`, `h-screen`, `min-h-screen`, padding, margin, box sizing, sticky offset, flex/grid min-height dan nested scroll.
+- Hindari tinggi 100vh pada body area lalu menambahkan header/footer lagi.
+- Pilih satu strategi scroll utama sesuai arsitektur. Contoh document-flow shell (bukan patch universal):
+
+```css
+.portal-shell {
+  min-height: 100dvh;
+  display: grid;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+}
+.portal-body { min-width: 0; min-height: 0; }
+.portal-sidebar { align-self: start; }
+```
+
+Jika sticky sidebar digunakan, ukur tinggi header aktual dan ruang footer, tentukan offset dan max-height yang benar. Bila konten sidebar lebih tinggi, scroll lokal terkontrol. Jika app shell fixed-height dipilih, workspace harus memiliki overflow-y auto dan min-height:0; jangan membuat dua scroll utama bersaing. Jangan sembunyikan scrollbar/overflow untuk menutupi bug. Atur route scroll restoration supaya halaman baru tidak mulai tertutup header; back navigation dapat memulihkan posisi jika sesuai flow.
+
+Ukur `clientHeight`, `scrollHeight`, bounding rect dan computed style sebelum menyimpulkan root cause. Target konten utama terlihat pada 1920×1080 dan 1440×900 di zoom 100% bila konten aktual memungkinkan. Pada layar kecil, scroll alami lebih baik daripada clipping, font terlalu kecil atau konten tersembunyi.
+
+## 10. Mobile — Soft Forest Native UI
+
+Header solid soft surface, tanpa gradient/blur, tanpa blok gelap besar yang ditimpa rounded container. Gunakan header berdasarkan konteks:
+
+| Halaman | Header |
+|---|---|
+| Beranda Portal | Branding ringkas, tanggal, sapaan, nama/jabatan, NIP/account summary |
+| Surat Tugas | Judul, deskripsi, ringkasan/filter status bila berguna |
+| Layanan ASN | Judul, deskripsi, ringkasan layanan compact bila berguna |
+| Profil | Judul, identitas pegawai dan organisasi |
+| Modul operasional | Nama modul, switcher, theme toggle, judul halaman, aksi/search/filter yang relevan |
+
+Bottom navigation Portal: Beranda, Tugas, central quick action, Layanan, Profil. Kepegawaian: Beranda, Pegawai, central quick action, Tugas, Cuti. BMN: Beranda, Aset, central quick action, Pinjaman, Lainnya. Pertahankan route/aksi existing. Floating solid white, radius wajar, shadow ringan, active icon/label jelas dengan aksen terkait. Touch target minimal 44px. Safe area dan bottom content padding mengikuti tinggi aktual navbar; konten terakhir tidak boleh tertutup.
+
+Summary grid umumnya dua kolom pada mobile, adaptif untuk 320px dan nama panjang. Jangan mengandalkan ellipsis untuk judul, status atau informasi penting. Scroll mobile normal dan diharapkan; tidak perlu memaksa seluruh dashboard masuk satu layar.
+
+### Portal mobile — baseline rancangan
+
+Beranda: header personal sage, ringkasan pegawai, shortcut modul terotorisasi, tugas dinas berjalan, pinjaman aktif; status terlambat ditampilkan sebagai peringatan lokal bukan seluruh card merah. Super Admin: akses modul dan informasi sesuai role.
+
+Surat Tugas: judul/status/tanggal/lokasi/sumber dana/nomor surat/SPPD dan aksi existing. Filter Semua/Pengajuan/Berjalan/Selesai mengikuti status aktual. Judul tugas lebih dominan daripada nomor surat; daftar structured cards atau rows.
+
+Layanan ASN: grouped services untuk aset, pinjaman, riwayat cuti, kalkulator dinas, kontak TU; jangan membuat layanan baru hanya untuk visual.
+
+Profil: identitas personal dan organisasi, foto, NIP/jabatan, statistik relevan, kontak, grouped settings kepegawaian dan keamanan, logout. Pertahankan edit foto/profil, kata sandi, refresh data dan semua fungsi existing.
+
+## 11. Pedoman modul prioritas (rancangan, belum instruksi implementasi)
+
+### Kepegawaian
+
+Muted blue. Desktop: komposisi personil (PNS/PPPK/MMP), ringkasan surat tugas/cuti/surat masuk/keaktifan, sebaran satker dan aktivitas aktual sesuai fungsi existing. Mobile: header soft blue, Daftar Pegawai, Buat Surat Tugas, refresh; empat summary Total personil, Surat tugas aktif, Review cuti, Keaktifan; aktivitas terkini dan sebaran personil. Empty state compact; nama wilayah wrap, grafik proporsional, filter satker tetap berfungsi. Jangan menyamakan definisi statistik web dan mobile tanpa memeriksa business logic.
+
+### BMN
+
+Natural emerald. Desktop: total aset, nilai perolehan, sedang dipinjam, rusak berat, kondisi aset, peringatan peminjaman, distribusi jenis, lokasi, aktivitas dan akses cepat existing. Gunakan tinggi panel berdasarkan konten; panel peringatan yang pendek tidak harus dipaksa setinggi panel distribusi panjang. Gunakan semantic status untuk kondisi aset dan overdue.
+
+Mobile peminjaman: Compact Functional Header, nama modul + BKSDA Kaltim, Peminjaman BMN, total aktual, aksi Pinjam, search dan refresh, filter Semua/Dipinjam/Terlambat/Dikembalikan. Card aset menampilkan kode/NUP/model/lokasi/peminjam/tanggal/keperluan/status sesuai data. Aksi hapus dapat dipindahkan ke overflow menu dengan permission dan konfirmasi existing tetap utuh.
+
+### Persuratan
+
+Muted teal. Desktop: ringkasan existing, shortcut, tabel surat masuk/keluar terbaru. Lima shortcut bisa lima kolom bila cukup lebar, atau grid adaptif yang tidak meninggalkan card yatim tanpa alasan. Jangan gunakan progress bar untuk `2-Up Letter` (format cetak); indikator 100% harus memiliki dasar perhitungan yang jelas. Pertahankan semua fitur tata naskah, agenda, disposisi, laporan dan template.
+
+### Modul lain
+
+Keuangan, Persediaan, DeReporting, CMS Portal, BKSDA Drive menggunakan foundation dan accent yang telah diusulkan. Audit kebutuhan aktual sebelum membuat layout. Jangan mengarang dashboard atau fitur berdasarkan nama modul.
+
+## 12. Aksesibilitas dan interaksi
+
+- WCAG AA sebagai target; verifikasi kontras actual state pada light/dark, termasuk hover, focus, disabled dan semantic text.
+- Keyboard navigation, focus visible, accessible name untuk icon-only buttons, label input dan tooltip sesuai kebutuhan.
+- Status tidak hanya warna; gunakan teks atau ikon bermakna.
+- Gunakan wrapping untuk nama, gelar, jabatan, unit kerja dan nomor dokumen panjang; pertahankan data lengkap.
+- Transisi 120–180ms bila bermanfaat; hormati prefers-reduced-motion.
+- Pertahankan native scrolling, safe area, zoom browser dan pembesaran teks. Hindari layout shift dan overlay yang menutup konten.
+
+## 13. Batas implementasi untuk AI coding agent
+
+Wajib pertahankan backend, database schema, API contract, auth/authz, permission, role, route, business logic, data binding, perhitungan, validasi, notifikasi, Gmail, verifikasi email, profil, upload foto, password, logout, module switcher, theme toggle, menu/submenu, laporan dan seluruh aksi existing.
+
+Jangan hardcode nama, NIP, nomor surat, statistik, daftar modul, status atau tanggal dari screenshot. Jangan mengganti role-based authorization dengan filter UI semata. Jangan menambah dependency/framework baru tanpa alasan. Jangan rewrite proyek untuk perubahan visual. Jangan mengubah definisi statistik atau isi ketentuan kedinasan demi layout. Jika fitur baru diperlukan untuk memenuhi rancangan, laporkan sebagai proposal terpisah, bukan implementasi diam-diam.
+
+Urutan kerja setiap tugas: audit source aktual → identifikasi scope dan risiko shared components → gunakan token existing → implementasi perubahan terkecil yang reusable → verifikasi visual dan fungsi → laporkan hasil. Jangan menjalankan redesign seluruh ekosistem hanya karena dokumen ini tersedia.
+
+## 14. Pengujian dan acceptance criteria
+
+Web pada zoom 100%: 1920×1080, 1440×900, 1366×768, 1280×800, 1024×768, 768px. Mobile: 320, 360, 375, 390, 414, 430px. Uji viewport aktual dan kondisi nama panjang, data banyak, data kosong, alert aktif/nonaktif, role Pegawai/Super Admin, light/dark, keyboard, navigasi, scroll dan permission.
+
+Checklist penerimaan per perubahan:
+
+- [ ] Token global dan aksen modul tepat, tidak bocor ke modul lain.
+- [ ] Logo resmi dan branding proporsional.
+- [ ] Plus Jakarta Sans konsisten; monospace hanya teknis.
+- [ ] Tidak ada glassmorphism, gradient dekoratif, card/badge yang tidak diperlukan.
+- [ ] Nama/jabatan dan konten penting terbaca; tidak ada clipping/overflow halaman.
+- [ ] Grid desktop compact sesuai lebar aktual; modul utama mudah dijangkau.
+- [ ] Sidebar, Profil Saya dan Buat Laporan dapat diakses.
+- [ ] Dashboard pendek tidak memiliki scroll semu; halaman panjang tetap dapat diakses.
+- [ ] Header/footer/navbar tidak menutupi konten.
+- [ ] Aksesibilitas, responsive, light/dark dan seluruh fungsi existing tetap bekerja.
+- [ ] Build, lint dan test relevan dijalankan jika tersedia; hasil aktual dilaporkan.
+
+Gunakan screenshot browser/Playwright jika tersedia, bandingkan sebelum dan sesudah. Untuk bug layout laporkan root cause terukur, bukan dugaan saja. Jangan mengklaim test berhasil jika belum dijalankan. Laporkan file yang berubah, komponen/token, hasil testing, dan keterbatasan tersisa.
+
+## 15. Status dan urutan pengembangan
+
+Portal Web: baseline visual Soft Forest Workspace telah diterima; refinement grid, scroll, lebar sidebar dan tipografi sudah dibahas. Status kode dan hasil build/test harus diverifikasi dari proyek, bukan diasumsikan dari screenshot.
+
+Portal Mobile: rancangan visual telah dibahas, implementasi harus diminta secara terpisah. Modul Kepegawaian, BMN, Persuratan dan modul lain: prinsip dan palet telah dirumuskan; jangan menganggap semua layar final atau sudah diterapkan. Contoh Kepegawaian Mobile adalah rancangan, bukan tugas implementasi aktif.
+
+Urutan yang disarankan: stabilisasi Portal Web → Portal Mobile → modul sesuai prioritas pengguna. Setiap perubahan berikutnya mewarisi design system ini, bukan memilih palet dan gaya baru dari nol.
+
+**Final principle:** Institutional identity, modern product experience, soft solid surfaces, functional hierarchy, compact information density, and visual restraint.

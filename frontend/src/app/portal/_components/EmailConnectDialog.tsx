@@ -28,6 +28,9 @@ interface EmailConnectDialogProps {
   isVerified?: boolean;
   initialCooldown?: number;
   onSuccess?: () => void;
+  open?: boolean;
+  onOpenChange?: (open: boolean) => void;
+  showBanner?: boolean;
 }
 
 export function EmailConnectDialog({
@@ -35,8 +38,13 @@ export function EmailConnectDialog({
   isVerified = false,
   initialCooldown = 0,
   onSuccess,
+  open: controlledOpen,
+  onOpenChange,
+  showBanner = true,
 }: EmailConnectDialogProps) {
-  const [open, setOpen] = useState(false);
+  const [internalOpen, setInternalOpen] = useState(false);
+  const open = controlledOpen ?? internalOpen;
+  const setOpen = onOpenChange ?? setInternalOpen;
   const [newEmail, setNewEmail] = useState("");
   const [currentPassword, setCurrentPassword] = useState("");
   const [loading, setLoading] = useState(false);
@@ -163,45 +171,47 @@ export function EmailConnectDialog({
 
   return (
     <>
-      {needsVerification && (
-        <div className="w-full rounded-2xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-4 shadow-xs">
-          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-            <div className="flex items-start gap-3">
-              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-[var(--ds-surface)] border border-[var(--ds-status-warning-border)] text-[var(--ds-status-warning-fg)]">
+      {showBanner && needsVerification && (
+        <div className="w-full rounded-[var(--radius-lg)] border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] px-4 py-3 shadow-[var(--shadow-sm)]">
+          <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-[var(--radius-sm)] bg-[var(--ds-surface)] border border-[var(--ds-status-warning-border)] text-[var(--color-warning)]">
                 <AlertTriangle aria-hidden="true" className="h-4 w-4" />
               </div>
-              <div>
-                <p className="text-xs font-bold text-[var(--ds-status-warning-fg)]">
+              <div className="min-w-0">
+                <p className="text-[13px] font-semibold text-[var(--ds-status-warning-fg)] leading-snug">
                   {isLocalEmail
-                    ? "Hubungkan Akun Gmail Pribadi Anda"
-                    : "Email Anda Belum Terverifikasi"}
+                    ? "Hubungkan akun Gmail pribadi"
+                    : "Email Anda belum terverifikasi"}
                 </p>
-                <p className="text-xs text-[var(--ds-status-warning-fg)] mt-1 max-w-xl leading-normal">
+                <p className="text-xs text-[var(--ds-status-warning-fg)] mt-0.5 leading-snug">
                   {isLocalEmail
-                    ? "Akun Anda saat ini menggunakan email placeholder sistem. Hubungkan Gmail Anda untuk menerima notifikasi persetujuan cuti, surat tugas, dan pemulihan kata sandi mandiri."
-                    : `Tautan verifikasi telah dikirim ke ${currentEmail}. Segera periksa kotak masuk Gmail Anda agar fitur notifikasi aktif.`}
+                    ? "Aktifkan notifikasi kedinasan dan pemulihan kata sandi mandiri dengan menautkan Gmail aktif."
+                    : `Tautan verifikasi telah dikirim ke ${currentEmail}. Periksa kotak masuk Anda agar notifikasi aktif.`}
                 </p>
               </div>
             </div>
 
             {isLocalEmail ? (
               <Button
+                type="button"
                 onClick={() => {
                   setShowChangeForm(true);
                   setOpen(true);
                 }}
-                className="min-h-11 px-3 shrink-0 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
+                className="h-9 min-h-9 px-3.5 shrink-0 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-[13px] font-semibold rounded-[var(--radius-md)] shadow-[var(--shadow-sm)] cursor-pointer"
               >
-                <Mail aria-hidden="true" className="w-4 h-4 mr-2" />
+                <Mail aria-hidden="true" className="w-4 h-4 mr-1.5" />
                 Hubungkan Gmail
               </Button>
             ) : cooldown > 0 ? (
               <div className="flex items-center gap-2 shrink-0">
                 <Button
+                  type="button"
                   disabled
-                  className="min-h-11 px-3 bg-[var(--ds-surface)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)] text-xs font-semibold rounded-lg shadow-xs cursor-not-allowed tabular-nums"
+                  className="h-9 min-h-9 px-3 bg-[var(--ds-surface)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)] text-xs font-semibold rounded-[var(--radius-md)] shadow-[var(--shadow-sm)] cursor-not-allowed tabular-nums"
                 >
-                  <RefreshCw aria-hidden="true" className="w-4 h-4 mr-2" />
+                  <RefreshCw aria-hidden="true" className="w-3.5 h-3.5 mr-1.5" />
                   Tunggu ({cooldown}s)
                 </Button>
                 <Button
@@ -211,21 +221,22 @@ export function EmailConnectDialog({
                     setShowChangeForm(true);
                     setOpen(true);
                   }}
-                  className="min-h-11 px-3 text-xs rounded-lg border-[var(--ds-status-warning-border)] text-[var(--ds-status-warning-fg)] hover:bg-[var(--ds-surface)] bg-[var(--ds-surface)] font-semibold cursor-pointer"
+                  className="h-9 min-h-9 px-3 text-xs rounded-[var(--radius-md)] border-[var(--ds-status-warning-border)] text-[var(--ds-status-warning-fg)] hover:bg-[var(--ds-surface)] bg-[var(--ds-surface)] font-semibold cursor-pointer"
                 >
-                  <Pencil aria-hidden="true" className="w-4 h-4 mr-1" />
+                  <Pencil aria-hidden="true" className="w-3.5 h-3.5 mr-1.5" />
                   Ganti Email
                 </Button>
               </div>
             ) : (
               <Button
+                type="button"
                 onClick={() => {
                   setShowChangeForm(false);
                   setOpen(true);
                 }}
-                className="min-h-11 px-3 shrink-0 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-semibold rounded-lg shadow-xs cursor-pointer"
+                className="h-9 min-h-9 px-3.5 shrink-0 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-[13px] font-semibold rounded-[var(--radius-md)] shadow-[var(--shadow-sm)] cursor-pointer"
               >
-                <Mail aria-hidden="true" className="w-4 h-4 mr-2" />
+                <Mail aria-hidden="true" className="w-4 h-4 mr-1.5" />
                 Kirim Ulang / Ganti
               </Button>
             )}
@@ -234,7 +245,7 @@ export function EmailConnectDialog({
       )}
 
       <Dialog open={open} onOpenChange={setOpen}>
-        <DialogContent data-module="portal" className="sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg">
+        <DialogContent data-module="portal" className="sm:max-w-md rounded-[var(--radius-xl)] border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-6 shadow-lg">
           <DialogHeader>
             <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] mb-2">
               <ShieldCheck aria-hidden="true" className="h-6 w-6" />
@@ -259,7 +270,7 @@ export function EmailConnectDialog({
                 <span className="text-xs text-[var(--ds-fg-muted)] block font-medium">
                   Alamat Email Terdaftar
                 </span>
-                <span className="text-sm font-bold text-[var(--ds-fg)] block font-mono">
+                <span className="text-sm font-bold text-[var(--ds-fg)] block font-sans">
                   {currentEmail}
                 </span>
                 <span className="inline-flex items-center gap-1 px-3 py-1 rounded-lg text-xs font-semibold bg-[var(--ds-surface)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)]">

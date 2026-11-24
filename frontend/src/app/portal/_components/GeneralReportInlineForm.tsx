@@ -925,7 +925,7 @@ export function GeneralReportInlineForm({ onBack }: GeneralReportInlineFormProps
                       );
                     }}
                     placeholder="NIP"
-                    className="min-h-11 rounded-lg text-xs font-mono tabular-nums"
+                    className="min-h-11 rounded-lg text-xs font-sans tabular-nums"
                   />
                   <div className="flex items-center gap-2">
                     <Input
