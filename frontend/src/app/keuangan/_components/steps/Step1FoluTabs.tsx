@@ -259,7 +259,7 @@ export function Step1FoluTabs({
           </div>
           <div className="flex items-center gap-2 text-xs">
             <span className="text-slate-500">Total Biaya FOLU:</span>
-            <span className="font-mono font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-lg border border-amber-200 dark:border-amber-800">
+            <span className="font-sans tabular-nums font-bold text-amber-700 dark:text-amber-400 bg-amber-50 dark:bg-amber-950/60 px-2 py-0.5 rounded-lg border border-amber-200 dark:border-amber-800">
               {formatRupiah(total)}
             </span>
           </div>
@@ -341,7 +341,7 @@ export function Step1FoluTabs({
                   );
                 }}
                 placeholder="/K.18/FOLU.NC-23/08/2026"
-                className="w-full rounded-xl font-mono text-xs text-amber-800 dark:text-amber-300 font-semibold"
+                className="w-full rounded-xl font-sans tabular-nums text-xs text-amber-800 dark:text-amber-300 font-semibold"
               />
             </div>
           </div>
@@ -410,12 +410,12 @@ export function Step1FoluTabs({
                           value={recipient.evidenceNo || ""}
                           onChange={(e) => updateRecipient(recipient.id, { evidenceNo: e.target.value })}
                           placeholder="001"
-                          className="w-16 shrink-0 rounded-lg text-center font-mono text-xs"
+                          className="w-16 shrink-0 rounded-lg text-center font-sans tabular-nums text-xs"
                         />
                         <Input
                           value={recipient.evidenceSuffix || DEFAULT_SUFFIX}
                           onChange={(e) => updateRecipient(recipient.id, { evidenceSuffix: e.target.value })}
-                          className="min-w-0 flex-1 rounded-lg font-mono text-xs"
+                          className="min-w-0 flex-1 rounded-lg font-sans tabular-nums text-xs"
                         />
                       </div>
                     </div>
@@ -426,7 +426,7 @@ export function Step1FoluTabs({
                         inputMode="numeric"
                         value={formatRupiahInput(recipient.amount)}
                         onChange={(e) => updateRecipient(recipient.id, { amount: parseRupiahInput(e.target.value) })}
-                        className="mt-1 rounded-lg text-right font-mono text-xs font-semibold"
+                        className="mt-1 rounded-lg text-right font-sans tabular-nums text-xs font-semibold"
                         placeholder="0"
                       />
                     </div>
@@ -453,7 +453,7 @@ export function Step1FoluTabs({
               </span>
               <div className="flex items-center gap-2">
                 <span className="text-xs font-bold uppercase text-slate-500">Grand Total:</span>
-                <span className="font-mono font-black text-base text-amber-800 dark:text-amber-300">
+                <span className="font-sans tabular-nums font-black text-base text-amber-800 dark:text-amber-300">
                   {formatRupiah(total)}
                 </span>
               </div>
@@ -491,12 +491,12 @@ export function Step1FoluTabs({
                       value={externalEvidenceNo || ""}
                       onChange={(e) => setExternalEvidenceNo(e.target.value)}
                       placeholder="No."
-                      className="w-16 shrink-0 rounded-xl bg-slate-50 dark:bg-slate-800 text-center font-mono text-xs"
+                      className="w-16 shrink-0 rounded-xl bg-slate-50 dark:bg-slate-800 text-center font-sans tabular-nums text-xs"
                     />
                     <Input
                       value={externalEvidenceSuffix || DEFAULT_SUFFIX}
                       onChange={(e) => setExternalEvidenceSuffix(e.target.value)}
-                      className="min-w-0 flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 font-mono text-xs"
+                      className="min-w-0 flex-1 rounded-xl bg-slate-50 dark:bg-slate-800 font-sans tabular-nums text-xs"
                     />
                   </div>
                 </div>
@@ -509,7 +509,7 @@ export function Step1FoluTabs({
                     value={formatRupiahInput(externalAmount)}
                     onChange={(e) => setExternalAmount(parseRupiahInput(e.target.value))}
                     placeholder="115.000"
-                    className="mt-1 rounded-xl bg-slate-50 dark:bg-slate-800 text-right font-mono text-xs font-semibold"
+                    className="mt-1 rounded-xl bg-slate-50 dark:bg-slate-800 text-right font-sans tabular-nums text-xs font-semibold"
                   />
                 </div>
               </div>
@@ -530,7 +530,7 @@ export function Step1FoluTabs({
                     value={externalAccountNo || ""}
                     onChange={(e) => setExternalAccountNo(e.target.value)}
                     placeholder="00360012402202040039"
-                    className="mt-1 rounded-xl bg-slate-50 dark:bg-slate-800 font-mono text-xs"
+                    className="mt-1 rounded-xl bg-slate-50 dark:bg-slate-800 font-sans tabular-nums text-xs"
                   />
                 </div>
                 <div>
@@ -643,13 +643,13 @@ export function Step1FoluTabs({
                   value={spbNumber.no || ""}
                   onChange={(e) => setSpbNumber((prev) => ({ ...prev, no: e.target.value }))}
                   placeholder="No."
-                  className="w-16 shrink-0 rounded-xl text-center font-mono text-xs"
+                  className="w-16 shrink-0 rounded-xl text-center font-sans tabular-nums text-xs"
                 />
                 <Input
                   value={spbNumber.suffix || ""}
                   onChange={(e) => setSpbNumber((prev) => ({ ...prev, suffix: e.target.value }))}
                   placeholder="/SPB/K.18/FOLU-NC23/05/2026"
-                  className="min-w-0 flex-1 rounded-xl font-mono text-xs font-semibold"
+                  className="min-w-0 flex-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
                 />
               </div>
             </div>
@@ -662,7 +662,7 @@ export function Step1FoluTabs({
                 value={spbConfig.virtualAccount || ""}
                 onChange={(e) => setSpbConfig((prev) => ({ ...prev, virtualAccount: e.target.value }))}
                 placeholder="9899410000000115"
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
 
@@ -690,7 +690,7 @@ export function Step1FoluTabs({
               className="mt-1 rounded-xl text-xs leading-relaxed"
             />
             <p className="mt-1 text-[10px] text-slate-400">
-              Gunakan placeholder <code className="font-mono text-amber-700 dark:text-amber-300">{"{awpCode}"}</code> untuk otomatis memasukkan kode AWP kegiatan.
+              Gunakan placeholder <code className="font-sans tabular-nums text-amber-700 dark:text-amber-300">{"{awpCode}"}</code> untuk otomatis memasukkan kode AWP kegiatan.
             </p>
           </div>
         </div>
@@ -737,10 +737,10 @@ export function Step1FoluTabs({
                       </span>
                       <div>
                         <h4 className="font-bold text-xs text-slate-900 dark:text-slate-100">{recipient.name}</h4>
-                        <span className="font-mono text-[10px] text-slate-500">NIP. {formatNip(recipient.nip)}</span>
+                        <span className="font-sans tabular-nums text-[10px] text-slate-500">NIP. {formatNip(recipient.nip)}</span>
                       </div>
                     </div>
-                    <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 font-mono text-xs font-bold dark:bg-emerald-950/40 dark:text-emerald-300">
+                    <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 font-sans tabular-nums text-xs font-bold dark:bg-emerald-950/40 dark:text-emerald-300">
                       {formatRupiah(recipient.amount)}
                     </Badge>
                   </div>
@@ -761,7 +761,7 @@ export function Step1FoluTabs({
                         value={recipient.accountNo || ""}
                         onChange={(e) => updateRecipient(recipient.id, { accountNo: e.target.value })}
                         placeholder="1480016480838"
-                        className="mt-1 rounded-lg font-mono text-xs font-semibold"
+                        className="mt-1 rounded-lg font-sans tabular-nums text-xs font-semibold"
                       />
                     </div>
                     <div>
@@ -805,7 +805,7 @@ export function Step1FoluTabs({
                             <div className="min-w-0 flex-1">
                               <p className="text-xs font-bold truncate text-slate-900 dark:text-slate-100">{pejabat.name}</p>
                               <p className="text-[10px] text-slate-500">{pejabat.position}</p>
-                              <p className="font-mono text-[9px] text-slate-400">NIP. {formatNip(pejabat.nik)}</p>
+                              <p className="font-sans tabular-nums text-[9px] text-slate-400">NIP. {formatNip(pejabat.nik)}</p>
                             </div>
                           </button>
                         );
@@ -831,7 +831,7 @@ export function Step1FoluTabs({
                   Nomor dan suffix SPD yang dicetak pada bagian atas lembar Rincian Biaya Riil (RINBA).
                 </p>
               </div>
-              <Badge variant="outline" className="font-mono text-xs text-amber-800 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 font-bold">
+              <Badge variant="outline" className="font-sans tabular-nums text-xs text-amber-800 bg-amber-50 dark:bg-amber-950/40 dark:text-amber-300 font-bold">
                 Lampiran SPD: SPD. {spdNumber.no ? spdNumber.no : "     "}{spdNumber.suffix || "/K.18-TU/FOLU.NC-23/08/2026"}
               </Badge>
             </div>
@@ -841,22 +841,22 @@ export function Step1FoluTabs({
                 Nomor &amp; Suffix SPD (Lampiran SPD Nomor)
               </label>
               <div className="mt-1.5 flex items-center gap-2">
-                <span className="text-xs font-bold text-slate-500 font-mono">SPD.</span>
+                <span className="text-xs font-bold text-slate-500 font-sans tabular-nums">SPD.</span>
                 <Input
                   value={spdNumber.no || ""}
                   onChange={(e) => setSpdNumber((prev) => ({ ...prev, no: e.target.value }))}
                   placeholder="No."
-                  className="w-20 shrink-0 rounded-xl text-center font-mono text-xs font-semibold"
+                  className="w-20 shrink-0 rounded-xl text-center font-sans tabular-nums text-xs font-semibold"
                 />
                 <Input
                   value={spdNumber.suffix || ""}
                   onChange={(e) => setSpdNumber((prev) => ({ ...prev, suffix: e.target.value }))}
                   placeholder="/K.18-TU/FOLU.NC-23/08/2026"
-                  className="min-w-0 flex-1 rounded-xl font-mono text-xs font-semibold"
+                  className="min-w-0 flex-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
                 />
               </div>
               <p className="mt-1 text-[10px] text-slate-400">
-                Format output cetak di atas lembar RINBA: <span className="font-mono text-slate-600 dark:text-slate-300">SPD. {spdNumber.no || "\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0"}{spdNumber.suffix || "/K.18-TU/FOLU.NC-23/08/2026"}</span>
+                Format output cetak di atas lembar RINBA: <span className="font-sans tabular-nums text-slate-600 dark:text-slate-300">SPD. {spdNumber.no || "\u00A0\u00A0\u00A0\u00A0\u00A0\u00A0"}{spdNumber.suffix || "/K.18-TU/FOLU.NC-23/08/2026"}</span>
               </p>
             </div>
           </div>
@@ -878,12 +878,12 @@ export function Step1FoluTabs({
                         <h4 className="font-bold text-xs text-slate-900 dark:text-slate-100">
                           {recipient.name}
                         </h4>
-                        <span className="font-mono text-[10px] text-slate-500">
+                        <span className="font-sans tabular-nums text-[10px] text-slate-500">
                           NIP. {formatNip(recipient.nip)}
                         </span>
                       </div>
                     </div>
-                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 font-mono font-bold dark:bg-amber-950/40 dark:text-amber-300">
+                    <Badge variant="outline" className="border-amber-300 bg-amber-50 text-amber-800 font-sans tabular-nums font-bold dark:bg-amber-950/40 dark:text-amber-300">
                       Total RINBA: {formatRupiah(recipient.amount)}
                     </Badge>
                   </div>
@@ -897,7 +897,7 @@ export function Step1FoluTabs({
                         </span>
                         Operasional Pengamanan Hutan
                       </h4>
-                      <span className="text-xs font-mono font-bold text-slate-700 dark:text-slate-300">
+                      <span className="text-xs font-sans tabular-nums font-bold text-slate-700 dark:text-slate-300">
                         Subtotal: {formatRupiah(operasionalTotal)}
                       </span>
                     </div>
@@ -920,7 +920,7 @@ export function Step1FoluTabs({
                           inputMode="numeric"
                           value={formatRupiahInput(rinba.operasionalDailyRate || 360000)}
                           onChange={(e) => updateRinbaOperasionalDailyRate(recipient.id, parseRupiahInput(e.target.value))}
-                          className="mt-1 rounded-lg text-right font-mono text-xs"
+                          className="mt-1 rounded-lg text-right font-sans tabular-nums text-xs"
                         />
                       </div>
                     </div>
@@ -961,7 +961,7 @@ export function Step1FoluTabs({
                             value={formatRupiahInput(item.amount)}
                             onChange={(e) => updateRinbaTransportItem(recipient.id, itemIdx, { amount: parseRupiahInput(e.target.value) })}
                             placeholder="Rp 0"
-                            className="rounded-lg text-right font-mono text-xs"
+                            className="rounded-lg text-right font-sans tabular-nums text-xs"
                           />
                           <Button
                             type="button"
@@ -1010,13 +1010,13 @@ export function Step1FoluTabs({
                   value={spdNumber.no || ""}
                   onChange={(e) => setSpdNumber((prev) => ({ ...prev, no: e.target.value }))}
                   placeholder="No."
-                  className="w-16 shrink-0 rounded-xl text-center font-mono text-xs"
+                  className="w-16 shrink-0 rounded-xl text-center font-sans tabular-nums text-xs"
                 />
                 <Input
                   value={spdNumber.suffix || ""}
                   onChange={(e) => setSpdNumber((prev) => ({ ...prev, suffix: e.target.value }))}
                   placeholder="/K.18-TU/FOLU.NC-23/04/2026"
-                  className="min-w-0 flex-1 rounded-xl font-mono text-xs font-semibold"
+                  className="min-w-0 flex-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
                 />
               </div>
             </div>
@@ -1053,7 +1053,7 @@ export function Step1FoluTabs({
                 value={spdConfig.akunPoin9b || ""}
                 onChange={(e) => setSpdConfig((prev) => ({ ...prev, akunPoin9b: e.target.value }))}
                 placeholder="{awpCode}"
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
           </div>
@@ -1083,7 +1083,7 @@ export function Step1FoluTabs({
                     <div>
                       <span className="text-[10px] text-slate-400">Nama:</span>
                       <p className="font-bold text-xs text-slate-900 dark:text-slate-100">{recipient.name}</p>
-                      <p className="font-mono text-[10px] text-slate-500">{formatNip(recipient.nip)}</p>
+                      <p className="font-sans tabular-nums text-[10px] text-slate-500">{formatNip(recipient.nip)}</p>
                     </div>
                     <div>
                       <label className="text-[10px] font-bold uppercase text-slate-500">Pangkat / Golongan</label>

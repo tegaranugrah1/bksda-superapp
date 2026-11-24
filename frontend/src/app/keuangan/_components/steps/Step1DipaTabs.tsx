@@ -556,7 +556,7 @@ export function Step1DipaTabs({
           </div>
           <div className="flex items-center gap-2 text-xs">
             <span className="text-slate-500">Total Biaya DIPA:</span>
-            <span className="font-mono font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
+            <span className="font-sans tabular-nums font-bold text-emerald-700 dark:text-emerald-400 bg-emerald-50 dark:bg-emerald-950/60 px-2 py-0.5 rounded-lg border border-emerald-200 dark:border-emerald-800">
               {formatRupiah(dipaTotals.grandTotal)}
             </span>
           </div>
@@ -628,7 +628,7 @@ export function Step1DipaTabs({
                     inputMode="numeric"
                     value={formatRupiahInput(batchUangHarianRate)}
                     onChange={(e) => setBatchUangHarianRate(parseRupiahInput(e.target.value))}
-                    className="rounded-lg text-right font-mono text-xs bg-white dark:bg-slate-900"
+                    className="rounded-lg text-right font-sans tabular-nums text-xs bg-white dark:bg-slate-900"
                   />
                   <Button
                     type="button"
@@ -651,7 +651,7 @@ export function Step1DipaTabs({
                     max="60"
                     value={batchUangHarianDays}
                     onChange={(e) => setBatchUangHarianDays(parseInt(e.target.value, 10) || 1)}
-                    className="rounded-lg text-center font-mono text-xs bg-white dark:bg-slate-900"
+                    className="rounded-lg text-center font-sans tabular-nums text-xs bg-white dark:bg-slate-900"
                   />
                   <Button
                     type="button"
@@ -674,7 +674,7 @@ export function Step1DipaTabs({
                     value={formatRupiahInput(batchTransportUdara)}
                     onChange={(e) => setBatchTransportUdara(parseRupiahInput(e.target.value))}
                     placeholder="0"
-                    className="rounded-lg text-right font-mono text-xs bg-white dark:bg-slate-900"
+                    className="rounded-lg text-right font-sans tabular-nums text-xs bg-white dark:bg-slate-900"
                   />
                   <Button
                     type="button"
@@ -697,7 +697,7 @@ export function Step1DipaTabs({
                     value={formatRupiahInput(batchTaksiPp)}
                     onChange={(e) => setBatchTaksiPp(parseRupiahInput(e.target.value))}
                     placeholder="0"
-                    className="rounded-lg text-right font-mono text-xs bg-white dark:bg-slate-900"
+                    className="rounded-lg text-right font-sans tabular-nums text-xs bg-white dark:bg-slate-900"
                   />
                   <Button
                     type="button"
@@ -731,7 +731,7 @@ export function Step1DipaTabs({
                   }
                   onChange={(e) => setDipaConfig((prev) => ({ ...prev, nominatifSpd: e.target.value }))}
                   placeholder="Kosong (manual pulpen) atau nomor SPD"
-                  className="h-8 w-64 sm:w-80 rounded-lg font-mono text-xs font-semibold bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
+                  className="h-8 w-64 sm:w-80 rounded-lg font-sans tabular-nums text-xs font-semibold bg-white dark:bg-slate-900 border-slate-200 dark:border-slate-700"
                 />
                 {Boolean(
                   dipaConfig.nominatifSpd !== undefined
@@ -855,7 +855,7 @@ export function Step1DipaTabs({
                             <div className="font-bold text-slate-900 dark:text-slate-100">
                               {recipient.name}
                             </div>
-                            <div className="font-mono text-[10px] text-slate-500">
+                            <div className="font-sans tabular-nums text-[10px] text-slate-500">
                               {formatNip(recipient.nip)}
                             </div>
                             <div className="text-[10px] text-slate-400 mt-0.5">
@@ -909,11 +909,11 @@ export function Step1DipaTabs({
                                 }
                               }}
                               placeholder="0"
-                              className="rounded-lg text-right font-mono text-xs h-8"
+                              className="rounded-lg text-right font-sans tabular-nums text-xs h-8"
                             />
                             {breakdown.items.filter((i) => i.category === "udara").length > 1 && (
                               <div className="mt-0.5 text-right">
-                                <span className="text-[9px] text-sky-700 bg-sky-50 dark:bg-sky-950 dark:text-sky-300 px-1.5 py-0.5 rounded font-mono font-medium">
+                                <span className="text-[9px] text-sky-700 bg-sky-50 dark:bg-sky-950 dark:text-sky-300 px-1.5 py-0.5 rounded font-sans tabular-nums font-medium">
                                   {breakdown.items.filter((i) => i.category === "udara").length} item tiket
                                 </span>
                               </div>
@@ -953,11 +953,11 @@ export function Step1DipaTabs({
                                 }
                               }}
                               placeholder="0"
-                              className="rounded-lg text-right font-mono text-xs h-8"
+                              className="rounded-lg text-right font-sans tabular-nums text-xs h-8"
                             />
                             {breakdown.items.filter((i) => i.category === "darat").length > 1 && (
                               <div className="mt-0.5 text-right">
-                                <span className="text-[9px] text-emerald-700 bg-emerald-50 dark:bg-emerald-950 dark:text-emerald-300 px-1.5 py-0.5 rounded font-mono font-medium">
+                                <span className="text-[9px] text-emerald-700 bg-emerald-50 dark:bg-emerald-950 dark:text-emerald-300 px-1.5 py-0.5 rounded font-sans tabular-nums font-medium">
                                   {breakdown.items.filter((i) => i.category === "darat").length} item darat
                                 </span>
                               </div>
@@ -971,7 +971,7 @@ export function Step1DipaTabs({
                                 max="60"
                                 value={dipa.uangHarianDays ?? 3}
                                 onChange={(e) => updateDipaField(recipient.id, { uangHarianDays: parseInt(e.target.value, 10) || 1 })}
-                                className="w-12 text-center rounded-lg text-xs h-8 font-mono"
+                                className="w-12 text-center rounded-lg text-xs h-8 font-sans tabular-nums"
                                 title="Jumlah Hari"
                               />
                               <span className="text-slate-400 text-[10px]">x</span>
@@ -980,11 +980,11 @@ export function Step1DipaTabs({
                                 inputMode="numeric"
                                 value={formatRupiahInput(dipa.uangHarianRate ?? 360000)}
                                 onChange={(e) => updateDipaField(recipient.id, { uangHarianRate: parseRupiahInput(e.target.value) })}
-                                className="w-24 text-right rounded-lg font-mono text-xs h-8"
+                                className="w-24 text-right rounded-lg font-sans tabular-nums text-xs h-8"
                                 title="Tarif per Hari"
                               />
                             </div>
-                            <div className="mt-1 text-right text-[10px] text-slate-500 font-mono">
+                            <div className="mt-1 text-right text-[10px] text-slate-500 font-sans tabular-nums">
                               = {formatRupiah(uhSubtotal)}
                             </div>
                           </td>
@@ -996,7 +996,7 @@ export function Step1DipaTabs({
                                 max="60"
                                 value={dipa.penginapanNights ?? 0}
                                 onChange={(e) => updateDipaField(recipient.id, { penginapanNights: parseInt(e.target.value, 10) || 0 })}
-                                className="w-12 text-center rounded-lg text-xs h-8 font-mono"
+                                className="w-12 text-center rounded-lg text-xs h-8 font-sans tabular-nums"
                                 title="Jumlah Malam"
                               />
                               <span className="text-slate-400 text-[10px]">x</span>
@@ -1006,7 +1006,7 @@ export function Step1DipaTabs({
                                 value={formatRupiahInput(dipa.penginapanRate ?? 0)}
                                 onChange={(e) => updateDipaField(recipient.id, { penginapanRate: parseRupiahInput(e.target.value) })}
                                 placeholder="0"
-                                className="w-24 text-right rounded-lg font-mono text-xs h-8"
+                                className="w-24 text-right rounded-lg font-sans tabular-nums text-xs h-8"
                                 title="Tarif per Malam"
                               />
                             </div>
@@ -1024,7 +1024,7 @@ export function Step1DipaTabs({
                               ) : (
                                 <span className="text-slate-400 italic text-[9px]">Tanpa Hotel</span>
                               )}
-                              <span className="font-mono text-slate-500 font-medium">
+                              <span className="font-sans tabular-nums text-slate-500 font-medium">
                                 = {formatRupiah(hotelSubtotal)}
                               </span>
                             </div>
@@ -1056,7 +1056,7 @@ export function Step1DipaTabs({
                             </div>
                           </td>
                           <td className="py-3 px-3 text-right">
-                            <span className="font-mono font-bold text-slate-900 dark:text-slate-100">
+                            <span className="font-sans tabular-nums font-bold text-slate-900 dark:text-slate-100">
                               {formatRupiah(rowTotal)}
                             </span>
                           </td>
@@ -1087,13 +1087,13 @@ export function Step1DipaTabs({
                                     </h5>
                                   </div>
                                   <div className="flex flex-wrap items-center gap-2 text-xs">
-                                    <span className="bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 px-2 py-0.5 rounded font-mono text-[11px] border border-sky-200 dark:border-sky-800">
+                                    <span className="bg-sky-50 text-sky-800 dark:bg-sky-950/60 dark:text-sky-300 px-2 py-0.5 rounded font-sans tabular-nums text-[11px] border border-sky-200 dark:border-sky-800">
                                       Udara (Kol 5): {formatRupiah(breakdown.udara)}
                                     </span>
-                                    <span className="bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 px-2 py-0.5 rounded font-mono text-[11px] border border-emerald-200 dark:border-emerald-800">
+                                    <span className="bg-emerald-50 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 px-2 py-0.5 rounded font-sans tabular-nums text-[11px] border border-emerald-200 dark:border-emerald-800">
                                       Taksi/Darat (Kol 6): {formatRupiah(breakdown.darat)}
                                     </span>
-                                    <span className="bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 px-2 py-0.5 rounded font-mono font-bold text-[11px]">
+                                    <span className="bg-slate-100 text-slate-800 dark:bg-slate-800 dark:text-slate-200 px-2 py-0.5 rounded font-sans tabular-nums font-bold text-[11px]">
                                       Total Transport: {formatRupiah(breakdown.total)}
                                     </span>
                                   </div>
@@ -1137,7 +1137,7 @@ export function Step1DipaTabs({
                                           })
                                         }
                                         placeholder="Rp 0"
-                                        className="h-8 text-right font-mono text-xs bg-white dark:bg-slate-900"
+                                        className="h-8 text-right font-sans tabular-nums text-xs bg-white dark:bg-slate-900"
                                       />
 
                                       <Button
@@ -1210,7 +1210,7 @@ export function Step1DipaTabs({
               <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
                 <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
                   <span className="text-[10px] font-bold uppercase text-slate-500">Total Transport (077)</span>
-                  <p className="mt-1 font-mono font-bold text-sm text-slate-900 dark:text-slate-100">
+                  <p className="mt-1 font-sans tabular-nums font-bold text-sm text-slate-900 dark:text-slate-100">
                     {formatRupiah(dipaTotals.transportTotal)}
                   </p>
                   <span className="text-[10px] text-slate-400">
@@ -1220,7 +1220,7 @@ export function Step1DipaTabs({
 
                 <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
                   <span className="text-[10px] font-bold uppercase text-slate-500">Total Uang Harian</span>
-                  <p className="mt-1 font-mono font-bold text-sm text-slate-900 dark:text-slate-100">
+                  <p className="mt-1 font-sans tabular-nums font-bold text-sm text-slate-900 dark:text-slate-100">
                     {formatRupiah(dipaTotals.uangHarian)}
                   </p>
                   <span className="text-[10px] text-slate-400">
@@ -1230,7 +1230,7 @@ export function Step1DipaTabs({
 
                 <div className="rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-700 dark:bg-slate-900">
                   <span className="text-[10px] font-bold uppercase text-slate-500">Total Penginapan</span>
-                  <p className="mt-1 font-mono font-bold text-sm text-slate-900 dark:text-slate-100">
+                  <p className="mt-1 font-sans tabular-nums font-bold text-sm text-slate-900 dark:text-slate-100">
                     {formatRupiah(dipaTotals.penginapan)}
                   </p>
                   <span className="text-[10px] text-slate-400">
@@ -1240,7 +1240,7 @@ export function Step1DipaTabs({
 
                 <div className="rounded-xl border border-emerald-300 bg-emerald-50/80 p-3 dark:border-emerald-800 dark:bg-emerald-950/40">
                   <span className="text-[10px] font-bold uppercase text-emerald-800 dark:text-emerald-300">Grand Total Biaya SPJ</span>
-                  <p className="mt-1 font-mono font-black text-base text-emerald-800 dark:text-emerald-200">
+                  <p className="mt-1 font-sans tabular-nums font-black text-base text-emerald-800 dark:text-emerald-200">
                     {formatRupiah(dipaTotals.grandTotal)}
                   </p>
                   <span className="text-[10px] text-emerald-700 dark:text-emerald-400">
@@ -1325,7 +1325,7 @@ export function Step1DipaTabs({
                 value={dipaConfig.kodeSatker || ""}
                 onChange={(e) => setDipaConfig((prev) => ({ ...prev, kodeSatker: e.target.value }))}
                 placeholder="143.04.16.693614"
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
 
@@ -1349,7 +1349,7 @@ export function Step1DipaTabs({
                 value={dipaConfig.noSpDipa || ""}
                 onChange={(e) => setDipaConfig((prev) => ({ ...prev, noSpDipa: e.target.value }))}
                 placeholder="No. SP DIPA- 143.04.2.693614/2025 Tanggal 23 Desember 2025"
-                className="mt-1 rounded-xl text-xs font-mono font-medium"
+                className="mt-1 rounded-xl text-xs font-sans tabular-nums font-medium"
               />
             </div>
 
@@ -1361,7 +1361,7 @@ export function Step1DipaTabs({
                 value={dipaConfig.klasifikasiMak || ""}
                 onChange={(e) => setDipaConfig((prev) => ({ ...prev, klasifikasiMak: e.target.value }))}
                 placeholder={DEFAULT_DIPA_KLASIFIKASI_MAK}
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
 
@@ -1373,7 +1373,7 @@ export function Step1DipaTabs({
                 value={dipaConfig.kodeMak || ""}
                 onChange={(e) => setDipaConfig((prev) => ({ ...prev, kodeMak: e.target.value }))}
                 placeholder={effectiveKodeMak}
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
 
@@ -1430,7 +1430,7 @@ export function Step1DipaTabs({
                   }
                   onChange={(e) => setDipaConfig((prev) => ({ ...prev, buktiSptjb: e.target.value }))}
                   placeholder={`/${getRomanMonth(new Date())}/${new Date().getFullYear()}`}
-                  className="rounded-xl text-xs font-mono font-semibold bg-white dark:bg-slate-900"
+                  className="rounded-xl text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-900"
                 />
                 <Button
                   type="button"
@@ -1498,12 +1498,12 @@ export function Step1DipaTabs({
               <div className="p-2.5 rounded-lg bg-white border border-slate-200 dark:bg-slate-900 dark:border-slate-700">
                 <span className="text-[10px] text-slate-400">Pejabat Pembuat Komitmen:</span>
                 <p className="font-bold text-slate-900 dark:text-slate-100">{ppk.name || "RUSMANTO, S.Hut"}</p>
-                <p className="font-mono text-[10px] text-slate-500">NIP. {formatNip(ppk.nik)}</p>
+                <p className="font-sans tabular-nums text-[10px] text-slate-500">NIP. {formatNip(ppk.nik)}</p>
               </div>
               <div className="p-2.5 rounded-lg bg-white border border-slate-200 dark:bg-slate-900 dark:border-slate-700">
                 <span className="text-[10px] text-slate-400">Bendahara Pengeluaran:</span>
                 <p className="font-bold text-slate-900 dark:text-slate-100">{dipaConfig.bendahara?.name || pdo.name || "SOERENDENG, SE"}</p>
-                <p className="font-mono text-[10px] text-slate-500">NIP. {formatNip(dipaConfig.bendahara?.nik || pdo.nik)}</p>
+                <p className="font-sans tabular-nums text-[10px] text-slate-500">NIP. {formatNip(dipaConfig.bendahara?.nik || pdo.nik)}</p>
               </div>
             </div>
           </div>
@@ -1520,7 +1520,7 @@ export function Step1DipaTabs({
                   Nomor Lampiran SPD (RINBA)
                 </h4>
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-slate-500 font-mono">SPD.</span>
+                  <span className="text-xs font-bold text-slate-500 font-sans tabular-nums">SPD.</span>
                   <Input
                     value={spdNumber.no || dipaConfig.rinbaSpdNo || ""}
                     onChange={(e) => {
@@ -1529,7 +1529,7 @@ export function Step1DipaTabs({
                       setDipaConfig((prev) => ({ ...prev, rinbaSpdNo: val }));
                     }}
                     placeholder="No."
-                    className="w-16 shrink-0 rounded-xl text-center font-mono text-xs font-semibold"
+                    className="w-16 shrink-0 rounded-xl text-center font-sans tabular-nums text-xs font-semibold"
                   />
                   <Input
                     value={spdNumber.suffix || dipaConfig.rinbaSpdSuffix || defaultEvidenceSuffix}
@@ -1539,7 +1539,7 @@ export function Step1DipaTabs({
                       setDipaConfig((prev) => ({ ...prev, rinbaSpdSuffix: val }));
                     }}
                     placeholder="/K.18-TU/KEU/01/2026"
-                    className="min-w-0 flex-1 rounded-xl font-mono text-xs font-semibold"
+                    className="min-w-0 flex-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
                   />
                 </div>
                 <p className="mt-1 text-[10px] text-slate-400">
@@ -1575,7 +1575,7 @@ export function Step1DipaTabs({
                     );
                   }}
                   placeholder="/I/2026"
-                  className="rounded-xl font-mono text-xs font-semibold"
+                  className="rounded-xl font-sans tabular-nums text-xs font-semibold"
                 />
               </div>
 
@@ -1630,14 +1630,14 @@ export function Step1DipaTabs({
                         <h4 className="font-bold text-xs text-slate-900 dark:text-slate-100">
                           {recipient.name}
                         </h4>
-                        <span className="font-mono text-[10px] text-slate-500">
+                        <span className="font-sans tabular-nums text-[10px] text-slate-500">
                           NIP. {formatNip(recipient.nip)}
                         </span>
                       </div>
                     </div>
                     <div className="flex items-center gap-2">
                       <span className="text-[10px] text-slate-500">Total Kuitansi:</span>
-                      <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 font-mono font-bold dark:bg-emerald-950/40 dark:text-emerald-300">
+                      <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 font-sans tabular-nums font-bold dark:bg-emerald-950/40 dark:text-emerald-300">
                         {formatRupiah(totalPersonil)}
                       </Badge>
                     </div>
@@ -1651,12 +1651,12 @@ export function Step1DipaTabs({
                           value={recipient.evidenceNo || ""}
                           onChange={(e) => updateRecipient(recipient.id, { evidenceNo: e.target.value })}
                           placeholder="001"
-                          className="w-16 text-center font-mono text-xs rounded-xl"
+                          className="w-16 text-center font-sans tabular-nums text-xs rounded-xl"
                         />
                         <Input
                           value={recipient.evidenceSuffix || defaultEvidenceSuffix}
                           onChange={(e) => updateRecipient(recipient.id, { evidenceSuffix: e.target.value })}
-                          className="min-w-0 flex-1 font-mono text-xs rounded-xl"
+                          className="min-w-0 flex-1 font-sans tabular-nums text-xs rounded-xl"
                         />
                       </div>
                     </div>
@@ -1665,15 +1665,15 @@ export function Step1DipaTabs({
                       <div className="space-y-0.5 text-[11px] w-full">
                         <div className="flex justify-between">
                           <span className="text-slate-500">1. Uang Harian:</span>
-                          <span className="font-mono font-semibold">{formatRupiah(uhSubtotal)}</span>
+                          <span className="font-sans tabular-nums font-semibold">{formatRupiah(uhSubtotal)}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-500">2. Transportasi (Udara &amp; Darat):</span>
-                          <span className="font-mono font-semibold">{formatRupiah(transportSubtotal)}</span>
+                          <span className="font-sans tabular-nums font-semibold">{formatRupiah(transportSubtotal)}</span>
                         </div>
                         <div className="flex justify-between">
                           <span className="text-slate-500">3. Penginapan:</span>
-                          <span className="font-mono font-semibold">{formatRupiah(hotelSubtotal)}</span>
+                          <span className="font-sans tabular-nums font-semibold">{formatRupiah(hotelSubtotal)}</span>
                         </div>
                       </div>
                     </div>
@@ -1765,7 +1765,7 @@ export function Step1DipaTabs({
                               })
                             }
                             placeholder="Rp 0"
-                            className="h-8 text-right font-mono text-xs bg-white dark:bg-slate-900"
+                            className="h-8 text-right font-sans tabular-nums text-xs bg-white dark:bg-slate-900"
                           />
 
                           <Button
@@ -1817,7 +1817,7 @@ export function Step1DipaTabs({
                       </div>
 
                       <div className="flex items-center gap-1.5">
-                        <span className="font-mono text-xs font-bold text-emerald-600 mr-1">
+                        <span className="font-sans tabular-nums text-xs font-bold text-emerald-600 mr-1">
                           {formatRupiah(hotelSubtotal)}
                         </span>
                         {recipients.length > 1 && (
@@ -1945,7 +1945,7 @@ export function Step1DipaTabs({
                                   penginapanRate: new30,
                                 });
                               }}
-                              className="h-8 text-xs font-mono mt-0.5 bg-white dark:bg-slate-900"
+                              className="h-8 text-xs font-sans tabular-nums mt-0.5 bg-white dark:bg-slate-900"
                             />
                             <p className="text-[9.5px] text-emerald-700 font-semibold mt-0.5">
                               30% = {formatRupiah(dipa.penginapanRate || 0)} / malam
@@ -1962,7 +1962,7 @@ export function Step1DipaTabs({
                               onChange={(e) => {
                                 updateDipaField(recipient.id, { penginapanNights: parseInt(e.target.value, 10) || 0 });
                               }}
-                              className="h-8 text-xs font-mono mt-0.5 bg-white dark:bg-slate-900 text-center"
+                              className="h-8 text-xs font-sans tabular-nums mt-0.5 bg-white dark:bg-slate-900 text-center"
                             />
                             <p className="text-[9.5px] text-slate-400 mt-0.5">
                               Total: {dipa.penginapanNights || 0} malam
@@ -1971,7 +1971,7 @@ export function Step1DipaTabs({
 
                           <div>
                             <label className="text-[10px] text-slate-500 font-semibold">Subtotal Penginapan Rinba</label>
-                            <div className="h-8 flex items-center justify-between px-2.5 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 mt-0.5 font-mono font-bold text-xs text-slate-900 dark:text-slate-100">
+                            <div className="h-8 flex items-center justify-between px-2.5 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 mt-0.5 font-sans tabular-nums font-bold text-xs text-slate-900 dark:text-slate-100">
                               <span>= {formatRupiah(hotelSubtotal)}</span>
                               <span className="text-[9px] text-emerald-700 bg-emerald-50 px-1 py-0.5 rounded font-sans font-bold border border-emerald-200">
                                 DPRill
@@ -1995,7 +1995,7 @@ export function Step1DipaTabs({
                               onChange={(e) => {
                                 updateDipaField(recipient.id, { penginapanRate: parseRupiahInput(e.target.value) });
                               }}
-                              className="h-8 text-xs font-mono mt-0.5 bg-white dark:bg-slate-900"
+                              className="h-8 text-xs font-sans tabular-nums mt-0.5 bg-white dark:bg-slate-900"
                               placeholder="Rp 0"
                             />
                             <p className="text-[9.5px] text-sky-700 font-semibold mt-0.5">
@@ -2013,7 +2013,7 @@ export function Step1DipaTabs({
                               onChange={(e) => {
                                 updateDipaField(recipient.id, { penginapanNights: parseInt(e.target.value, 10) || 0 });
                               }}
-                              className="h-8 text-xs font-mono mt-0.5 bg-white dark:bg-slate-900 text-center"
+                              className="h-8 text-xs font-sans tabular-nums mt-0.5 bg-white dark:bg-slate-900 text-center"
                             />
                             <p className="text-[9.5px] text-slate-400 mt-0.5">
                               Total: {dipa.penginapanNights || 0} malam
@@ -2022,7 +2022,7 @@ export function Step1DipaTabs({
 
                           <div>
                             <label className="text-[10px] text-slate-500 font-semibold">Subtotal Penginapan Rinba</label>
-                            <div className="h-8 flex items-center justify-between px-2.5 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 mt-0.5 font-mono font-bold text-xs text-slate-900 dark:text-slate-100">
+                            <div className="h-8 flex items-center justify-between px-2.5 rounded-lg border border-slate-200 bg-white dark:border-slate-800 dark:bg-slate-900 mt-0.5 font-sans tabular-nums font-bold text-xs text-slate-900 dark:text-slate-100">
                               <span>= {formatRupiah(hotelSubtotal)}</span>
                               <span className="text-[9px] text-slate-500 bg-slate-100 px-1 py-0.5 rounded font-sans font-semibold border border-slate-200">
                                 Keterangan: -
@@ -2100,7 +2100,7 @@ export function Step1DipaTabs({
                               updateDipaField(recipient.id, { extraItems: next });
                             }}
                             placeholder="Rp 0"
-                            className="rounded-xl text-right font-mono text-xs"
+                            className="rounded-xl text-right font-sans tabular-nums text-xs"
                           />
                           <Button
                             type="button"
@@ -2190,18 +2190,18 @@ export function Step1DipaTabs({
               <div className="grid grid-cols-1 sm:grid-cols-3 gap-2">
                 <div className="bg-white/80 dark:bg-slate-900/70 p-2 rounded-lg border border-amber-200/50 dark:border-amber-900/40">
                   <p className="font-bold text-slate-800 dark:text-slate-100">Kaltim dan Kaltara</p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 1+2+3 = <span className="font-mono font-semibold text-slate-900 dark:text-white">Rp 804.000</span> (30% = Rp 241.200)</p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 4 = <span className="font-mono font-semibold text-slate-900 dark:text-white">Rp 1.507.000</span> (30% = Rp 452.100)</p>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 1+2+3 = <span className="font-sans tabular-nums font-semibold text-slate-900 dark:text-white">Rp 804.000</span> (30% = Rp 241.200)</p>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 4 = <span className="font-sans tabular-nums font-semibold text-slate-900 dark:text-white">Rp 1.507.000</span> (30% = Rp 452.100)</p>
                 </div>
                 <div className="bg-white/80 dark:bg-slate-900/70 p-2 rounded-lg border border-amber-200/50 dark:border-amber-900/40">
                   <p className="font-bold text-slate-800 dark:text-slate-100">Jawa Barat</p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 1+2+3 = <span className="font-mono font-semibold text-slate-900 dark:text-white">Rp 570.000</span> (30% = Rp 171.000)</p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 4 = <span className="font-mono font-semibold text-slate-900 dark:text-white">Rp 1.201.000</span> (30% = Rp 360.300)</p>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 1+2+3 = <span className="font-sans tabular-nums font-semibold text-slate-900 dark:text-white">Rp 570.000</span> (30% = Rp 171.000)</p>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 4 = <span className="font-sans tabular-nums font-semibold text-slate-900 dark:text-white">Rp 1.201.000</span> (30% = Rp 360.300)</p>
                 </div>
                 <div className="bg-white/80 dark:bg-slate-900/70 p-2 rounded-lg border border-amber-200/50 dark:border-amber-900/40">
                   <p className="font-bold text-slate-800 dark:text-slate-100">DKI Jakarta</p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 1+2+3 = <span className="font-mono font-semibold text-slate-900 dark:text-white">Rp 730.000</span> (30% = Rp 219.000)</p>
-                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 4 = <span className="font-mono font-semibold text-slate-900 dark:text-white">Rp 992.000</span> (30% = Rp 297.600)</p>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 1+2+3 = <span className="font-sans tabular-nums font-semibold text-slate-900 dark:text-white">Rp 730.000</span> (30% = Rp 219.000)</p>
+                  <p className="text-[10px] text-slate-600 dark:text-slate-300">Gol 4 = <span className="font-sans tabular-nums font-semibold text-slate-900 dark:text-white">Rp 992.000</span> (30% = Rp 297.600)</p>
                 </div>
               </div>
             </div>
@@ -2279,7 +2279,7 @@ export function Step1DipaTabs({
                             </Badge>
                           )}
                         </div>
-                        <p className="text-[11px] text-slate-500 font-mono mt-0.5">
+                        <p className="text-[11px] text-slate-500 font-sans tabular-nums mt-0.5">
                           NIP. {formatNip(recipient.nip || recipient.id)} • {recipient.position || "Pelaksana"} • Pangkat: {recipient.rank || "-"}
                         </p>
                       </div>
@@ -2326,7 +2326,7 @@ export function Step1DipaTabs({
                           <span className="text-xs font-bold text-slate-700 dark:text-slate-300 uppercase">
                             1. Biaya Penginapan 30% SBM
                           </span>
-                          <span className="font-mono text-xs font-bold text-emerald-600">
+                          <span className="font-sans tabular-nums text-xs font-bold text-emerald-600">
                             {formatRupiah(hotelSubtotal)}
                           </span>
                         </div>
@@ -2377,7 +2377,7 @@ export function Step1DipaTabs({
                                   penginapanRate: new30,
                                 });
                               }}
-                              className="h-8 text-xs font-mono mt-1"
+                              className="h-8 text-xs font-sans tabular-nums mt-1"
                               placeholder="1.507.000"
                             />
                             <p className="text-[9.5px] text-slate-400 mt-0.5">30% = {formatRupiah(rate30)}/mlm</p>
@@ -2394,7 +2394,7 @@ export function Step1DipaTabs({
                                 const val = parseInt(e.target.value) || 0;
                                 updateDipaField(recipient.id, { penginapanNights: val });
                               }}
-                              className="h-8 text-xs font-mono mt-1"
+                              className="h-8 text-xs font-sans tabular-nums mt-1"
                             />
                           </div>
                         </div>
@@ -2456,7 +2456,7 @@ export function Step1DipaTabs({
                                   items[itIdx] = { ...items[itIdx], amount: parseRupiahInput(e.target.value) };
                                   updateDipaField(recipient.id, { dpRilItems: items });
                                 }}
-                                className="h-8 text-xs w-28 font-mono text-right"
+                                className="h-8 text-xs w-28 font-sans tabular-nums text-right"
                                 placeholder="Rp"
                               />
                               <Button
@@ -2501,7 +2501,7 @@ export function Step1DipaTabs({
                 Perintah pembayaran kepada Bendahara Pengeluaran untuk pelaksanaan belanja DIPA.
               </p>
             </div>
-            <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 font-mono font-bold dark:bg-emerald-950/40 dark:text-emerald-300">
+            <Badge variant="outline" className="border-emerald-300 bg-emerald-50 text-emerald-800 font-sans tabular-nums font-bold dark:bg-emerald-950/40 dark:text-emerald-300">
               Jumlah: {formatRupiah(dipaTotals.grandTotal)}
             </Badge>
           </div>
@@ -2511,26 +2511,26 @@ export function Step1DipaTabs({
               <label className="text-[10px] font-bold uppercase text-slate-500">
                 Nomor SPBy
               </label>
-              <div className="mt-1 flex items-center gap-1.5 font-mono text-xs">
+              <div className="mt-1 flex items-center gap-1.5 font-sans tabular-nums text-xs">
                 <Input
                   value={dipaConfig.spbyNo || ""}
                   onChange={(e) => setDipaConfig((prev) => ({ ...prev, spbyNo: e.target.value }))}
                   placeholder="No."
-                  className="w-16 rounded-xl text-center font-mono text-xs bg-white dark:bg-slate-900"
+                  className="w-16 rounded-xl text-center font-sans tabular-nums text-xs bg-white dark:bg-slate-900"
                 />
                 <span className="text-slate-400 font-bold text-sm">/</span>
                 <Input
                   value={dipaConfig.spbyMonth !== undefined ? dipaConfig.spbyMonth : getRomanMonth(new Date())}
                   onChange={(e) => setDipaConfig((prev) => ({ ...prev, spbyMonth: e.target.value }))}
                   placeholder="Romawi"
-                  className="w-20 rounded-xl text-center font-mono text-xs font-semibold bg-white dark:bg-slate-900"
+                  className="w-20 rounded-xl text-center font-sans tabular-nums text-xs font-semibold bg-white dark:bg-slate-900"
                 />
                 <span className="text-slate-400 font-bold text-sm">/</span>
                 <Input
                   value={dipaConfig.spbyYear !== undefined ? dipaConfig.spbyYear : new Date().getFullYear().toString()}
                   onChange={(e) => setDipaConfig((prev) => ({ ...prev, spbyYear: e.target.value }))}
                   placeholder="Tahun"
-                  className="w-20 rounded-xl text-center font-mono text-xs font-semibold bg-white dark:bg-slate-900"
+                  className="w-20 rounded-xl text-center font-sans tabular-nums text-xs font-semibold bg-white dark:bg-slate-900"
                 />
               </div>
               <p className="mt-1 text-[10px] text-slate-400">
@@ -2574,7 +2574,7 @@ export function Step1DipaTabs({
                 value={dipaConfig.kodeSatker || ""}
                 onChange={(e) => setDipaConfig((prev) => ({ ...prev, kodeSatker: e.target.value }))}
                 placeholder="143.04.16.693614"
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
 
@@ -2598,7 +2598,7 @@ export function Step1DipaTabs({
                 value={dipaConfig.klasifikasiMak || ""}
                 onChange={(e) => setDipaConfig((prev) => ({ ...prev, klasifikasiMak: e.target.value }))}
                 placeholder={DEFAULT_DIPA_KLASIFIKASI_MAK}
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
 
@@ -2610,7 +2610,7 @@ export function Step1DipaTabs({
                 value={dipaConfig.kodeMak || ""}
                 onChange={(e) => setDipaConfig((prev) => ({ ...prev, kodeMak: e.target.value }))}
                 placeholder={effectiveKodeMak}
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
 
@@ -2622,7 +2622,7 @@ export function Step1DipaTabs({
                 value={dipaConfig.akun || ""}
                 onChange={(e) => setDipaConfig((prev) => ({ ...prev, akun: e.target.value }))}
                 placeholder="524111"
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
           </div>
@@ -2786,13 +2786,13 @@ export function Step1DipaTabs({
                   value={spdNumber.no || ""}
                   onChange={(e) => setSpdNumber((prev) => ({ ...prev, no: e.target.value }))}
                   placeholder="No."
-                  className="w-16 shrink-0 rounded-xl text-center font-mono text-xs"
+                  className="w-16 shrink-0 rounded-xl text-center font-sans tabular-nums text-xs"
                 />
                 <Input
                   value={spdNumber.suffix || ""}
                   onChange={(e) => setSpdNumber((prev) => ({ ...prev, suffix: e.target.value }))}
                   placeholder="/K.18-TU/KEU/01/2026"
-                  className="min-w-0 flex-1 rounded-xl font-mono text-xs font-semibold"
+                  className="min-w-0 flex-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
                 />
               </div>
             </div>
@@ -2853,7 +2853,7 @@ export function Step1DipaTabs({
                 value={dipaConfig.akun || "524111"}
                 onChange={(e) => setDipaConfig((prev) => ({ ...prev, akun: e.target.value }))}
                 placeholder="524111"
-                className="mt-1 rounded-xl font-mono text-xs font-semibold"
+                className="mt-1 rounded-xl font-sans tabular-nums text-xs font-semibold"
               />
             </div>
           </div>
@@ -2868,7 +2868,7 @@ export function Step1DipaTabs({
                   <div>
                     <span className="text-[10px] text-slate-400">Nama:</span>
                     <p className="font-bold text-xs text-slate-900 dark:text-slate-100">{recipient.name}</p>
-                    <p className="font-mono text-[10px] text-slate-500">{formatNip(recipient.nip)}</p>
+                    <p className="font-sans tabular-nums text-[10px] text-slate-500">{formatNip(recipient.nip)}</p>
                   </div>
                   <div>
                     <label className="text-[10px] font-bold uppercase text-slate-500">Pangkat / Golongan</label>

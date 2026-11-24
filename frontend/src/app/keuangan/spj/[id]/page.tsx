@@ -1,21 +1,19 @@
 "use client";
 
-import { useEffect, useState, useMemo } from "react";
-import { useParams, useRouter } from "next/navigation";
+import { useEffect, useState, useMemo, useCallback } from "react";
+import { useParams } from "next/navigation";
 import Link from "next/link";
 import {
   ArrowLeft,
-  CalendarDays,
-  CheckCircle2,
   FileSpreadsheet,
   FileText,
   Loader2,
   Printer,
   RefreshCw,
-  Users,
 } from "lucide-react";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { toast } from "sonner";
 import api from "@/lib/api";
 import {
@@ -57,14 +55,13 @@ interface SpjDetailData {
 
 export default function SpjDetailPage() {
   const params = useParams();
-  const router = useRouter();
   const id = params?.id as string;
 
   const [spj, setSpj] = useState<SpjDetailData | null>(null);
   const [isLoading, setIsLoading] = useState(true);
   const [selectedDocument, setSelectedDocument] = useState("sptjb");
 
-  const fetchDetail = async () => {
+  const fetchDetail = useCallback(async () => {
     if (!id) return;
     setIsLoading(true);
     try {
@@ -80,11 +77,11 @@ export default function SpjDetailPage() {
     } finally {
       setIsLoading(false);
     }
-  };
+  }, [id]);
 
   useEffect(() => {
     fetchDetail();
-  }, [id]);
+  }, [fetchDetail]);
 
   const isDipa = spj?.tipe_anggaran === "DIPA";
   const documentLabels = isDipa ? DOCUMENT_LABELS_DIPA : DOCUMENT_LABELS;
@@ -135,8 +132,8 @@ export default function SpjDetailPage() {
 
   if (isLoading) {
     return (
-      <div className="flex h-[70vh] flex-col items-center justify-center p-8 text-center text-slate-400">
-        <Loader2 className="h-8 w-8 animate-spin text-amber-600 mb-3" />
+      <div className="flex h-[70vh] flex-col items-center justify-center p-8 text-center text-[var(--ds-fg-muted)]">
+        <Loader2 className="h-8 w-8 animate-spin text-[var(--ds-accent-fg)] mb-3" />
         <p className="font-semibold text-sm">Memuat Dokumen SPJ...</p>
       </div>
     );
@@ -144,14 +141,17 @@ export default function SpjDetailPage() {
 
   if (!spj) {
     return (
-      <div className="p-10">
-        <div className="mx-auto max-w-md rounded-2xl border border-slate-200 bg-white p-8 text-center shadow-sm dark:border-slate-800 dark:bg-slate-900">
-          <FileText className="mx-auto h-12 w-12 text-slate-300" />
-          <h2 className="mt-4 text-lg font-bold">SPJ Tidak Ditemukan</h2>
-          <p className="mt-1 text-xs text-slate-500">
+      <div className="p-6">
+        <div className="mx-auto max-w-md rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-8 text-center shadow-xs">
+          <FileText className="mx-auto h-12 w-12 text-[var(--ds-fg-muted)]" />
+          <h2 className="mt-4 text-lg font-semibold text-[var(--ds-fg)]">SPJ Tidak Ditemukan</h2>
+          <p className="mt-1 text-xs text-[var(--ds-fg-muted)] tabular-nums">
             Data SPJ dengan ID #{id} tidak ada atau telah dihapus.
           </p>
-          <Button asChild className="mt-5 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs">
+          <Button
+            asChild
+            className="mt-5 h-10 px-4 rounded-lg bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-semibold"
+          >
             <Link href="/keuangan/spj">Kembali ke Daftar SPJ</Link>
           </Button>
         </div>
@@ -160,83 +160,83 @@ export default function SpjDetailPage() {
   }
 
   return (
-    <div className="space-y-7 p-5 md:p-10 print:p-0">
-      {/* HEADER NAVBAR */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between print:hidden">
-        <div className="flex items-center gap-3">
-          <Button asChild variant="ghost" size="icon" className="rounded-xl">
-            <Link href="/keuangan/spj" aria-label="Kembali">
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <div>
-            <div className="flex items-center gap-2">
-              <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-                KEUANGAN / SPJ / DETAIL
-              </p>
-              <Badge variant="outline" className={statusClass[spj.status] || "bg-slate-100"}>
-                {spj.status}
-              </Badge>
-              <Badge
-                variant="outline"
-                className={
-                  spj.tipe_anggaran === "FOLU"
-                    ? "border-emerald-300 bg-emerald-50 text-emerald-700 text-[10px]"
-                    : "border-blue-300 bg-blue-50 text-blue-700 text-[10px]"
-                }
-              >
-                {spj.tipe_anggaran === "FOLU" ? "FOLU Net Sink" : "DIPA"}
-              </Badge>
-            </div>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight">{spj.nama_kegiatan}</h1>
-            {spj.nomor_spj && (
-              <p className="font-mono text-xs text-slate-500 mt-0.5">{spj.nomor_spj}</p>
-            )}
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={fetchDetail}
-            title="Segarkan data"
-            className="h-10 w-10 rounded-xl"
-          >
-            <RefreshCw className="h-4 w-4" />
-          </Button>
-          <Button
-            className="h-10 rounded-xl bg-amber-600 hover:bg-amber-500 text-white font-semibold text-xs"
-            onClick={printDocument}
-          >
-            <Printer className="mr-1.5 h-4 w-4" /> Print {selectedDocumentLabel}
-          </Button>
-        </div>
-      </div>
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)] font-sans print:p-0">
+      <PageHeader
+        className="print:hidden"
+        title={spj.nama_kegiatan}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2 tabular-nums">
+            {spj.nomor_spj && <span>{spj.nomor_spj}</span>}
+            <Badge variant="outline" className={statusClass[spj.status]}>
+              {spj.status}
+            </Badge>
+            <Badge
+              variant="outline"
+              className={
+                spj.tipe_anggaran === "FOLU"
+                  ? "bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border-[var(--ds-status-success-border)] text-xs"
+                  : "bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)] border-[var(--ds-status-info-border)] text-xs"
+              }
+            >
+              {spj.tipe_anggaran === "FOLU" ? "FOLU Net Sink" : "DIPA"}
+            </Badge>
+          </span>
+        }
+        actions={
+          <>
+            <Button
+              asChild
+              variant="outline"
+              className="h-10 px-3 rounded-lg border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-surface-muted)] text-xs font-semibold gap-1.5"
+            >
+              <Link href="/keuangan/spj">
+                <ArrowLeft className="h-4 w-4" />
+                Kembali
+              </Link>
+            </Button>
+            <Button
+              variant="outline"
+              size="icon"
+              onClick={fetchDetail}
+              title="Segarkan data"
+              aria-label="Segarkan detail SPJ"
+              className="h-10 w-10 rounded-lg border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-surface-muted)]"
+            >
+              <RefreshCw className="h-4 w-4" />
+            </Button>
+            <Button
+              className="h-10 px-4 rounded-lg bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs gap-1.5"
+              onClick={printDocument}
+            >
+              <Printer className="h-4 w-4" /> Print {selectedDocumentLabel}
+            </Button>
+          </>
+        }
+      />
 
       {/* SUMMARY STATS BANNER */}
-      <div className="grid gap-4 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm sm:grid-cols-2 lg:grid-cols-4 dark:border-slate-800 dark:bg-slate-900 print:hidden">
+      <div className="grid gap-4 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-5 shadow-xs sm:grid-cols-2 lg:grid-cols-4 print:hidden">
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total Anggaran</p>
-          <p className="mt-1 text-lg font-bold text-amber-700 dark:text-amber-300">
+          <p className="text-xs font-semibold text-[var(--ds-fg-muted)]">Total Anggaran</p>
+          <p className="mt-1 text-lg font-semibold text-[var(--ds-accent-fg)] tabular-nums">
             {formatRupiah(spj.total_anggaran)}
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Jumlah Penerima</p>
-          <p className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-200">
+          <p className="text-xs font-semibold text-[var(--ds-fg-muted)]">Jumlah Penerima</p>
+          <p className="mt-1 text-sm font-semibold text-[var(--ds-fg)] tabular-nums">
             {spj.employee_count} Personil / Penerima
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Rute Perjalanan</p>
-          <p className="mt-1 text-sm font-bold text-slate-800 dark:text-slate-200">
-            {spj.asal || "Samarinda"} ➔ {spj.tujuan || "Kab. Kutai Barat"}
+          <p className="text-xs font-semibold text-[var(--ds-fg-muted)]">Rute Perjalanan</p>
+          <p className="mt-1 text-sm font-semibold text-[var(--ds-fg)]">
+            {spj.asal || "Samarinda"} → {spj.tujuan || "Kab. Kutai Barat"}
           </p>
         </div>
         <div>
-          <p className="text-[10px] font-bold uppercase tracking-wider text-slate-400">SPT Panduan</p>
-          <p className="mt-1 font-mono text-xs font-semibold text-slate-800 dark:text-slate-200 truncate">
+          <p className="text-xs font-semibold text-[var(--ds-fg-muted)]">SPT Panduan</p>
+          <p className="mt-1 font-sans text-xs font-semibold text-[var(--ds-fg)] truncate tabular-nums">
             {spj.nomor_spt || "-"}
           </p>
         </div>
@@ -245,8 +245,8 @@ export default function SpjDetailPage() {
       {/* 6 DOKUMEN SELECTOR CARDS */}
       <div className="print:hidden space-y-3">
         <div>
-          <h2 className="text-lg font-bold">Pilih Dokumen untuk Dicetak</h2>
-          <p className="text-xs text-slate-500">
+          <h2 className="text-base font-semibold text-[var(--ds-fg)]">Pilih Dokumen untuk Dicetak</h2>
+          <p className="text-xs text-[var(--ds-fg-muted)]">
             Klik jenis dokumen untuk melihat pratinjau layout sebelum dicetak ke format A4.
           </p>
         </div>
@@ -255,21 +255,26 @@ export default function SpjDetailPage() {
           {documentCounts.map((document) => (
             <button
               key={document.key}
+              type="button"
               onClick={() => setSelectedDocument(document.key)}
-              className={`rounded-2xl border p-4 text-left transition ${
+              className={`rounded-2xl border p-4 text-left transition-colors cursor-pointer ${
                 selectedDocument === document.key
-                  ? "border-amber-400 bg-amber-50 shadow-sm dark:border-amber-600 dark:bg-amber-500/10"
-                  : "border-slate-200 bg-white hover:border-amber-200 dark:border-slate-800 dark:bg-slate-900"
+                  ? "border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] shadow-xs"
+                  : "border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:border-[var(--ds-accent-soft-border)] hover:bg-[var(--ds-surface-muted)]"
               }`}
             >
               <div className="flex items-center justify-between">
                 <FileSpreadsheet
-                  className={`h-5 w-5 ${selectedDocument === document.key ? "text-amber-600" : "text-slate-400"}`}
+                  className={`h-5 w-5 ${
+                    selectedDocument === document.key ? "text-[var(--ds-accent-fg)]" : "text-[var(--ds-fg-muted)]"
+                  }`}
                 />
-                <Badge variant="outline">{document.count} output</Badge>
+                <Badge variant="outline" className="tabular-nums border-[var(--ds-border-subtle)] text-[var(--ds-fg-secondary)]">
+                  {document.count} output
+                </Badge>
               </div>
-              <p className="mt-3 text-sm font-bold">{document.label}</p>
-              <p className="mt-1 text-xs leading-5 text-slate-500">{document.description}</p>
+              <p className="mt-3 text-sm font-semibold text-[var(--ds-fg)]">{document.label}</p>
+              <p className="mt-1 text-xs leading-5 text-[var(--ds-fg-muted)]">{document.description}</p>
             </button>
           ))}
         </div>

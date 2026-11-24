@@ -5,7 +5,7 @@ import { VisumSpdTab } from "../_components/VisumSpdTab";
 
 export default function KeuanganVisumPage() {
   return (
-    <div className="p-5 md:p-10">
+    <div className="w-full p-4 sm:p-5 lg:p-6">
       <VisumSpdTab />
     </div>
   );

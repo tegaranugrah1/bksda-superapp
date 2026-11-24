@@ -6,7 +6,6 @@ import {
   RotateCcw,
   SlidersHorizontal,
   CheckCircle2,
-  FileSpreadsheet,
   ChevronDown,
   ChevronUp,
   MapPin,
@@ -24,6 +23,7 @@ import {
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Switch } from "@/components/ui/switch";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   VisumSpdDocument,
   VisumSpdData,
@@ -825,148 +825,137 @@ export function VisumSpdTab({
   };
 
   return (
-    <div className="space-y-6">
-      {/* Header Banner */}
-      <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between rounded-2xl border border-amber-200/80 bg-linear-to-r from-amber-500/10 via-amber-500/5 to-transparent p-5 dark:border-amber-500/20 dark:from-amber-500/15">
-        <div>
-          <div className="flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
-            <FileSpreadsheet aria-hidden="true" className="h-4 w-4" />
-            <span>{isPortal ? "Portal Pegawai / Lembar Visum SPD" : "Modul Keuangan / Lembar Visum SPD"}</span>
-          </div>
-          {isPortal ? (
-            <h1 className="mt-1 text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
-              Lembar Visum Perjalanan Dinas
-            </h1>
-          ) : (
-            <h2 className="mt-1 text-2xl font-bold tracking-tight text-zinc-900 dark:text-white">
-              Lembar Visum Perjalanan Dinas
-            </h2>
-          )}
-          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-zinc-600 dark:text-zinc-400">
-            {isPortal
-              ? "Isi rute dan cetak lembar Visum SPD untuk melengkapi bukti perjalanan dinas Anda."
-              : "Cetak lembar belakang SPD sebelum pelaksanaan SPJ. Mendukung cetak blanko kosong, cetak parsial sisi Balai, lengkap, maupun cetak tumpuk (overlay nilai saja)."}
-          </p>
-        </div>
+    <div className="space-y-6 font-sans text-[var(--ds-fg)]">
+      <PageHeader
+        className="lg:flex-wrap [&>div:first-child]:min-w-[280px]"
+        title="Lembar Visum Perjalanan Dinas"
+        description={
+          isPortal
+            ? "Isi rute dan cetak lembar Visum SPD untuk melengkapi bukti perjalanan dinas Anda."
+            : "Cetak lembar belakang SPD sebelum pelaksanaan SPJ. Mendukung cetak blanko kosong, parsial sisi Balai, lengkap, maupun tumpuk."
+        }
+        actions={
+          <>
+            <div className="flex items-center rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-1 shadow-xs">
+              <button
+                type="button"
+                aria-pressed={spdType === "dipa"}
+                onClick={() => handleSwitchSpdType("dipa")}
+                className={`min-h-9 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  spdType === "dipa"
+                    ? "bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)] border border-[var(--ds-status-info-border)]"
+                    : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] border border-transparent"
+                }`}
+              >
+                <Building2 aria-hidden="true" className="h-3.5 w-3.5" />
+                <span>SPD DIPA</span>
+              </button>
+              <button
+                type="button"
+                aria-pressed={spdType === "folu"}
+                onClick={() => handleSwitchSpdType("folu")}
+                className={`min-h-9 flex items-center gap-1.5 rounded-md px-3 py-1.5 text-xs font-semibold transition cursor-pointer ${
+                  spdType === "folu"
+                    ? "bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border border-[var(--ds-status-success-border)]"
+                    : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] border border-transparent"
+                }`}
+              >
+                <span>SPD FOLU</span>
+              </button>
+            </div>
 
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center rounded-xl border border-zinc-200 bg-white p-1 shadow-xs dark:border-zinc-700 dark:bg-zinc-900">
-            <button
-              type="button"
-              onClick={() => handleSwitchSpdType("dipa")}
-              className={`min-h-11 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                spdType === "dipa"
-                  ? "bg-blue-600 text-white shadow-xs"
-                  : "text-zinc-600 hover:text-blue-600 dark:text-zinc-400 dark:hover:text-blue-400"
-              }`}
-            >
-              <Building2 aria-hidden="true" className="h-3.5 w-3.5" />
-              <span>SPD DIPA</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => handleSwitchSpdType("folu")}
-              className={`min-h-11 flex items-center gap-1.5 rounded-lg px-3 py-1.5 text-xs font-bold transition cursor-pointer ${
-                spdType === "folu"
-                  ? "bg-emerald-600 text-white shadow-xs"
-                  : "text-zinc-600 hover:text-emerald-600 dark:text-zinc-400 dark:hover:text-emerald-400"
-              }`}
-            >
-              <span>SPD FOLU</span>
-            </button>
-          </div>
+            {(() => {
+              const dipaTemplates = templates
+                .filter(
+                  (t) =>
+                    (t.data?.spd_type || "").toLowerCase() === "dipa" ||
+                    t.name.toUpperCase().includes("DIPA")
+                )
+                .sort((a, b) => getRegionRank(a.name) - getRegionRank(b.name));
 
-          {(() => {
-            const dipaTemplates = templates
-              .filter(
+              const foluTemplates = templates
+                .filter(
+                  (t) =>
+                    (t.data?.spd_type || "").toLowerCase() === "folu" ||
+                    t.name.toUpperCase().includes("FOLU") ||
+                    t.name.toLowerCase().includes("kelian")
+                )
+                .sort((a, b) => getRegionRank(a.name) - getRegionRank(b.name));
+
+              const otherTemplates = templates.filter(
                 (t) =>
-                  (t.data?.spd_type || "").toLowerCase() === "dipa" ||
-                  t.name.toUpperCase().includes("DIPA")
-              )
-              .sort((a, b) => getRegionRank(a.name) - getRegionRank(b.name));
+                  !dipaTemplates.some((dt) => dt.id === t.id) &&
+                  !foluTemplates.some((ft) => ft.id === t.id)
+              );
 
-            const foluTemplates = templates
-              .filter(
-                (t) =>
-                  (t.data?.spd_type || "").toLowerCase() === "folu" ||
-                  t.name.toUpperCase().includes("FOLU") ||
-                  t.name.toLowerCase().includes("kelian")
-              )
-              .sort((a, b) => getRegionRank(a.name) - getRegionRank(b.name));
+              const activeTemplates = spdType === "dipa" ? dipaTemplates : foluTemplates;
+              const categoryLabel =
+                spdType === "dipa" ? "Template SPD DIPA" : "Template SPD FOLU";
 
-            const otherTemplates = templates.filter(
-              (t) =>
-                !dipaTemplates.some((dt) => dt.id === t.id) &&
-                !foluTemplates.some((ft) => ft.id === t.id)
-            );
+              return (
+                <div className="flex h-10 items-center gap-1.5 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] px-3 shadow-xs">
+                  <label htmlFor="visum-template-select" className="text-xs font-semibold text-[var(--ds-fg-muted)]">
+                    Template:
+                  </label>
+                  <select
+                    id="visum-template-select"
+                    value={selectedTemplateId}
+                    onChange={(e) => handleSelectTemplateOption(e.target.value)}
+                    className="min-h-8 bg-transparent text-xs font-semibold text-[var(--ds-fg)] cursor-pointer max-w-55 truncate rounded-md"
+                  >
+                    <option value="manual" className="font-semibold text-[var(--ds-accent-fg)]">
+                      Manual (Kosong)
+                    </option>
 
-            const activeTemplates = spdType === "dipa" ? dipaTemplates : foluTemplates;
-            const categoryLabel =
-              spdType === "dipa" ? "Template SPD DIPA" : "Template SPD FOLU";
+                    {activeTemplates.length > 0 && (
+                      <optgroup label={categoryLabel} className="font-bold">
+                        {activeTemplates.map((t) => (
+                          <option key={t.id} value={String(t.id)} className="font-normal">
+                            {cleanTemplateName(t.name)} {t.is_default ? "(Default)" : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
 
-            return (
-              <div className="flex min-h-11 items-center gap-1.5 rounded-xl border border-zinc-200 bg-white px-3 py-1.5 shadow-xs dark:border-zinc-700 dark:bg-zinc-900">
-                <label htmlFor="visum-template-select" className="text-xs font-semibold text-zinc-500 dark:text-zinc-400">
-                  Template:
-                </label>
-                <select
-                  id="visum-template-select"
-                  value={selectedTemplateId}
-                  onChange={(e) => handleSelectTemplateOption(e.target.value)}
-                  className="min-h-9 bg-transparent text-xs font-semibold text-zinc-800 dark:text-zinc-200 cursor-pointer max-w-55 truncate rounded-md"
-                >
-                  <option value="manual" className="dark:bg-zinc-900 font-semibold text-amber-700 dark:text-amber-400">
-                    Manual (Kosong)
-                  </option>
+                    {otherTemplates.length > 0 && (
+                      <optgroup label="Template Lainnya" className="font-bold">
+                        {otherTemplates.map((t) => (
+                          <option key={t.id} value={String(t.id)} className="font-normal">
+                            {cleanTemplateName(t.name)} {t.is_default ? "(Default)" : ""}
+                          </option>
+                        ))}
+                      </optgroup>
+                    )}
+                  </select>
+                </div>
+              );
+            })()}
 
-                  {activeTemplates.length > 0 && (
-                    <optgroup label={categoryLabel} className="dark:bg-zinc-900 font-bold">
-                      {activeTemplates.map((t) => (
-                        <option key={t.id} value={String(t.id)} className="dark:bg-zinc-900 font-normal">
-                          {cleanTemplateName(t.name)} {t.is_default ? "(Default)" : ""}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
+            {!isPortal && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={() => setIsManageModalOpen(true)}
+                title="Kelola daftar template dan master pejabat 4 wilayah"
+                className="h-10 rounded-lg border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-surface-muted)] text-xs font-semibold text-[var(--ds-fg)] cursor-pointer"
+              >
+                <Settings2 aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+                <span>Kelola Template</span>
+              </Button>
+            )}
 
-                  {otherTemplates.length > 0 && (
-                    <optgroup label="Template Lainnya" className="dark:bg-zinc-900 font-bold">
-                      {otherTemplates.map((t) => (
-                        <option key={t.id} value={String(t.id)} className="dark:bg-zinc-900 font-normal">
-                          {cleanTemplateName(t.name)} {t.is_default ? "(Default)" : ""}
-                        </option>
-                      ))}
-                    </optgroup>
-                  )}
-                </select>
-              </div>
-            );
-          })()}
-
-          {!isPortal && (
             <Button
               type="button"
               variant="outline"
-              onClick={() => setIsManageModalOpen(true)}
-              title="Kelola daftar template dan master pejabat 4 wilayah"
-              className="min-h-11 rounded-xl border-zinc-200 text-xs text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
+              onClick={handleResetDefault}
+              className="h-10 rounded-lg border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-surface-muted)] text-xs font-semibold text-[var(--ds-fg)] cursor-pointer"
             >
-              <Settings2 aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
-              <span>Kelola Template</span>
+              <RotateCcw aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
+              Reset
             </Button>
-          )}
-
-          <Button
-            type="button"
-            variant="outline"
-            onClick={handleResetDefault}
-            className="min-h-11 rounded-xl border-zinc-200 text-xs text-zinc-600 hover:bg-zinc-100 dark:border-zinc-700 dark:text-zinc-300 dark:hover:bg-zinc-800 cursor-pointer"
-          >
-            <RotateCcw aria-hidden="true" className="mr-1.5 h-3.5 w-3.5" />
-            Reset
-          </Button>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Main Grid: Form Left (5 cols), Preview Right (7 cols) */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">

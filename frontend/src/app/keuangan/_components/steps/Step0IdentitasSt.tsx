@@ -211,7 +211,7 @@ export function Step0IdentitasSt({
                         }`}
                       >
                         <div className="flex items-start justify-between gap-2">
-                          <div className="flex items-center gap-2 font-mono font-bold text-xs text-amber-800 dark:text-amber-300">
+                          <div className="flex items-center gap-2 font-sans tabular-nums font-bold text-xs text-amber-800 dark:text-amber-300">
                             <FileCheck2 className="h-4 w-4 shrink-0 text-amber-600" />
                             <span className="truncate">{letter.nomor_surat}</span>
                           </div>
@@ -269,7 +269,7 @@ export function Step0IdentitasSt({
             <Input
               value={sptNumber || ""}
               onChange={(event) => setSptNumber(event.target.value)}
-              className="mt-1.5 rounded-xl font-mono text-xs"
+              className="mt-1.5 rounded-xl font-sans tabular-nums text-xs"
               placeholder={tipeAnggaran === "DIPA" ? "ST.23/K.18/TU/..." : "ST.685/K.18/TU/FOLU-NC-23/..."}
             />
           </div>

@@ -138,7 +138,7 @@ export function Step1RincianBiaya({
               <Input
                 value={activity.awpCode || ""}
                 onChange={(e) => setActivity({ ...activity, awpCode: e.target.value })}
-                className="rounded-xl bg-white font-mono text-xs"
+                className="rounded-xl bg-white font-sans tabular-nums text-xs"
                 placeholder="C.1.1.2.01"
               />
             </Field>

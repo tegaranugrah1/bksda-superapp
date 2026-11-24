@@ -88,11 +88,16 @@ export const formatRupiah = (value: number) =>
   new Intl.NumberFormat("id-ID", { style: "currency", currency: "IDR", maximumFractionDigits: 0 }).format(value);
 
 export const statusClass: Record<SpjStatus, string> = {
-  Draft: "bg-slate-100 text-slate-700 border-slate-200",
-  Diajukan: "bg-blue-100 text-blue-700 border-blue-200",
-  Diproses: "bg-amber-100 text-amber-700 border-amber-200",
-  Disetujui: "bg-emerald-100 text-emerald-700 border-emerald-200",
-  Selesai: "bg-purple-100 text-purple-700 border-purple-200",
+  Draft:
+    "bg-[var(--ds-status-neutral-bg)] text-[var(--ds-status-neutral-fg)] border-[var(--ds-status-neutral-border)]",
+  Diajukan:
+    "bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)] border-[var(--ds-status-info-border)]",
+  Diproses:
+    "bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border-[var(--ds-status-warning-border)]",
+  Disetujui:
+    "bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border-[var(--ds-status-success-border)]",
+  Selesai:
+    "bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border-[var(--ds-accent-soft-border)]",
 };
 
 export const BANK_ACCOUNTS: Record<string, { bank: string; accountNo: string; holderName: string }> = {

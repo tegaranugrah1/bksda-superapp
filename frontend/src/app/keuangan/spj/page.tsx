@@ -1,18 +1,15 @@
 "use client";
 
-import { useEffect, useMemo, useState, useCallback } from "react";
+import { useEffect, useState, useCallback } from "react";
 import Link from "next/link";
 import {
   ArrowUpRight,
   CalendarDays,
   Eye,
   FileSpreadsheet,
-  FileText,
   Filter,
-  Loader2,
   Pencil,
   Plus,
-  Printer,
   RefreshCw,
   Search,
   Trash2,
@@ -21,6 +18,7 @@ import {
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { PageHeader } from "@/components/layout/page-header";
 import { useRole } from "@/hooks/useRole";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { toast } from "sonner";
@@ -106,6 +104,7 @@ export default function SpjListPage() {
       description: `Data SPJ ${number || ""} akan dihapus dari sistem.`,
       confirmText: "Ya, hapus",
       variant: "danger",
+      contentModule: "keuangan",
     });
     if (!confirmed) return;
 
@@ -120,64 +119,62 @@ export default function SpjListPage() {
   };
 
   return (
-    <div className="space-y-7 p-5 md:p-10">
-      <div className="flex flex-col gap-4 md:flex-row md:items-end md:justify-between">
-        <div>
-          <div className="mb-2 flex items-center gap-2 text-xs font-semibold text-amber-700 dark:text-amber-300">
-            <FileText className="h-4 w-4" /> KEUANGAN / SPJ
-          </div>
-          <h1 className="text-3xl font-bold tracking-tight">Daftar SPJ</h1>
-          <p className="mt-1 max-w-2xl text-sm leading-6 text-slate-500">
-            Daftar Surat Pertanggungjawaban Belanja (FOLU Net Sink 2030 &amp; DIPA) yang telah dibuat oleh pegawai.
-          </p>
-        </div>
-
-        <div className="flex items-center gap-2">
-          <Button
-            variant="outline"
-            size="icon"
-            onClick={fetchSpjList}
-            title="Segarkan data"
-            className="h-10 w-10 rounded-xl"
-          >
-            <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin" : ""}`} />
-          </Button>
-
-          {canWrite && (
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)] font-sans">
+      <PageHeader
+        title="Daftar SPJ"
+        description="Daftar Surat Pertanggungjawaban Belanja (FOLU Net Sink 2030 & DIPA) yang telah dibuat oleh pegawai."
+        actions={
+          <>
             <Button
-              asChild
-              className="h-10 rounded-xl bg-amber-600 px-4 text-xs font-semibold hover:bg-amber-500 text-white"
+              variant="outline"
+              size="icon"
+              onClick={fetchSpjList}
+              title="Segarkan data"
+              aria-label="Segarkan daftar SPJ"
+              className="h-10 w-10 rounded-lg border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-surface-muted)]"
             >
-              <Link href="/keuangan/spj/create">
-                <Plus className="mr-1.5 h-4 w-4" /> Buat SPJ Baru
-              </Link>
+              <RefreshCw className={`h-4 w-4 ${isLoading ? "animate-spin text-[var(--ds-accent-fg)]" : ""}`} />
             </Button>
-          )}
-        </div>
-      </div>
+
+            {canWrite && (
+              <Button
+                asChild
+                className="h-10 rounded-lg bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] px-4 text-xs font-semibold gap-1.5"
+              >
+                <Link href="/keuangan/spj/create">
+                  <Plus className="h-4 w-4" /> Buat SPJ Baru
+                </Link>
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* FILTER & SEARCH BAR */}
-      <div className="flex flex-col gap-3 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm md:flex-row md:items-center dark:border-slate-800 dark:bg-slate-900">
+      <div className="flex flex-col gap-3 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 shadow-xs lg:flex-row lg:items-center">
         <div className="relative flex-1">
-          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+          <Search className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-[var(--ds-fg-muted)]" />
           <Input
             value={search}
             onChange={(event) => setSearch(event.target.value)}
             placeholder="Cari nomor SPJ, nama kegiatan, atau pembuat..."
-            className="h-10 rounded-xl pl-9 text-xs"
+            aria-label="Cari SPJ"
+            className="h-10 rounded-lg pl-9 text-xs border-[var(--ds-border-subtle)] bg-[var(--ds-surface)]"
           />
         </div>
 
         {/* Budget Type Selector Filter */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0 border-r border-slate-200 pr-3 dark:border-slate-800">
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0 lg:border-r lg:border-[var(--ds-border-subtle)] lg:pr-3">
           {BUDGET_FILTERS.map((item) => (
             <button
               key={item.key}
+              type="button"
+              aria-pressed={budgetType === item.key}
               onClick={() => setBudgetType(item.key as "Semua" | "FOLU" | "DIPA")}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
+              className={`rounded-lg px-2.5 py-1.5 min-h-9 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 budgetType === item.key
-                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300 font-bold"
-                  : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  ? "bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)]"
+                  : "text-[var(--ds-fg-muted)] hover:bg-[var(--ds-surface-muted)] hover:text-[var(--ds-fg)] border border-transparent"
               }`}
             >
               {item.label}
@@ -186,16 +183,18 @@ export default function SpjListPage() {
         </div>
 
         {/* Status Selector Filter */}
-        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 md:pb-0">
-          <Filter className="h-4 w-4 shrink-0 text-slate-400" />
+        <div className="flex items-center gap-1.5 overflow-x-auto pb-1 lg:pb-0">
+          <Filter className="h-4 w-4 shrink-0 text-[var(--ds-fg-muted)]" />
           {STATUS_FILTERS.map((item) => (
             <button
               key={item}
+              type="button"
+              aria-pressed={status === item}
               onClick={() => setStatus(item)}
-              className={`rounded-lg px-2.5 py-1.5 text-xs font-semibold whitespace-nowrap transition ${
+              className={`rounded-lg px-2.5 py-1.5 min-h-9 text-xs font-semibold whitespace-nowrap transition cursor-pointer ${
                 status === item
-                  ? "bg-amber-100 text-amber-800 dark:bg-amber-500/15 dark:text-amber-300 font-bold"
-                  : "text-slate-500 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  ? "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)]"
+                  : "text-[var(--ds-fg-muted)] hover:bg-[var(--ds-surface-muted)] hover:text-[var(--ds-fg)]"
               }`}
             >
               {item}
@@ -205,8 +204,8 @@ export default function SpjListPage() {
       </div>
 
       <div className="flex items-center justify-between">
-        <p className="text-sm text-slate-500">
-          <span className="font-bold text-slate-900 dark:text-white">
+        <p className="text-sm text-[var(--ds-fg-muted)]">
+          <span className="font-semibold text-[var(--ds-fg)] tabular-nums">
             {records.length}
           </span>{" "}
           SPJ tersimpan di sistem
@@ -219,21 +218,24 @@ export default function SpjListPage() {
           {[1, 2, 3].map((i) => (
             <div
               key={i}
-              className="h-40 rounded-2xl border border-slate-200 bg-white p-5 shadow-sm animate-pulse dark:border-slate-800 dark:bg-slate-900"
+              className="h-40 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-5 shadow-xs animate-pulse"
             />
           ))}
         </div>
       ) : records.length === 0 ? (
-        <div className="rounded-2xl border border-dashed border-slate-300 py-16 text-center dark:border-slate-700">
-          <FileSpreadsheet className="mx-auto h-12 w-12 text-slate-300" />
-          <p className="mt-3 font-bold text-slate-700 dark:text-slate-300">Belum ada data SPJ</p>
-          <p className="mt-1 text-sm text-slate-500">
+        <div className="rounded-2xl border border-dashed border-[var(--ds-border-control)] bg-[var(--ds-surface)] py-14 px-6 text-center">
+          <FileSpreadsheet className="mx-auto h-10 w-10 text-[var(--ds-fg-muted)]" />
+          <p className="mt-3 font-semibold text-sm text-[var(--ds-fg)]">Belum ada data SPJ</p>
+          <p className="mt-1 text-xs text-[var(--ds-fg-muted)]">
             SPJ yang dibuat melalui form akan otomatis muncul di daftar ini.
           </p>
           {canWrite && (
-            <Button asChild className="mt-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-white text-xs">
+            <Button
+              asChild
+              className="mt-4 h-10 px-4 rounded-lg bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-semibold gap-1.5"
+            >
               <Link href="/keuangan/spj/create">
-                <Plus className="mr-1.5 h-4 w-4" /> Buat SPJ Sekarang
+                <Plus className="h-4 w-4" /> Buat SPJ Sekarang
               </Link>
             </Button>
           )}
@@ -243,57 +245,59 @@ export default function SpjListPage() {
           {records.map((record) => (
             <article
               key={record.id}
-              className="rounded-2xl border border-slate-200 bg-white p-5 shadow-sm transition hover:border-amber-300 hover:shadow-md dark:border-slate-800 dark:bg-slate-900 dark:hover:border-amber-700"
+              className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-5 shadow-xs transition-colors hover:border-[var(--ds-accent-soft-border)]"
             >
               <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
-                <div className="min-w-0 flex-1 space-y-1">
+                <div className="min-w-0 flex-1 space-y-1.5">
                   <div className="flex flex-wrap items-center gap-2">
-                    <Badge variant="outline" className={statusClass[record.status] || "bg-slate-100 text-slate-700"}>
+                    <Badge variant="outline" className={statusClass[record.status]}>
                       {record.status}
                     </Badge>
                     <Badge
                       variant="outline"
                       className={
                         record.tipe_anggaran === "FOLU"
-                          ? "border-emerald-300 bg-emerald-50 text-emerald-700 text-[10px]"
-                          : "border-blue-300 bg-blue-50 text-blue-700 text-[10px]"
+                          ? "bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border-[var(--ds-status-success-border)] text-xs"
+                          : "bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)] border-[var(--ds-status-info-border)] text-xs"
                       }
                     >
                       {record.tipe_anggaran === "FOLU" ? "FOLU Net Sink" : "DIPA"}
                     </Badge>
-                    <span className="text-xs text-slate-400">
+                    <span className="text-xs text-[var(--ds-fg-muted)] tabular-nums">
                       ID #{record.id} · Diperbarui {record.updated_at ? new Date(record.updated_at).toLocaleDateString("id-ID") : "-"}
                     </span>
                   </div>
 
-                  <h2 className="text-base font-bold leading-snug text-slate-900 dark:text-slate-100">
+                  <h2 className="text-base font-semibold leading-snug text-[var(--ds-fg)]">
                     {record.nama_kegiatan}
                   </h2>
-                  <div className="flex flex-wrap items-center gap-x-3 text-xs text-slate-500">
+                  <div className="flex flex-wrap items-center gap-x-3 text-xs text-[var(--ds-fg-muted)] tabular-nums">
                     {record.nomor_spj ? (
-                      <span className="font-mono font-semibold text-amber-700 dark:text-amber-400">
+                      <span className="font-sans font-semibold text-[var(--ds-accent-fg)]">
                         {record.nomor_spj}
                       </span>
                     ) : null}
                     {record.nomor_spt && (
-                      <span>SPT: <span className="font-mono">{record.nomor_spt}</span></span>
+                      <span>
+                        SPT: <span className="font-sans font-medium">{record.nomor_spt}</span>
+                      </span>
                     )}
                   </div>
                 </div>
 
                 <div className="text-left lg:text-right shrink-0">
-                  <p className="text-xs text-slate-400">Total Anggaran SPJ</p>
-                  <p className="mt-0.5 text-lg font-bold text-amber-700 dark:text-amber-300">
+                  <p className="text-xs text-[var(--ds-fg-muted)]">Total Anggaran SPJ</p>
+                  <p className="mt-0.5 text-lg font-semibold text-[var(--ds-accent-fg)] tabular-nums">
                     {formatRupiah(record.total_anggaran)}
                   </p>
                 </div>
               </div>
 
-              <div className="mt-4 grid gap-3 border-t border-slate-100 pt-3 sm:grid-cols-3 dark:border-slate-800">
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <Users className="h-4 w-4 text-slate-400 shrink-0" />
+              <div className="mt-4 grid gap-3 border-t border-[var(--ds-border-subtle)] pt-3 sm:grid-cols-3">
+                <div className="flex items-center gap-2 text-xs text-[var(--ds-fg-muted)]">
+                  <Users className="h-4 w-4 text-[var(--ds-fg-muted)] shrink-0" />
                   <span>
-                    <strong className="text-slate-800 dark:text-slate-200">
+                    <strong className="text-[var(--ds-fg)] tabular-nums">
                       {record.employee_count} Penerima
                     </strong>
                     <br />
@@ -301,38 +305,48 @@ export default function SpjListPage() {
                   </span>
                 </div>
 
-                <div className="flex items-center gap-2 text-xs text-slate-500">
-                  <CalendarDays className="h-4 w-4 text-slate-400 shrink-0" />
+                <div className="flex items-center gap-2 text-xs text-[var(--ds-fg-muted)]">
+                  <CalendarDays className="h-4 w-4 text-[var(--ds-fg-muted)] shrink-0" />
                   <span>
-                    <strong className="text-slate-800 dark:text-slate-200">
+                    <strong className="text-[var(--ds-fg)] tabular-nums">
                       {formatPeriod(record.tanggal_mulai, record.tanggal_selesai)}
                     </strong>
                     <br />
-                    {record.asal || "Samarinda"} ➔ {record.tujuan || "Kab. Kutai Barat"}
+                    {record.asal || "Samarinda"} → {record.tujuan || "Kab. Kutai Barat"}
                   </span>
                 </div>
 
-                <div className="text-xs text-slate-500">
+                <div className="text-xs text-[var(--ds-fg-muted)]">
                   <span>Dibuat Oleh:</span>
                   <br />
-                  <strong className="text-slate-800 dark:text-slate-200">
+                  <strong className="text-[var(--ds-fg)]">
                     {record.creator_name || "Admin"}
                   </strong>
                 </div>
               </div>
 
-              <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-slate-100 pt-3 dark:border-slate-800">
-                <Button asChild variant="outline" size="sm" className="rounded-xl border-amber-300 bg-amber-50/50 hover:bg-amber-100 text-amber-900 dark:border-amber-700 dark:bg-amber-950/20 dark:text-amber-200 font-semibold">
+              <div className="mt-4 flex flex-wrap items-center justify-end gap-2 border-t border-[var(--ds-border-subtle)] pt-3">
+                <Button
+                  asChild
+                  variant="outline"
+                  size="sm"
+                  className="h-9 rounded-lg border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] hover:opacity-90 text-[var(--module-heading)] font-semibold text-xs gap-1.5"
+                >
                   <Link href={`/keuangan/spj/${record.id}`}>
-                    <Eye className="mr-1.5 h-3.5 w-3.5 text-amber-600" /> Buka &amp; Cetak Dokumen
-                    <ArrowUpRight className="ml-1 h-3.5 w-3.5" />
+                    <Eye className="h-3.5 w-3.5 text-[var(--ds-accent-fg)]" /> Buka &amp; Cetak Dokumen
+                    <ArrowUpRight className="h-3.5 w-3.5" />
                   </Link>
                 </Button>
 
                 {canWrite && record.status === "Draft" && (
-                  <Button asChild variant="outline" size="sm" className="rounded-xl border-slate-300 hover:bg-slate-100 dark:border-slate-700 font-medium">
+                  <Button
+                    asChild
+                    variant="outline"
+                    size="sm"
+                    className="h-9 rounded-lg border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg)] font-medium text-xs gap-1.5"
+                  >
                     <Link href={`/keuangan/spj/${record.id}/edit`}>
-                      <Pencil className="mr-1.5 h-3.5 w-3.5 text-slate-600" /> Edit Draft
+                      <Pencil className="h-3.5 w-3.5 text-[var(--ds-fg-muted)]" /> Edit Draft
                     </Link>
                   </Button>
                 )}
@@ -341,10 +355,10 @@ export default function SpjListPage() {
                   <Button
                     variant="ghost"
                     size="sm"
-                    className="rounded-xl text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/30"
+                    className="h-9 rounded-lg text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] text-xs gap-1.5"
                     onClick={() => handleDelete(record.id, record.nomor_spj)}
                   >
-                    <Trash2 className="mr-1.5 h-3.5 w-3.5" /> Hapus
+                    <Trash2 className="h-3.5 w-3.5" /> Hapus
                   </Button>
                 )}
               </div>

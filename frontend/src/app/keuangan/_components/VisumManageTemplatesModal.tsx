@@ -655,8 +655,8 @@ export default function VisumManageTemplatesModal({
 
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="sm:max-w-5xl md:max-w-6xl xl:max-w-7xl w-[96vw] max-h-[92vh] overflow-y-auto overflow-x-hidden p-0 rounded-2xl shadow-2xl">
-        <DialogHeader className="sticky top-0 z-10 border-b border-zinc-200 bg-white/95 px-6 py-4 backdrop-blur dark:border-zinc-800 dark:bg-zinc-900/95 text-left">
+      <DialogContent className="sm:max-w-5xl md:max-w-6xl xl:max-w-7xl w-[96vw] max-h-[92vh] overflow-y-auto overflow-x-hidden p-0 rounded-2xl shadow-lg border border-[var(--ds-border-subtle,theme(colors.zinc.200))] bg-[var(--ds-surface,theme(colors.white))] dark:border-[var(--ds-border-subtle,theme(colors.zinc.800))] dark:bg-[var(--ds-surface,theme(colors.zinc.900))]">
+        <DialogHeader className="sticky top-0 z-10 border-b border-[var(--ds-border-subtle,theme(colors.zinc.200))] bg-[var(--ds-surface,theme(colors.white))] px-6 py-4 dark:border-[var(--ds-border-subtle,theme(colors.zinc.800))] dark:bg-[var(--ds-surface,theme(colors.zinc.900))] text-left">
           <div className="flex items-center gap-3">
             <div className="rounded-xl bg-amber-500/10 p-2.5 text-amber-600 dark:text-amber-400">
               <Settings2 className="h-5 w-5" />
@@ -1873,7 +1873,7 @@ export default function VisumManageTemplatesModal({
 
       {/* MODAL KONFIRMASI HAPUS TEMPLATE */}
       <Dialog open={!!deleteTarget} onOpenChange={(isOpen) => !isOpen && setDeleteTarget(null)}>
-        <DialogContent className="sm:max-w-md w-[95vw] rounded-3xl p-6 border border-zinc-200 bg-white/95 backdrop-blur-xl dark:border-zinc-800 dark:bg-zinc-900 shadow-2xl">
+        <DialogContent className="sm:max-w-md w-[95vw] rounded-2xl p-6 border border-[var(--ds-border-subtle,theme(colors.zinc.200))] bg-[var(--ds-surface,theme(colors.white))] dark:border-[var(--ds-border-subtle,theme(colors.zinc.800))] dark:bg-[var(--ds-surface,theme(colors.zinc.900))] shadow-lg">
           <div className="flex flex-col items-center text-center">
             <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-600 ring-8 ring-rose-500/5 dark:bg-rose-500/20 dark:text-rose-400 dark:ring-rose-500/10">
               <Trash2 className="h-7 w-7" />

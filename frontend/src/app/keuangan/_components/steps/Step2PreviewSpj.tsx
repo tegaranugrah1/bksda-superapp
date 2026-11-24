@@ -347,11 +347,11 @@ export function Step2PreviewSpj({
                 </div>
                 <div className="flex items-center gap-2">
                   {dipaConfig?.buktiSptjb !== undefined && dipaConfig.buktiSptjb !== "" ? (
-                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 font-mono text-[11px]">
+                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 font-sans tabular-nums text-[11px]">
                       {dipaConfig.buktiSptjb}
                     </Badge>
                   ) : (
-                    <Badge variant="outline" className="border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-400 bg-white dark:bg-slate-800 font-mono text-[11px]">
+                    <Badge variant="outline" className="border-slate-300 text-slate-600 dark:border-slate-700 dark:text-slate-400 bg-white dark:bg-slate-800 font-sans tabular-nums text-[11px]">
                       {`/${getRomanMonth(new Date())}/${new Date().getFullYear()}`} (Default)
                     </Badge>
                   )}
@@ -377,7 +377,7 @@ export function Step2PreviewSpj({
                       }))
                     }
                     placeholder={`/${getRomanMonth(new Date())}/${new Date().getFullYear()}`}
-                    className="h-9 w-52 rounded-xl text-xs font-mono font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-9 w-52 rounded-xl text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                 </div>
 
@@ -434,14 +434,14 @@ export function Step2PreviewSpj({
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 font-mono text-[11px]">
+                  <Badge variant="outline" className="border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 font-sans tabular-nums text-[11px]">
                     {formatSpbyNumber(dipaConfig)}
                   </Badge>
                 </div>
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5 font-mono text-xs">
+                <div className="flex items-center gap-1.5 font-sans tabular-nums text-xs">
                   <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 mr-1 shrink-0 font-sans">
                     Nomor SPBY:
                   </label>
@@ -455,7 +455,7 @@ export function Step2PreviewSpj({
                       }))
                     }
                     placeholder="No."
-                    className="h-9 w-16 rounded-xl text-center text-xs font-mono font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-9 w-16 rounded-xl text-center text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                   <span className="text-slate-400 font-bold text-sm">/</span>
                   <Input
@@ -468,7 +468,7 @@ export function Step2PreviewSpj({
                       }))
                     }
                     placeholder="Romawi"
-                    className="h-9 w-20 rounded-xl text-center text-xs font-mono font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-9 w-20 rounded-xl text-center text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                   <span className="text-slate-400 font-bold text-sm">/</span>
                   <Input
@@ -481,7 +481,7 @@ export function Step2PreviewSpj({
                       }))
                     }
                     placeholder="Tahun"
-                    className="h-9 w-20 rounded-xl text-center text-xs font-mono font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-9 w-20 rounded-xl text-center text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                 </div>
 
@@ -506,25 +506,25 @@ export function Step2PreviewSpj({
 
               <div className="flex flex-wrap items-center gap-4 pt-2.5 border-t border-slate-200 dark:border-slate-800 text-xs">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Atas Dasar:</span>
-                <div className="flex items-center gap-1.5 font-mono text-xs">
+                <div className="flex items-center gap-1.5 font-sans tabular-nums text-xs">
                   <span className="font-semibold text-slate-700 dark:text-slate-300 font-sans text-[11px]">1. Kuitansi:</span>
                   <Input
                     type="text"
                     value={dipaConfig?.spbyKuitansi || ""}
                     onChange={(e) => setDipaConfig((prev) => ({ ...prev, spbyKuitansi: e.target.value }))}
                     placeholder="Kosong (manual)"
-                    className="h-8 w-28 rounded-lg text-center font-mono text-xs bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-8 w-28 rounded-lg text-center font-sans tabular-nums text-xs bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                   <span className="text-slate-400 font-sans text-[11px]">(Bukti Pembayaran)</span>
                 </div>
-                <div className="flex items-center gap-1.5 font-mono text-xs">
+                <div className="flex items-center gap-1.5 font-sans tabular-nums text-xs">
                   <span className="font-semibold text-slate-700 dark:text-slate-300 font-sans text-[11px]">2. Nota/Barang Jasa:</span>
                   <Input
                     type="text"
                     value={dipaConfig?.spbyNota || ""}
                     onChange={(e) => setDipaConfig((prev) => ({ ...prev, spbyNota: e.target.value }))}
                     placeholder="Kosong (contoh: 5)"
-                    className="h-8 w-28 rounded-lg text-center font-mono text-xs bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-8 w-28 rounded-lg text-center font-sans tabular-nums text-xs bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                   <span className="text-slate-400 font-sans text-[11px]">(Bukti Pembelian)</span>
                 </div>
@@ -556,7 +556,7 @@ export function Step2PreviewSpj({
                         ? `${dipaConfig.nominatifSpdNo ? `${dipaConfig.nominatifSpdNo} ` : ""}${dipaConfig.nominatifSpdSuffix || ""}`.trim()
                         : "")
                   ) ? (
-                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 font-mono text-[11px]">
+                    <Badge className="bg-emerald-100 text-emerald-800 border-emerald-200 dark:bg-emerald-950/60 dark:text-emerald-300 font-sans tabular-nums text-[11px]">
                       {dipaConfig?.nominatifSpd !== undefined
                         ? dipaConfig.nominatifSpd
                         : `${dipaConfig?.nominatifSpdNo ? `${dipaConfig.nominatifSpdNo} ` : ""}${dipaConfig?.nominatifSpdSuffix || ""}`.trim()}
@@ -590,7 +590,7 @@ export function Step2PreviewSpj({
                       }))
                     }
                     placeholder="Kosong (manual pulpen) atau nomor SPD"
-                    className="h-9 w-64 sm:w-80 rounded-xl text-xs font-mono font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-9 w-64 sm:w-80 rounded-xl text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                 </div>
 
@@ -633,7 +633,7 @@ export function Step2PreviewSpj({
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 font-mono text-[11px]">
+                  <Badge variant="outline" className="border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 font-sans tabular-nums text-[11px]">
                     {(dipaConfig?.rinbaSpdNo !== undefined ? dipaConfig.rinbaSpdNo : spdNumber?.no)
                       ? `SPD. ${(dipaConfig?.rinbaSpdNo !== undefined ? dipaConfig.rinbaSpdNo : spdNumber?.no)}${dipaConfig?.rinbaSpdSuffix !== undefined ? dipaConfig.rinbaSpdSuffix : (spdNumber?.suffix || "")}`
                       : `SPD. [      ] ${dipaConfig?.rinbaSpdSuffix !== undefined ? dipaConfig.rinbaSpdSuffix : (spdNumber?.suffix || "")}`}
@@ -642,7 +642,7 @@ export function Step2PreviewSpj({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5 font-mono text-xs">
+                <div className="flex items-center gap-1.5 font-sans tabular-nums text-xs">
                   <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 mr-1 shrink-0 font-sans">
                     Nomor SPD:
                   </label>
@@ -657,7 +657,7 @@ export function Step2PreviewSpj({
                       }))
                     }
                     placeholder="No."
-                    className="h-9 w-20 rounded-xl text-center text-xs font-mono font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-9 w-20 rounded-xl text-center text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                   <Input
                     type="text"
@@ -673,7 +673,7 @@ export function Step2PreviewSpj({
                       }))
                     }
                     placeholder="/K.18-TU/KEU/..."
-                    className="h-9 w-52 sm:w-64 rounded-xl text-xs font-mono font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-9 w-52 sm:w-64 rounded-xl text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                 </div>
 
@@ -733,7 +733,7 @@ export function Step2PreviewSpj({
                   </div>
                 </div>
                 <div className="flex items-center gap-2">
-                  <Badge variant="outline" className="border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 font-mono text-[11px]">
+                  <Badge variant="outline" className="border-slate-300 text-slate-700 dark:border-slate-700 dark:text-slate-300 bg-white dark:bg-slate-800 font-sans tabular-nums text-[11px]">
                     {spdNumber?.no
                       ? `SPD. ${spdNumber.no}${spdNumber.suffix || ""}`
                       : `SPD. [      ] ${spdNumber?.suffix || ""}`}
@@ -742,7 +742,7 @@ export function Step2PreviewSpj({
               </div>
 
               <div className="flex flex-wrap items-center gap-2">
-                <div className="flex items-center gap-1.5 font-mono text-xs">
+                <div className="flex items-center gap-1.5 font-sans tabular-nums text-xs">
                   <label className="text-[11px] font-semibold text-slate-700 dark:text-slate-300 mr-1 shrink-0 font-sans">
                     Nomor SPD:
                   </label>
@@ -757,7 +757,7 @@ export function Step2PreviewSpj({
                       }))
                     }
                     placeholder="No."
-                    className="h-9 w-20 rounded-xl text-center text-xs font-mono font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-9 w-20 rounded-xl text-center text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                   <Input
                     type="text"
@@ -769,7 +769,7 @@ export function Step2PreviewSpj({
                       }))
                     }
                     placeholder="/K.18-TU/KEU/..."
-                    className="h-9 w-52 sm:w-64 rounded-xl text-xs font-mono font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
+                    className="h-9 w-52 sm:w-64 rounded-xl text-xs font-sans tabular-nums font-semibold bg-white dark:bg-slate-800 border-slate-300 dark:border-slate-700"
                   />
                 </div>
 

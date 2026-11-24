@@ -15,6 +15,7 @@ import {
   Leaf,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   Dialog,
   DialogContent,
@@ -860,10 +861,10 @@ export function SpjForm({ spjId }: { spjId?: string | number }) {
 
   if (!canWrite) {
     return (
-      <div className="p-10">
-        <div className="mx-auto max-w-lg rounded-2xl border border-amber-200 bg-amber-50 p-6 text-center text-amber-900">
+      <div className="p-6">
+        <div className="mx-auto max-w-lg rounded-2xl border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] p-6 text-center text-[var(--ds-status-warning-fg)]">
           <Banknote className="mx-auto h-8 w-8" />
-          <h1 className="mt-3 font-bold">Akses terbatas</h1>
+          <h1 className="mt-3 text-xl font-semibold">Akses Terbatas</h1>
           <p className="mt-2 text-sm">Hanya admin dan superadmin yang dapat membuat atau mengubah SPJ.</p>
           <Link href="/keuangan/spj" className="mt-5 inline-block text-sm font-semibold underline">
             Kembali ke daftar SPJ
@@ -874,105 +875,101 @@ export function SpjForm({ spjId }: { spjId?: string | number }) {
   }
 
   return (
-    <div className="space-y-7 p-5 md:p-10 print:p-0">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-4 print:hidden">
-        <div className="flex items-center gap-3">
-          <Button
-            type="button"
-            variant="ghost"
-            size="icon"
-            className="rounded-xl"
-            onClick={handleBackToSpjList}
-            asChild
-          >
-            <Link href="/keuangan/spj" aria-label="Kembali" onClick={handleBackToSpjList}>
-              <ArrowLeft className="h-4 w-4" />
-            </Link>
-          </Button>
-          <div>
-            <p className="text-xs font-semibold text-amber-700 dark:text-amber-300">
-              KEUANGAN / SPJ / {isEditMode ? `EDIT #${spjId}` : "BARU"}
-            </p>
-            <h1 className="mt-1 text-2xl font-bold tracking-tight">
-              {isEditMode ? "Edit SPJ" : "Buat SPJ"}
-            </h1>
-          </div>
-        </div>
-
-        {/* TIPE ANGGARAN DROPDOWN SELECTOR */}
-        <div className="flex items-center gap-2">
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="outline"
-                className="h-10 px-3.5 rounded-xl border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-sm hover:bg-slate-50 dark:hover:bg-slate-800/80 transition-all text-xs font-semibold flex items-center gap-2.5"
-              >
-                <span
-                  className={`h-2.5 w-2.5 rounded-full shrink-0 ${
-                    tipeAnggaran === "FOLU"
-                      ? "bg-emerald-500 shadow-sm shadow-emerald-500/50"
-                      : "bg-blue-500 shadow-sm shadow-blue-500/50"
-                  }`}
-                />
-                <span className="text-slate-500 dark:text-slate-400 font-normal">Sumber Dana:</span>
-                <span className="font-bold text-slate-900 dark:text-white">
-                  {FUNDING_SOURCES.find((f) => f.key === tipeAnggaran)?.label || tipeAnggaran}
-                </span>
-                <ChevronDown className="h-4 w-4 text-slate-400 ml-1" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent
-              align="end"
-              className="w-64 p-1.5 rounded-xl shadow-lg border-slate-200 dark:border-slate-800"
+    <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)] font-sans print:p-0">
+      <PageHeader
+        className="print:hidden"
+        title={isEditMode ? `Edit SPJ #${spjId}` : "Buat SPJ Baru"}
+        description="Susun identitas Surat Tugas, rincian biaya perjalanan, dan pratinjau paket dokumen SPJ."
+        actions={
+          <>
+            <Button
+              type="button"
+              variant="outline"
+              className="h-10 px-3 rounded-lg border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-surface-muted)] text-xs font-semibold gap-1.5"
+              onClick={handleBackToSpjList}
+              asChild
             >
-              <div className="px-2.5 py-1.5 text-[11px] font-semibold text-slate-400 uppercase tracking-wider">
-                Pilih Sumber Dana
-              </div>
-              {FUNDING_SOURCES.map((source) => {
-                const isActive = tipeAnggaran === source.key;
-                return (
-                  <DropdownMenuItem
-                    key={source.key}
-                    onClick={() => handleSwitchTipeAnggaran(source.key)}
-                    className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
-                      isActive
-                        ? "bg-slate-100 dark:bg-slate-800 font-bold text-slate-900 dark:text-white"
-                        : "text-slate-700 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-800/50"
+              <Link href="/keuangan/spj" onClick={handleBackToSpjList}>
+                <ArrowLeft className="h-4 w-4" />
+                Kembali
+              </Link>
+            </Button>
+
+            {/* TIPE ANGGARAN DROPDOWN SELECTOR */}
+            <DropdownMenu>
+              <DropdownMenuTrigger asChild>
+                <Button
+                  variant="outline"
+                  className="h-10 px-3.5 rounded-lg border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-surface-muted)] shadow-xs text-xs font-semibold flex items-center gap-2"
+                >
+                  <span
+                    className={`h-2.5 w-2.5 rounded-full shrink-0 ${
+                      tipeAnggaran === "FOLU"
+                        ? "bg-[var(--ds-status-success-fg)]"
+                        : "bg-[var(--ds-status-info-fg)]"
                     }`}
-                  >
-                    <div className="flex items-center gap-2.5">
-                      <span className={`h-2 w-2 rounded-full ${source.dotColor}`} />
-                      <span>{source.label}</span>
-                    </div>
-                    {isActive && (
-                      <Check className="h-4 w-4 text-emerald-600 dark:text-emerald-400 ml-2 shrink-0" />
-                    )}
-                  </DropdownMenuItem>
-                );
-              })}
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </div>
+                  />
+                  <span className="text-[var(--ds-fg-muted)] font-normal">Sumber Dana:</span>
+                  <span className="font-semibold text-[var(--ds-fg)]">
+                    {FUNDING_SOURCES.find((f) => f.key === tipeAnggaran)?.label || tipeAnggaran}
+                  </span>
+                  <ChevronDown className="h-4 w-4 text-[var(--ds-fg-muted)] ml-1" />
+                </Button>
+              </DropdownMenuTrigger>
+              <DropdownMenuContent
+                data-module="keuangan"
+                align="end"
+                className="w-64 p-1.5 rounded-xl shadow-lg border-[var(--ds-border-subtle)] bg-[var(--ds-surface)]"
+              >
+                <div className="px-2.5 py-1.5 text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider">
+                  Pilih Sumber Dana
+                </div>
+                {FUNDING_SOURCES.map((source) => {
+                  const isActive = tipeAnggaran === source.key;
+                  return (
+                    <DropdownMenuItem
+                      key={source.key}
+                      onClick={() => handleSwitchTipeAnggaran(source.key)}
+                      className={`flex items-center justify-between px-3 py-2.5 rounded-lg text-xs font-medium cursor-pointer transition-colors ${
+                        isActive
+                          ? "bg-[var(--ds-accent-soft)] font-semibold text-[var(--ds-accent-fg)]"
+                          : "text-[var(--ds-fg-secondary)] hover:bg-[var(--ds-surface-muted)]"
+                      }`}
+                    >
+                      <div className="flex items-center gap-2.5">
+                        <span className={`h-2 w-2 rounded-full ${source.dotColor}`} />
+                        <span>{source.label}</span>
+                      </div>
+                      {isActive && (
+                        <Check className="h-4 w-4 text-[var(--ds-accent-fg)] ml-2 shrink-0" />
+                      )}
+                    </DropdownMenuItem>
+                  );
+                })}
+              </DropdownMenuContent>
+            </DropdownMenu>
+          </>
+        }
+      />
 
       <div className="overflow-x-auto print:hidden">
-        <div className="flex min-w-160 items-center gap-2 rounded-2xl border border-slate-200 bg-white p-3 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+        <div className="flex min-w-160 items-center gap-2 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-3 shadow-xs">
           {STEPS.map((label, index) => (
             <div key={label} className="flex flex-1 items-center gap-2">
               <div
-                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-bold ${
+                className={`flex h-9 w-9 shrink-0 items-center justify-center rounded-xl text-xs font-semibold tabular-nums ${
                   index < step
-                    ? "bg-emerald-100 text-emerald-700"
+                    ? "bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)] border border-[var(--ds-status-success-border)]"
                     : index === step
-                    ? "bg-amber-500 text-white shadow-lg shadow-amber-200"
-                    : "bg-slate-100 text-slate-400 dark:bg-slate-800"
+                    ? "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)]"
+                    : "bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)]"
                 }`}
               >
                 {index < step ? <Check className="h-4 w-4" /> : index + 1}
               </div>
               <span
                 className={`text-xs font-semibold ${
-                  index === step ? "text-slate-900 dark:text-white" : "text-slate-400"
+                  index === step ? "text-[var(--ds-fg)]" : "text-[var(--ds-fg-muted)]"
                 }`}
               >
                 {label}
@@ -980,7 +977,7 @@ export function SpjForm({ spjId }: { spjId?: string | number }) {
               {index < STEPS.length - 1 && (
                 <div
                   className={`mx-2 h-px flex-1 ${
-                    index < step ? "bg-emerald-300" : "bg-slate-200 dark:bg-slate-700"
+                    index < step ? "bg-[var(--ds-status-success-fg)]/40" : "bg-[var(--ds-border-subtle)]"
                   }`}
                 />
               )}
@@ -1109,26 +1106,20 @@ export function SpjForm({ spjId }: { spjId?: string | number }) {
           if (!open) setPendingSwitchType(null);
         }}
       >
-        <DialogContent className="sm:max-w-[490px] p-0 overflow-hidden rounded-3xl border border-slate-200/90 dark:border-slate-800 bg-white dark:bg-slate-900 shadow-2xl shadow-slate-900/15 dark:shadow-black/70 gap-0">
-          <div className="relative overflow-hidden pt-7 px-6 pb-2">
-            {/* Ambient dynamic glow */}
-            <div
-              className={`absolute -top-16 left-1/2 -translate-x-1/2 w-80 h-32 blur-3xl pointer-events-none rounded-full transition-all ${
-                pendingSwitchType === "DIPA"
-                  ? "bg-gradient-to-b from-blue-500/25 via-indigo-500/15 to-transparent"
-                  : "bg-gradient-to-b from-emerald-500/25 via-teal-500/15 to-transparent"
-              }`}
-            />
-
-            {/* Interchange floating badge */}
-            <div className="relative mx-auto mb-4 flex items-center justify-center">
-              <div className="flex items-center gap-2 rounded-2xl border border-slate-200/90 bg-white/95 p-2 shadow-lg shadow-slate-200/60 backdrop-blur-md dark:border-slate-800 dark:bg-slate-800/95 dark:shadow-black/40">
+        <DialogContent
+          data-module="keuangan"
+          className="sm:max-w-[490px] p-0 overflow-hidden rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-lg gap-0"
+        >
+          <div className="pt-6 px-6 pb-2">
+            {/* Interchange solid badge */}
+            <div className="mx-auto mb-4 flex items-center justify-center">
+              <div className="flex items-center gap-2 rounded-xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] p-2">
                 {/* Format Asal */}
                 <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl border transition-all ${
+                  className={`flex h-11 w-11 items-center justify-center rounded-lg border transition-colors ${
                     tipeAnggaran === "FOLU"
-                      ? "border-emerald-200/80 bg-emerald-50 text-emerald-600 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-400"
-                      : "border-blue-200/80 bg-blue-50 text-blue-600 dark:border-blue-800 dark:bg-blue-950/60 dark:text-blue-400"
+                      ? "border-[var(--ds-status-success-border)] bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)]"
+                      : "border-[var(--ds-status-info-border)] bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)]"
                   }`}
                   title={tipeAnggaran === "FOLU" ? "FOLU Net Sink" : "DIPA Balai"}
                 >
@@ -1140,16 +1131,16 @@ export function SpjForm({ spjId }: { spjId?: string | number }) {
                 </div>
 
                 {/* Transition Arrow */}
-                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-slate-100 dark:bg-slate-700/60 text-slate-500 dark:text-slate-400">
+                <div className="flex h-7 w-7 items-center justify-center rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] border border-[var(--ds-border-subtle)]">
                   <ArrowRight className="h-3.5 w-3.5" />
                 </div>
 
                 {/* Format Tujuan */}
                 <div
-                  className={`flex h-11 w-11 items-center justify-center rounded-xl font-bold text-white shadow-md transition-all ${
+                  className={`flex h-11 w-11 items-center justify-center rounded-lg border transition-colors ${
                     pendingSwitchType === "DIPA"
-                      ? "bg-gradient-to-br from-blue-500 to-indigo-600 shadow-blue-500/30"
-                      : "bg-gradient-to-br from-emerald-500 to-teal-600 shadow-emerald-500/30"
+                      ? "border-[var(--ds-status-info-border)] bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)]"
+                      : "border-[var(--ds-status-success-border)] bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)]"
                   }`}
                   title={pendingSwitchType === "DIPA" ? "DIPA Balai KSDA" : "FOLU Net Sink 2030"}
                 >
@@ -1164,16 +1155,16 @@ export function SpjForm({ spjId }: { spjId?: string | number }) {
 
             {/* Header Text */}
             <div className="text-center space-y-1.5">
-              <DialogTitle className="text-lg sm:text-xl font-bold tracking-tight text-slate-900 dark:text-white">
+              <DialogTitle className="text-lg sm:text-xl font-semibold tracking-tight text-[var(--ds-fg)]">
                 Ganti Format Sumber Dana?
               </DialogTitle>
-              <DialogDescription className="text-xs sm:text-sm text-slate-500 dark:text-slate-400 max-w-xs mx-auto leading-relaxed">
+              <DialogDescription className="text-xs sm:text-sm text-[var(--ds-fg-muted)] max-w-xs mx-auto leading-relaxed">
                 Beralih ke format pengisian{" "}
                 <span
                   className={`font-semibold ${
                     pendingSwitchType === "DIPA"
-                      ? "text-blue-600 dark:text-blue-400"
-                      : "text-emerald-600 dark:text-emerald-400"
+                      ? "text-[var(--ds-status-info-fg)]"
+                      : "text-[var(--ds-status-success-fg)]"
                   }`}
                 >
                   {pendingSwitchType === "DIPA"
