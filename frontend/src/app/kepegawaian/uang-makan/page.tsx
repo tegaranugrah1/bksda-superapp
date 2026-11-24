@@ -711,7 +711,7 @@ export default function UangMakanPage() {
   const grandTotalNetto = items.reduce((sum, it) => sum + it.total_netto, 0);
 
   return (
-    <div data-module="kepegawaian" className="kpg-ui p-4 md:p-6 w-full max-w-[1700px] mx-auto space-y-6">
+    <div data-module="kepegawaian" className="kpg-ui p-4 md:p-6 w-full space-y-6">
       {/* Top Header Card */}
       <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-[var(--ds-surface)] p-4 md:px-6 md:py-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs">
         <div className="flex items-center gap-4">
@@ -1182,7 +1182,7 @@ export default function UangMakanPage() {
                     {/* Sticky Nama & NIP */}
                     <td className="p-2 border border-slate-200/70 dark:border-zinc-800 text-left sticky left-12 bg-[var(--ds-surface)] z-10">
                       <div className="font-bold text-[var(--ds-fg)] whitespace-nowrap">{emp.nama}</div>
-                      <div className="text-xs text-[var(--ds-fg-muted)] font-mono">{emp.nip}</div>
+                      <div className="text-xs text-[var(--ds-fg-muted)] tabular-nums">{emp.nip}</div>
                     </td>
 
                     {/* Sticky Golongan */}
@@ -1326,7 +1326,7 @@ export default function UangMakanPage() {
                     </td>
                     <td className="p-3 border border-slate-200/70 dark:border-zinc-800">
                       <div className="font-bold text-[var(--ds-fg)]">{emp.nama}</div>
-                      <div className="text-xs text-[var(--ds-fg-muted)] font-mono">{emp.nip}</div>
+                      <div className="text-xs text-[var(--ds-fg-muted)] tabular-nums">{emp.nip}</div>
                     </td>
                     <td className="p-3 text-center border border-slate-200/70 dark:border-zinc-800 font-semibold text-[var(--ds-fg)]">
                       {emp.golongan}
@@ -1334,19 +1334,19 @@ export default function UangMakanPage() {
                     <td className="p-3 text-center font-bold border border-slate-200/70 dark:border-zinc-800">
                       {emp.total_hadir} Hari
                     </td>
-                    <td className="p-3 text-right font-mono border border-slate-200/70 dark:border-zinc-800">
+                    <td className="p-3 text-right tabular-nums border border-slate-200/70 dark:border-zinc-800">
                       Rp {emp.tarif.toLocaleString("id-ID")}
                     </td>
-                    <td className="p-3 text-right font-mono font-semibold border border-slate-200/70 dark:border-zinc-800">
+                    <td className="p-3 text-right tabular-nums font-semibold border border-slate-200/70 dark:border-zinc-800">
                       Rp {emp.total_bruto.toLocaleString("id-ID")}
                     </td>
                     <td className="p-3 text-center border border-slate-200/70 dark:border-zinc-800 font-bold">
                       {(emp.pph_rate * 100).toFixed(0)}%
                     </td>
-                    <td className="p-3 text-right font-mono border border-slate-200/70 dark:border-zinc-800 text-[var(--ds-status-danger-fg)]">
+                    <td className="p-3 text-right tabular-nums border border-slate-200/70 dark:border-zinc-800 text-[var(--ds-status-danger-fg)]">
                       Rp {emp.total_pph.toLocaleString("id-ID")}
                     </td>
-                    <td className="p-3 text-right font-mono font-bold text-[var(--ds-status-success-fg)] border border-slate-200/70 dark:border-zinc-800">
+                    <td className="p-3 text-right tabular-nums font-bold text-[var(--ds-status-success-fg)] border border-slate-200/70 dark:border-zinc-800">
                       Rp {emp.total_netto.toLocaleString("id-ID")}
                     </td>
                   </tr>
@@ -1357,14 +1357,14 @@ export default function UangMakanPage() {
                   <td colSpan={6} className="p-3 text-center uppercase tracking-wider">
                     Total Keseluruhan ({filteredItems.length} Pegawai)
                   </td>
-                  <td className="p-3 text-right font-mono">
+                  <td className="p-3 text-right tabular-nums">
                     Rp {filteredItems.reduce((s, it) => s + it.total_bruto, 0).toLocaleString("id-ID")}
                   </td>
                   <td className="p-3 text-center">-</td>
-                  <td className="p-3 text-right font-mono text-[var(--ds-status-danger-fg)]">
+                  <td className="p-3 text-right tabular-nums text-[var(--ds-status-danger-fg)]">
                     Rp {filteredItems.reduce((s, it) => s + it.total_pph, 0).toLocaleString("id-ID")}
                   </td>
-                  <td className="p-3 text-right font-mono text-[var(--ds-status-success-fg)] font-extrabold">
+                  <td className="p-3 text-right tabular-nums text-[var(--ds-status-success-fg)] font-extrabold">
                     Rp {filteredItems.reduce((s, it) => s + it.total_netto, 0).toLocaleString("id-ID")}
                   </td>
                 </tr>
@@ -1427,7 +1427,7 @@ export default function UangMakanPage() {
                   <div className="pt-2 border-t border-slate-200/70 dark:border-zinc-800 flex items-center justify-between">
                     <div>
                       <p className="text-xs text-[var(--ds-fg-muted)]">Total Netto</p>
-                      <p className="text-sm font-bold text-[var(--ds-status-success-fg)] font-mono">
+                      <p className="text-sm font-bold text-[var(--ds-status-success-fg)] tabular-nums">
                         Rp {Number(batch.grand_total_netto).toLocaleString("id-ID")}
                       </p>
                     </div>

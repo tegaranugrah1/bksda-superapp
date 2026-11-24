@@ -137,7 +137,7 @@ export function GmailRowItem({
       </div>
 
       {/* Dedicated Column: Nomor Surat Tugas (Aligned vertically down) */}
-      <div className="st-row-meta w-36 2xl:w-52 shrink-0 font-mono text-xs truncate hidden sm:flex items-center">
+      <div className="st-row-meta w-36 2xl:w-52 shrink-0 tabular-nums text-xs truncate hidden sm:flex items-center">
         {letter.nomor_surat ? (
           <span
             className="text-[var(--ds-fg-muted)] font-semibold truncate hover:text-[var(--ds-accent-fg)] transition-colors"

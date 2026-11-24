@@ -111,9 +111,9 @@ function KepegawaianSettingsContent() {
           key={activeTab}
           className="min-w-0 max-w-full overflow-x-hidden"
         >
-          {activeTab === "st_templates" && <div data-module="surat-tugas" className="st-ui"><StTemplatesTab /></div>}
-          {activeTab === "task_types" && <div data-module="surat-tugas" className="st-ui"><TaskTypesTab /></div>}
-          {activeTab === "expense_templates" && <div data-module="surat-tugas" className="st-ui"><ExpenseTemplatesTab /></div>}
+          {activeTab === "st_templates" && <div data-module="kepegawaian" className="st-ui"><StTemplatesTab /></div>}
+          {activeTab === "task_types" && <div data-module="kepegawaian" className="st-ui"><TaskTypesTab /></div>}
+          {activeTab === "expense_templates" && <div data-module="kepegawaian" className="st-ui"><ExpenseTemplatesTab /></div>}
           {activeTab === "leave_types" && <LeaveTypesTab />}
           {activeTab === "uang_makan" && <MealAllowanceHolidaysTab />}
           {activeTab === "locations" && (

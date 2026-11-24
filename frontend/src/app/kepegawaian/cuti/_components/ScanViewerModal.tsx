@@ -137,13 +137,13 @@ export function ScanViewerModal({
         {/* Header */}
         <div className="scan-viewer-header p-4 bg-slate-900 text-white flex flex-wrap gap-2 items-center justify-between border-b border-slate-800 shrink-0">
           <div className="flex items-center gap-3">
-            <div className="scan-viewer-icon w-8 h-8 rounded-lg bg-emerald-500/20 text-emerald-400 flex items-center justify-center">
+            <div className="scan-viewer-icon w-8 h-8 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] flex items-center justify-center">
               <FileText className="w-4 h-4" />
             </div>
             <div>
               {contentModule ? <DialogTitle className="text-sm font-bold">{title}</DialogTitle> : <h3 className="text-sm font-bold text-slate-100">{title}</h3>}
               {currentDisplayName && (
-                <p className="text-xs text-slate-400 font-mono truncate max-w-md">
+                <p className="text-xs text-slate-400 tabular-nums truncate max-w-md">
                   {currentDisplayName}
                 </p>
               )}
@@ -168,7 +168,7 @@ export function ScanViewerModal({
                   type="button"
                   size="sm"
                   onClick={handleDownload}
-                  className="bg-emerald-600 hover:bg-emerald-700 text-white text-xs min-h-11 gap-2 rounded-lg font-bold shadow-xs cursor-pointer"
+                  className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs min-h-11 gap-2 rounded-lg font-bold shadow-xs cursor-pointer"
                   title="Unduh Berkas"
                 >
                   <Download className="w-4 h-4" />
@@ -193,7 +193,7 @@ export function ScanViewerModal({
         <div className="scan-viewer-body flex-1 p-4 bg-slate-100 dark:bg-zinc-950/60 overflow-y-auto flex items-center justify-center min-h-[50vh]">
           {isLoading ? (
             <div className="text-center py-16 space-y-3">
-              <Loader2 className="w-8 h-8 text-emerald-600 animate-spin mx-auto" />
+              <Loader2 className="w-8 h-8 text-[var(--ds-accent-fg)] animate-spin mx-auto" />
               <p className="text-xs font-semibold text-slate-500">Memuat berkas pratinjau resmi...</p>
             </div>
           ) : previewUrl ? (
@@ -243,7 +243,7 @@ export function ScanViewerModal({
   if (!isOpen) return null;
   return (
     <div
-      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 backdrop-blur-sm p-4 overflow-y-auto"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/80 p-4 overflow-y-auto"
       onMouseDown={(event) => { if (event.target === event.currentTarget) onClose(); }}
     >
       {viewer}

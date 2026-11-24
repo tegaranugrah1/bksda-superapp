@@ -187,7 +187,7 @@ export function EmployeeAuditHistoryTab({ employeeId }: EmployeeAuditHistoryTabP
                       {record.user?.name || "Administrator"}
                     </span>
                     {record.user?.username && (
-                      <span className="text-xs font-mono px-2 py-1 bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] rounded-lg">
+                      <span className="text-xs tabular-nums px-2 py-1 bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] rounded-lg">
                         {record.user.username}
                       </span>
                     )}

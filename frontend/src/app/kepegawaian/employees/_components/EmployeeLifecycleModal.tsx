@@ -166,7 +166,7 @@ export function EmployeeLifecycleModal({
               <h3 className="text-xl font-bold text-[var(--ds-fg)]">
                 Kelola Status Kepegawaian (Lifecycle)
               </h3>
-              <p className="text-xs text-[var(--ds-fg-muted)] font-mono">
+              <p className="text-xs text-[var(--ds-fg-muted)] tabular-nums">
                 {employee.nama_lengkap} • {employee.nip}
               </p>
             </div>
@@ -234,7 +234,7 @@ export function EmployeeLifecycleModal({
                 </p>
                 <div className="mt-2 space-y-1">
                   {bmnData.assets.slice(0, 3).map((ast) => (
-                    <p key={ast.id} className="font-mono text-xs text-[var(--ds-fg)]">
+                    <p key={ast.id} className="tabular-nums text-xs text-[var(--ds-fg)]">
                       • {ast.nama_barang} ({ast.nup ? `NUP ${ast.nup}` : ast.kode_barang}) [{ast.tipe_tanggungan}]
                     </p>
                   ))}

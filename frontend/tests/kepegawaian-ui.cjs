@@ -151,7 +151,7 @@ function findElement(node, predicate) {
   return predicate(node) ? node : findElement(node.props?.children, predicate);
 }
 assert(!dashboard.props.className.includes('kpg-page-enter'), 'The dashboard uses its existing route transition without a second entrance.');
-for (const [kind, color] of [['PNS', 'bg-blue-600'], ['PPPK', 'bg-amber-500'], ['MMP', 'bg-emerald-500']]) {
+for (const [kind, color] of [['PNS', 'bg-[var(--module-primary)]'], ['PPPK', 'bg-[var(--color-warning)]'], ['MMP', 'bg-[var(--color-success)]']]) {
   const bar = findElement(dashboard, node => node.props?.title?.startsWith(kind + ':'));
   assert(bar.props.className.includes(color), `${kind} keeps its original chart palette.`);
   assert.equal(bar.props.transition.duration, 0.6);

@@ -114,7 +114,7 @@ export function UploadProgressBar({ progress }: { progress: UploadProgressState 
           <Loader2 className="w-4 h-4 animate-spin text-[var(--ds-accent-fg)]" />
           {isSaving ? "Menyimpan berkas ke server..." : "Mengunggah berkas..."}
         </span>
-        <span className="font-mono font-bold tabular-nums text-[var(--ds-accent-fg)]">{pct}%</span>
+        <span className="font-bold tabular-nums text-[var(--ds-accent-fg)]">{pct}%</span>
       </div>
       <div
         role="progressbar"
@@ -240,7 +240,7 @@ export function EditLeaveModal({
               value={editForm.nomor_pengajuan}
               onChange={(e) => setEditForm({ ...editForm, nomor_pengajuan: e.target.value })}
               placeholder="Contoh: SI.12/K.18/TU/KSA/03/2026 (kosongkan jika belum diterbitkan)"
-              className="w-full px-3 py-2 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 font-mono text-xs focus:ring-2 focus:ring-[var(--ds-accent-soft-border)]" aria-label="Contoh: SI.12/K.18/TU/KSA/03/2026 (kosongkan jika belum diterbitkan)"
+              className="w-full px-3 py-2 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 tabular-nums text-xs focus:ring-2 focus:ring-[var(--ds-accent-soft-border)]" aria-label="Contoh: SI.12/K.18/TU/KSA/03/2026 (kosongkan jika belum diterbitkan)"
             />
             <span className="text-xs text-[var(--ds-fg-muted)] mt-1 block">
               Nomor surat penetapan diisi oleh admin kepegawaian setelah surat izin terbit.
@@ -682,7 +682,7 @@ export function ApproveLeaveModal({
               <span className="font-semibold text-[var(--ds-fg)] truncate block">
                 {item.employee?.nama_lengkap}
               </span>
-              <span className="text-xs font-mono text-[var(--ds-fg-muted)]">{formatNipLabel(item.employee, true)} {item.employee?.nip}</span>
+              <span className="text-xs tabular-nums text-[var(--ds-fg-muted)]">{formatNipLabel(item.employee, true)} {item.employee?.nip}</span>
             </div>
             <div>
               <span className="text-[var(--ds-fg-muted)] block text-xs">Durasi & Pelaksanaan</span>
@@ -753,7 +753,7 @@ export function ApproveLeaveModal({
                   SI.&#123;nomor&#125;
                 </label>
                 <div className="flex items-center">
-                  <span className="px-2 py-2 bg-[var(--ds-surface-muted)] text-[var(--ds-fg)] font-mono font-bold text-xs rounded-l-lg border border-r-0 border-slate-200/80 dark:border-zinc-800 select-none">
+                  <span className="px-2 py-2 bg-[var(--ds-surface-muted)] text-[var(--ds-fg)] tabular-nums font-bold text-xs rounded-l-lg border border-r-0 border-slate-200/80 dark:border-zinc-800 select-none">
                     SI.
                   </span>
                   <input
@@ -761,7 +761,7 @@ export function ApproveLeaveModal({
                     value={formNomorUrut}
                     onChange={(e) => setFormNomorUrut(e.target.value.replace(/^SI\.?\s*/i, ""))}
                     placeholder="93"
-                    className="w-full px-2 py-2 font-mono text-xs font-bold bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-r-lg focus:ring-2 focus:ring-[var(--ds-status-success-border)] outline-none text-[var(--ds-fg)] text-center" aria-label="SI.&#123;nomor&#125;"
+                    className="w-full px-2 py-2 tabular-nums text-xs font-bold bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-r-lg focus:ring-2 focus:ring-[var(--ds-status-success-border)] outline-none text-[var(--ds-fg)] text-center" aria-label="SI.&#123;nomor&#125;"
                   />
                 </div>
               </div>
@@ -776,7 +776,7 @@ export function ApproveLeaveModal({
                   value={formKodeUnit}
                   onChange={(e) => setFormKodeUnit(e.target.value)}
                   placeholder="/K.18/TU/"
-                  className="w-full px-2 py-2 font-mono text-xs font-semibold bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg focus:ring-2 focus:ring-[var(--ds-status-success-border)] outline-none text-[var(--ds-fg)] text-center"
+                  className="w-full px-2 py-2 tabular-nums text-xs font-semibold bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg focus:ring-2 focus:ring-[var(--ds-status-success-border)] outline-none text-[var(--ds-fg)] text-center"
                   required aria-label="/K.18/TU/"
                 />
               </div>
@@ -791,7 +791,7 @@ export function ApproveLeaveModal({
                   value={formKlasifikasi}
                   onChange={(e) => setFormKlasifikasi(e.target.value)}
                   placeholder="PEG.11.01"
-                  className="w-full px-2 py-2 font-mono text-xs font-semibold bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg focus:ring-2 focus:ring-[var(--ds-status-success-border)] outline-none text-[var(--ds-fg)] text-center"
+                  className="w-full px-2 py-2 tabular-nums text-xs font-semibold bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg focus:ring-2 focus:ring-[var(--ds-status-success-border)] outline-none text-[var(--ds-fg)] text-center"
                   required aria-label="PEG.11.01"
                 />
               </div>
@@ -806,7 +806,7 @@ export function ApproveLeaveModal({
                   value={formBulanTahun}
                   onChange={(e) => setFormBulanTahun(e.target.value)}
                   placeholder={`/B/${currentMonth}/${currentYear}`}
-                  className="w-full px-2 py-2 font-mono text-xs font-semibold bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg focus:ring-2 focus:ring-[var(--ds-status-success-border)] outline-none text-[var(--ds-fg)] text-center"
+                  className="w-full px-2 py-2 tabular-nums text-xs font-semibold bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg focus:ring-2 focus:ring-[var(--ds-status-success-border)] outline-none text-[var(--ds-fg)] text-center"
                   required
                 />
               </div>
@@ -817,7 +817,7 @@ export function ApproveLeaveModal({
               <span className="text-[var(--ds-status-success-fg)] font-medium">
                 Nomor Surat Terbentuk:
               </span>
-              <span className="font-mono font-bold text-[var(--ds-status-success-fg)] whitespace-pre">
+              <span className="tabular-nums font-bold text-[var(--ds-status-success-fg)] whitespace-pre">
                 {assembledNomor}
               </span>
             </div>
@@ -968,7 +968,7 @@ export function ActiveScanFileRow({
         className
       )}
     >
-      <p className="font-mono text-[var(--ds-fg-muted)] truncate">
+      <p className="tabular-nums text-[var(--ds-fg-muted)] truncate">
         {label ? `${label} ` : ""}<span className="font-semibold text-[var(--ds-fg)]">{fileName}</span>
       </p>
       {onDelete && (

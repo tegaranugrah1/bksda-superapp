@@ -672,7 +672,7 @@ export default function EmployeeListPage() {
                           </div>
                         </div>
                       </td>
-                      <td className="px-3.5 py-3 font-mono text-xs text-[var(--ds-fg-muted)]">
+                      <td className="px-3.5 py-3 tabular-nums text-xs text-[var(--ds-fg-muted)]">
                         {mmp ? (
                           <span className="inline-flex items-center gap-2">
                             <span className="px-2 py-1 rounded-lg text-xs font-bold bg-[var(--ds-status-success-bg)] text-[var(--ds-status-success-fg)]">

@@ -123,7 +123,7 @@ export function PenandatanganSection({
           placeholder="NIP Penandatangan"
           onChange={(e) => setKepalaBalai({ ...kepalaBalai, nip: e.target.value })}
           onBlur={() => setKepalaBalai({ ...kepalaBalai, nip: formatNIP(kepalaBalai.nip) })}
-          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs font-mono outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60 disabled:cursor-not-allowed"
+          className="w-full px-3 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-xs tabular-nums outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60 disabled:cursor-not-allowed"
         />
       </div>
     </FormSection>

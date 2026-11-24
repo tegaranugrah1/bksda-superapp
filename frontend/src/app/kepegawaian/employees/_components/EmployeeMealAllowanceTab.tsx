@@ -180,7 +180,7 @@ export function EmployeeMealAllowanceTab({ employee }: Props) {
               {employee.nama_bank || "BELUM DISET"}
             </span>
           </div>
-          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-mono">
+          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 tabular-nums">
             {employee.nomor_rekening ? `No. Rek: ${employee.nomor_rekening}` : "Rekening belum diinput"}
           </p>
         </div>
@@ -287,7 +287,7 @@ export function EmployeeMealAllowanceTab({ employee }: Props) {
                         <div className="font-semibold text-[var(--ds-fg)]">
                           {formatRupiah(rec.tarif_harian)}
                         </div>
-                        <div className="text-xs text-[var(--ds-fg-muted)] font-mono">
+                        <div className="text-xs text-[var(--ds-fg-muted)] tabular-nums">
                           Gol: {rec.golongan || "-"}
                         </div>
                       </td>
@@ -320,7 +320,7 @@ export function EmployeeMealAllowanceTab({ employee }: Props) {
                           </span>
                         </div>
                         {rec.nomor_rekening && (
-                          <div className="text-xs font-mono text-[var(--ds-fg-muted)] mt-1 flex items-center gap-1">
+                          <div className="text-xs tabular-nums text-[var(--ds-fg-muted)] mt-1 flex items-center gap-1">
                             <span>{rec.nomor_rekening}</span>
                             <button
                               type="button"
@@ -463,7 +463,7 @@ export function EmployeeMealAllowanceTab({ employee }: Props) {
                             )}
                             title={`${dateKey}: ${metaCode.label} (${metaCode.desc})`}
                           >
-                            <span className="text-xs font-mono text-[var(--ds-fg-muted)] font-medium">{dayNum}</span>
+                            <span className="text-xs tabular-nums text-[var(--ds-fg-muted)] font-medium">{dayNum}</span>
                             <span className="text-xs font-black my-1">{code}</span>
                             <span className="text-xs font-semibold truncate max-w-full">{metaCode.label}</span>
                           </div>

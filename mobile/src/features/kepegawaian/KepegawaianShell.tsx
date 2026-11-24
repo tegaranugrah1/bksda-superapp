@@ -13,6 +13,7 @@ import {
   type ViewStyle,
 } from "react-native";
 import { NavigationContext } from "@react-navigation/native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
 import {
@@ -22,8 +23,16 @@ import {
   type ThemeColors,
 } from "../../theme/ThemeContext";
 
-/** Official Kepegawaian module palette (docs/DESIGN_SYSTEM_COLORS.md) paired with Portal shell rhythm. */
-export const KEPEGAWAIAN_BLUE_BACKING = "#1e40af";
+/** Official Kepegawaian Soft Forest Native UI + Muted Professional Blue tokens (DESIGN.md). */
+export const KEPEGAWAIAN_BLUE_BACKING = "#E8EEF7";
+export const KEPEGAWAIAN_DARK_HEADER = "#182536";
+export const KEPEGAWAIAN_MODULE_PRIMARY = "#3D6599";
+export const KEPEGAWAIAN_MODULE_HEADING = "#263D59";
+
+export const KEPEGAWAIAN_FONT_FAMILY = Platform.select({
+  web: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  default: undefined,
+});
 
 export type EmployeeCategory = "PNS" | "PPPK" | "MMP";
 
@@ -92,46 +101,85 @@ export function canWriteKepegawaian(
 
 const KEPEGAWAIAN_SURFACES: Record<"light" | "dark", Partial<ThemeColors>> = {
   light: {
-    bgDark: "#eff6ff",
-    cardBg: "#ffffff",
-    bgSurface: "#ffffff",
-    surfaceRaised: "#ffffff",
-    surfaceMuted: "#e0edff",
-    glassBorder: "#bfdbfe",
-    borderControl: "#64748b",
+    bgDark: "#F5F7F4",
+    cardBg: "#FFFFFF",
+    bgSurface: "#FFFFFF",
+    surfaceRaised: "#FFFFFF",
+    surfaceMuted: "#EEF2EC",
+    textDark: "#202923",
+    textSecondary: "#4D5A51",
+    textMuted: "#58655C",
+    glassBorder: "#E0E6DE",
+    borderControl: "#7A867D",
     headerBg: KEPEGAWAIAN_BLUE_BACKING,
-    headerBorder: "#1d4ed8",
-    emeraldPrimary: "#2563eb",
-    accentSolid: "#2563eb",
-    accentHover: "#1d4ed8",
-    accentFg: "#2563eb",
-    accentOnSolid: "#ffffff",
-    accentSoft: "#eff6ff",
-    accentSoftBorder: "#bfdbfe",
+    headerBorder: "#C4D4EA",
+    emeraldPrimary: KEPEGAWAIAN_MODULE_PRIMARY,
+    accentSolid: KEPEGAWAIAN_MODULE_PRIMARY,
+    accentHover: "#304F78",
+    accentFg: KEPEGAWAIAN_MODULE_PRIMARY,
+    accentOnSolid: "#FFFFFF",
+    accentSoft: KEPEGAWAIAN_BLUE_BACKING,
+    accentSoftBorder: "#C4D4EA",
+    successBg: "#E8F3EA",
+    successFg: "#216643",
+    successBorder: "#BFE0C7",
+    warningBg: "#FCF4E3",
+    warningFg: "#85520B",
+    warningBorder: "#EBD49E",
+    dangerSolid: "#B83E49",
+    dangerBg: "#FBEEEF",
+    dangerFg: "#9D303A",
+    dangerBorder: "#ECC3C7",
+    infoBg: "#EDF3FB",
+    infoFg: "#285187",
+    infoBorder: "#C4D7EE",
+    neutralBg: "#EEF2EC",
+    neutralFg: "#4D5A51",
+    neutralBorder: "#E0E6DE",
   },
   dark: {
-    bgDark: "#11161d",
-    cardBg: "#1b222c",
-    bgSurface: "#1b222c",
-    surfaceRaised: "#252f3d",
-    surfaceMuted: "#252f3d",
-    glassBorder: "#3a4759",
-    borderControl: "#8490a2",
-    headerBg: KEPEGAWAIAN_BLUE_BACKING,
-    headerBorder: "#1d4ed8",
-    emeraldPrimary: "#60a5fa",
-    accentSolid: "#60a5fa",
-    accentHover: "#93c5fd",
-    accentFg: "#93c5fd",
-    accentOnSolid: "#0f172a",
-    accentSoft: "#172740",
-    accentSoftBorder: "#2a4570",
+    bgDark: "#0F1411",
+    cardBg: "#161D19",
+    bgSurface: "#161D19",
+    surfaceRaised: "#1D2621",
+    surfaceMuted: "#1D2621",
+    textDark: "#F1F5F2",
+    textSecondary: "#C5D1C8",
+    textMuted: "#98A99D",
+    glassBorder: "#27352D",
+    borderControl: "#607367",
+    headerBg: KEPEGAWAIAN_DARK_HEADER,
+    headerBorder: "#2D4563",
+    emeraldPrimary: "#84ADE3",
+    accentSolid: "#84ADE3",
+    accentHover: "#A0C1EC",
+    accentFg: "#93B8E8",
+    accentOnSolid: "#0F1411",
+    accentSoft: KEPEGAWAIAN_DARK_HEADER,
+    accentSoftBorder: "#2D4563",
+    successBg: "#102B1E",
+    successFg: "#6EE7B7",
+    successBorder: "#1C4D36",
+    warningBg: "#2D210B",
+    warningFg: "#FCD34D",
+    warningBorder: "#5E4312",
+    dangerSolid: "#FDA4AF",
+    dangerBg: "#36151B",
+    dangerFg: "#FDA4AF",
+    dangerBorder: "#6B232F",
+    infoBg: "#14243B",
+    infoFg: "#93C5FD",
+    infoBorder: "#25426B",
+    neutralBg: "#1D2621",
+    neutralFg: "#C5D1C8",
+    neutralBorder: "#27352D",
   },
 };
 
 export function useKepegawaianTheme() {
   const { isDark, toggleTheme, colors: themeColors } = useTheme();
   const r = usePortalResponsive();
+  const insets = React.useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const colors = React.useMemo<ThemeColors>(
     () => ({
       ...themeColors,
@@ -140,14 +188,18 @@ export function useKepegawaianTheme() {
     [isDark, themeColors]
   );
 
+  const navBottomOffset = Math.max(r.size.bottomNavBottom, insets.bottom + 8);
+
   return {
     isDark,
     toggleTheme,
     colors,
     r,
+    insets,
+    navBottomOffset,
     shadowXs: PORTAL_5_TOKENS.shadow.xs(isDark),
     shadowLg: PORTAL_5_TOKENS.shadow.lg(isDark),
-    bottomInset: r.size.bottomNavHeight + r.size.bottomNavBottom + r.space.x6,
+    bottomInset: r.size.bottomNavHeight + navBottomOffset + r.space.x6,
   };
 }
 
@@ -285,21 +337,42 @@ interface KepegawaianShellProps {
   onBackPress?: () => void;
   onNavigatePortal?: () => void;
   floatingHeader?: React.ReactNode;
+  seamlessHeader?: boolean;
   children: React.ReactNode;
 }
 
-/** Shared Kemenhut-branded Kepegawaian app bar and curved soft-blue canvas modeled on PortalDashboardScreen. */
+/** Shared Soft Forest Native UI Kepegawaian app bar (#E8EEF7) and clean neutral canvas (#F5F7F4). */
 export function KepegawaianShell({
   title,
   subtitle = "Kepegawaian • BKSDA Kaltim",
   onBackPress,
   onNavigatePortal,
   floatingHeader,
+  seamlessHeader = false,
   children,
 }: KepegawaianShellProps) {
-  const { isDark, toggleTheme, colors, r } = useKepegawaianTheme();
+  const { isDark, toggleTheme, colors, r, insets } = useKepegawaianTheme();
   const nav = React.useContext(NavigationContext);
   const [isFocused, setIsFocused] = React.useState(() => (nav ? nav.isFocused() : true));
+
+  React.useEffect(() => {
+    if (
+      Platform.OS !== "web" ||
+      typeof document === "undefined" ||
+      typeof document.getElementById !== "function" ||
+      typeof document.createElement !== "function" ||
+      !document.head
+    ) {
+      return;
+    }
+    if (!document.getElementById("kepegawaian-jakarta-font")) {
+      const link = document.createElement("link");
+      link.id = "kepegawaian-jakarta-font";
+      link.rel = "stylesheet";
+      link.href = "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap";
+      document.head.appendChild(link);
+    }
+  }, []);
 
   React.useEffect(() => {
     if (!nav?.addListener) return;
@@ -327,28 +400,30 @@ export function KepegawaianShell({
   const R = r.radius;
   const S = r.space;
   const hasFloatingHeader = Boolean(floatingHeader);
+  const topPadding = Platform.OS === "web" ? S.x3 : Math.max(S.x4, insets.top + 8);
+  const headingInk = isDark ? colors.textDark : KEPEGAWAIAN_MODULE_HEADING;
+  const controlBg = isDark ? colors.surfaceRaised : "#FFFFFF";
 
   return (
     <View
       testID="kepegawaian-surface"
       style={[
         styles.container,
-        { backgroundColor: hasFloatingHeader ? colors.bgDark : KEPEGAWAIAN_BLUE_BACKING },
+        { backgroundColor: colors.bgDark },
       ]}
     >
-      {isFocused && <StatusBar style="light" />}
+      {isFocused && <StatusBar style={isDark ? "light" : "dark"} />}
       <View
         testID="kepegawaian-header"
         style={[
           styles.header,
           {
-            backgroundColor: KEPEGAWAIAN_BLUE_BACKING,
-            paddingTop: Platform.OS === "web" ? S.x3 : S.x12,
-            paddingBottom: hasFloatingHeader ? S.x8 : S.x3,
-            borderBottomLeftRadius: hasFloatingHeader ? R.card + S.x2 : 0,
-            borderBottomRightRadius: hasFloatingHeader ? R.card + S.x2 : 0,
+            backgroundColor: colors.headerBg,
+            paddingTop: topPadding,
+            paddingBottom: S.x3,
+            borderBottomWidth: seamlessHeader ? 0 : 1,
+            borderBottomColor: colors.headerBorder,
           },
-          hasFloatingHeader && styles.floatingHeaderBase,
         ]}
       >
         <View style={[styles.headerInner, { maxWidth: r.size.maxContentWidth, gap: 8 }]}>
@@ -357,17 +432,29 @@ export function KepegawaianShell({
               <TouchableOpacity
                 testID="kepegawaian-back-btn"
                 onPress={onBackPress}
-                style={[styles.headerCircleBtn, styles.backControlBtn]}
+                style={[
+                  styles.headerCircleBtn,
+                  { backgroundColor: controlBg, borderColor: colors.headerBorder },
+                ]}
                 hitSlop={4}
                 accessibilityRole="button"
                 accessibilityLabel="Kembali"
                 activeOpacity={0.75}
               >
-                <Ionicons name="arrow-back" size={r.size.iconMd} color="#ffffff" />
+                <Ionicons name="arrow-back" size={r.size.iconMd} color={headingInk} />
               </TouchableOpacity>
             ) : null}
 
-            <View style={[styles.logoBadge, { borderRadius: R.inner }]}>
+            <View
+              style={[
+                styles.logoBadge,
+                {
+                  borderRadius: R.inner,
+                  backgroundColor: isDark ? colors.cardBg : "#FFFFFF",
+                  borderColor: colors.headerBorder,
+                },
+              ]}
+            >
               <Image
                 source={require("../../../assets/kemenhutlogo.png")}
                 style={onBackPress ? styles.logoImageCompact : styles.logoImage}
@@ -377,10 +464,25 @@ export function KepegawaianShell({
             </View>
 
             <View style={styles.brandTextWrap}>
-              <Text style={styles.brandTitle} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.brandTitle,
+                  { color: headingInk, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                ]}
+                numberOfLines={1}
+              >
                 {onBackPress && title && !hasFloatingHeader ? title : "Kementerian Kehutanan"}
               </Text>
-              <Text style={styles.brandSub} numberOfLines={1}>
+              <Text
+                style={[
+                  styles.brandSub,
+                  {
+                    color: isDark ? colors.accentFg : colors.textSecondary,
+                    fontFamily: KEPEGAWAIAN_FONT_FAMILY,
+                  },
+                ]}
+                numberOfLines={1}
+              >
                 {subtitle}
               </Text>
             </View>
@@ -390,26 +492,36 @@ export function KepegawaianShell({
             <TouchableOpacity
               testID="kepegawaian-theme-btn"
               onPress={toggleTheme}
-              style={styles.headerCircleBtn}
+              style={[
+                styles.headerCircleBtn,
+                { backgroundColor: controlBg, borderColor: colors.headerBorder },
+              ]}
               hitSlop={4}
               accessibilityRole="button"
               accessibilityLabel={isDark ? "Aktifkan tema terang" : "Aktifkan tema gelap"}
               activeOpacity={0.75}
             >
-              <Ionicons name={isDark ? "sunny-outline" : "moon-outline"} size={r.size.iconMd} color="#e2e8f0" />
+              <Ionicons
+                name={isDark ? "sunny-outline" : "moon-outline"}
+                size={r.size.iconMd}
+                color={headingInk}
+              />
             </TouchableOpacity>
 
             {!onBackPress ? (
               <TouchableOpacity
                 testID="kepegawaian-portal-btn"
                 onPress={handleGoPortal}
-                style={styles.headerCircleBtn}
+                style={[
+                  styles.headerCircleBtn,
+                  { backgroundColor: controlBg, borderColor: colors.headerBorder },
+                ]}
                 hitSlop={4}
                 accessibilityRole="button"
                 accessibilityLabel="Kembali ke Portal Utama"
                 activeOpacity={0.75}
               >
-                <Ionicons name="apps" size={r.size.iconMd} color="#e2e8f0" />
+                <Ionicons name="apps" size={r.size.iconMd} color={headingInk} />
               </TouchableOpacity>
             ) : null}
           </View>
@@ -419,7 +531,10 @@ export function KepegawaianShell({
       {floatingHeader ? (
         <View
           testID="kepegawaian-floating-header"
-          style={[styles.floatingHeaderWrap, { maxWidth: r.size.maxContentWidth }]}
+          style={[
+            styles.floatingHeaderWrap,
+            { maxWidth: r.size.maxContentWidth, backgroundColor: colors.bgDark },
+          ]}
         >
           {floatingHeader}
         </View>
@@ -429,13 +544,7 @@ export function KepegawaianShell({
         testID="kepegawaian-body"
         style={[
           styles.bodySheet,
-          {
-            backgroundColor: colors.bgDark,
-            borderTopLeftRadius: hasFloatingHeader ? 0 : R.card + S.x2,
-            borderTopRightRadius: hasFloatingHeader ? 0 : R.card + S.x2,
-            marginTop: !hasFloatingHeader && Platform.OS === "web" ? -1 : 0,
-            paddingTop: !hasFloatingHeader && Platform.OS === "web" ? 1 : 0,
-          },
+          { backgroundColor: colors.bgDark },
         ]}
       >
         {children}
@@ -451,16 +560,12 @@ const styles = StyleSheet.create({
   header: {
     paddingHorizontal: 14,
   },
-  floatingHeaderBase: {
-    zIndex: 1,
-  },
   floatingHeaderWrap: {
     width: "100%",
     alignSelf: "center",
     paddingHorizontal: 16,
-    marginTop: -22,
-    marginBottom: 4,
-    zIndex: 2,
+    paddingTop: 12,
+    paddingBottom: 4,
   },
   headerInner: {
     width: "100%",
@@ -477,35 +582,31 @@ const styles = StyleSheet.create({
     gap: 10,
   },
   logoBadge: {
-    backgroundColor: "rgba(255,255,255,0.94)",
     borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.32)",
     padding: 4,
   },
   logoImage: {
-    width: 38,
-    height: 38,
+    width: 34,
+    height: 34,
   },
   logoImageCompact: {
-    width: 32,
-    height: 32,
+    width: 30,
+    height: 30,
   },
   brandTextWrap: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
+    gap: 1,
   },
   brandTitle: {
     fontSize: 14,
     lineHeight: 18,
-    fontWeight: "700",
-    color: "#ffffff",
+    fontWeight: "600",
   },
   brandSub: {
     fontSize: 12,
     lineHeight: 16,
     fontWeight: "500",
-    color: "#dbeafe",
   },
   headerRight: {
     flexDirection: "row",
@@ -513,22 +614,17 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   headerCircleBtn: {
-    width: 40,
-    height: 40,
+    minWidth: 44,
+    minHeight: 44,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderColor: "rgba(255,255,255,0.22)",
     alignItems: "center",
     justifyContent: "center",
-  },
-  backControlBtn: {
-    width: 38,
-    height: 38,
   },
   bodySheet: {
     flex: 1,
     minHeight: 0,
-    overflow: "hidden",
   },
 });

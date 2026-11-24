@@ -304,7 +304,7 @@ export function GmailReaderView({
               <FileText className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0" />
               <div>
                 <p className="text-xs text-[var(--ds-fg-muted)] font-bold uppercase">Nomor Surat</p>
-                <p className="font-mono font-bold truncate">{letter.nomor_surat || "Belum Terbit"}</p>
+                <p className="tabular-nums font-bold truncate">{letter.nomor_surat || "Belum Terbit"}</p>
               </div>
             </div>
 
@@ -367,11 +367,11 @@ export function GmailReaderView({
               <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
                 {employees.map((emp, idx) => (
                   <tr key={emp.id || idx} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30">
-                    <td className="py-3 px-3 font-mono text-[var(--ds-fg-muted)]">{idx + 1}</td>
+                    <td className="py-3 px-3 tabular-nums text-[var(--ds-fg-muted)]">{idx + 1}</td>
                     <td className="py-3 px-3 font-bold text-[var(--ds-fg)]">
                       {emp.nama_lengkap}
                     </td>
-                    <td className="py-3 px-3 font-mono text-[var(--ds-fg-muted)]">{formatNIP(emp.nip)}</td>
+                    <td className="py-3 px-3 tabular-nums text-[var(--ds-fg-muted)]">{formatNIP(emp.nip)}</td>
                     <td className="py-3 px-3 text-[var(--ds-fg-muted)]">
                       {emp.jabatan || "-"} {emp.satuan_kerja ? `(${emp.satuan_kerja})` : ""}
                     </td>

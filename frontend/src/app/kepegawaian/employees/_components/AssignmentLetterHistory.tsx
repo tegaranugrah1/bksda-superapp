@@ -127,7 +127,7 @@ export function AssignmentLetterHistory({ employeeId }: { employeeId: string }) 
             >
               <div className="flex items-start justify-between gap-4">
                 <div className="space-y-1">
-                  <p className="text-xs font-mono font-bold text-[var(--ds-accent-fg)]">
+                  <p className="text-xs tabular-nums font-bold text-[var(--ds-accent-fg)]">
                     {st.nomor_surat}
                   </p>
                   <h4 className="font-semibold text-sm text-[var(--ds-fg)] line-clamp-1">

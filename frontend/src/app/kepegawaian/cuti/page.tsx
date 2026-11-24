@@ -567,7 +567,7 @@ export default function InboxSuratCutiPage() {
                       <div className="font-bold text-[var(--ds-fg)] leading-tight truncate" title={item.employee?.nama_lengkap || "Pegawai"}>
                         {item.employee?.nama_lengkap || "Pegawai"}
                       </div>
-                      <div className="text-xs font-mono text-[var(--ds-fg-muted)] mt-1 leading-tight truncate">
+                      <div className="text-xs tabular-nums text-[var(--ds-fg-muted)] mt-1 leading-tight truncate">
                         {item.employee?.nip}
                       </div>
                       {item.employee?.satuan_kerja && (
@@ -587,7 +587,7 @@ export default function InboxSuratCutiPage() {
                       </div>
                       {item.nomor_pengajuan ? (
                         <div
-                          className="font-mono text-xs text-[var(--ds-fg-muted)] mt-1 font-medium truncate leading-tight"
+                          className="tabular-nums text-xs text-[var(--ds-fg-muted)] mt-1 font-medium truncate leading-tight"
                           title={item.nomor_pengajuan}
                         >
                           {item.nomor_pengajuan}

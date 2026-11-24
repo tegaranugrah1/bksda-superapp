@@ -874,7 +874,7 @@ export function EmployeeLeaveTab({ employeeId }: EmployeeLeaveTabProps) {
                       <tr key={req.id} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors">
                         <td className="py-3 px-3 text-center font-bold text-[var(--ds-fg-muted)] align-top whitespace-nowrap">{idx + 1}</td>
                         <td className="py-3 px-3 align-top whitespace-nowrap">
-                          <div className="font-bold text-[var(--ds-fg)] font-mono text-xs whitespace-nowrap leading-tight">
+                          <div className="font-bold text-[var(--ds-fg)] tabular-nums text-xs whitespace-nowrap leading-tight">
                             {req.nomor_pengajuan || "-"}
                           </div>
                           <div className="text-xs text-[var(--ds-fg-muted)] mt-1 whitespace-nowrap leading-tight">
@@ -1266,7 +1266,7 @@ export function EmployeeLeaveTab({ employeeId }: EmployeeLeaveTabProps) {
                   value={recordForm.nomor_pengajuan}
                   onChange={(e) => setRecordForm({ ...recordForm, nomor_pengajuan: e.target.value })}
                   placeholder="Contoh: SI.80/K.18/TU/PEG.12.1/B/04/2025"
-                  className="mt-1 text-xs font-mono h-9 bg-[var(--ds-surface)] transition-colors"
+                  className="mt-1 text-xs tabular-nums h-9 bg-[var(--ds-surface)] transition-colors"
                 />
               </div>
 

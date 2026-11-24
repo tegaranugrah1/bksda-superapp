@@ -2241,7 +2241,7 @@ export function SuratTugasForm({
     }
 
     const confirmed = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: isDraftSave ? "Simpan sebagai draft?" : "Simpan perubahan?",
       description: isDraftSave
@@ -2293,7 +2293,7 @@ export function SuratTugasForm({
     }
 
     const confirmed = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: "Terbitkan Surat Tugas?",
       description:
@@ -2444,7 +2444,7 @@ export function SuratTugasForm({
 
   if (isInitializing) {
     return (
-      <div data-module="surat-tugas" className="st-ui h-screen flex flex-col items-center justify-center bg-[var(--ds-surface)]">
+      <div data-module="kepegawaian" className="st-ui h-screen flex flex-col items-center justify-center bg-[var(--ds-surface)]">
         <Loader2 className="w-10 h-10 text-[var(--ds-accent-fg)] animate-spin mb-4" />
         <p className="text-sm font-bold text-[var(--ds-fg)] uppercase tracking-widest">
           Inisialisasi Builder...
@@ -2454,7 +2454,7 @@ export function SuratTugasForm({
   }
 
   return (
-    <div data-module="surat-tugas" className="st-ui st-page-enter st-builder flex flex-col lg:flex-row lg:h-[calc(100dvh-3.5rem)] bg-[var(--ds-surface-muted)] overflow-hidden">
+    <div data-module="kepegawaian" className="st-ui st-page-enter st-builder flex flex-col lg:flex-row lg:h-[calc(100dvh-3.5rem)] bg-[var(--ds-surface-muted)] overflow-hidden">
       <aside className="w-full lg:w-[min(40vw,30rem)] xl:w-130 shrink-0 bg-[var(--ds-surface)] border-r border-slate-200/70 dark:border-zinc-800 flex flex-col z-10">
         <header className="px-5 py-4 bg-[var(--ds-surface)] border-b border-slate-200/70 dark:border-zinc-800 space-y-3">
           <div className="flex items-center justify-between gap-2">
@@ -2592,7 +2592,7 @@ export function SuratTugasForm({
               </div>
 
               {nomorNumberingType === "st_pattern" ? (
-                <div className="flex items-center gap-2 text-sm font-mono bg-[var(--ds-surface)] p-2 rounded-lg border border-slate-200/80 dark:border-zinc-800">
+                <div className="flex items-center gap-2 text-sm tabular-nums bg-[var(--ds-surface)] p-2 rounded-lg border border-slate-200/80 dark:border-zinc-800">
                   <span className="text-[var(--ds-fg-muted)] font-bold">ST.</span>
                   <input
                     type="text"
@@ -2627,7 +2627,7 @@ export function SuratTugasForm({
                       aria-label="Nomor naskah"
                       disabled={!canWrite || isSaving}
                       onChange={(e) => setCustomNomorNaskah(e.target.value)}
-                      className="w-full font-mono text-xs font-semibold bg-[var(--ds-surface)] px-3 py-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
+                      className="w-full tabular-nums text-xs font-semibold bg-[var(--ds-surface)] px-3 py-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] disabled:opacity-60"
                     />
                   </div>
                   <p className="text-xs text-[var(--ds-fg-muted)]">
@@ -2878,7 +2878,7 @@ export function SuratTugasForm({
                     onClick={() => handleToggleBuruh(!hasBuruh)}
                     className={cn(
                       "relative inline-flex h-5 w-9 shrink-0 cursor-pointer rounded-full border-2 border-transparent transition-colors duration-150 ease-out focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] focus-visible:outline-offset-2 disabled:opacity-50",
-                      hasBuruh ? "bg-emerald-600" : "bg-slate-300 dark:bg-zinc-700"
+                      hasBuruh ? "bg-[var(--ds-accent-solid)]" : "bg-slate-300 dark:bg-zinc-700"
                     )}
                   >
                     <span
@@ -3829,7 +3829,7 @@ export function SuratTugasForm({
                       <ChevronDown className="w-3 h-3 opacity-60" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent data-module="surat-tugas" align="center" className="st-ui w-52 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-lg rounded-lg p-2 z-50">
+                  <DropdownMenuContent data-module="kepegawaian" align="center" className="st-ui w-52 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-lg rounded-lg p-2 z-50">
                     <DropdownMenuItem
                       onClick={handleExportPdf}
                       disabled={isExporting !== null}
@@ -3918,7 +3918,7 @@ export function SuratTugasForm({
                       <ChevronDown className="w-3 h-3 opacity-60" />
                     </Button>
                   </DropdownMenuTrigger>
-                  <DropdownMenuContent data-module="surat-tugas" align="center" className="st-ui w-52 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-lg rounded-lg p-2 z-50">
+                  <DropdownMenuContent data-module="kepegawaian" align="center" className="st-ui w-52 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-lg rounded-lg p-2 z-50">
                     <DropdownMenuItem
                       onClick={handleExportPdf}
                       disabled={isExporting !== null}
@@ -4003,7 +4003,7 @@ export function SuratTugasForm({
               Pratinjau Dokumen A4
             </span>
             <span className="text-[var(--ds-fg-muted)]">•</span>
-            <span className="font-mono text-xs font-semibold text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] px-2 py-1 rounded-lg border border-[var(--ds-accent-soft-border)]">
+            <span className="tabular-nums text-xs font-semibold text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] px-2 py-1 rounded-lg border border-[var(--ds-accent-soft-border)]">
               {nomorNumberingType === "naskah_auto"
                 ? customNomorNaskah || "${nomor_naskah}"
                 : `ST.${stNumber?.trim() || "\u00A0\u00A0\u00A0\u00A0"} / K.18/TU/${klasifikasi || "\u00A0\u00A0\u00A0\u00A0"}/B`}
@@ -4048,7 +4048,7 @@ export function SuratTugasForm({
                   <ChevronDown className="w-3 h-3 opacity-80" />
                 </button>
               </DropdownMenuTrigger>
-              <DropdownMenuContent data-module="surat-tugas" align="end" className="st-ui w-52 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-lg rounded-lg p-2 z-50">
+              <DropdownMenuContent data-module="kepegawaian" align="end" className="st-ui w-52 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-lg rounded-lg p-2 z-50">
                 <DropdownMenuItem
                   onClick={handleExportPdf}
                   disabled={isExporting !== null}
@@ -4152,7 +4152,7 @@ export function SuratTugasForm({
         scanUrl={letterId && fileSuratPath ? `/surat-tugas/${letterId}/download` : null}
         fileName={fileSuratPath ? `Dokumen_Dasar_${letterId}.pdf` : null}
         onClose={() => setIsBaseDocOpen(false)}
-        contentModule="surat-tugas"
+        contentModule="kepegawaian"
       />
     </div>
   );

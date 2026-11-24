@@ -32,8 +32,8 @@ const moduleDefinitions = [
     slug: "kepegawaian",
     icon: Users,
     href: "/kepegawaian",
-    color: "bg-blue-50 text-blue-700 dark:bg-blue-950/60 dark:text-blue-300",
-    solidColor: "bg-blue-600 text-white dark:bg-blue-400 dark:text-[#0f172a]",
+    color: "bg-[#E8EEF7] text-[#263D59] dark:bg-[#182536] dark:text-[#93B8E8]",
+    solidColor: "bg-[#3D6599] text-white dark:bg-[#84ADE3] dark:text-[#0F1411]",
   },
   {
     name: "BMN & Aset",

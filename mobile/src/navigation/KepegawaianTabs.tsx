@@ -11,7 +11,7 @@ import { InboxSuratTugasScreen, type InboxStFilter } from "../features/kepegawai
 import { BuatSuratTugasScreen } from "../features/kepegawaian/BuatSuratTugasScreen";
 import { InboxSuratCutiScreen } from "../features/kepegawaian/screens/InboxSuratCutiScreen";
 import {
-  KEPEGAWAIAN_BLUE_BACKING,
+  KEPEGAWAIAN_FONT_FAMILY,
   KepegawaianShell,
   KepegawaianTransitionView,
   useKepegawaianTheme,
@@ -155,7 +155,7 @@ function KepegawaianBottomNav({
   navigation: any;
   onOpenQuickActions: () => void;
 }) {
-  const { colors, r, shadowLg } = useKepegawaianTheme();
+  const { colors, r, shadowLg, navBottomOffset } = useKepegawaianTheme();
   const currentRoute = state?.routes?.[state.index]?.name;
 
   if (FORM_ROUTES.has(currentRoute)) {
@@ -192,6 +192,7 @@ function KepegawaianBottomNav({
               fontSize: r.type.xs,
               marginTop: r.space.x1,
               fontWeight: isFocused ? "700" : "500",
+              fontFamily: KEPEGAWAIAN_FONT_FAMILY,
             },
           ]}
         >
@@ -207,7 +208,7 @@ function KepegawaianBottomNav({
       style={[
         styles.bottomNavContainer,
         {
-          bottom: r.size.bottomNavBottom,
+          bottom: navBottomOffset,
           left: r.space.x4,
           right: r.space.x4,
           height: r.size.bottomNavHeight,
@@ -460,6 +461,7 @@ function KepegawaianRouteMotion({
 }
 
 export default function KepegawaianTabs({ navigation }: any) {
+  const { colors } = useKepegawaianTheme();
   const { hasModule } = usePermissions();
   const [quickActionsVisible, setQuickActionsVisible] = React.useState(false);
   const tabNavRef = React.useRef<any>(null);
@@ -476,7 +478,7 @@ export default function KepegawaianTabs({ navigation }: any) {
   if (!canAccessKepegawaian) return null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: KEPEGAWAIAN_BLUE_BACKING }}>
+    <View style={{ flex: 1, backgroundColor: colors.bgDark }}>
       <Tab.Navigator
         screenLayout={({ route, children }) => (
           <KepegawaianRouteMotion variant={FORM_ROUTES.has(route.name) ? "open" : "tab"}>
@@ -496,7 +498,7 @@ export default function KepegawaianTabs({ navigation }: any) {
         }}
         screenOptions={{
           headerShown: false,
-          sceneStyle: { backgroundColor: KEPEGAWAIAN_BLUE_BACKING },
+          sceneStyle: { backgroundColor: colors.bgDark },
         }}
       >
         <Tab.Screen name="Beranda" component={KepegawaianDashboardScreen} />
@@ -580,6 +582,8 @@ const styles = StyleSheet.create({
   navItem: {
     alignItems: "center",
     justifyContent: "center",
+    minWidth: 44,
+    minHeight: 44,
     height: "100%",
     flex: 1,
   },

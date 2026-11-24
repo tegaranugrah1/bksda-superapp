@@ -253,7 +253,7 @@ export default function SuratTugasInbox() {
       ? `Nomor ${letter.nomor_surat}`
       : (letter.maksud_tujuan || "dokumen ini");
     const ok = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: "Terbitkan Surat Tugas?",
       description: `Surat tugas (${ident}) akan diterbitkan dan disetujui secara resmi. Pastikan isi dan nomor surat sudah benar.`,
@@ -302,7 +302,7 @@ export default function SuratTugasInbox() {
       ? `Nomor ${letter.nomor_surat}`
       : (letter.maksud_tujuan || "dokumen ini");
     const ok = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: "Tolak Pengajuan Surat Tugas?",
       description: `Pengajuan surat tugas (${ident}) akan ditolak dan dikembalikan untuk diperbaiki oleh pembuat surat.`,
@@ -322,7 +322,7 @@ export default function SuratTugasInbox() {
       ? `Nomor ${target.nomor_surat}`
       : (target?.maksud_tujuan || "Surat tugas ini");
     const ok = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: "Pindahkan ke Sampah?",
       description: `${ident} akan dipindahkan ke folder sampah. Anda masih dapat memulihkannya kapan saja dari tab Sampah.`,
@@ -357,7 +357,7 @@ export default function SuratTugasInbox() {
       ? `Nomor ${target.nomor_surat}`
       : (target?.maksud_tujuan || "Surat tugas ini");
     const ok = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: "Pulihkan Surat Tugas?",
       description: `${ident} akan dipulihkan dan dikembalikan ke daftar surat tugas aktif.`,
@@ -391,7 +391,7 @@ export default function SuratTugasInbox() {
     if (selectedIds.length === 0) return;
     const count = selectedIds.length;
     const ok = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: `Pindahkan ${count} Dokumen ke Sampah?`,
       description: `${count} surat tugas terpilih akan dipindahkan ke folder sampah. Dokumen masih dapat dipulihkan sewaktu-waktu.`,
@@ -425,7 +425,7 @@ export default function SuratTugasInbox() {
     if (selectedIds.length === 0) return;
     const count = selectedIds.length;
     const ok = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: `Pulihkan ${count} Dokumen?`,
       description: `${count} surat tugas terpilih akan dipulihkan dan dikembalikan ke daftar surat aktif.`,
@@ -461,7 +461,7 @@ export default function SuratTugasInbox() {
       ? `Nomor ${target.nomor_surat}`
       : (target?.maksud_tujuan || "Surat tugas ini");
     const ok = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: "Hapus Permanen Surat Tugas?",
       description: `Tindakan ini tidak dapat dibatalkan. Berkas arsip dan data ${ident} akan dimusnahkan secara permanen dari server database.`,
@@ -495,7 +495,7 @@ export default function SuratTugasInbox() {
     if (selectedIds.length === 0) return;
     const count = selectedIds.length;
     const ok = await confirm({
-      contentModule: "surat-tugas",
+      contentModule: "kepegawaian",
       contentClassName: "st-ui",
       title: `Hapus Permanen ${count} Dokumen?`,
       description: `Tindakan ini permanen dan tidak dapat dibatalkan. Seluruh berkas arsip dan data ${count} dokumen terpilih akan dimusnahkan dari database.`,
@@ -670,7 +670,7 @@ export default function SuratTugasInbox() {
           : null
       }
       onClose={closePreview}
-      contentModule="surat-tugas"
+      contentModule="kepegawaian"
       returnFocusRef={previewTriggerRef}
     />
   );
@@ -682,7 +682,7 @@ export default function SuratTugasInbox() {
         initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 6 }}
         animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: reducedMotion ? 0 : 0.28, ease: "easeOut" }}
-        data-module="surat-tugas"
+        data-module="kepegawaian"
         className="st-ui min-w-0 max-w-full overflow-x-hidden p-4 md:p-6 space-y-6"
       >
         <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs overflow-hidden min-h-96 lg:h-[max(28rem,calc(100dvh-140px))] flex flex-col">
@@ -715,7 +715,7 @@ export default function SuratTugasInbox() {
   }
 
   return (
-    <div data-module="surat-tugas" className="st-ui st-page-enter min-w-0 max-w-full overflow-x-hidden p-4 md:p-6 space-y-4">
+    <div data-module="kepegawaian" className="st-ui st-page-enter min-w-0 max-w-full overflow-x-hidden p-4 md:p-6 space-y-4">
       {/* Header Top Section: Title & Compose Button (Matching /kepegawaian/cuti) */}
       <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
         <div>

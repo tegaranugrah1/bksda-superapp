@@ -270,8 +270,8 @@ describe("InboxSuratCutiScreen", () => {
     const pagination = tree!.root.findByProps({ testID: "inbox-cuti-pagination" });
     const fullText = collectText(tree!.root);
 
-    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#1e40af");
-    expect(StyleSheet.flatten(body.props.style).backgroundColor).toBe("#eff6ff");
+    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#E8EEF7");
+    expect(StyleSheet.flatten(body.props.style).backgroundColor).toBe("#F5F7F4");
     expect(floating).toBeTruthy();
     expect(collectText(titleCard)).toContain("Inbox Surat Cuti");
     expect(collectText(titleCard)).toContain("Total 2 Pengajuan Cuti");
@@ -299,8 +299,8 @@ describe("InboxSuratCutiScreen", () => {
     await act(async () => {
       themeBtn.props.onPress();
     });
-    expect(StyleSheet.flatten(body.props.style).backgroundColor).toBe("#11161d");
-    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#1e40af");
+    expect(StyleSheet.flatten(body.props.style).backgroundColor).toBe("#0F1411");
+    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#182536");
     await act(async () => {
       tree!.unmount();
     });

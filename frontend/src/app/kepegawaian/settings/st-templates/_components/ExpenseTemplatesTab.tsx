@@ -433,7 +433,7 @@ export function ExpenseTemplatesTab() {
                 value={expenseCode}
                 onChange={(e) => setExpenseCode(e.target.value)}
                 placeholder="dipa"
-                className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus:border-[var(--ds-accent-fg)] font-mono text-xs"
+                className="w-full min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none focus:border-[var(--ds-accent-fg)] tabular-nums text-xs"
               />
             </label>
 
@@ -510,7 +510,7 @@ export function ExpenseTemplatesTab() {
                     ? "Kosongkan jika tanpa kalimat biaya..."
                     : "Segala biaya yang timbul akibat Surat Tugas ini dibebankan pada DIPA Balai KSDA Kalimantan Timur Ditjen KSDAE (693614) Tahun Anggaran {tahun};"
                 }
-                className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-3 outline-none focus:border-[var(--ds-accent-fg)] text-xs font-mono leading-relaxed"
+                className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-3 outline-none focus:border-[var(--ds-accent-fg)] text-xs leading-relaxed"
               />
               <div className="flex items-center gap-2 pt-1 text-xs">
                 <span className="text-xs text-[var(--ds-fg-muted)] font-medium">Sisipkan:</span>
@@ -573,7 +573,7 @@ export function ExpenseTemplatesTab() {
                 }}
                 rows={4}
                 placeholder="Contoh: Perjanjian Kerja Sama Antara Balai Konservasi Sumber Daya Alam Kalimantan Timur dan ... Nomor: ... tanggal ..."
-                className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-3 outline-none focus:border-[var(--ds-accent-fg)] text-xs font-mono leading-relaxed"
+                className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-3 outline-none focus:border-[var(--ds-accent-fg)] text-xs leading-relaxed"
               />
               <div className="flex items-center gap-2 pt-1 text-xs">
                 <span className="text-xs text-[var(--ds-fg-muted)] font-medium">Sisipkan:</span>
@@ -803,7 +803,7 @@ export function ExpenseTemplatesTab() {
                           key={expense.id}
                           className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors"
                         >
-                          <td className="py-3 px-4 text-center font-mono text-[var(--ds-fg-muted)]">
+                          <td className="py-3 px-4 text-center tabular-nums text-[var(--ds-fg-muted)]">
                             {expense.sort_order || index + 1}
                           </td>
                           <td className="py-3 px-4">
@@ -819,7 +819,7 @@ export function ExpenseTemplatesTab() {
                                   UI: {expense.short_label}
                                 </span>
                               )}
-                              <span className="px-2 py-1 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] font-mono text-xs font-bold border border-[var(--ds-accent-soft-border)]">
+                              <span className="px-2 py-1 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] tabular-nums text-xs font-bold border border-[var(--ds-accent-soft-border)]">
                                 {expense.code}
                               </span>
                               {expense.is_default && (
@@ -843,7 +843,7 @@ export function ExpenseTemplatesTab() {
                             )}
 
                             {expense.biaya_text ? (
-                              <div className="mt-2 text-xs text-[var(--ds-fg-muted)] bg-[var(--ds-surface)] p-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 font-mono leading-relaxed">
+                              <div className="mt-2 text-xs text-[var(--ds-fg-muted)] bg-[var(--ds-surface)] p-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 leading-relaxed">
                                 <span className="font-bold text-[var(--ds-fg)] block text-xs uppercase tracking-wider mb-1 font-sans">
                                   Klausul Biaya:
                                 </span>

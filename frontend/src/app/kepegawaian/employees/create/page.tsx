@@ -481,9 +481,9 @@ export default function EmployeeCreatePage() {
                 <div className="px-4 py-3 rounded-lg bg-[var(--ds-status-success-bg)] border border-[var(--ds-status-success-border)] text-[var(--ds-status-success-fg)] text-xs font-medium">
                   Personil <strong>MMP (Masyarakat Mitra Polhut)</strong> tidak memiliki NIP resmi ASN.
                   Sistem akan otomatis menerbitkan kode internal unik (contoh:{" "}
-                  <code className="px-2 py-1 rounded-lg bg-[var(--ds-status-success-bg)] font-mono font-bold">
+                  <span className="px-2 py-1 rounded-lg bg-[var(--ds-status-success-bg)] font-bold tabular-nums">
                     MMP-xxx
-                  </code>
+                  </span>
                   ) yang sekaligus berfungsi sebagai <strong>Username Login Portal</strong>.
                 </div>
               </motion.div>

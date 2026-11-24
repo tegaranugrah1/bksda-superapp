@@ -261,7 +261,7 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
     });
 
     const header = tree.root.findByProps({ testID: "kepegawaian-header" });
-    expect(JSON.stringify(header.props.style)).toContain("#1e40af");
+    expect(JSON.stringify(header.props.style)).toContain("#E8EEF7");
 
     const text = flattenText(tree.toJSON());
     expect(text).toContain("Detail Pegawai");

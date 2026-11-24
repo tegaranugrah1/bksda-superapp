@@ -89,7 +89,7 @@ export function DigitalSuratIzinModal({
             <div>
               <h3 className="text-xs sm:text-sm font-bold text-[var(--ds-fg)] flex flex-wrap items-center gap-2">
                 Surat Izin Cuti Resmi (TTE)
-                <span className="font-mono text-xs text-[var(--ds-status-success-fg)] bg-[var(--ds-status-success-bg)] px-2 py-1 rounded-full border border-[var(--ds-status-success-border)] whitespace-pre">
+                <span className="tabular-nums text-xs text-[var(--ds-status-success-fg)] bg-[var(--ds-status-success-bg)] px-2 py-1 rounded-full border border-[var(--ds-status-success-border)] whitespace-pre">
                   {nomorSurat}
                 </span>
               </h3>

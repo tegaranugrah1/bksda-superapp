@@ -212,14 +212,14 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
 
     const header = dashTree.root.findByProps({ testID: "kepegawaian-header" });
     const body = dashTree.root.findByProps({ testID: "kepegawaian-body" });
-    expect(JSON.stringify(header.props.style)).toContain("#1e40af");
-    expect(JSON.stringify(body.props.style)).toContain("#eff6ff");
+    expect(JSON.stringify(header.props.style)).toContain("#E8EEF7");
+    expect(JSON.stringify(body.props.style)).toContain("#F5F7F4");
     expect(dashTree.root.findByProps({ testID: "kepegawaian-portal-btn" })).toBeTruthy();
 
     act(() => {
       dashTree.root.findByProps({ testID: "kepegawaian-theme-btn" }).props.onPress();
     });
-    expect(JSON.stringify(dashTree.root.findByProps({ testID: "kepegawaian-body" }).props.style)).toContain("#11161d");
+    expect(JSON.stringify(dashTree.root.findByProps({ testID: "kepegawaian-body" }).props.style)).toContain("#0F1411");
 
     const text = flattenText(dashTree.toJSON());
     expect(text).toContain("Kepegawaian • BKSDA Kaltim");

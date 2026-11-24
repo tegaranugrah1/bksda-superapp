@@ -190,7 +190,7 @@ export function EmployeeAccessSheet({ employee, open, onOpenChange, returnFocusR
               </div>
               <div className="min-w-0">
                 <p className="font-semibold text-sm text-[var(--ds-fg)] leading-tight truncate">{employee.nama_lengkap}</p>
-                <p className="text-xs text-[var(--ds-fg-muted)] font-mono truncate">
+                <p className="text-xs text-[var(--ds-fg-muted)] tabular-nums truncate">
                   {employee.nip.toUpperCase().startsWith("MMP-") ? "Username Portal: " : "NIP: "}
                   <span className="font-semibold text-[var(--ds-fg)]">{employee.nip}</span>
                 </p>

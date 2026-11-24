@@ -316,7 +316,7 @@ export function LeaveTypesTab() {
                     key={item.id}
                     className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors"
                   >
-                    <td className="py-3 px-4 text-center font-mono text-[var(--ds-fg-muted)]">
+                    <td className="py-3 px-4 text-center tabular-nums text-[var(--ds-fg-muted)]">
                       {item.urutan || index + 1}
                     </td>
 
@@ -326,7 +326,7 @@ export function LeaveTypesTab() {
                           {item.nama}
                         </span>
                         {item.kode && (
-                          <span className="px-2 py-1 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] font-mono text-xs font-bold border border-[var(--ds-accent-soft-border)]">
+                          <span className="px-2 py-1 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] tabular-nums text-xs font-bold border border-[var(--ds-accent-soft-border)]">
                             {item.kode}
                           </span>
                         )}
@@ -527,7 +527,7 @@ export function LeaveTypesTab() {
                     onChange={(e) => setKode(e.target.value.toUpperCase())}
                     placeholder="Contoh: CT, CS"
                     maxLength={10}
-                    className="w-full px-3 py-2 text-xs uppercase font-mono rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:ring-2 focus:ring-[var(--ds-accent-soft-border)] outline-hidden" aria-label="Contoh: CT, CS"
+                    className="w-full px-3 py-2 text-xs uppercase tabular-nums rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:ring-2 focus:ring-[var(--ds-accent-soft-border)] outline-hidden" aria-label="Contoh: CT, CS"
                   />
                 </div>
               </div>

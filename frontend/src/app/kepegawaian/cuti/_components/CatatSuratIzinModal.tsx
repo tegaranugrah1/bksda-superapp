@@ -551,7 +551,7 @@ export function CatatSuratIzinModal({
                     value={form.nomor_pengajuan}
                     onChange={(e) => setForm({ ...form, nomor_pengajuan: e.target.value })}
                     placeholder="Contoh: SI.123/K.18/TU/KSA/05/2026"
-                    className="mt-1 text-xs font-mono h-9 rounded-lg bg-[var(--ds-surface)] transition-colors border-slate-200/80 dark:border-zinc-800"
+                    className="mt-1 text-xs tabular-nums h-9 rounded-lg bg-[var(--ds-surface)] transition-colors border-slate-200/80 dark:border-zinc-800"
                   />
                 </div>
                 <div className="sm:col-span-5">

@@ -572,7 +572,7 @@ export function MealAllowanceHolidaysTab() {
 
                       return (
                         <tr key={h.tanggal} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition">
-                          <td className="py-3 px-4 text-center text-[var(--ds-fg-muted)] font-mono">{idx + 1}</td>
+                          <td className="py-3 px-4 text-center text-[var(--ds-fg-muted)] tabular-nums">{idx + 1}</td>
                           <td className="py-3 px-4 font-semibold text-[var(--ds-fg)] whitespace-nowrap">
                             {formattedDate}
                           </td>
@@ -910,7 +910,7 @@ export function MealAllowanceHolidaysTab() {
                           </td>
                           <td className="py-3 px-4">
                             <p className="font-bold text-[var(--ds-fg)]">{emp.nama}</p>
-                            <p className="text-xs font-mono text-[var(--ds-fg-muted)]">{emp.nip}</p>
+                            <p className="text-xs tabular-nums text-[var(--ds-fg-muted)]">{emp.nip}</p>
                           </td>
                           <td className="py-3 px-4">
                             <div className="flex items-center gap-2">
@@ -939,7 +939,7 @@ export function MealAllowanceHolidaysTab() {
                               {bankName}
                             </span>
                           </td>
-                          <td className="py-3 px-4 font-mono text-[var(--ds-fg)]">
+                          <td className="py-3 px-4 tabular-nums text-[var(--ds-fg)]">
                             {emp.nomor_rekening && emp.nomor_rekening !== "-" ? (
                               emp.nomor_rekening
                             ) : (
@@ -1357,7 +1357,7 @@ export function MealAllowanceHolidaysTab() {
                     placeholder="Contoh: 0123-01-000123-50-1"
                     value={editRek}
                     onChange={(e) => setEditRek(e.target.value)}
-                    className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg)] font-mono focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-soft-border)]" aria-label="Nomor Rekening"
+                    className="w-full pl-9 pr-3 py-2 text-xs rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg)] tabular-nums focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-soft-border)]" aria-label="Nomor Rekening"
                   />
                 </div>
               </div>

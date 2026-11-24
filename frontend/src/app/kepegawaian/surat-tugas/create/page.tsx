@@ -28,7 +28,7 @@ export default function STCreatePremiumPage() {
 
   if (!isPlhFromInbox) {
     return (
-      <div data-module="surat-tugas" className="st-ui h-[calc(100vh-3.5rem)] flex flex-col items-center justify-center bg-[var(--ds-surface)] gap-2">
+      <div data-module="kepegawaian" className="st-ui h-[calc(100vh-3.5rem)] flex flex-col items-center justify-center bg-[var(--ds-surface)] gap-2">
         <Loader2 className="w-6 h-6 text-[var(--ds-accent-fg)] animate-spin" />
         <p className="text-xs font-semibold text-[var(--ds-fg-muted)]">
           Mengalihkan ke Form Pengajuan Surat Tugas...

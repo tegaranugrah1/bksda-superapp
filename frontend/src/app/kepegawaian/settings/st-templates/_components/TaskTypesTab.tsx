@@ -353,7 +353,7 @@ export function TaskTypesTab() {
                         {item.nama}
                       </div>
                       <div className="flex items-center gap-2 mt-1">
-                        <span className="text-xs font-mono font-semibold px-2 py-1 rounded-lg bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)]">
+                        <span className="text-xs tabular-nums font-semibold px-2 py-1 rounded-lg bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)]">
                           {item.kode}
                         </span>
                         {item.keterangan && (
@@ -508,7 +508,7 @@ export function TaskTypesTab() {
                     value={kode}
                     onChange={(e) => setKode(e.target.value)}
                     placeholder="Contoh: dalam_kawasan (opsional)"
-                    className="w-full px-3 py-2 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] font-mono"
+                    className="w-full px-3 py-2 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] tabular-nums"
                   />
                   <p className="text-xs text-[var(--ds-fg-muted)]">
                     Otomatis dibuat dari nama jika dikosongkan.
@@ -693,7 +693,7 @@ export function TaskTypesTab() {
                     }
                   }}
                   placeholder="Contoh: Melaksanakan Perjalanan Dinas dari {asal} ke {tujuan} untuk {untuk} dalam rangka {kegiatan} di {tempat}"
-                  className="w-full px-3 py-2 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] font-mono resize-none"
+                  className="w-full px-3 py-2 text-xs bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg outline-none focus:border-[var(--ds-accent-fg)] text-[var(--ds-fg)] resize-none"
                 />
 
                 {/* Tombol Sisipkan Placeholder */}

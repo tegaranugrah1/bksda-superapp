@@ -678,7 +678,7 @@ export default function EmployeeDetailPage() {
               </div>
 
               {/* NIP / Username with 1-click Copy */}
-              <div className="mt-3 flex items-center gap-2 font-mono text-xs text-[var(--ds-fg-muted)] bg-[var(--ds-surface)] px-3 py-1 rounded-lg border border-slate-200/80 dark:border-zinc-800">
+              <div className="mt-3 flex items-center gap-2 tabular-nums text-xs text-[var(--ds-fg-muted)] bg-[var(--ds-surface)] px-3 py-1 rounded-lg border border-slate-200/80 dark:border-zinc-800">
                 <span>
                   {empCategory === "MMP"
                     ? `Username: ${employee.nip}`
@@ -747,7 +747,7 @@ export default function EmployeeDetailPage() {
                   <div className="min-w-0 flex-1">
                     <span className="text-xs uppercase font-bold text-[var(--ds-fg-muted)] block">Email Akun Resmi</span>
                     {validEmail ? (
-                      <span className="font-semibold text-[var(--ds-fg)] truncate block font-mono text-xs">
+                      <span className="font-semibold text-[var(--ds-fg)] truncate block tabular-nums text-xs">
                         {validEmail}
                       </span>
                     ) : (
@@ -788,7 +788,7 @@ export default function EmployeeDetailPage() {
                   <div className="min-w-0 flex-1">
                     <span className="text-xs uppercase font-bold text-[var(--ds-fg-muted)] block">Telepon / WhatsApp</span>
                     {validTelepon ? (
-                      <span className="font-semibold text-[var(--ds-fg)] truncate block font-mono text-xs">
+                      <span className="font-semibold text-[var(--ds-fg)] truncate block tabular-nums text-xs">
                         {validTelepon}
                       </span>
                     ) : (
@@ -835,7 +835,7 @@ export default function EmployeeDetailPage() {
                         </span>
                       </div>
                       {validRekening ? (
-                        <span className="font-semibold text-[var(--ds-fg)] truncate block font-mono text-xs">
+                        <span className="font-semibold text-[var(--ds-fg)] truncate block tabular-nums text-xs">
                           {validRekening}
                         </span>
                       ) : (
@@ -1292,7 +1292,7 @@ export default function EmployeeDetailPage() {
                           <p className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">
                             Nomor WhatsApp / HP
                           </p>
-                          <p className={cn("text-sm mt-1", validTelepon ? "font-mono font-bold text-[var(--ds-fg)]" : "font-medium text-[var(--ds-fg-muted)]")}>
+                          <p className={cn("text-sm mt-1", validTelepon ? "tabular-nums font-bold text-[var(--ds-fg)]" : "font-medium text-[var(--ds-fg-muted)]")}>
                             {validTelepon || "Belum diatur"}
                           </p>
                         </div>
@@ -1332,7 +1332,7 @@ export default function EmployeeDetailPage() {
                           <p className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">
                             Alamat Email Resmi
                           </p>
-                          <p className={cn("text-sm mt-1", validEmail ? "font-mono font-bold text-[var(--ds-fg)]" : "font-medium text-[var(--ds-fg-muted)]")}>
+                          <p className={cn("text-sm mt-1", validEmail ? "font-bold text-[var(--ds-fg)]" : "font-medium text-[var(--ds-fg-muted)]")}>
                             {validEmail || "Belum diatur"}
                           </p>
                         </div>
@@ -1399,7 +1399,7 @@ export default function EmployeeDetailPage() {
                           <p className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">
                             Nomor Rekening Bank
                           </p>
-                          <p className={cn("text-sm mt-1", validRekening ? "font-mono font-bold text-[var(--ds-fg)] tracking-wider" : "font-medium text-[var(--ds-fg-muted)]")}>
+                          <p className={cn("text-sm mt-1", validRekening ? "tabular-nums font-bold text-[var(--ds-fg)] tracking-wider" : "font-medium text-[var(--ds-fg-muted)]")}>
                             {validRekening || "Belum diatur"}
                           </p>
                         </div>
@@ -1479,7 +1479,7 @@ export default function EmployeeDetailPage() {
                               ? "19930425 202421 2 053..."
                               : "19800101 200501 1 001..."
                           }
-                          className="w-full px-4 py-3 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:ring-2 focus:ring-[var(--ds-status-success-border)] focus:border-[var(--ds-status-success-border)] outline-none text-sm font-semibold text-[var(--ds-fg)] font-mono" aria-label="NIP atau NIPPPK"
+                          className="w-full px-4 py-3 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:ring-2 focus:ring-[var(--ds-status-success-border)] focus:border-[var(--ds-status-success-border)] outline-none text-sm font-semibold text-[var(--ds-fg)] tabular-nums" aria-label="NIP atau NIPPPK"
                         />
                       </BioField>
                     )}
@@ -1650,7 +1650,7 @@ export default function EmployeeDetailPage() {
                           value={editForm.telepon}
                           onChange={(e) => setEditForm({ ...editForm, telepon: e.target.value })}
                           placeholder="Misal: 081234567890"
-                          className="w-full px-4 py-3 pl-10 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:ring-2 focus:ring-[var(--ds-status-success-border)] focus:border-[var(--ds-status-success-border)] outline-none text-sm font-semibold font-mono text-[var(--ds-fg)]" aria-label="Nomor telepon"
+                          className="w-full px-4 py-3 pl-10 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:ring-2 focus:ring-[var(--ds-status-success-border)] focus:border-[var(--ds-status-success-border)] outline-none text-sm font-semibold tabular-nums text-[var(--ds-fg)]" aria-label="Nomor telepon"
                         />
                         <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ds-status-success-fg)] pointer-events-none" />
                       </div>
@@ -1667,7 +1667,7 @@ export default function EmployeeDetailPage() {
                           value={editForm.email}
                           onChange={(e) => setEditForm({ ...editForm, email: e.target.value })}
                           placeholder="Misal: nama@kemenlhk.go.id atau @bksda.local"
-                          className="w-full px-4 py-3 pl-10 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:ring-2 focus:ring-[var(--ds-status-success-border)] focus:border-[var(--ds-status-success-border)] outline-none text-sm font-semibold font-mono text-[var(--ds-fg)]" aria-label="Email pegawai"
+                          className="w-full px-4 py-3 pl-10 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:ring-2 focus:ring-[var(--ds-status-success-border)] focus:border-[var(--ds-status-success-border)] outline-none text-sm font-semibold text-[var(--ds-fg)]" aria-label="Email pegawai"
                         />
                         <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ds-accent-fg)] pointer-events-none" />
                       </div>
@@ -1716,7 +1716,7 @@ export default function EmployeeDetailPage() {
                           value={editForm.nomor_rekening}
                           onChange={(e) => setEditForm({ ...editForm, nomor_rekening: e.target.value })}
                           placeholder="Nomor rekening tanpa spasi / tanda hubung"
-                          className="w-full px-4 py-3 pl-10 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:ring-2 focus:ring-[var(--ds-status-success-border)] focus:border-[var(--ds-status-success-border)] outline-none text-sm font-semibold font-mono text-[var(--ds-fg)]" aria-label="Nomor rekening"
+                          className="w-full px-4 py-3 pl-10 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 focus:ring-2 focus:ring-[var(--ds-status-success-border)] focus:border-[var(--ds-status-success-border)] outline-none text-sm font-semibold tabular-nums text-[var(--ds-fg)]" aria-label="Nomor rekening"
                         />
                         <CreditCard className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ds-accent-fg)] pointer-events-none" />
                       </div>
@@ -1789,7 +1789,7 @@ export default function EmployeeDetailPage() {
                 {employee.nama_lengkap}
               </span>.
             </p>
-            <div className="p-3 rounded-lg bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 flex items-center justify-between text-xs font-mono">
+            <div className="p-3 rounded-lg bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 flex items-center justify-between text-xs tabular-nums">
               <span className="text-[var(--ds-fg-muted)]">{empCategory === "MMP" ? "Username Portal:" : "Username / NIP:"}</span>
               <span className="font-bold text-[var(--ds-fg)]">{employee.nip}</span>
             </div>

@@ -168,20 +168,24 @@ Gunakan **Subtle Institutional Branding (alternatif B)**. Gunakan aset logo asli
 
 ### Application shell
 
-Portal desktop mempertahankan tiga area: sidebar kiri, workspace fleksibel, panel referensi kanan; header global di atas dan footer di bawah. Modul operasional boleh memakai sidebar + workspace lebar tanpa panel kanan jika tidak dibutuhkan.
+Terdapat dua varian Desktop Application Shell resmi dalam ekosistem BKSDA Kaltim:
 
-| Area | Target |
-|---|---|
-| Header | 64px (hingga 72px bila perlu) |
-| Sidebar desktop besar | 288px |
-| Sidebar desktop standar | 280px |
-| Sidebar laptop terbatas | 240–256px |
-| Panel kanan | 280–300px; 288px cocok untuk desktop besar |
-| Workspace | Fluid, min-width: 0 |
-| Wrapper | Max-width sekitar 1600px sebagai baseline; evaluasi ruang aktual |
-| Column gap | 20–24px |
+1. **Portal Shell (`Centered Workspace`)**: Khusus Portal Web (`/portal`), mempertahankan centered content container (`max-width: 1720px`, baseline ~1600px), compact account summary dan tombol Profil Saya di sidebar, main workspace, panel referensi kanan opsional, serta global header dan footer hak cipta institusi.
+2. **Operational Module Shell (`Full-width & Full-height Workspace`)**: Wajib untuk seluruh modul operasional selain Portal (Kepegawaian, BMN, Persuratan, Keuangan, Persediaan, DeReporting, CMS Portal, BKSDA Drive, dan modul mendatang). Menggunakan layout edge-to-edge selebar dan setinggi viewport (`width: 100%; max-width: none; min-height: 100dvh; margin-inline: 0`), sidebar menempel langsung di sisi kiri viewport tanpa outer margin, main workspace memanfaatkan seluruh sisa lebar dan tinggi layar tanpa footer institusi maupun reserved footer spacing, bagian atas sidebar menampilkan **identitas modul aktif** (bukan account summary pegawai), sementara **Module Switcher**, identitas akun, dan akses **Profil Saya** berada di global header.
 
-Jangan mengorbankan grid desktop empat kolom hanya demi sidebar lebih lebar. Gunakan ruang aktual kontainer; jika sempit, panel kanan dapat turun ke bawah sebelum memaksakan card sempit. Sidebar tablet dapat collapse/drawer sesuai arsitektur existing.
+| Area | Portal Shell | Operational Module Shell |
+|---|---|---|
+| Header | 64px, solid putih, konten centered max-width Portal | 64px, solid putih, full-width edge-to-edge (Module Switcher & Account Dropdown) |
+| Sidebar desktop besar (≥1536px) | 288px | 288px (menempel kiri viewport) |
+| Sidebar desktop standar (1400–1535px) | 280px | 280px (menempel kiri viewport) |
+| Sidebar laptop (768–1399px) | 240–256px | 240–256px (menempel kiri viewport) |
+| Identitas atas sidebar | Compact account summary + Profil Saya | Identitas modul aktif (ikon, nama modul, subjudul ringkas, collapse control) |
+| Panel kanan | 280–292px (kontekstual Portal) | Tidak digunakan default; workspace operasional penuh |
+| Workspace | Fluid dalam container Portal (~1600–1720px max) | Full remaining width & height (`min-width: 0; max-width: none`) |
+| Footer institusi | Dipertahankan (`© Tahun Balai KSDA Kaltim`) | Tidak ada (identitas institusi cukup di global header) |
+| Padding / Column gap | 20–24px | 20–24px |
+
+Jangan mengorbankan grid desktop empat kolom hanya demi sidebar lebih lebar. Gunakan ruang aktual kontainer; jika sempit, panel kanan Portal dapat turun ke bawah sebelum memaksakan card sempit. Sidebar tablet menggunakan responsive drawer sesuai arsitektur existing. Untuk form atau tampilan detail yang membutuhkan keterbacaan optimal di modul operasional, `max-width` lokal diperbolehkan pada komponen terkait tanpa menyempitkan shell.
 
 ### Sidebar dan akun
 
@@ -325,6 +329,31 @@ Checklist penerimaan per perubahan:
 - [ ] Build, lint dan test relevan dijalankan jika tersedia; hasil aktual dilaporkan.
 
 Gunakan screenshot browser/Playwright jika tersedia, bandingkan sebelum dan sesudah. Untuk bug layout laporkan root cause terukur, bukan dugaan saja. Jangan mengklaim test berhasil jika belum dijalankan. Laporkan file yang berubah, komponen/token, hasil testing, dan keterbatasan tersisa.
+
+## Direct Page Header (Standar Header Halaman Langsung)
+
+Setiap halaman utama modul (termasuk Dashboard, halaman daftar/inbox, dan halaman profil) wajib membuka workspace langsung dengan **Direct Page Header**:
+
+- **Tanpa breadcrumb navigasi** (seperti `Portal / Kepegawaian`, `Kepegawaian / Dashboard`, atau `Portal > Profil Saya`) pada dashboard maupun halaman utama modul; konteks modul sudah diwakili oleh active state pada sidebar navigation dan topbar/module switcher.
+- **Tanpa label kategori/eyebrow kecil yang berulang** di atas judul halaman.
+- **Struktur desktop**: Page title (`24px–28px`, `font-weight: 600`), deskripsi singkat 1 baris (`13px–14px`), serta tombol aksi utama/sekunder sejajar di sisi kanan (right-aligned) pada ruang workspace terbuka — bukan di dalam card besar terpisah.
+- **Struktur mobile**: Page title diikuti deskripsi singkat, lalu tombol aksi ringkas di bawahnya dengan jarak minimal `8px` (`min-h-[44px]` touch target).
+- **Halaman detail / buat / edit**: Boleh mempertahankan tombol `Kembali` menuju halaman daftar/induk, tetap tanpa breadcrumb berulang.
+
+## Desktop Application Shell Variants
+
+1. **Portal menggunakan Centered Workspace** (mempertahankan max-width Portal, compact account summary di sidebar, tombol Profil Saya, main workspace, panel kanan kontekstual, dan footer copyright institusi).
+2. **Seluruh modul selain Portal menggunakan Full-width & Full-height Operational Workspace** (Kepegawaian, BMN, Persuratan, Keuangan, Persediaan, DeReporting, CMS Portal, BKSDA Drive, dan modul baru mendatang).
+3. **Operational Module Shell tidak boleh mewarisi centered container dan max-width Portal** (`width: 100%; max-width: none; min-height: 100dvh; margin-inline: 0`).
+4. **Sidebar modul operasional menempel pada sisi kiri viewport** tanpa outer margin di kiri maupun kanan shell.
+5. **Identitas utama atas sidebar modul operasional adalah nama modul aktif**, bukan account summary atau nama akun pengguna.
+6. **Perpindahan modul (Module Switcher) tetap berada pada global header** (serta tersedia di drawer mobile saat header kompak), tanpa menduplikasi dropdown pemindah modul di sidebar desktop.
+7. **Identitas akun pengguna, notifikasi, dan akses Profil Saya tersedia melalui global header**; bagian bawah sidebar hanya untuk aksi operasional/sesi (mis. `Keluar Sistem`) tanpa mengulang branding institusi (`Balai KSDA Kalimantan Timur` / `Kementerian Kehutanan` / copyright).
+8. **Main workspace menggunakan seluruh sisa lebar dan tinggi viewport** (`min-width: 0`) dengan padding internal 20–24px.
+9. **Portal-only Footer Policy:** Footer copyright dan identitas institusi hanya diperbolehkan pada Portal; seluruh modul operasional Web **tidak boleh** merender footer copyright maupun menyisakan reserved footer spacing/grid row/margin (tidak berlaku untuk format dokumen resmi/cetak/PDF).
+10. **Direct Page Header tanpa breadcrumb dekoratif** maupun label kategori berulang.
+11. **Global foundation, typography (`Plus Jakarta Sans`), component system, dan semantic colors tetap sama.**
+12. **Module accent tetap terisolasi berdasarkan modul** (`data-module`), dan `max-width` lokal tetap diperbolehkan pada form/detail agar nyaman dibaca.
 
 ## 15. Status dan urutan pengembangan
 

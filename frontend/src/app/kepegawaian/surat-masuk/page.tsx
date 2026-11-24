@@ -89,14 +89,14 @@ const UPLOAD_CONFIG: Record<AttachmentType, { title: string; description: string
     description: "Proposal, lampiran teknis, materi PPT, atau berkas tambahan.",
     hint: "PPT, PPTX, PDF, DOC, XLS, JPG, PNG",
     card: "border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] hover:border-[var(--ds-status-warning-border)]",
-    icon: "bg-amber-600 text-white",
+    icon: "bg-[var(--ds-status-warning-fg)] text-[var(--ds-accent-on-solid)]",
   },
   reply: {
     title: "Surat Balasan Balai",
     description: "Upload salinan surat balasan yang sudah diterbitkan.",
     hint: "PDF, DOC, JPG, PNG",
     card: "border-[var(--ds-status-success-border)] bg-[var(--ds-status-success-bg)] hover:border-[var(--ds-status-success-border)]",
-    icon: "bg-emerald-600 text-white",
+    icon: "bg-[var(--ds-status-success-fg)] text-[var(--ds-accent-on-solid)]",
   },
 };
 
@@ -783,7 +783,7 @@ export default function EmployeeIncomingLettersPage() {
                         {/* Kolom Agenda & Kategori */}
                         <td className="py-3 px-2.5 align-top whitespace-nowrap">
                           <div className="flex items-center gap-2">
-                            <span className="inline-block rounded-lg border border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] px-2 py-1 font-mono text-xs font-bold text-[var(--ds-accent-fg)]">
+                            <span className="inline-block rounded-lg border border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] px-2 py-1 tabular-nums text-xs font-bold text-[var(--ds-accent-fg)]">
                               #{item.no_agenda || "-"}
                             </span>
                             <span
@@ -986,7 +986,7 @@ export default function EmployeeIncomingLettersPage() {
             {/* Header Modal Detail */}
             <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface)] px-6 py-4">
               <div className="flex items-center gap-3">
-                <span className="rounded-lg border border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] px-3 py-1 font-mono text-xs font-bold text-[var(--ds-accent-fg)]">
+                <span className="rounded-lg border border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] px-3 py-1 tabular-nums text-xs font-bold text-[var(--ds-accent-fg)]">
                   #{detailItem.no_agenda}
                 </span>
                 <span
@@ -1233,7 +1233,7 @@ export default function EmployeeIncomingLettersPage() {
                     <label className="block space-y-1 text-xs font-semibold">
                       <span>Nomor Agenda *</span>
                       <Input
-                        className="h-9 rounded-lg border-slate-200/80 dark:border-zinc-800 text-xs bg-[var(--ds-surface)] font-mono"
+                        className="h-9 rounded-lg border-slate-200/80 dark:border-zinc-800 text-xs bg-[var(--ds-surface)] tabular-nums"
                         placeholder="Contoh: 1432"
                         value={form.no_agenda}
                         onChange={(event) => setField("no_agenda", event.target.value)}

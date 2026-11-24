@@ -17,7 +17,14 @@ import { apiClient } from "../../lib/api/client";
 import { getSessionVersion } from "../../lib/auth/tokenStorage";
 import { useForegroundRefresh } from "../../hooks/useForegroundRefresh";
 import { useReverbRefresh } from "../../hooks/useReverbRefresh";
-import { KepegawaianShell, cleanSuratTugasMaksud, useKepegawaianTheme } from "./KepegawaianShell";
+import { chunkGridRows } from "../../theme/ThemeContext";
+import {
+  KEPEGAWAIAN_FONT_FAMILY,
+  KEPEGAWAIAN_MODULE_HEADING,
+  KepegawaianShell,
+  cleanSuratTugasMaksud,
+  useKepegawaianTheme,
+} from "./KepegawaianShell";
 
 interface KepegawaianDashboardScreenProps {
   navigation?: any;
@@ -30,7 +37,7 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
   onBack,
   onNavigateToModule,
 }) => {
-  const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
+  const { isDark, colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
@@ -51,7 +58,7 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
   });
 
   const [satkerDistribution, setSatkerDistribution] = useState<
-    { name: string; count: number; percentage: number; color: string; dotColor: string }[]
+    { code?: string; name: string; count: number; percentage: number }[]
   >([]);
 
   const [recentActivities, setRecentActivities] = useState<
@@ -79,23 +86,13 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
         });
 
         if (Array.isArray(d.satker_breakdown)) {
-          const colorPalette = [
-            { color: "#2563eb", dotColor: "#3b82f6" },
-            { color: "#0284c7", dotColor: "#38bdf8" },
-            { color: "#10b981", dotColor: "#34d399" },
-            { color: "#f59e0b", dotColor: "#fbbf24" },
-          ];
           setSatkerDistribution(
-            d.satker_breakdown.map((item: any, idx: number) => {
-              const pal = colorPalette[idx % colorPalette.length];
-              return {
-                name: item.name,
-                count: item.count,
-                percentage: item.percentage,
-                color: pal.color,
-                dotColor: pal.dotColor,
-              };
-            })
+            d.satker_breakdown.map((item: any) => ({
+              code: item.code,
+              name: item.name,
+              count: item.count,
+              percentage: item.percentage,
+            }))
           );
         }
 
@@ -142,7 +139,7 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
     fetchDashboardData();
   };
 
-  const handleNavigate = (routeKey: string) => {
+  const handleNavigate = (routeKey: string, params?: Record<string, any>) => {
     const routeMap: Record<string, string> = {
       "daftar-pegawai": "Pegawai",
       "tambah-pegawai": "TambahPegawai",
@@ -154,7 +151,7 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
 
     if (navigation && typeof navigation.navigate === "function") {
       const target = routeMap[routeKey] || "Kepegawaian";
-      navigation.navigate(target);
+      navigation.navigate(target, params);
     } else if (onNavigateToModule) {
       onNavigateToModule(routeKey);
     }
@@ -164,78 +161,69 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
     {
       key: "sdm",
       icon: "people" as const,
-      badge: "SDM TOTAL",
+      title: "Total personil",
       value: stats.totalEmployees != null ? String(stats.totalEmployees) : "—",
-      pill: "Terdaftar",
-      sub: "Personil Aktif (PNS, PPPK, MMP)",
+      sub: "Personil aktif (PNS, PPPK, MMP)",
       iconBg: colors.accentSoft,
       iconColor: colors.accentFg,
-      badgeBg: colors.accentSoft,
-      badgeBorder: colors.accentSoftBorder,
-      badgeFg: colors.accentFg,
-      pillBg: colors.successBg,
-      pillFg: colors.successFg,
+      routeKey: "daftar-pegawai",
     },
     {
       key: "st",
       icon: "document-text" as const,
-      badge: "ST AKTIF",
+      title: "Surat tugas aktif",
       value: stats.activeSuratTugas != null ? String(stats.activeSuratTugas) : "—",
-      pill: "Berlangsung",
-      sub: "Surat Tugas Resmi Balai",
-      iconBg: colors.infoBg,
-      iconColor: colors.infoFg,
-      badgeBg: colors.infoBg,
-      badgeBorder: colors.infoBorder,
-      badgeFg: colors.infoFg,
-      pillBg: colors.infoBg,
-      pillFg: colors.infoFg,
+      sub: "Surat Tugas resmi diterbitkan",
+      iconBg: colors.accentSoft,
+      iconColor: colors.accentFg,
+      routeKey: "inbox-surat-tugas",
     },
     {
       key: "cuti",
       icon: "calendar" as const,
-      badge: "REVIEW CUTI",
+      title: "Review cuti",
       value: stats.pendingCuti != null ? String(stats.pendingCuti) : "—",
-      pill: "Pending",
-      sub: "Permohonan Cuti Menunggu",
+      sub: "Permohonan menunggu persetujuan",
       iconBg: colors.warningBg,
       iconColor: colors.warningFg,
-      badgeBg: colors.warningBg,
-      badgeBorder: colors.warningBorder,
-      badgeFg: colors.warningFg,
-      pillBg: colors.warningBg,
-      pillFg: colors.warningFg,
+      routeKey: "inbox-surat-cuti",
     },
     {
       key: "rate",
       icon: "checkmark-circle" as const,
-      badge: "KEAKTIFAN",
+      title: "Keaktifan",
       value: stats.activeRate ?? "—",
-      pill: "Normal",
-      sub: "Status Keaktifan Personil SDM",
+      sub: "Status keaktifan personil SDM",
       iconBg: colors.successBg,
       iconColor: colors.successFg,
-      badgeBg: colors.successBg,
-      badgeBorder: colors.successBorder,
-      badgeFg: colors.successFg,
-      pillBg: colors.successBg,
-      pillFg: colors.successFg,
+      routeKey: "daftar-pegawai",
     },
   ];
 
   const getActivityBadge = (status: string) => {
     const upper = status.toUpperCase();
-    if (upper === "APPROVED" || upper === "DITERBITKAN") return { bg: colors.infoBg, fg: colors.infoFg };
+    if (upper === "APPROVED" || upper === "DITERBITKAN" || upper === "COMPLETED") {
+      return { bg: colors.successBg, fg: colors.successFg };
+    }
+    if (upper === "PENDING") return { bg: colors.warningBg, fg: colors.warningFg };
+    if (upper === "REJECTED") return { bg: colors.dangerBg, fg: colors.dangerFg };
     if (upper === "DRAFT") return { bg: colors.neutralBg, fg: colors.neutralFg };
-    return { bg: colors.successBg, fg: colors.successFg };
+    return { bg: colors.infoBg, fg: colors.infoFg };
   };
 
+  const statRows = chunkGridRows(statCards, r.grid.quickStatCols);
+  const contextualHeadingColor = isDark ? colors.textDark : KEPEGAWAIAN_MODULE_HEADING;
+
   return (
-    <KepegawaianShell title={onBack ? "Dashboard Kepegawaian" : undefined} onBackPress={onBack}>
+    <KepegawaianShell
+      title={onBack ? "Dashboard Kepegawaian" : undefined}
+      onBackPress={onBack}
+      seamlessHeader
+    >
       <ScrollView
         contentContainerStyle={[
-          styles.scrollContent,
-          { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: bottomInset },
+          styles.scrollOuter,
+          { paddingBottom: bottomInset },
         ]}
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -247,230 +235,447 @@ export const KepegawaianDashboardScreen: React.FC<KepegawaianDashboardScreenProp
           />
         }
       >
-        {/* 1. Soft Sheet Hero Header (Modeled on PortalHomeTab welcome strip) */}
-        <View testID="kepegawaian-hero" style={styles.heroSection}>
-          <View style={styles.heroTitleRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.heroTitle, { color: colors.textDark, fontSize: r.type.xxl }]}>
-                Dashboard Kepegawaian
-              </Text>
-              <Text style={[styles.heroSubtitle, { color: colors.textMuted }]}>
-                Ringkasan SDM, Surat Tugas, dan Permohonan Cuti
-              </Text>
+        {/* 1. Integrated Soft Blue Contextual Header (#E8EEF7 / #182536, Direct Page Header) */}
+        <View
+          testID="kepegawaian-hero"
+          style={[
+            styles.contextualBand,
+            {
+              backgroundColor: colors.headerBg,
+              borderBottomColor: colors.headerBorder,
+            },
+          ]}
+        >
+          <View style={[styles.contentConstrain, { maxWidth: r.size.maxContentWidth }]}>
+            <View style={styles.heroTitleRow}>
+              <View style={styles.heroTitleTextWrap}>
+                <Text
+                  style={[
+                    styles.heroTitle,
+                    {
+                      color: contextualHeadingColor,
+                      fontSize: r.type.xxl,
+                      fontFamily: KEPEGAWAIAN_FONT_FAMILY,
+                    },
+                  ]}
+                >
+                  Dashboard Kepegawaian
+                </Text>
+                <Text
+                  style={[
+                    styles.heroSubtitle,
+                    {
+                      color: colors.textSecondary,
+                      fontFamily: KEPEGAWAIAN_FONT_FAMILY,
+                    },
+                  ]}
+                >
+                  Ringkasan SDM, Surat Tugas, dan Permohonan Cuti
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                onPress={onRefresh}
+                accessibilityRole="button"
+                accessibilityLabel="Muat ulang ringkasan kepegawaian"
+                style={[
+                  styles.heroRefreshBtn,
+                  {
+                    backgroundColor: isDark ? colors.surfaceRaised : "#FFFFFF",
+                    borderColor: colors.headerBorder,
+                  },
+                ]}
+                activeOpacity={0.75}
+              >
+                <Ionicons name="refresh-outline" size={20} color={colors.accentFg} />
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              onPress={onRefresh}
-              accessibilityRole="button"
-              accessibilityLabel="Muat ulang ringkasan kepegawaian"
-              style={[styles.heroRefreshBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
-              activeOpacity={0.75}
-            >
-              <Ionicons name="refresh-outline" size={20} color={colors.accentFg} />
-            </TouchableOpacity>
-          </View>
 
-          <View style={styles.heroButtonsRow}>
-            <TouchableOpacity
-              style={[styles.btnSecondary, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
-              onPress={() => handleNavigate("daftar-pegawai")}
-              activeOpacity={0.8}
-            >
-              <Ionicons name="people-outline" size={16} color={colors.accentFg} style={{ marginRight: 6 }} />
-              <Text style={[styles.btnSecondaryText, { color: colors.textDark }]}>Daftar Pegawai</Text>
-            </TouchableOpacity>
+            <View style={[styles.heroButtonsRow, r.isExtraNarrow && styles.heroButtonsStack]}>
+              <TouchableOpacity
+                style={[
+                  styles.btnSecondary,
+                  {
+                    backgroundColor: colors.cardBg,
+                    borderColor: colors.headerBorder,
+                  },
+                  shadowXs,
+                ]}
+                onPress={() => handleNavigate("daftar-pegawai")}
+                activeOpacity={0.8}
+              >
+                <Ionicons name="people-outline" size={16} color={colors.accentFg} style={styles.btnIcon} />
+                <Text
+                  style={[
+                    styles.btnSecondaryText,
+                    { color: contextualHeadingColor, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Daftar Pegawai
+                </Text>
+              </TouchableOpacity>
 
-            <TouchableOpacity
-              style={[styles.btnPrimary, { backgroundColor: colors.accentSolid }, shadowXs]}
-              onPress={() => handleNavigate("buat-surat-tugas")}
-              activeOpacity={0.85}
-            >
-              <Ionicons name="document-text" size={16} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
-              <Text style={[styles.btnPrimaryText, { color: colors.accentOnSolid }]}>Buat Surat Tugas</Text>
-            </TouchableOpacity>
+              <TouchableOpacity
+                style={[
+                  styles.btnPrimary,
+                  { backgroundColor: colors.accentSolid },
+                  shadowXs,
+                ]}
+                onPress={() => handleNavigate("buat-surat-tugas")}
+                activeOpacity={0.85}
+              >
+                <Ionicons name="document-text" size={16} color={colors.accentOnSolid} style={styles.btnIcon} />
+                <Text
+                  style={[
+                    styles.btnPrimaryText,
+                    { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                  ]}
+                  numberOfLines={1}
+                >
+                  Buat Surat Tugas
+                </Text>
+              </TouchableOpacity>
+            </View>
           </View>
         </View>
 
-        {loadError ? (
-          <GlassCard style={[styles.errorCard, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
-            <Text style={[styles.errorText, { color: colors.dangerFg }]}>{loadError}</Text>
-          </GlassCard>
-        ) : null}
-
-        {/* 2. 2x2 Bento Stat Cards */}
-        <View style={styles.bentoGrid}>
-          {statCards.map((card) => (
-            <GlassCard
-              key={card.key}
-              style={[styles.bentoCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
-            >
-              <View style={styles.bentoHeaderRow}>
-                <View style={[styles.bentoIconBox, { backgroundColor: card.iconBg }]}>
-                  <Ionicons name={card.icon} size={18} color={card.iconColor} />
-                </View>
-                <View style={[styles.bentoBadgePill, { backgroundColor: card.badgeBg, borderColor: card.badgeBorder }]}>
-                  <Text style={[styles.bentoBadgeText, { color: card.badgeFg }]}>{card.badge}</Text>
-                </View>
-              </View>
-              <View style={styles.bentoValueRow}>
-                {loading ? (
-                  <ActivityIndicator size="small" color={colors.accentFg} />
-                ) : (
-                  <Text style={[styles.bentoValueText, { color: colors.textDark }]}>{card.value}</Text>
-                )}
-                <View style={[styles.pillBadge, { backgroundColor: card.pillBg }]}>
-                  <Text style={[styles.pillBadgeText, { color: card.pillFg }]}>{card.pill}</Text>
-                </View>
-              </View>
-              <Text style={[styles.bentoSubText, { color: colors.textMuted }]} numberOfLines={1}>
-                {card.sub}
+        {/* Main Workspace Content */}
+        <View style={[styles.bodyContent, styles.contentConstrain, { maxWidth: r.size.maxContentWidth }]}>
+          {loadError ? (
+            <GlassCard style={[styles.errorCard, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
+              <Text style={[styles.errorText, { color: colors.dangerFg, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                {loadError}
               </Text>
             </GlassCard>
-          ))}
-        </View>
+          ) : null}
 
-        {/* 3. Aktivitas Terkini Kepegawaian Card */}
-        <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionHeaderLeft}>
-              <View style={[styles.sectionIconCircle, { backgroundColor: colors.accentSoft }]}>
-                <Ionicons name="trending-up" size={18} color={colors.accentFg} />
-              </View>
-              <View>
-                <Text style={[styles.sectionTitleText, { color: colors.textDark }]}>Aktivitas Terkini Kepegawaian</Text>
-                <Text style={[styles.sectionSubText, { color: colors.textMuted }]}>Riwayat penerbitan ST dan permohonan</Text>
-              </View>
-            </View>
-
-            <TouchableOpacity
-              style={styles.lihatSemuaBtn}
-              onPress={() => handleNavigate("inbox-surat-tugas")}
-              activeOpacity={0.7}
-            >
-              <Text style={[styles.lihatSemuaText, { color: colors.accentFg }]}>Lihat Semua</Text>
-              <Ionicons name="chevron-forward" size={14} color={colors.accentFg} />
-            </TouchableOpacity>
-          </View>
-
-          <View style={styles.activityListContainer}>
-            {recentActivities.length === 0 ? (
-              <Text style={[styles.emptyHintText, { color: colors.textMuted }]}>
-                {loading ? "Memuat aktivitas..." : "Belum ada aktivitas surat tugas terbaru."}
-              </Text>
-            ) : recentActivities.map((act) => {
-              const stColors = getActivityBadge(act.status);
-              return (
-                <TouchableOpacity
-                  key={act.id}
-                  style={[styles.activityRowBox, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
-                  onPress={() => {
-                    if (navigation && typeof navigation.navigate === "function") {
-                      navigation.navigate("BuatSuratTugas", { editData: act.rawItem || act });
-                    } else if (onNavigateToModule) {
-                      onNavigateToModule("buat-surat-tugas");
-                    }
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <View style={[styles.activityIconBox, { backgroundColor: colors.accentSolid }]}>
-                    <Ionicons name="document-text" size={18} color={colors.accentOnSolid} />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.activityTitle, { color: colors.textDark }]} numberOfLines={2}>
-                      {act.title}
-                    </Text>
-                    <View style={styles.activityMetaRow}>
-                      <View style={[styles.activityStatusBadge, { backgroundColor: stColors.bg }]}>
-                        <Text style={[styles.activityStatusText, { color: stColors.fg }]}>{act.status}</Text>
+          {/* 2. Adaptive Two-Column Summary Cards */}
+          <View style={styles.summaryRowsWrap}>
+            {statRows.map((row, rowIdx) => (
+              <View key={rowIdx} style={styles.summaryRow}>
+                {row.map((card) => (
+                  <TouchableOpacity
+                    key={card.key}
+                    onPress={() => handleNavigate(card.routeKey)}
+                    activeOpacity={0.85}
+                    style={[
+                      styles.summaryCard,
+                      {
+                        backgroundColor: colors.cardBg,
+                        borderColor: colors.glassBorder,
+                      },
+                      shadowXs,
+                    ]}
+                  >
+                    <View style={styles.summaryCardTop}>
+                      <View style={[styles.summaryIconBox, { backgroundColor: card.iconBg }]}>
+                        <Ionicons name={card.icon} size={17} color={card.iconColor} />
                       </View>
-                      <View style={styles.activityLocationRow}>
-                        <Ionicons name="location-outline" size={12} color={colors.accentFg} style={{ marginRight: 2 }} />
-                        <Text style={[styles.activityLocationText, { color: colors.textMuted }]}>{act.location}</Text>
-                      </View>
+                      <Text
+                        style={[
+                          styles.summaryTitle,
+                          { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                        ]}
+                      >
+                        {card.title}
+                      </Text>
                     </View>
-                  </View>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
-        </GlassCard>
 
-        {/* 4. Sebaran Personil per Satker Card */}
-        <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-          <View style={styles.sectionHeaderRow}>
-            <View style={styles.sectionHeaderLeft}>
-              <View style={[styles.sectionIconCircle, { backgroundColor: colors.accentSoft }]}>
-                <Ionicons name="business" size={18} color={colors.accentFg} />
-              </View>
-              <View>
-                <Text style={[styles.sectionTitleText, { color: colors.textDark }]}>Sebaran Personil per Satker</Text>
-                <Text style={[styles.sectionSubText, { color: colors.textMuted }]}>Distribusi Kantor Balai & Seksi Wilayah</Text>
-              </View>
-            </View>
+                    <View style={styles.summaryValueWrap}>
+                      {loading ? (
+                        <ActivityIndicator size="small" color={colors.accentFg} />
+                      ) : (
+                        <Text
+                          style={[
+                            styles.summaryValue,
+                            { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                          ]}
+                        >
+                          {card.value}
+                        </Text>
+                      )}
+                    </View>
 
-            <View style={[styles.wilayahBadgePill, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
-              <Text style={[styles.wilayahBadgeText, { color: colors.accentFg }]}>
-                {satkerDistribution.length} Wilayah
-              </Text>
-            </View>
-          </View>
-
-          <View style={styles.satkerListContainer}>
-            {satkerDistribution.length === 0 ? (
-              <Text style={[styles.emptyHintText, { color: colors.textMuted }]}>
-                {loading ? "Memuat distribusi personil..." : "Data sebaran personil belum tersedia."}
-              </Text>
-            ) : satkerDistribution.map((item, idx) => (
-              <View key={idx} style={[styles.satkerCardBox, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
-                <View style={styles.satkerRowHeader}>
-                  <View style={styles.satkerNameRow}>
-                    <View style={[styles.dotCircle, { backgroundColor: item.dotColor }]} />
-                    <Text style={[styles.satkerNameText, { color: colors.textDark }]} numberOfLines={1}>
-                      {item.name}
+                    <Text
+                      style={[
+                        styles.summarySubText,
+                        { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                      ]}
+                      numberOfLines={2}
+                    >
+                      {card.sub}
                     </Text>
-                  </View>
-                  <Text style={[styles.satkerCountText, { color: colors.textMuted }]}>
-                    {item.count} Personil ({item.percentage}%)
-                  </Text>
-                </View>
-
-                <View style={[styles.satkerTrack, { backgroundColor: colors.cardBg }]}>
-                  <Animated.View style={[styles.satkerBar, { width: `${Math.max(5, item.percentage)}%`, backgroundColor: item.color, transformOrigin: "left center", transform: [{ scaleX: chartProgress }] }]} />
-                </View>
+                  </TouchableOpacity>
+                ))}
               </View>
             ))}
           </View>
-        </GlassCard>
+
+          {/* 3. Aktivitas Terkini Surat Tugas (Grouped White Surface + Non-Overlapping Lihat Semua) */}
+          <GlassCard
+            style={[
+              styles.sectionCard,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            <View style={[styles.sectionHeaderRow, { borderBottomColor: colors.glassBorder }]}>
+              <View style={styles.sectionHeaderTitleWrap}>
+                <Text
+                  style={[
+                    styles.sectionTitleText,
+                    { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                  ]}
+                >
+                  Aktivitas terkini
+                </Text>
+                <Text
+                  style={[
+                    styles.sectionSubText,
+                    { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                  ]}
+                >
+                  Riwayat penerbitan ST dan permohonan
+                </Text>
+              </View>
+
+              <TouchableOpacity
+                style={styles.lihatSemuaBtn}
+                onPress={() => handleNavigate("inbox-surat-tugas")}
+                activeOpacity={0.7}
+                accessibilityRole="button"
+                accessibilityLabel="Lihat Semua Surat Tugas"
+              >
+                <Text
+                  style={[
+                    styles.lihatSemuaText,
+                    { color: colors.accentFg, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                  ]}
+                >
+                  Lihat Semua
+                </Text>
+                <Ionicons name="chevron-forward" size={14} color={colors.accentFg} />
+              </TouchableOpacity>
+            </View>
+
+            {recentActivities.length === 0 ? (
+              <View style={styles.emptyWrap}>
+                <Text style={[styles.emptyHintText, { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                  {loading ? "Memuat aktivitas..." : "Belum ada aktivitas surat tugas terbaru."}
+                </Text>
+              </View>
+            ) : (
+              <View>
+                {recentActivities.map((act, idx) => {
+                  const stColors = getActivityBadge(act.status);
+                  const isLast = idx === recentActivities.length - 1;
+                  return (
+                    <TouchableOpacity
+                      key={act.id}
+                      style={[
+                        styles.activityRowItem,
+                        !isLast && { borderBottomWidth: 1, borderBottomColor: colors.glassBorder },
+                      ]}
+                      onPress={() => {
+                        if (navigation && typeof navigation.navigate === "function") {
+                          navigation.navigate("BuatSuratTugas", { editData: act.rawItem || act });
+                        } else if (onNavigateToModule) {
+                          onNavigateToModule("buat-surat-tugas");
+                        }
+                      }}
+                      activeOpacity={0.75}
+                    >
+                      <View style={[styles.activityIconBox, { backgroundColor: colors.accentSoft }]}>
+                        <Ionicons name="document-text" size={17} color={colors.accentFg} />
+                      </View>
+                      <View style={styles.activityTextCol}>
+                        <Text
+                          style={[
+                            styles.activityTitle,
+                            { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                          ]}
+                          numberOfLines={2}
+                        >
+                          {act.title}
+                        </Text>
+                        <View style={styles.activityMetaRow}>
+                          <View style={[styles.activityStatusBadge, { backgroundColor: stColors.bg }]}>
+                            <Text
+                              style={[
+                                styles.activityStatusText,
+                                { color: stColors.fg, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                              ]}
+                            >
+                              {act.status}
+                            </Text>
+                          </View>
+                          <View style={styles.activityLocationRow}>
+                            <Ionicons name="location-outline" size={12} color={colors.accentFg} style={styles.locationIcon} />
+                            <Text
+                              style={[
+                                styles.activityLocationText,
+                                { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                              ]}
+                            >
+                              {act.location}
+                            </Text>
+                          </View>
+                        </View>
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </GlassCard>
+
+          {/* 4. Sebaran Personil per Satker (Grouped White Surface, Full Wrapping Names, Muted Blue Bars) */}
+          <GlassCard
+            style={[
+              styles.sectionCard,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            <View style={[styles.sectionHeaderRow, { borderBottomColor: colors.glassBorder }]}>
+              <View style={styles.sectionHeaderTitleWrap}>
+                <Text
+                  style={[
+                    styles.sectionTitleText,
+                    { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                  ]}
+                >
+                  Sebaran personil
+                </Text>
+                <Text
+                  style={[
+                    styles.sectionSubText,
+                    { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                  ]}
+                >
+                  Distribusi Kantor Balai & Seksi Wilayah
+                </Text>
+              </View>
+
+              <Text
+                style={[
+                  styles.wilayahCountText,
+                  { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                ]}
+              >
+                {satkerDistribution.length} wilayah
+              </Text>
+            </View>
+
+            {satkerDistribution.length === 0 ? (
+              <View style={styles.emptyWrap}>
+                <Text style={[styles.emptyHintText, { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                  {loading ? "Memuat distribusi personil..." : "Data sebaran personil belum tersedia."}
+                </Text>
+              </View>
+            ) : (
+              <View>
+                {satkerDistribution.map((item, idx) => {
+                  const isLast = idx === satkerDistribution.length - 1;
+                  const pct = Math.min(100, Math.max(0, item.percentage));
+                  return (
+                    <TouchableOpacity
+                      key={item.code || item.name || idx}
+                      onPress={() => handleNavigate("daftar-pegawai", item.code ? { wilayah: item.code } : undefined)}
+                      activeOpacity={0.75}
+                      style={[
+                        styles.satkerRowItem,
+                        !isLast && { borderBottomWidth: 1, borderBottomColor: colors.glassBorder },
+                      ]}
+                    >
+                      <View style={styles.satkerRowHeader}>
+                        <View style={styles.satkerNameWrap}>
+                          <View style={[styles.dotCircle, { backgroundColor: colors.accentSolid }]} />
+                          <Text
+                            style={[
+                              styles.satkerNameText,
+                              { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                            ]}
+                          >
+                            {item.name}
+                          </Text>
+                        </View>
+                        <Text
+                          style={[
+                            styles.satkerCountText,
+                            { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                          ]}
+                        >
+                          {item.count} ({item.percentage}%)
+                        </Text>
+                      </View>
+
+                      <View style={[styles.satkerTrack, { backgroundColor: colors.surfaceMuted }]}>
+                        <Animated.View
+                          style={[
+                            styles.satkerBar,
+                            {
+                              width: `${pct > 0 ? Math.max(4, pct) : 0}%`,
+                              backgroundColor: colors.accentSolid,
+                              transformOrigin: "left center",
+                              transform: [{ scaleX: chartProgress }],
+                            },
+                          ]}
+                        />
+                      </View>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
+          </GlassCard>
+        </View>
       </ScrollView>
     </KepegawaianShell>
   );
 };
 
 const styles = StyleSheet.create({
-  scrollContent: {
-    padding: 16,
-    gap: 16,
+  scrollOuter: {
+    flexGrow: 1,
   },
-  heroSection: {
-    gap: 12,
+  contentConstrain: {
+    width: "100%",
+    alignSelf: "center",
+  },
+  contextualBand: {
+    paddingHorizontal: 16,
+    paddingTop: 12,
+    paddingBottom: 16,
+    borderBottomWidth: 1,
   },
   heroTitleRow: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
-    gap: 10,
+    gap: 12,
+    marginBottom: 12,
+  },
+  heroTitleTextWrap: {
+    flex: 1,
+    minWidth: 0,
   },
   heroTitle: {
-    fontWeight: "800",
-    letterSpacing: -0.4,
+    fontWeight: "600",
+    letterSpacing: -0.3,
   },
   heroSubtitle: {
     fontSize: 13,
-    marginTop: 2,
+    lineHeight: 18,
+    marginTop: 3,
   },
   heroRefreshBtn: {
+    minWidth: 44,
+    minHeight: 44,
     width: 44,
     height: 44,
-    borderRadius: 9999,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -478,6 +683,9 @@ const styles = StyleSheet.create({
   heroButtonsRow: {
     flexDirection: "row",
     gap: 10,
+  },
+  heroButtonsStack: {
+    flexDirection: "column",
   },
   btnSecondary: {
     flex: 1,
@@ -487,11 +695,11 @@ const styles = StyleSheet.create({
     minHeight: 44,
     borderRadius: 12,
     borderWidth: 1,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
   },
   btnSecondaryText: {
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   btnPrimary: {
     flex: 1,
@@ -500,11 +708,18 @@ const styles = StyleSheet.create({
     justifyContent: "center",
     minHeight: 44,
     borderRadius: 12,
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
   },
   btnPrimaryText: {
     fontSize: 13,
-    fontWeight: "800",
+    fontWeight: "600",
+  },
+  btnIcon: {
+    marginRight: 6,
+  },
+  bodyContent: {
+    padding: 16,
+    gap: 14,
   },
   errorCard: {
     padding: 12,
@@ -515,150 +730,204 @@ const styles = StyleSheet.create({
     fontSize: 12.5,
     fontWeight: "600",
   },
-  emptyHintText: {
-    fontSize: 12.5,
-    textAlign: "center",
-    paddingVertical: 12,
+  /* Summary Grid */
+  summaryRowsWrap: {
+    gap: 10,
   },
-  /* 2. Bento Grid */
-  bentoGrid: {
+  summaryRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
-    justifyContent: "space-between",
-    rowGap: 10,
+    gap: 10,
   },
-  bentoCard: {
-    width: "48.5%",
+  summaryCard: {
+    flex: 1,
+    minWidth: 0,
     padding: 14,
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
+    justifyContent: "space-between",
+    gap: 8,
   },
-  bentoHeaderRow: {
+  summaryCardTop: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    marginBottom: 10,
+    gap: 8,
   },
-  bentoIconBox: {
+  summaryIconBox: {
     width: 32,
     height: 32,
-    borderRadius: 10,
+    borderRadius: 9,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
-  bentoBadgePill: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 12,
-    borderWidth: 1,
+  summaryTitle: {
+    fontSize: 12.5,
+    fontWeight: "600",
+    flex: 1,
+    lineHeight: 16,
   },
-  bentoBadgeText: {
-    fontSize: 8.5,
-    fontWeight: "700",
-    letterSpacing: 0.4,
+  summaryValueWrap: {
+    minHeight: 30,
+    justifyContent: "center",
   },
-  bentoValueRow: {
-    flexDirection: "row",
-    alignItems: "baseline",
-    gap: 6,
-    marginBottom: 4,
-  },
-  bentoValueText: {
+  summaryValue: {
     fontSize: 24,
     fontWeight: "700",
     letterSpacing: -0.4,
+    fontVariant: ["tabular-nums"],
   },
-  pillBadge: {
-    paddingHorizontal: 6,
-    paddingVertical: 2,
-    borderRadius: 6,
-  },
-  pillBadgeText: {
-    fontSize: 9.5,
-    fontWeight: "600",
-  },
-  bentoSubText: {
-    fontSize: 10.5,
+  summarySubText: {
+    fontSize: 11.5,
+    lineHeight: 16,
     fontWeight: "500",
   },
-  /* Section Card General */
+  /* Grouped Section Cards */
   sectionCard: {
-    borderRadius: 20,
-    padding: 16,
+    borderRadius: 18,
     borderWidth: 1,
+    overflow: "hidden",
   },
   sectionHeaderRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    marginBottom: 14,
-  },
-  sectionHeaderLeft: {
-    flexDirection: "row",
-    alignItems: "center",
+    paddingHorizontal: 16,
+    paddingVertical: 14,
+    borderBottomWidth: 1,
     gap: 10,
-    flex: 1,
   },
-  sectionIconCircle: {
-    width: 34,
-    height: 34,
-    borderRadius: 11,
-    alignItems: "center",
-    justifyContent: "center",
+  sectionHeaderTitleWrap: {
+    flex: 1,
+    minWidth: 0,
   },
   sectionTitleText: {
-    fontSize: 14,
+    fontSize: 15,
     fontWeight: "600",
     letterSpacing: -0.2,
   },
   sectionSubText: {
-    fontSize: 11,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "400",
+    marginTop: 2,
+  },
+  lihatSemuaBtn: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    minHeight: 44,
+    paddingLeft: 8,
+    flexShrink: 0,
+  },
+  lihatSemuaText: {
+    fontSize: 12.5,
+    fontWeight: "600",
+  },
+  wilayahCountText: {
+    fontSize: 12,
     fontWeight: "500",
+    flexShrink: 0,
+    fontVariant: ["tabular-nums"],
   },
-  wilayahBadgePill: {
-    paddingHorizontal: 10,
-    paddingVertical: 4,
-    borderRadius: 8,
-    borderWidth: 1,
+  emptyWrap: {
+    paddingHorizontal: 16,
+    paddingVertical: 20,
   },
-  wilayahBadgeText: {
+  emptyHintText: {
+    fontSize: 12.5,
+    textAlign: "center",
+  },
+  /* Activity Items */
+  activityRowItem: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingHorizontal: 16,
+    paddingVertical: 13,
+    gap: 12,
+  },
+  activityIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 9,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 1,
+    flexShrink: 0,
+  },
+  activityTextCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  activityTitle: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
+    marginBottom: 6,
+  },
+  activityMetaRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+  },
+  activityStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: 9999,
+  },
+  activityStatusText: {
     fontSize: 10.5,
     fontWeight: "600",
   },
-  satkerListContainer: {
-    gap: 10,
+  activityLocationRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    flexShrink: 1,
   },
-  satkerCardBox: {
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
+  locationIcon: {
+    marginRight: 3,
+  },
+  activityLocationText: {
+    fontSize: 11.5,
+    fontWeight: "500",
+  },
+  /* Satker Distribution Rows */
+  satkerRowItem: {
+    paddingHorizontal: 16,
+    paddingVertical: 13,
   },
   satkerRowHeader: {
     flexDirection: "row",
-    alignItems: "center",
+    alignItems: "flex-start",
     justifyContent: "space-between",
+    gap: 10,
     marginBottom: 8,
   },
-  satkerNameRow: {
-    flexDirection: "row",
-    alignItems: "center",
+  satkerNameWrap: {
     flex: 1,
-    paddingRight: 8,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "flex-start",
   },
   dotCircle: {
     width: 8,
     height: 8,
     borderRadius: 4,
     marginRight: 8,
+    marginTop: 5,
+    flexShrink: 0,
   },
   satkerNameText: {
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "600",
     flex: 1,
   },
   satkerCountText: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 12,
+    lineHeight: 18,
+    fontWeight: "600",
+    flexShrink: 0,
     fontVariant: ["tabular-nums"],
   },
   satkerTrack: {
@@ -669,61 +938,5 @@ const styles = StyleSheet.create({
   satkerBar: {
     height: "100%",
     borderRadius: 3,
-  },
-  /* Activity List */
-  lihatSemuaBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 2,
-  },
-  lihatSemuaText: {
-    fontSize: 11.5,
-    fontWeight: "800",
-  },
-  activityListContainer: {
-    gap: 10,
-  },
-  activityRowBox: {
-    flexDirection: "row",
-    alignItems: "center",
-    padding: 12,
-    borderRadius: 14,
-    borderWidth: 1,
-    gap: 12,
-  },
-  activityIconBox: {
-    width: 34,
-    height: 34,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  activityTitle: {
-    fontSize: 12,
-    fontWeight: "700",
-    marginBottom: 6,
-  },
-  activityMetaRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  activityStatusBadge: {
-    paddingHorizontal: 8,
-    paddingVertical: 2,
-    borderRadius: 10,
-  },
-  activityStatusText: {
-    fontSize: 9,
-    fontWeight: "800",
-    letterSpacing: 0.4,
-  },
-  activityLocationRow: {
-    flexDirection: "row",
-    alignItems: "center",
-  },
-  activityLocationText: {
-    fontSize: 11,
-    fontWeight: "600",
   },
 });

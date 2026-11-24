@@ -699,7 +699,7 @@ export function StTemplatesTab() {
                   <h2 className="text-xl font-bold text-[var(--ds-fg)] flex items-center gap-2">
                     {editTemplateId ? "Edit Template Surat Tugas" : "Buat Template Surat Tugas Baru"}
                     {templateCode && (
-                      <span className="hidden sm:inline-block font-mono text-xs font-normal px-2 py-1 rounded-lg bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)]">
+                      <span className="hidden sm:inline-block tabular-nums text-xs font-normal px-2 py-1 rounded-lg bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)]">
                         {templateCode}
                       </span>
                     )}
@@ -1090,7 +1090,7 @@ export function StTemplatesTab() {
                         <span>
                           <strong>Format Default BKSDA</strong>
                           <br />
-                          <span className="text-xs font-normal font-mono">
+                          <span className="text-xs font-normal tabular-nums">
                             /K.18/TU/{"{klasifikasi}"}/B/{"{bulan}"}/{"{tahun}"}
                           </span>
                         </span>
@@ -1121,7 +1121,7 @@ export function StTemplatesTab() {
                           value={nomorSuratFormat}
                           onChange={(event) => setNomorSuratFormat(event.target.value)}
                           placeholder="/K.18/TU/{klasifikasi}/B/{bulan}/{tahun}"
-                          className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none font-mono text-xs focus:border-[var(--ds-accent-fg)]"
+                          className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 outline-none tabular-nums text-xs focus:border-[var(--ds-accent-fg)]"
                         />
                         <div className="flex flex-wrap items-center gap-2 pt-1 text-xs">
                           <span className="text-xs text-[var(--ds-fg-muted)] font-medium">Sisipkan variabel:</span>
@@ -1458,7 +1458,7 @@ export function StTemplatesTab() {
                     </span>
                   </div>
                   {activeTaskType.contoh_format && (
-                    <div className="text-xs text-[var(--ds-accent-fg)] font-mono bg-[var(--ds-surface)] p-2 rounded-lg border border-[var(--ds-accent-soft-border)]">
+                    <div className="text-xs text-[var(--ds-accent-fg)] bg-[var(--ds-surface)] p-2 rounded-lg border border-[var(--ds-accent-soft-border)]">
                       <span className="font-sans font-bold text-[var(--ds-fg-muted)] mr-1">Pola Diktum:</span>
                       {activeTaskType.contoh_format}
                     </div>
@@ -1602,7 +1602,7 @@ export function StTemplatesTab() {
                       onChange={(event) => setTemplateBiayaText(event.target.value)}
                       rows={2}
                       placeholder="Segala biaya yang timbul dibebankan pada ... Tahun Anggaran {tahun};"
-                      className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 text-xs font-mono outline-none focus:border-[var(--ds-accent-fg)]"
+                      className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 text-xs outline-none focus:border-[var(--ds-accent-fg)]"
                     />
                     <span className="block text-xs font-normal text-[var(--ds-fg-muted)]">
                       Jika diisi, menimpa teks klausul pembebanan sumber dana umum.
@@ -1782,7 +1782,7 @@ export function StTemplatesTab() {
                     onChange={(e) => setSignerAuthorityMandate(e.target.value)}
                     rows={2}
                     placeholder="Contoh: a.n. Sekretaris Direktorat Jenderal KSDAE&#10;selaku Koordinator Kegiatan Implementing Partner FOLU NC 2&3"
-                    className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 text-xs font-mono outline-none focus:border-[var(--ds-accent-fg)]"
+                    className="w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 text-xs outline-none focus:border-[var(--ds-accent-fg)]"
                   />
                   <span className="block text-xs text-[var(--ds-fg-muted)]">
                     Opsional, kosongkan jika ditandatangani langsung oleh Kepala Balai.
@@ -1966,7 +1966,7 @@ export function StTemplatesTab() {
                     step="0.05"
                     value={previewScale}
                     onChange={(e) => setPreviewScale(parseFloat(e.target.value))}
-                    className="w-16 sm:w-24 accent-blue-600 cursor-pointer h-2 bg-[var(--ds-surface-muted)] rounded-lg"
+                    className="w-16 sm:w-24 accent-[var(--ds-accent-solid)] cursor-pointer h-2 bg-[var(--ds-surface-muted)] rounded-lg"
                     title="Zoom Slider"
                     aria-label="Zoom Slider"
                   />
@@ -2235,7 +2235,7 @@ export function StTemplatesTab() {
                       key={template.id}
                       className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors"
                     >
-                      <td className="py-3 px-4 text-center font-mono text-[var(--ds-fg-muted)]">
+                      <td className="py-3 px-4 text-center tabular-nums text-[var(--ds-fg-muted)]">
                         {index + 1}
                       </td>
 
@@ -2245,7 +2245,7 @@ export function StTemplatesTab() {
                             {template.name}
                           </span>
                           {template.code && (
-                            <span className="px-2 py-1 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] font-mono text-xs font-bold border border-[var(--ds-accent-soft-border)]">
+                            <span className="px-2 py-1 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] tabular-nums text-xs font-bold border border-[var(--ds-accent-soft-border)]">
                               {template.code}
                             </span>
                           )}
@@ -2254,7 +2254,7 @@ export function StTemplatesTab() {
                               Default
                             </span>
                           )}
-                          <span className="text-xs text-[var(--ds-fg-muted)] font-mono">
+                          <span className="text-xs text-[var(--ds-fg-muted)] tabular-nums">
                             v{template.version} · {template.is_system ? "Sistem" : "Custom"}
                           </span>
                         </div>
@@ -2269,7 +2269,7 @@ export function StTemplatesTab() {
                             Beda Hari • Lampiran
                           </span>
                         ) : (
-                          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] uppercase font-mono">
+                          <span className="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] uppercase tabular-nums">
                             {template.type}
                           </span>
                         )}
@@ -2280,7 +2280,7 @@ export function StTemplatesTab() {
                           {template.default_signer_name || "Default manual"}
                         </div>
                         {template.default_signer_nip && (
-                          <div className="text-xs font-mono text-[var(--ds-fg-muted)] mt-1">
+                          <div className="text-xs tabular-nums text-[var(--ds-fg-muted)] mt-1">
                             NIP. {template.default_signer_nip}
                           </div>
                         )}
