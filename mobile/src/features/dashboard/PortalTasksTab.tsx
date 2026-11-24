@@ -17,6 +17,7 @@ import {
 
 export type PortalTaskFilter = "all" | "pending" | "running" | "completed";
 interface PortalTasksTabProps {
+  showHeader?: boolean;
   styles: ReturnType<typeof createPortalStyles>;
   colors: ThemeColors;
   r: ResponsivePortalMetrics;
@@ -27,7 +28,17 @@ interface PortalTasksTabProps {
   handleOpenStPreview: (item: PratinjauSuratTugasItem) => Promise<void>;
 }
 
-export function PortalTasksTab({ styles, colors, r, shadowXs, displayStList, stFilter, setStFilter, handleOpenStPreview }: PortalTasksTabProps) {
+export function PortalTasksTab({
+  showHeader = true,
+  styles,
+  colors,
+  r,
+  shadowXs,
+  displayStList,
+  stFilter,
+  setStFilter,
+  handleOpenStPreview,
+}: PortalTasksTabProps) {
   const pendingStCount = displayStList.filter(isPendingSt).length;
   const runningStCount = displayStList.filter(isRunningSt).length;
   const completedStCount = displayStList.filter(isCompletedSt).length;
@@ -47,12 +58,14 @@ export function PortalTasksTab({ styles, colors, r, shadowXs, displayStList, stF
 
   return (
     <>
-      <View style={styles.pageHeaderCol}>
-        <Text style={[styles.pageMainTitle, { color: colors.textDark }]}>Surat Tugas Saya</Text>
-        <Text style={[styles.pageMainSubtitle, { color: colors.textMuted }]}>
-          Daftar penugasan dinas, status pengajuan & visum perjalanan
-        </Text>
-      </View>
+      {showHeader && (
+        <View style={styles.pageHeaderCol}>
+          <Text style={[styles.pageMainTitle, { color: colors.textDark }]}>Surat Tugas Saya</Text>
+          <Text style={[styles.pageMainSubtitle, { color: colors.textMuted }]}>
+            Daftar penugasan dinas, status pengajuan & visum perjalanan
+          </Text>
+        </View>
+      )}
 
       {/* Segmented Filter Bar */}
       <View style={[styles.filterSegmentContainer, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
@@ -122,12 +135,12 @@ export function PortalTasksTab({ styles, colors, r, shadowXs, displayStList, stF
                         {stMeta.label}
                       </Text>
                     </View>
-                    <Text style={[styles.activeDutyNumber, { color: colors.textMuted }]} numberOfLines={1}>
+                    <Text style={[styles.activeDutyNumber, { color: colors.textMuted }]}>
                       {stItem.nomor_surat || stItem.nomor || "Belum bernomor"}
                     </Text>
                   </View>
 
-                  <Text style={[styles.activeDutyTitle, { color: colors.textDark }]} numberOfLines={2}>
+                  <Text style={[styles.activeDutyTitle, { color: colors.textDark }]}>
                     {extractSuratTugasDalamRangka(stItem.maksud_tujuan || stItem.kegiatan, stItem.tempat_tujuan) || "Penugasan Kedinasan Resmi BKSDA"}
                   </Text>
 

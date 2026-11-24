@@ -1,10 +1,11 @@
 import type { ViewStyle } from "react-native";
 import type { ThemeColors, ResponsivePortalMetrics } from "@/theme/ThemeContext";
+import type { PortalThemePalette } from "./portalHelpers";
 import type { createPortalStyles } from "./portalStyles";
 
 export interface PortalViewProps {
   styles: ReturnType<typeof createPortalStyles>;
-  colors: ThemeColors;
+  colors: ThemeColors | PortalThemePalette;
   r: ResponsivePortalMetrics;
   shadowXs: ViewStyle;
 }

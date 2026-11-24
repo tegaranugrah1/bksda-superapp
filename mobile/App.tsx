@@ -1,5 +1,6 @@
 import React from 'react';
 import { Platform } from 'react-native';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { NavigationContainer, useNavigationContainerRef } from '@react-navigation/native';
 import { StatusBar } from 'expo-status-bar';
 import { AuthProvider } from './src/features/auth/AuthProvider';
@@ -22,13 +23,15 @@ export default function App() {
   }, [navRef]);
 
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <NavigationContainer ref={navRef}>
-          <RootNavigation />
-          <StatusBar style="auto" />
-        </NavigationContainer>
-      </AuthProvider>
-    </ThemeProvider>
+    <SafeAreaProvider>
+      <ThemeProvider>
+        <AuthProvider>
+          <NavigationContainer ref={navRef}>
+            <RootNavigation />
+            <StatusBar style="auto" />
+          </NavigationContainer>
+        </AuthProvider>
+      </ThemeProvider>
+    </SafeAreaProvider>
   );
 }

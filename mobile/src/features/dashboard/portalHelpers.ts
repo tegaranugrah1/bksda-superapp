@@ -2,6 +2,166 @@ import type { ThemeColors } from "@/theme/ThemeContext";
 
 export type ToneKey = "accent" | "info" | "warning" | "success" | "danger" | "neutral";
 
+export interface PortalThemePalette extends ThemeColors {
+  divider: string;
+  primaryDark: string;
+  softAccent: string;
+  headerText: string;
+  headerSubText: string;
+  headerMutedText: string;
+  headerControlBg: string;
+  headerControlBorder: string;
+}
+
+/** Centralized Soft Forest Rounded Workspace palette (DESIGN.md, WCAG AA verified). */
+export const PORTAL_SOFT_FOREST_COLORS: Record<"light" | "dark", PortalThemePalette> = {
+  light: {
+    bgDark: "#F5F7F4",
+    bgSurface: "#FFFFFF",
+    cardBg: "#FFFFFF",
+    surfaceRaised: "#FFFFFF",
+    surfaceMuted: "#EDF0EB",
+    softAccent: "#E5EEE3",
+    headerBg: "#DCE9DF",
+    headerBorder: "#E0E6DE",
+    glassBorder: "#E0E6DE",
+    divider: "#EDF0EB",
+    borderControl: "#B8C5B8",
+    textDark: "#202923",
+    textSecondary: "#606D64",
+    textMuted: "#56635A",
+    headerText: "#183E2C",
+    headerSubText: "#35493D",
+    headerMutedText: "#4B6053",
+    headerControlBg: "#FFFFFF",
+    headerControlBorder: "#D2E0D5",
+    emeraldPrimary: "#214F38",
+    primaryDark: "#183E2C",
+    accentSolid: "#214F38",
+    accentHover: "#193D2C",
+    accentFg: "#214F38",
+    accentOnSolid: "#FFFFFF",
+    accentSoft: "#DCE9DF",
+    accentSoftBorder: "#C8DBC9",
+    successBg: "#E8F3EA",
+    successFg: "#287A50",
+    successBorder: "#C6E0CC",
+    warningBg: "#FCF4E3",
+    warningFg: "#8C5810",
+    warningBorder: "#EBD5A5",
+    dangerSolid: "#B83E49",
+    dangerBg: "#FBEEEF",
+    dangerFg: "#B83E49",
+    dangerBorder: "#ECC4C8",
+    infoBg: "#EDF3FB",
+    infoFg: "#315E9A",
+    infoBorder: "#C9DBF1",
+    neutralBg: "#EDF0EB",
+    neutralFg: "#56635A",
+    neutralBorder: "#E0E6DE",
+  },
+  dark: {
+    bgDark: "#0F1512",
+    bgSurface: "#16201B",
+    cardBg: "#16201B",
+    surfaceRaised: "#1E2B24",
+    surfaceMuted: "#1C2721",
+    softAccent: "#1B2E24",
+    headerBg: "#182920",
+    headerBorder: "#283A30",
+    glassBorder: "#283830",
+    divider: "#23322A",
+    borderControl: "#4E6457",
+    textDark: "#EEF3EF",
+    textSecondary: "#B9C7BE",
+    textMuted: "#95A69C",
+    headerText: "#EEF3EF",
+    headerSubText: "#C7D6CD",
+    headerMutedText: "#9EB2A6",
+    headerControlBg: "#22352B",
+    headerControlBorder: "#324C3E",
+    emeraldPrimary: "#7AD1A2",
+    primaryDark: "#7AD1A2",
+    accentSolid: "#285E42",
+    accentHover: "#327351",
+    accentFg: "#7AD1A2",
+    accentOnSolid: "#FFFFFF",
+    accentSoft: "#1A3024",
+    accentSoftBorder: "#2D4F3C",
+    successBg: "#132B1F",
+    successFg: "#6FD19D",
+    successBorder: "#23523B",
+    warningBg: "#2E2210",
+    warningFg: "#F0BE67",
+    warningBorder: "#5C431C",
+    dangerSolid: "#E0636F",
+    dangerBg: "#31161A",
+    dangerFg: "#F39AA3",
+    dangerBorder: "#642B33",
+    infoBg: "#152336",
+    infoFg: "#8AB6EC",
+    infoBorder: "#274366",
+    neutralBg: "#1E2A24",
+    neutralFg: "#B9C7BE",
+    neutralBorder: "#32443A",
+  },
+};
+
+export const PORTAL_MODULE_ACCENTS: Record<
+  string,
+  { light: { fg: string; bg: string }; dark: { fg: string; bg: string } }
+> = {
+  kepegawaian: {
+    light: { fg: "#3D6599", bg: "#E8EEF7" },
+    dark: { fg: "#84ADDF", bg: "#1C293B" },
+  },
+  bmn: {
+    light: { fg: "#36745B", bg: "#E5EEE7" },
+    dark: { fg: "#6EC29C", bg: "#182B23" },
+  },
+  surat: {
+    light: { fg: "#326F78", bg: "#E4EEF0" },
+    dark: { fg: "#6EB8C2", bg: "#172A2E" },
+  },
+  keuangan: {
+    light: { fg: "#926B35", bg: "#F3ECDF" },
+    dark: { fg: "#D6AD72", bg: "#2E2518" },
+  },
+  inventory: {
+    light: { fg: "#776747", bg: "#EFECE3" },
+    dark: { fg: "#C2B28F", bg: "#29251C" },
+  },
+  dereporting: {
+    light: { fg: "#725E91", bg: "#EEE9F4" },
+    dark: { fg: "#B4A1D4", bg: "#251F31" },
+  },
+  cms: {
+    light: { fg: "#536779", bg: "#E8EDF2" },
+    dark: { fg: "#99B2C9", bg: "#1E262E" },
+  },
+  drive: {
+    light: { fg: "#527A89", bg: "#E7EFF2" },
+    dark: { fg: "#8EC0D2", bg: "#1A292F" },
+  },
+};
+
+export function formatPortalRoleLabel(role?: string | null): string {
+  const clean = String(role || "").trim().toLowerCase();
+  if (!clean) return "";
+  if (clean === "super_admin" || clean === "superadmin") return "Super Admin";
+  if (clean === "admin") return "Administrator";
+  if (clean === "pegawai" || clean === "user") return "Pegawai";
+  return String(role).trim();
+}
+
+export function formatPortalRankDisplay(rank?: string | null): string {
+  const clean = String(rank || "").trim();
+  if (!clean || clean === "-" || clean === "—") return "";
+  const match = clean.match(/^(.+?)\s*\(([^)]+)\)$/);
+  if (match) return `${match[1].trim()} · ${match[2].trim()}`;
+  return clean;
+}
+
 export function getTonePalette(colors: ThemeColors, tone: ToneKey) {
   const map = {
     accent: { bg: colors.accentSoft, fg: colors.accentFg, border: colors.accentSoftBorder },
@@ -118,6 +278,7 @@ export function getPortalStStatusMeta(
 ): {
   kind: "completed" | "running" | "pending" | "rejected" | "draft" | "other";
   label: string;
+  shortLabel: string;
   caption: string;
   tone: ReturnType<typeof getTonePalette>;
   showDot: boolean;
@@ -127,17 +288,20 @@ export function getPortalStStatusMeta(
     return {
       kind: "completed",
       label: noReport ? "SELESAI" : "SELESAI & LAPOR",
-      caption: noReport ? "Penugasan Selesai" : "Laporan Pelaksanaan Terunggah ✓",
+      shortLabel: "Selesai",
+      caption: noReport ? "Penugasan selesai" : "Laporan pelaksanaan terunggah",
       tone: getTonePalette(colors, "success"),
       showDot: false,
     };
   }
   if (isRunningSt(item)) {
+    const status = String(item?.status || "").toLowerCase();
     return {
       kind: "running",
       label: "SEDANG DINAS",
-      caption: "SPPD Aktif",
-      tone: getTonePalette(colors, "accent"),
+      shortLabel: status === "approved" || status === "published" ? "Disetujui" : "Sedang dinas",
+      caption: "SPPD aktif",
+      tone: getTonePalette(colors, "success"),
       showDot: true,
     };
   }
@@ -145,6 +309,7 @@ export function getPortalStStatusMeta(
     return {
       kind: "pending",
       label: "PENGAJUAN",
+      shortLabel: "Pengajuan",
       caption: "Menunggu Persetujuan",
       tone: getTonePalette(colors, "warning"),
       showDot: false,
@@ -155,7 +320,8 @@ export function getPortalStStatusMeta(
     return {
       kind: "rejected",
       label: "DITOLAK",
-      caption: "Pengajuan Ditolak",
+      shortLabel: "Ditolak",
+      caption: "Pengajuan ditolak",
       tone: getTonePalette(colors, "danger"),
       showDot: false,
     };
@@ -164,15 +330,18 @@ export function getPortalStStatusMeta(
     return {
       kind: "draft",
       label: "DRAF",
-      caption: "Belum Diajukan",
+      shortLabel: "Draf",
+      caption: "Belum diajukan",
       tone: getTonePalette(colors, "neutral"),
       showDot: false,
     };
   }
+  const rawStatus = String(item?.status || "Penugasan").trim();
   return {
     kind: "other",
-    label: String(item?.status || "PENUGASAN").toUpperCase(),
-    caption: "Surat Tugas",
+    label: rawStatus.toUpperCase(),
+    shortLabel: rawStatus.charAt(0).toUpperCase() + rawStatus.slice(1).toLowerCase(),
+    caption: "Surat tugas",
     tone: getTonePalette(colors, "neutral"),
     showDot: false,
   };

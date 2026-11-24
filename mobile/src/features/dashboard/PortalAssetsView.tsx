@@ -8,6 +8,7 @@ import { getTonePalette, formatDateIndo } from "./portalHelpers";
 import { getPrimaryAssetPhoto, formatAssetCondition, formatAssetMerkTipe, matchesAssetCategory } from "./portalAssetHelpers";
 
 interface PortalAssetsViewProps extends PortalViewProps {
+  showHeader?: boolean;
   myAssetsList: any[];
   activeLoansList: any[];
   bmnActiveTab: "aset" | "pinjaman";
@@ -26,6 +27,7 @@ interface PortalAssetsViewProps extends PortalViewProps {
 }
 
 export function PortalAssetsView({
+  showHeader = true,
   styles, colors, r, shadowXs,
   myAssetsList, activeLoansList, bmnActiveTab, bmnSearchQuery,
   bmnCategoryFilter, bmnViewMode, failedBmnThumbs, loanCheckNowTs,
@@ -55,21 +57,25 @@ export function PortalAssetsView({
 
   return (
     <>
-      <View style={styles.subScreenHeader}>
-        <TouchableOpacity
-          style={[styles.subScreenBackBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
-          onPress={() => setLayananSubScreen("menu")}
-          activeOpacity={0.7}
-        >
-          <Ionicons name="arrow-back" size={r.size.iconLg} color={colors.textDark} />
-        </TouchableOpacity>
-        <View style={{ flex: 1 }}>
-          <Text style={[styles.subScreenTitle, { color: colors.textDark }]}>Inventaris BMN Saya</Text>
-          <Text style={[styles.subScreenSubtitle, { color: colors.textMuted }]}>
-            Aset Tetap & Pinjaman Operasional Dinas
-          </Text>
+      {showHeader && (
+        <View style={styles.subScreenHeader}>
+          <TouchableOpacity
+            style={[styles.subScreenBackBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+            onPress={() => setLayananSubScreen("menu")}
+            accessibilityRole="button"
+            accessibilityLabel="Kembali ke menu layanan"
+            activeOpacity={0.7}
+          >
+            <Ionicons name="arrow-back" size={r.size.iconLg} color={colors.textDark} />
+          </TouchableOpacity>
+          <View style={{ flex: 1 }}>
+            <Text style={[styles.subScreenTitle, { color: colors.textDark }]}>Inventaris BMN Saya</Text>
+            <Text style={[styles.subScreenSubtitle, { color: colors.textMuted }]}>
+              Aset Tetap & Pinjaman Operasional Dinas
+            </Text>
+          </View>
         </View>
-      </View>
+      )}
 
       {/* Segmented Switcher [ Aset Tetap Saya | Pinjaman Berjalan ] */}
       <View style={[styles.bmnSegmentedWrapper, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>

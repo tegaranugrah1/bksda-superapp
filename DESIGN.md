@@ -1,6 +1,6 @@
 # DESIGN.md — BKSDA Kaltim Design System
 
-**Design language:** Soft Forest Workspace (Web) & Soft Forest Native UI (Mobile)  
+**Design language:** Soft Forest Workspace (Web) & Soft Forest Native UI / Soft Forest Rounded Workspace (Mobile)  
 **Versi:** 1.0  
 **Status:** Baseline desain; penerapan per modul dilakukan hanya setelah instruksi eksplisit.  
 **Produk:** Portal Pegawai dan ekosistem modul Balai KSDA Kalimantan Timur — Kementerian Kehutanan Republik Indonesia.
@@ -158,9 +158,9 @@ Gunakan **Subtle Institutional Branding (alternatif B)**. Gunakan aset logo asli
 
 - Login/splash: logo resmi dan nama instansi jelas; ukuran sekitar 64–80px sebagai target visual, tunduk pedoman resmi.
 - Portal Web: header putih solid, border bawah halus, logo kementerian 32–40px, nama BKSDA Kaltim dan label Portal Pegawai · Kementerian Kehutanan. Jika logo BKSDA wajib atau sudah menjadi branding yang disetujui, pertahankan dua logo dalam satu cluster ringkas, seperti hasil Portal Web terakhir.
-- Beranda Portal Mobile: logo kecil 32–36px, BKSDA Kaltim / Portal Pegawai, theme toggle dan notifikasi; nama pegawai menjadi fokus utama. Header sage solid.
-- Profil: logo resmi di bagian identitas organisasi, bersama nama Kementerian Kehutanan dan Balai KSDA Kalimantan Timur.
-- Halaman tugas/layanan: contextual page title, tidak perlu mengulang banner/logo institusi besar.
+- Beranda Portal Mobile (**Soft Forest Rounded Workspace**): menerapkan **Personal First Header** pada background solid soft sage (`#DCE9DF`); menampilkan tanggal dinamis, theme toggle, dan notifikasi pada baris atas lalu sapaan, nama pegawai/pengguna, jabatan/role, serta pangkat/golongan (bila tersedia) — tanpa logo instansi, tanpa tulisan nama instansi/Portal Pegawai, dan tanpa card pembungkus.
+- Profil Saya (Portal Mobile): pusat identitas personal dan institusi terautentikasi; meletakkan logo resmi instansi existing bersama nama Kementerian Kehutanan, Balai KSDA Kalimantan Timur, dan informasi copyright di bagian bawah halaman, sambil mempertahankan kontrol kontak, ubah foto, ubah kata sandi, refresh, dan logout.
+- Halaman tugas/layanan (Portal Mobile): menggunakan **Minimal Functional Header** langsung pada kanvas netral tanpa logo instansi, tanpa breadcrumb dekoratif, tanpa label Portal Pegawai, dan tanpa kartu pembungkus judul.
 - Modul: gunakan nama dan ikon modul, label BKSDA Kaltim, module switcher dan theme toggle existing. Tidak wajib mengulang logo pada setiap halaman modul. Untuk landing mobile modul Kepegawaian, contoh terakhir menggunakan logo kecil; keputusan penerapan dapat mengikuti konsistensi shell dan kebutuhan branding, tanpa banner besar.
 - Header web mempertahankan avatar, identitas akun, notifikasi/unread count dan menu akun existing. Header modul tidak perlu menjadi card putih besar terpisah jika dapat terintegrasi dengan workspace.
 
@@ -247,31 +247,30 @@ Jika sticky sidebar digunakan, ukur tinggi header aktual dan ruang footer, tentu
 
 Ukur `clientHeight`, `scrollHeight`, bounding rect dan computed style sebelum menyimpulkan root cause. Target konten utama terlihat pada 1920×1080 dan 1440×900 di zoom 100% bila konten aktual memungkinkan. Pada layar kecil, scroll alami lebih baik daripada clipping, font terlalu kecil atau konten tersembunyi.
 
-## 10. Mobile — Soft Forest Native UI
+## 10. Mobile — Soft Forest Native UI & Soft Forest Rounded Workspace
 
-Header solid soft surface, tanpa gradient/blur, tanpa blok gelap besar yang ditimpa rounded container. Gunakan header berdasarkan konteks:
+Header solid soft surface, tanpa gradient/blur, tanpa glassmorphism, dan tanpa blok gelap besar yang ditimpa rounded container. Gunakan header berdasarkan konteks:
 
 | Halaman | Header |
 |---|---|
-| Beranda Portal | Branding ringkas, tanggal, sapaan, nama/jabatan, NIP/account summary |
-| Surat Tugas | Judul, deskripsi, ringkasan/filter status bila berguna |
-| Layanan ASN | Judul, deskripsi, ringkasan layanan compact bila berguna |
-| Profil | Judul, identitas pegawai dan organisasi |
+| Beranda Portal Mobile | **Personal First Header**: solid soft sage (`#DCE9DF`), tanggal dinamis, theme toggle, notifikasi; sapaan, nama, jabatan/role, pangkat/golongan (tanpa logo/branding instansi & tanpa NIP) |
+| Surat Tugas | **Minimal Functional Header**: kanvas netral, judul langsung, ringkasan/filter status bila berguna (tanpa logo/branding instansi) |
+| Layanan ASN & sub-layanan | **Minimal Functional Header**: kanvas netral, back button kontekstual bila berada pada sub-layanan, judul langsung (tanpa logo/branding instansi) |
+| Profil Saya | **Minimal Functional Header**: kanvas netral + judul langsung; logo resmi instansi & copyright diletakkan di bagian bawah konten halaman |
 | Modul operasional | Nama modul, switcher, theme toggle, judul halaman, aksi/search/filter yang relevan |
 
-Bottom navigation Portal: Beranda, Tugas, central quick action, Layanan, Profil. Kepegawaian: Beranda, Pegawai, central quick action, Tugas, Cuti. BMN: Beranda, Aset, central quick action, Pinjaman, Lainnya. Pertahankan route/aksi existing. Floating solid white, radius wajar, shadow ringan, active icon/label jelas dengan aksen terkait. Touch target minimal 44px. Safe area dan bottom content padding mengikuti tinggi aktual navbar; konten terakhir tidak boleh tertutup.
+Bottom navigation Portal: Beranda, Tugas, central quick action (`+`), Layanan, Profil dalam floating solid white capsule (`#FFFFFF`, border `#E0E6DE`, radius penuh `9999px`, inset horizontal `~14px`, pill aktif soft sage `#DCE9DF`). Kepegawaian: Beranda, Pegawai, central quick action, Tugas, Cuti. BMN: Beranda, Aset, central quick action, Pinjaman, Lainnya. Pertahankan route/aksi existing, touch target minimal `44px`, safe-area inset bottom, dan padding konten bawah dinamis agar konten terakhir tidak tertutup navigation.
 
-Summary grid umumnya dua kolom pada mobile, adaptif untuk 320px dan nama panjang. Jangan mengandalkan ellipsis untuk judul, status atau informasi penting. Scroll mobile normal dan diharapkan; tidak perlu memaksa seluruh dashboard masuk satu layar.
+Summary dan label grid harus mendukung natural text wrapping pada `320px–430px` tanpa memotong nama, jabatan, status, maupun nomor surat. Scroll mobile normal dan diharapkan; tidak perlu memaksa seluruh dashboard masuk satu layar.
 
-### Portal mobile — baseline rancangan
+### Portal mobile — Soft Forest Rounded Workspace (standar final)
 
-Beranda: header personal sage, ringkasan pegawai, shortcut modul terotorisasi, tugas dinas berjalan, pinjaman aktif; status terlambat ditampilkan sebagai peringatan lokal bukan seluruh card merah. Super Admin: akses modul dan informasi sesuai role.
-
-Surat Tugas: judul/status/tanggal/lokasi/sumber dana/nomor surat/SPPD dan aksi existing. Filter Semua/Pengajuan/Berjalan/Selesai mengikuti status aktual. Judul tugas lebih dominan daripada nomor surat; daftar structured cards atau rows.
-
-Layanan ASN: grouped services untuk aset, pinjaman, riwayat cuti, kalkulator dinas, kontak TU; jangan membuat layanan baru hanya untuk visual.
-
-Profil: identitas personal dan organisasi, foto, NIP/jabatan, statistik relevan, kontak, grouped settings kepegawaian dan keamanan, logout. Pertahankan edit foto/profil, kata sandi, refresh data dan semua fungsi existing.
+- **Rounded Top Body (khusus Beranda Portal Mobile):** Header tetap persegi selebar viewport di atas soft sage (`#DCE9DF` light / `#182920` dark), disusul main workspace full-width (`width: 100%`, outer margin `0px`, padding horizontal `16px`, padding atas `16–20px`) dengan `border-radius: 28px 28px 0 0` di atas background `#F5F7F4` (light) / `#0F1512` (dark) pada natural document flow tanpa border, shadow transisi, maupun negative margin. Tidak dipaksakan ke modul operasional lainnya secara otomatis.
+- **Ringkasan Saya (`Grouped Three-Column Metrics`):** Menggunakan satu grouped white card (`#FFFFFF`, border `#E0E6DE`, radius `14–16px`) dengan tiga kolom (`Sisa cuti`, `Surat tugas`, `Aset saya`) dipisahkan vertical dividers halus (`#EDF0EB`) dan fallback vertikal pada lebar sangat sempit (`<300px`); pangkat/golongan sudah berada pada header sehingga tidak diduplikasi. Untuk akun Super Admin tanpa data pegawai/statistik relevan, bagian ini disembunyikan secara kondisional tanpa data fiktif.
+- **Modul Sistem (`Open Shortcut Grid`):** Grid terbuka empat kolom adaptif (`4×1` / `4×2` pada viewport memadai; turun menjadi `3` kolom `<350px` / `2` kolom `<300px`) tanpa pembungkus card besar, tanpa border/shadow per tile, menggunakan icon container `~52×52px` (`radius 14px`) dengan module accent colors Section 4 dan urutan modul terotorisasi aktual.
+- **Aksi cepat terpadu:** Menu cepat (+ FAB pada bottom navigation) menjadi pusat aksi pengajuan `Buat Surat Tugas (SPT)` dan `Pengajuan Cuti Online`, sementara `Kalkulator Dinas (SBM)` diakses lewat tab `Layanan`; halaman Beranda menghindari duplikasi tombol agar ringkas dan bebas fitur fiktif.
+- **Functional Cards (`Tugas dinas berjalan` & `Pinjaman aktif`):** Menggunakan solid white card ber-border netral (`radius 14–16px`), ikon kecil untuk tanggal/lokasi/sumber dana, semantic status badge, Plus Jakarta Sans `tabular-nums` untuk nomor surat/NUP/kode barang, serta compact empty state bila penugasan kosong. Keterlambatan pinjaman BMN hanya menandai kotak peringatan internal dengan local semantic error surface (`#FBEEEF` bg / `#B83E49` teks), bukan mewarnai merah seluruh kartu.
+- **Surat Tugas, Layanan ASN & Profil Saya:** Mempertahankan Direct Page Header / Minimal Functional Header tanpa card dekoratif; halaman Profil Saya menampilkan identity banner soft sage, informasi kontak & kepegawaian, grouped list pengaturan ber-divider, tombol logout semantik bahaya, serta identitas resmi Balai KSDA Kalimantan Timur · Kementerian Kehutanan RI + copyright di bagian bawah.
 
 ## 11. Pedoman modul prioritas (rancangan, belum instruksi implementasi)
 
@@ -357,9 +356,9 @@ Seluruh halaman Portal dan modul operasional (Web maupun Mobile) wajib menggunak
 
 ## 15. Status dan urutan pengembangan
 
-Portal Web: baseline visual Soft Forest Workspace telah diterima; refinement grid, scroll, lebar sidebar dan tipografi sudah dibahas. Status kode dan hasil build/test harus diverifikasi dari proyek, bukan diasumsikan dari screenshot.
+Portal Web: baseline visual Soft Forest Workspace telah diterima bersama pemisahan Desktop Application Shell Variants untuk seluruh modul operasional Web.
 
-Portal Mobile: rancangan visual telah dibahas, implementasi harus diminta secara terpisah. Modul Kepegawaian, BMN, Persuratan dan modul lain: prinsip dan palet telah dirumuskan; jangan menganggap semua layar final atau sudah diterapkan. Contoh Kepegawaian Mobile adalah rancangan, bukan tugas implementasi aktif.
+Portal Mobile: standar final **Soft Forest Rounded Workspace** (Personal First Header, Rounded Top Body `28px`, Grouped Metrics, Open Module Launcher, Functional Cards, Floating Capsule Bottom Nav, Minimal Functional Header, serta identitas institusi terpusat pada Profil Saya) telah ditetapkan dan diterapkan pada Portal Mobile. Modul Kepegawaian dan BMN Mobile mewarisi Soft Forest Native UI sesuai instruksi modul terkait.
 
 Urutan yang disarankan: stabilisasi Portal Web → Portal Mobile → modul sesuai prioritas pengguna. Setiap perubahan berikutnya mewarisi design system ini, bukan memilih palet dan gaya baru dari nol.
 

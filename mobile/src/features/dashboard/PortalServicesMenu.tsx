@@ -6,6 +6,7 @@ import type { PortalViewProps, PortalServiceScreen } from "./portalViewTypes";
 import type { LeaveRequestPrintData } from "@/components/FormulirCutiPrintModal";
 
 interface PortalServicesMenuProps extends PortalViewProps {
+  showHeader?: boolean;
   myAssetsList: any[];
   activeLoansList: any[];
   resolvedSisaCuti: number | null;
@@ -16,18 +17,21 @@ interface PortalServicesMenuProps extends PortalViewProps {
 }
 
 export function PortalServicesMenu({
+  showHeader = true,
   styles, colors, r, shadowXs,
   myAssetsList, activeLoansList, resolvedSisaCuti, displayLeaveRequests,
   setLayananSubScreen, setBmnActiveTab, setSbmModalVisible,
 }: PortalServicesMenuProps) {
   return (
     <>
-      <View style={styles.pageHeaderCol}>
-        <Text style={[styles.pageMainTitle, { color: colors.textDark }]}>Layanan Terpadu ASN</Text>
-        <Text style={[styles.pageMainSubtitle, { color: colors.textMuted }]}>
-          Layanan mandiri operasional kedinasan Balai KSDA Kalimantan Timur
-        </Text>
-      </View>
+      {showHeader && (
+        <View style={styles.pageHeaderCol}>
+          <Text style={[styles.pageMainTitle, { color: colors.textDark }]}>Layanan Terpadu ASN</Text>
+          <Text style={[styles.pageMainSubtitle, { color: colors.textMuted }]}>
+            Layanan mandiri operasional kedinasan
+          </Text>
+        </View>
+      )}
 
       {/* 4 Core Service Cards - Aset Saya di Paling Atas */}
       <View style={styles.serviceStack}>

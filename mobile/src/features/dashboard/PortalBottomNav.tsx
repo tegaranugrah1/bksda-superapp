@@ -1,10 +1,11 @@
 import React from "react";
 import { View, Text, TouchableOpacity, type ViewStyle } from "react-native";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { PortalServiceScreen, PortalViewProps } from "./portalViewTypes";
 
 interface PortalBottomNavProps extends Pick<PortalViewProps, "styles" | "colors" | "r"> {
-  shadowLg: ViewStyle;
+  shadowLg?: ViewStyle;
   activeTab: string;
   stBadgeCount: number;
   assetsBadgeCount: number;
@@ -14,79 +15,151 @@ interface PortalBottomNavProps extends Pick<PortalViewProps, "styles" | "colors"
 }
 
 export function PortalBottomNav({
-  styles, colors, r, shadowLg, activeTab, stBadgeCount, assetsBadgeCount,
-  setActiveTab, setLayananSubScreen, setFabModalVisible,
+  styles,
+  colors,
+  r,
+  activeTab,
+  stBadgeCount,
+  assetsBadgeCount,
+  setActiveTab,
+  setLayananSubScreen,
+  setFabModalVisible,
 }: PortalBottomNavProps) {
-  return (
-    <View style={[styles.bottomNavContainer, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowLg]}>
-      {/* 1. Beranda */}
-      <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab("dashboard")}>
-        <Ionicons
-          name="home-outline"
-          size={r.size.iconLg}
-          color={activeTab === "dashboard" ? colors.accentFg : colors.textMuted}
-        />
-        <Text numberOfLines={1} style={[styles.navText, { color: activeTab === "dashboard" ? colors.accentFg : colors.textMuted }]}>
-          Beranda
-        </Text>
-      </TouchableOpacity>
+  const insets = React.useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
+  const bottomOffset = Math.max(12, insets.bottom + 8);
+  const compactLabel = r.width < 340 ? 10.5 : 11.5;
 
-      {/* 2. Tugas */}
-      <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab("surattugas")}>
-        <View style={styles.navIconWrapper}>
-          <Ionicons
-            name="document-text-outline"
-            size={r.size.iconLg}
-            color={activeTab === "surattugas" ? colors.accentFg : colors.textMuted}
-          />
-          {stBadgeCount > 0 && <View style={[styles.navBadge, { backgroundColor: colors.dangerSolid }]} />}
-        </View>
-        <Text numberOfLines={1} style={[styles.navText, { color: activeTab === "surattugas" ? colors.accentFg : colors.textMuted }]}>
-          Tugas
-        </Text>
-      </TouchableOpacity>
-
-      {/* 3. Center Elevated FAB (+) -> Opens Modal */}
-      <View style={styles.fabWrapper}>
-        <TouchableOpacity
-          style={[styles.fabButton, { backgroundColor: colors.accentSolid, borderColor: colors.cardBg }, shadowLg]}
-          onPress={() => setFabModalVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Buka aksi cepat"
-          activeOpacity={0.9}
+  const renderTab = ({
+    keyName,
+    label,
+    icon,
+    activeIcon,
+    badgeCount = 0,
+    onPress,
+  }: {
+    keyName: string;
+    label: string;
+    icon: string;
+    activeIcon: string;
+    badgeCount?: number;
+    onPress: () => void;
+  }) => {
+    const selected = activeTab === keyName;
+    const fg = selected ? colors.accentFg : colors.textSecondary;
+    return (
+      <TouchableOpacity
+        key={keyName}
+        testID={`portal-nav-${keyName}`}
+        style={styles.sfBottomNavItem}
+        onPress={onPress}
+        accessibilityRole="tab"
+        accessibilityState={{ selected }}
+        accessibilityLabel={badgeCount > 0 ? `${label} (${badgeCount})` : label}
+        activeOpacity={0.8}
+      >
+        <View
+          style={[
+            styles.sfBottomNavIconPill,
+            selected && { backgroundColor: colors.accentSoft },
+          ]}
         >
-          <Ionicons name="add" size={r.size.iconXl} color={colors.accentOnSolid} />
-        </TouchableOpacity>
+          <Ionicons name={(selected ? activeIcon : icon) as any} size={20} color={fg} />
+          {badgeCount > 0 && (
+            <View style={[styles.sfBottomNavDot, { backgroundColor: colors.dangerSolid }]} />
+          )}
+        </View>
+        <Text
+          numberOfLines={1}
+          style={[
+            styles.sfBottomNavLabel,
+            {
+              color: fg,
+              fontSize: compactLabel,
+              fontWeight: selected ? "600" : "500",
+            },
+          ]}
+        >
+          {label}
+        </Text>
+      </TouchableOpacity>
+    );
+  };
+
+  return (
+    <View
+      testID="portal-bottom-nav-wrap"
+      pointerEvents="box-none"
+      style={[styles.sfBottomNavWrap, { bottom: bottomOffset }]}
+    >
+      <View
+        testID="portal-bottom-nav"
+        accessibilityRole="tablist"
+        style={[
+          styles.sfBottomNavCapsule,
+          {
+            backgroundColor: colors.cardBg,
+            borderColor: colors.glassBorder,
+          },
+        ]}
+      >
+        {renderTab({
+          keyName: "dashboard",
+          label: "Beranda",
+          icon: "home-outline",
+          activeIcon: "home",
+          onPress: () => setActiveTab("dashboard"),
+        })}
+
+        {renderTab({
+          keyName: "surattugas",
+          label: "Tugas",
+          icon: "document-text-outline",
+          activeIcon: "document-text",
+          badgeCount: stBadgeCount,
+          onPress: () => setActiveTab("surattugas"),
+        })}
+
+        <View style={styles.sfBottomNavFabSlot}>
+          <TouchableOpacity
+            testID="portal-nav-fab"
+            style={[
+              styles.sfBottomNavFabBtn,
+              {
+                width: r.size.fab,
+                height: r.size.fab,
+                backgroundColor: colors.accentSolid,
+                borderColor: colors.cardBg,
+              },
+            ]}
+            onPress={() => setFabModalVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Buka aksi cepat"
+            activeOpacity={0.9}
+          >
+            <Ionicons name="add" size={r.size.iconXl} color={colors.accentOnSolid} />
+          </TouchableOpacity>
+        </View>
+
+        {renderTab({
+          keyName: "layanan",
+          label: "Layanan",
+          icon: "grid-outline",
+          activeIcon: "grid",
+          badgeCount: assetsBadgeCount,
+          onPress: () => {
+            setActiveTab("layanan");
+            setLayananSubScreen("menu");
+          },
+        })}
+
+        {renderTab({
+          keyName: "profile",
+          label: "Profil",
+          icon: "person-outline",
+          activeIcon: "person",
+          onPress: () => setActiveTab("profile"),
+        })}
       </View>
-
-      {/* 4. Layanan Terpadu ASN */}
-      <TouchableOpacity style={styles.navItem} onPress={() => { setActiveTab("layanan"); setLayananSubScreen("menu"); }}>
-        <View style={styles.navIconWrapper}>
-          <Ionicons
-            name="grid-outline"
-            size={r.size.iconLg}
-            color={activeTab === "layanan" ? colors.accentFg : colors.textMuted}
-          />
-          {assetsBadgeCount > 0 && <View style={[styles.navBadge, { backgroundColor: colors.dangerSolid }]} />}
-        </View>
-        <Text numberOfLines={1} style={[styles.navText, { color: activeTab === "layanan" ? colors.accentFg : colors.textMuted }]}>
-          Layanan
-        </Text>
-      </TouchableOpacity>
-
-      {/* 5. Profil Pegawai */}
-      <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab("profile")}>
-        <View style={styles.navIconWrapper}>
-          <Ionicons
-            name="person-outline"
-            size={r.size.iconLg}
-            color={activeTab === "profile" ? colors.accentFg : colors.textMuted}
-          />
-        </View>
-        <Text numberOfLines={1} style={[styles.navText, { color: activeTab === "profile" ? colors.accentFg : colors.textMuted }]}>
-          Profil
-        </Text>
-      </TouchableOpacity>
     </View>
   );
 }
