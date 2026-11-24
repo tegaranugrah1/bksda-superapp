@@ -12,7 +12,6 @@ import {
   Edit2,
   Trash2,
   ExternalLink,
-  SlidersHorizontal,
   X,
   FileBadge,
 } from "lucide-react";
@@ -22,6 +21,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { PageHeader } from "@/components/layout/page-header";
 import { KepegawaianDialog } from "@/app/kepegawaian/_components/KepegawaianDialog";
 import { useKepegawaianTabs } from "@/app/kepegawaian/_lib/useKepegawaianTabs";
 import { KepegawaianTabContent } from "@/app/kepegawaian/_components/KepegawaianTabContent";
@@ -209,31 +209,18 @@ export default function SuratSettingsPage() {
   const tabs = useKepegawaianTabs(selectedKategori, "Filter kategori template");
 
   return (
-    <div className="psr-ui w-full p-4 md:p-6 space-y-6 text-[var(--ds-fg)]">
-      {/* Enterprise Header Card */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="kpg-support-icon w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] text-[var(--ds-accent-fg)] flex items-center justify-center shrink-0">
-              <SlidersHorizontal className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-                Pengaturan Template Naskah Dinas
-              </h1>
-              <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-                Konfigurasi template persuratan resmi, kode klasifikasi arsip, dan nomor prefix BKSDA Kalimantan Timur.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-stretch sm:self-auto">
+    <div className="psr-ui w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)]">
+      <PageHeader
+        title="Pengaturan Template Naskah Dinas"
+        description="Konfigurasi template persuratan resmi, kode klasifikasi arsip, dan nomor prefix BKSDA Kalimantan Timur."
+        actions={
+          <>
             <Button
               variant="outline"
               size="sm"
               onClick={handleResetDefaults}
               disabled={resetMutation.isPending}
-              className="kpg-secondary h-9 px-4 text-xs font-semibold rounded-lg gap-2 cursor-pointer"
+              className="kpg-secondary h-10 px-4 text-xs font-semibold rounded-lg gap-2 cursor-pointer"
             >
               <RotateCcw className="w-3.5 h-3.5" />
               <span>Reset Bawaan Sistem</span>
@@ -242,17 +229,17 @@ export default function SuratSettingsPage() {
             <Button
               size="sm"
               onClick={openCreateModal}
-              className="h-9 px-4 text-xs font-semibold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg gap-2 cursor-pointer"
+              className="h-10 px-4 text-xs font-semibold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg gap-2 cursor-pointer"
             >
               <Plus className="w-4 h-4" />
               <span>Tambah Template</span>
             </Button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Filter & Search Bar */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+      <div className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
         <div className="relative w-full lg:w-72 shrink-0">
           <Search className="w-4 h-4 text-[var(--ds-fg-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
           <Input
@@ -298,7 +285,7 @@ export default function SuratSettingsPage() {
 
       {/* Error State */}
       {isError && (
-        <div role="alert" className="flex items-center justify-between gap-3 rounded-3xl border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] p-4 text-xs text-[var(--ds-status-danger-fg)] shadow-xs">
+        <div role="alert" className="flex items-center justify-between gap-3 rounded-2xl border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] p-4 text-xs text-[var(--ds-status-danger-fg)] shadow-xs">
           <span>Gagal memuat daftar template persuratan dari server.</span>
           <Button
             type="button"
@@ -315,11 +302,16 @@ export default function SuratSettingsPage() {
       {/* Templates Table */}
       <div {...tabs.panelProps}>
         <KepegawaianTabContent key={selectedKategori}>
-        <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl shadow-xs overflow-hidden">
-          <div className="overflow-x-auto">
+        <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl shadow-xs overflow-hidden">
+          <div
+            tabIndex={0}
+            role="region"
+            aria-label="Tabel pengaturan template naskah dinas"
+            className="overflow-x-auto"
+          >
             <table className="w-full text-xs text-left">
               <thead>
-                <tr className="border-b border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30 text-[var(--ds-fg-muted)] font-bold uppercase tracking-wider text-xs">
+                <tr className="border-b border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] font-bold uppercase tracking-wider text-xs">
                   <th className="py-3 px-4">Nama Template & Key</th>
                   <th className="py-3 px-4">Kategori</th>
                   <th className="py-3 px-4">Prefix & Klasifikasi</th>
@@ -328,7 +320,7 @@ export default function SuratSettingsPage() {
                   <th className="py-3 px-4 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+              <tbody className="divide-y divide-[var(--ds-border-subtle)]">
                 {isLoading ? (
                   <tr>
                     <td colSpan={6} className="p-8 text-center text-[var(--ds-fg-muted)]">
@@ -365,10 +357,10 @@ export default function SuratSettingsPage() {
                       </td>
 
                       <td className="py-3 px-4 align-middle">
-                        <div className="font-mono text-[var(--ds-fg)] font-semibold">
+                        <div className="font-sans tabular-nums text-[var(--ds-fg)] font-semibold">
                           {tpl.nomor_prefix || "S"}
                         </div>
-                        <span className="text-xs text-[var(--ds-fg-muted)] block font-mono">
+                        <span className="text-xs text-[var(--ds-fg-muted)] block font-sans tabular-nums">
                           {tpl.kode_klasifikasi || "KSA.01.05"}
                         </span>
                       </td>
@@ -548,7 +540,7 @@ export default function SuratSettingsPage() {
                 value={formData.nomor_prefix}
                 onChange={(e) => setFormData({ ...formData, nomor_prefix: e.target.value })}
                 placeholder="Contoh: SI atau S atau ND"
-                className="font-mono rounded-lg"
+                className="font-sans tabular-nums rounded-lg"
               />
             </div>
 
@@ -560,7 +552,7 @@ export default function SuratSettingsPage() {
                 value={formData.kode_klasifikasi}
                 onChange={(e) => setFormData({ ...formData, kode_klasifikasi: e.target.value })}
                 placeholder="Contoh: PEG.11.01 atau KSA.01.05"
-                className="font-mono rounded-lg"
+                className="font-sans tabular-nums rounded-lg"
               />
             </div>
           </div>

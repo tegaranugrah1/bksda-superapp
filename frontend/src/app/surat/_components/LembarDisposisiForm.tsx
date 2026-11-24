@@ -581,7 +581,7 @@ export function LembarDisposisiForm({ initialData, onSave, isSubmitting }: Lemba
   return (
     <div className="psr-ui space-y-6">
       {/* ── Action Toolbar ── */}
-      <div className="no-print flex flex-wrap items-center justify-between gap-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="no-print flex flex-wrap items-center justify-between gap-4 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 shadow-xs">
         <div className="flex items-center gap-3">
           <div className="kpg-support-icon w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
             <FileText className="h-4 w-4" />
@@ -598,7 +598,7 @@ export function LembarDisposisiForm({ initialData, onSave, isSubmitting }: Lemba
 
         <div className="flex flex-wrap items-center gap-2">
           {!isTwoUpMode && (
-            <div className="flex items-center gap-1 bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 p-1 rounded-lg text-xs font-semibold">
+            <div className="flex items-center gap-1 bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] p-1 rounded-lg text-xs font-semibold">
               <span className="px-2 text-xs text-[var(--ds-fg-muted)] font-bold">Posisi 1-Up:</span>
               <button
                 type="button"
@@ -669,8 +669,8 @@ export function LembarDisposisiForm({ initialData, onSave, isSubmitting }: Lemba
       {/* ── Form Input Fields (Form 1) ── */}
       <div className="no-print grid grid-cols-1 lg:grid-cols-2 gap-6">
         {/* Form 1 Input Card */}
-        <form onSubmit={handleSubmit} className="space-y-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 md:p-6 shadow-xs">
-          <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-zinc-800 pb-3">
+        <form onSubmit={handleSubmit} className="space-y-4 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 md:p-6 shadow-xs">
+          <div className="flex items-center justify-between border-b border-[var(--ds-border-subtle)] pb-3">
             <span className="font-bold text-xs text-[var(--ds-accent-fg)] uppercase tracking-wider">
               1. Informasi Agenda & Header
             </span>
@@ -700,8 +700,8 @@ export function LembarDisposisiForm({ initialData, onSave, isSubmitting }: Lemba
 
         {/* Form 2 Input Card (Optional 2-Up Mode) */}
         {isTwoUpMode ? (
-          <div className="space-y-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 md:p-6 shadow-xs">
-            <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-zinc-800 pb-3">
+          <div className="space-y-4 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 md:p-6 shadow-xs">
+            <div className="flex items-center justify-between border-b border-[var(--ds-border-subtle)] pb-3">
               <span className="font-bold text-xs text-[var(--ds-accent-fg)] uppercase tracking-wider">
                 Disposisi 2 (Form Kanan 2-Up)
               </span>
@@ -734,7 +734,7 @@ export function LembarDisposisiForm({ initialData, onSave, isSubmitting }: Lemba
             />
           </div>
         ) : (
-          <div className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-slate-200/80 dark:border-zinc-800 rounded-3xl bg-[var(--ds-surface-muted)] text-center shadow-xs">
+          <div className="flex flex-col items-center justify-center p-6 border-2 border-dashed border-[var(--ds-border-subtle)] rounded-2xl bg-[var(--ds-surface-muted)] text-center shadow-xs">
             <Shield className="h-10 w-10 text-[var(--ds-fg-muted)] mb-2" />
             <h4 className="font-bold text-xs text-[var(--ds-fg)]">Pratinjau Cetak Lembar Disposisi 2-Up</h4>
             <p className="text-xs text-[var(--ds-fg-muted)] max-w-xs mt-1 leading-relaxed">

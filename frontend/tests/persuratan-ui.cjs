@@ -27,40 +27,45 @@ function contrastRatio(hex1, hex2) {
   return (lighter + 0.05) / (darker + 0.05);
 }
 
-// 1. Token & WCAG contrast verification in globals.css
+// 1. Token & WCAG contrast verification in globals.css (DESIGN.md Soft Forest Muted Teal)
 const globalsCss = read('app/globals.css');
+const globalsLower = globalsCss.toLowerCase();
 assert(
   globalsCss.includes('[data-module="persuratan"]'),
   'globals.css must declare [data-module="persuratan"] token scope.'
 );
 assert(
-  globalsCss.includes('--ds-accent-solid: #0f766e;') &&
-    globalsCss.includes('--ds-accent-hover: #115e59;') &&
-    globalsCss.includes('--ds-accent-active: #134e4a;') &&
-    globalsCss.includes('--ds-accent-soft: #f0fdfa;') &&
-    globalsCss.includes('--ds-accent-soft-border: #99f6e4;'),
-  'globals.css must define light Teal tokens for Persuratan.'
+  globalsLower.includes('--ds-accent-solid: #326f78;') &&
+    globalsLower.includes('--ds-accent-hover: #285760;') &&
+    globalsLower.includes('--ds-accent-active: #1e464d;') &&
+    globalsLower.includes('--ds-accent-soft: #e4eef0;') &&
+    globalsLower.includes('--ds-accent-soft-border: #bbd4d9;'),
+  'globals.css must define light Soft Forest Muted Teal tokens for Persuratan.'
 );
 assert(
-  globalsCss.includes('--ds-accent-solid: #2dd4bf;') &&
-    globalsCss.includes('--ds-accent-hover: #5eead4;') &&
-    globalsCss.includes('--ds-accent-active: #99f6e4;') &&
-    globalsCss.includes('--ds-accent-soft: #042f2e;') &&
-    globalsCss.includes('--ds-accent-soft-border: #115e59;'),
-  'globals.css must define dark Teal tokens for Persuratan.'
+  globalsLower.includes('--ds-accent-solid: #6eb8c2;') &&
+    globalsLower.includes('--ds-accent-hover: #8bc9d1;') &&
+    globalsLower.includes('--ds-accent-active: #acdbe0;') &&
+    globalsLower.includes('--ds-accent-soft: #13282c;') &&
+    globalsLower.includes('--ds-accent-soft-border: #254f57;'),
+  'globals.css must define dark Soft Forest Muted Teal tokens for Persuratan.'
 );
 
 assert(
-  contrastRatio('#0f766e', '#ffffff') >= 4.5,
-  'Light Teal primary (#0f766e on #ffffff) must pass WCAG AA 4.5:1.'
+  contrastRatio('#326f78', '#ffffff') >= 4.5,
+  'Light Muted Teal primary (#326f78 on #ffffff) must pass WCAG AA 4.5:1.'
 );
 assert(
-  contrastRatio('#5eead4', '#18181b') >= 4.5,
-  'Dark Teal accent text (#5eead4 on #18181b) must pass WCAG AA 4.5:1.'
+  contrastRatio('#1e464d', '#e4eef0') >= 4.5,
+  'Light Muted Teal heading (#1e464d on #e4eef0) must pass WCAG AA 4.5:1.'
 );
 assert(
-  contrastRatio('#2dd4bf', '#0f172a') >= 4.5,
-  'Dark Teal solid button (#2dd4bf with #0f172a text) must pass WCAG AA 4.5:1.'
+  contrastRatio('#7fc4cd', '#161d19') >= 4.5,
+  'Dark Muted Teal accent text (#7fc4cd on #161d19) must pass WCAG AA 4.5:1.'
+);
+assert(
+  contrastRatio('#6eb8c2', '#0f1411') >= 4.5,
+  'Dark Muted Teal solid button (#6eb8c2 with #0f1411 text) must pass WCAG AA 4.5:1.'
 );
 
 // 2. Ponytail CSS reuse (no new CSS file, shared rules in surat-tugas.css and kepegawaian.css)
@@ -80,31 +85,28 @@ assert(
   'kepegawaian.css must share shell and dashboard soft-badge rules with Persuratan.'
 );
 
-// 3. Sidebar & Shell Parity in app/surat/layout.tsx (single Teal Tua accent color matching BMN & Kepegawaian single-module shell standard)
+// 3. Full-Width Operational Shell parity in app/surat/layout.tsx & OperationalModuleShell
 const layoutSource = read('app/surat/layout.tsx');
+const shellSource = read('components/layout/operational-module-shell.tsx');
 assert(
-  layoutSource.includes('data-module="persuratan"') &&
-    layoutSource.includes('psr-shell') &&
-    layoutSource.includes('reducedMotion="user"') &&
-    layoutSource.includes('stiffness: 450, damping: 35') &&
-    layoutSource.includes('shadow-2xs') &&
-    layoutSource.includes('transition-[transform,width,visibility] duration-150 ease-out') &&
-    layoutSource.includes('bg-[var(--ds-accent-soft)]') &&
-    layoutSource.includes('border-[var(--ds-accent-soft-border)]') &&
-    layoutSource.includes('text-[var(--ds-accent-fg)] font-bold') &&
-    layoutSource.includes('w-1.5 h-1.5 rounded-full bg-[var(--ds-accent-solid)]') &&
-    layoutSource.includes('text-[var(--ds-fg-secondary)]') &&
-    !layoutSource.includes('CATEGORY_STYLES') &&
-    layoutSource.includes('event.key === "Escape"') &&
-    layoutSource.includes('menuButton.current?.focus()'),
-  'surat/layout.tsx must use single Teal Tua accent color for sidebar matching BMN and Kepegawaian shell standard.'
+  layoutSource.includes('OperationalModuleShell') &&
+    layoutSource.includes('moduleKey="persuratan"') &&
+    layoutSource.includes('requiredModule="surat"') &&
+    layoutSource.includes('roleScope="surat"') &&
+    layoutSource.includes('shellClassName="psr-shell"') &&
+    layoutSource.includes('surat.manage') &&
+    shellSource.includes('data-shell="operational"') &&
+    shellSource.includes('reducedMotion="user"') &&
+    shellSource.includes('event.key === "Escape"') &&
+    shellSource.includes('menuButton.current?.focus()'),
+  'surat/layout.tsx must reuse OperationalModuleShell with Persuratan scope and accessibility parity.'
 );
-for (const layoutFile of ['app/surat/layout.tsx', 'app/kepegawaian/layout.tsx', 'app/bmn/layout.tsx']) {
+for (const layoutFile of ['app/surat/layout.tsx', 'app/kepegawaian/layout.tsx', 'app/bmn/layout.tsx', 'components/layout/operational-module-shell.tsx']) {
   const src = read(layoutFile);
   assert(!src.includes('<AnimatePresence'), `${layoutFile} must not wrap route children in AnimatePresence (prevents Next.js App Router exit-stuck blank pages).`);
 }
 
-// 4. Hub & Dashboard parity (including canonical Dashboard Kepegawaian header standard across BMN & Persuratan)
+// 4. Hub & Dashboard Direct Page Header parity across Kepegawaian, BMN, and Persuratan
 const hubPageSource = read('app/surat/page.tsx');
 const hubComponentsSource = read('app/surat/_components/SuratHubComponents.tsx');
 const bmnPageSource = read('app/bmn/page.tsx');
@@ -112,18 +114,21 @@ const kepegawaianPageSource = read('app/kepegawaian/page.tsx');
 assert(
   hubPageSource.includes('psr-ui psr-dashboard') &&
     hubPageSource.includes('kpg-support-icon') &&
+    hubPageSource.includes('lg:grid-cols-5') &&
     hubComponentsSource.includes('kpg-support-badge'),
-  'surat/page.tsx and SuratHubComponents.tsx must use .psr-ui.psr-dashboard and soft support icon/badge classes.'
+  'surat/page.tsx and SuratHubComponents.tsx must use .psr-ui.psr-dashboard, soft icon/badge classes, and 5-column non-orphan quick links.'
 );
 assert(
-  kepegawaianPageSource.includes('text-xl md:text-2xl font-bold') &&
+  kepegawaianPageSource.includes('<PageHeader') &&
     kepegawaianPageSource.includes('Dashboard Kepegawaian') &&
-    bmnPageSource.includes('text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight') &&
+    bmnPageSource.includes('<PageHeader') &&
     bmnPageSource.includes('Dashboard BMN') &&
     !bmnPageSource.includes('>Barang Milik Negara</span>') &&
-    hubComponentsSource.includes('text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight') &&
-    hubComponentsSource.includes('Dashboard Persuratan'),
-  'Dashboard BMN and Dashboard Persuratan must follow the canonical Dashboard Kepegawaian header anatomy and sizing.'
+    hubComponentsSource.includes('<PageHeader') &&
+    hubComponentsSource.includes('Dashboard Persuratan') &&
+    hubComponentsSource.includes('showBar: false') &&
+    !hubComponentsSource.includes('value: "100%"'),
+  'Kepegawaian, BMN, and Persuratan dashboards must use Direct PageHeader without non-quantitative progress bars.'
 );
 assert(
   hubComponentsSource.includes('isError') &&

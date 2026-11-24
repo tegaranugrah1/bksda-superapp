@@ -14,7 +14,7 @@ function RedirectContent() {
   }, [router, searchParams]);
 
   return (
-    <div className="min-h-screen flex items-center justify-center p-8 text-center text-xs text-zinc-400">
+    <div className="psr-ui min-h-[40vh] flex items-center justify-center p-8 text-center text-xs text-[var(--ds-fg-muted)]">
       Mengalihkan ke Buat Surat Dinas...
     </div>
   );
@@ -22,7 +22,7 @@ function RedirectContent() {
 
 export default function LaporanRedirectPage() {
   return (
-    <Suspense fallback={<div className="p-8 text-center text-xs text-zinc-400">Memuat...</div>}>
+    <Suspense fallback={<div className="psr-ui p-8 text-center text-xs text-[var(--ds-fg-muted)]">Memuat...</div>}>
       <RedirectContent />
     </Suspense>
   );

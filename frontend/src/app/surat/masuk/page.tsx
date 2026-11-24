@@ -26,6 +26,7 @@ import { Input } from "@/components/ui/input";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { useConfirm } from "@/components/ui/confirm-dialog";
+import { PageHeader } from "@/components/layout/page-header";
 import type { SuratMasuk } from "../_lib/surat-types";
 import { ExportSuratMasukModal } from "./_components/ExportSuratMasukModal";
 import { BatchPrintDisposisiModal } from "./_components/BatchPrintDisposisiModal";
@@ -196,7 +197,7 @@ export default function SuratMasukListPage() {
           <p className="text-sm text-[var(--ds-fg-muted)]">
             Apakah Anda yakin ingin menghapus data surat masuk ini?
           </p>
-          <div className="p-4 rounded-lg bg-[var(--ds-surface-muted)] border border-slate-200/70 dark:border-zinc-800 text-xs font-mono font-semibold text-[var(--ds-fg)] break-all text-center select-all">
+          <div className="p-4 rounded-lg bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] text-xs font-sans tabular-nums font-semibold text-[var(--ds-fg)] break-all text-center select-all">
             {item.no_surat ? `${item.no_surat}` : `Agenda #${item.no_agenda}`}
           </div>
           <p className="text-xs text-[var(--ds-status-danger-fg)] font-medium">
@@ -224,47 +225,34 @@ export default function SuratMasukListPage() {
   };
 
   return (
-    <div className="psr-ui w-full p-4 md:p-6 space-y-6 text-[var(--ds-fg)]">
-      {/* Enterprise Header Card */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <div className="kpg-support-icon w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] text-[var(--ds-accent-fg)] flex items-center justify-center shrink-0">
-              <Inbox className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-                Agenda Surat Masuk
-              </h1>
-              <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-                Penatausahaan surat masuk, pencatatan agenda, dan penerbitan lembar disposisi resmi.
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-stretch sm:self-auto">
+    <div className="psr-ui w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)]">
+      <PageHeader
+        title="Agenda Surat Masuk"
+        description="Penatausahaan surat masuk, pencatatan agenda, dan penerbitan lembar disposisi resmi."
+        actions={
+          <>
             <Button
               type="button"
               variant="outline"
               onClick={() => setIsExportModalOpen(true)}
-              className="kpg-secondary h-9 px-4 text-xs font-semibold rounded-lg gap-2"
+              className="kpg-secondary h-10 px-4 text-xs font-semibold rounded-lg gap-2"
             >
               <FileSpreadsheet className="h-4 w-4 text-[var(--ds-accent-fg)]" />
               Export Excel
             </Button>
 
-            <Button asChild className="h-9 px-4 text-xs font-bold rounded-lg gap-2">
+            <Button asChild className="h-10 px-4 text-xs font-semibold rounded-lg gap-2">
               <Link href="/surat/masuk/create">
                 <Plus className="h-4 w-4" />
                 Input Surat Masuk
               </Link>
             </Button>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       {/* Filter Toolbar */}
-      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
+      <div className="flex flex-col sm:flex-row items-stretch sm:items-center justify-between gap-4 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 shadow-xs">
         <div className="relative flex-1 max-w-md">
           <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-[var(--ds-fg-muted)]" />
           <Input
@@ -305,7 +293,7 @@ export default function SuratMasukListPage() {
       {isError && (
         <div
           role="alert"
-          className="rounded-3xl border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+          className="rounded-2xl border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
         >
           <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ds-status-danger-fg)]">
             <AlertCircle className="h-4 w-4 shrink-0" />
@@ -325,7 +313,7 @@ export default function SuratMasukListPage() {
       )}
 
       {/* Tabel Master (Desktop) & Kartu Tumpuk (Mobile) */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs overflow-hidden">
+      <div className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-xs overflow-hidden">
         {isLoading ? (
           <div className="p-4 space-y-2">
             {[1, 2, 3, 4, 5].map((n) => (
@@ -343,9 +331,14 @@ export default function SuratMasukListPage() {
         ) : (
           <>
             {/* Desktop Table View (Compact for 1366x768) */}
-            <div className="hidden sm:block overflow-x-auto">
+            <div
+              tabIndex={0}
+              role="region"
+              aria-label="Tabel agenda surat masuk"
+              className="hidden sm:block overflow-x-auto"
+            >
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50/70 dark:bg-zinc-800/30 border-b border-slate-200/70 dark:border-zinc-800 text-[var(--ds-fg-muted)] font-bold uppercase tracking-wider text-xs">
+                <thead className="bg-[var(--ds-surface-muted)] border-b border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] font-bold uppercase tracking-wider text-xs">
                   <tr>
                     <th className="py-3 px-3 w-10 text-center">
                       <input
@@ -368,7 +361,7 @@ export default function SuratMasukListPage() {
                     <th className="py-3 px-3 text-right">Aksi</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+                <tbody className="divide-y divide-[var(--ds-border-subtle)]">
                   {suratList.map((item) => {
                     const isSelected = selectedIds.has(String(item.id || item.no_agenda));
                     return (
@@ -544,7 +537,7 @@ export default function SuratMasukListPage() {
 
         {/* Server-Side Pagination Footer */}
         {!isLoading && totalCount > 0 && (
-          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 p-4 border-t border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30 text-xs">
+          <div className="flex flex-col sm:flex-row items-center justify-between gap-2 p-4 border-t border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] text-xs">
             <div className="text-[var(--ds-fg-muted)] font-medium">
               Menampilkan <span className="font-bold text-[var(--ds-fg)] tabular-nums">{startRecord}</span> -{" "}
               <span className="font-bold text-[var(--ds-fg)] tabular-nums">{endRecord}</span> dari{" "}
@@ -554,7 +547,7 @@ export default function SuratMasukListPage() {
             <div className="flex flex-wrap items-center gap-2">
               <div className="flex items-center gap-2">
                 <span className="text-[var(--ds-fg-muted)] text-xs font-semibold">Tampilkan:</span>
-                <div className="flex items-center gap-1 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-1 rounded-lg">
+                <div className="flex items-center gap-1 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] p-1 rounded-lg">
                   {PER_PAGE_OPTIONS.map((opt) => (
                     <button
                       key={opt}

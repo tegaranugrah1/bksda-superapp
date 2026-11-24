@@ -46,6 +46,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   DropdownMenu,
   DropdownMenuTrigger,
@@ -226,13 +227,13 @@ function PartySelectorBlock({
   };
 
   return (
-    <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 p-3 bg-[var(--ds-surface-muted)] space-y-2">
+    <div className="rounded-lg border border-[var(--ds-border-subtle)] p-3 bg-[var(--ds-surface-muted)] space-y-2">
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 text-xs font-bold text-[var(--ds-fg)]">
           <UserRound className="w-3.5 h-3.5 text-[var(--ds-accent-fg)]" />
           {label}
         </div>
-        <div className="flex rounded-lg border border-slate-200/80 dark:border-zinc-800 p-1 bg-[var(--ds-surface)]">
+        <div className="flex rounded-lg border border-[var(--ds-border-subtle)] p-1 bg-[var(--ds-surface)]">
           <button
             type="button"
             onClick={() => handleTypeChange("internal")}
@@ -263,7 +264,7 @@ function PartySelectorBlock({
           <select
             onChange={(e) => handleSelectEmployee(e.target.value)}
             defaultValue=""
-            className="w-full text-xs rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-2 text-[var(--ds-fg)]"
+            className="w-full text-xs rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-2 text-[var(--ds-fg)]"
           >
             <option value="">-- Pilih dari Database Pegawai --</option>
             {employeeOptions?.map((emp: any) => {
@@ -292,7 +293,7 @@ function PartySelectorBlock({
             value={party?.nip || ""}
             onChange={(e) => onChange({ ...(party || {} as PersonItem), nip: e.target.value })}
             placeholder={currentPartyType === "external" ? "NIK (16 digit)" : "NIP (18 digit)"}
-            className="h-8 text-xs bg-[var(--ds-surface)] font-mono rounded-lg"
+            className="h-8 text-xs bg-[var(--ds-surface)] font-sans tabular-nums rounded-lg"
           />
           <Input
             value={party?.jabatan || ""}
@@ -1268,15 +1269,15 @@ function GenerateSuratDinasContent() {
     return (
       <div
         className={cn(
-          "rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-0 shadow-xs",
-          !isMainScope && "lg:sticky lg:top-4 lg:max-h-[calc(100vh-2rem)] lg:overflow-y-auto"
+          "rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-0 shadow-xs",
+          !isMainScope && "lg:sticky lg:top-[80px] lg:max-h-[calc(100dvh-96px)] lg:overflow-y-auto"
         )}
       >
         {/* Sticky Top Toolbar */}
         <div
           className={cn(
-            "sticky z-20 bg-[var(--ds-surface)]/95 backdrop-blur-md p-4 rounded-t-3xl border-b border-slate-200/70 dark:border-zinc-800 flex flex-col gap-2",
-            isMainScope ? "top-2" : "top-2 lg:top-0"
+            "sticky z-20 bg-[var(--ds-surface)] p-4 rounded-t-2xl border-b border-[var(--ds-border-subtle)] flex flex-col gap-2",
+            isMainScope ? "top-[72px]" : "top-[72px] lg:top-0"
           )}
         >
           <div className="flex items-center justify-between gap-2">
@@ -1425,7 +1426,7 @@ function GenerateSuratDinasContent() {
               onChange={(e) => setSmartPasteText(e.target.value)}
               rows={6}
               placeholder="Tempel teks di sini..."
-              className="text-xs font-mono bg-[var(--ds-surface)] leading-relaxed rounded-lg"
+              className="text-xs font-sans tabular-nums bg-[var(--ds-surface)] leading-relaxed rounded-lg"
             />
             <div className="flex items-center justify-between pt-1">
               {isMainScope ? (
@@ -1528,7 +1529,7 @@ function GenerateSuratDinasContent() {
                     ? "border-blue-200 dark:border-blue-900/50 bg-blue-50/30 dark:bg-blue-950/20"
                     : lvl === 4
                     ? "border-zinc-300 dark:border-zinc-700 bg-zinc-100/50 dark:bg-zinc-800/40"
-                    : "border-slate-200/80 dark:border-zinc-800 bg-zinc-50/50 dark:bg-zinc-950/50"
+                    : "border-[var(--ds-border-subtle)] bg-zinc-50/50 dark:bg-zinc-950/50"
                 }`}
               >
                 <div className="flex items-center justify-between flex-wrap gap-1">
@@ -1592,7 +1593,7 @@ function GenerateSuratDinasContent() {
                       type="button"
                       onClick={() => handleMoveParagraph(idx, -1, scope)}
                       disabled={idx === 0}
-                      className="p-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] disabled:opacity-30 disabled:pointer-events-none transition-colors"
+                      className="p-1 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] disabled:opacity-30 disabled:pointer-events-none transition-colors"
                       title="Geser ke atas"
                       aria-label={`Geser butir ${idx + 1} ke atas`}
                     >
@@ -1602,7 +1603,7 @@ function GenerateSuratDinasContent() {
                       type="button"
                       onClick={() => handleMoveParagraph(idx, 1, scope)}
                       disabled={idx === pList.length - 1}
-                      className="p-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] disabled:opacity-30 disabled:pointer-events-none transition-colors mr-1"
+                      className="p-1 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] disabled:opacity-30 disabled:pointer-events-none transition-colors mr-1"
                       title="Geser ke bawah"
                       aria-label={`Geser butir ${idx + 1} ke bawah`}
                     >
@@ -1625,7 +1626,7 @@ function GenerateSuratDinasContent() {
                         <DropdownMenuContent
                           data-module="persuratan"
                           align="end"
-                          className="psr-ui w-56 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-lg rounded-2xl p-1 z-50 text-xs"
+                          className="psr-ui w-56 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] shadow-lg rounded-2xl p-1 z-50 text-xs"
                         >
                           <DropdownMenuItem
                             onClick={() =>
@@ -1673,48 +1674,48 @@ function GenerateSuratDinasContent() {
                           >
                             <span>= + Poin Setara</span>
                           </DropdownMenuItem>
-                          <div className="my-1 border-t border-slate-200/70 dark:border-zinc-800" />
+                          <div className="my-1 border-t border-[var(--ds-border-subtle)]" />
                           <DropdownMenuItem
                             onClick={() => handleInsertPoint("romanUpper", idx + 1, scope)}
                             className="flex items-center gap-2 px-3 py-1 cursor-pointer rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] text-xs"
                           >
-                            <span className="font-mono font-bold text-blue-700 dark:text-blue-300 w-4">I.</span> Bab (Romawi Besar)
+                            <span className="font-sans tabular-nums font-bold text-blue-700 dark:text-blue-300 w-4">I.</span> Bab (Romawi Besar)
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => handleInsertPoint("letterUpper", idx + 1, scope)}
                             className="flex items-center gap-2 px-3 py-1 cursor-pointer rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] text-xs"
                           >
-                            <span className="font-mono font-bold text-teal-700 dark:text-teal-300 w-4">A.</span> Sub-Bab (Huruf Kapital)
+                            <span className="font-sans tabular-nums font-bold text-teal-700 dark:text-teal-300 w-4">A.</span> Sub-Bab (Huruf Kapital)
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => handleInsertPoint("num", idx + 1, scope)}
                             className="flex items-center gap-2 px-3 py-1 cursor-pointer rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] text-xs"
                           >
-                            <span className="font-mono font-bold text-[var(--ds-accent-fg)] w-4">1.</span> Poin Utama
+                            <span className="font-sans tabular-nums font-bold text-[var(--ds-accent-fg)] w-4">1.</span> Poin Utama
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => handleInsertPoint("letter", idx + 1, scope)}
                             className="flex items-center gap-2 px-3 py-1 cursor-pointer rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] text-xs"
                           >
-                            <span className="font-mono font-bold text-amber-600 dark:text-amber-400 w-4">a.</span> Sub-Poin Huruf
+                            <span className="font-sans tabular-nums font-bold text-amber-600 dark:text-amber-400 w-4">a.</span> Sub-Poin Huruf
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => handleInsertPoint("roman", idx + 1, scope)}
                             className="flex items-center gap-2 px-3 py-1 cursor-pointer rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] text-xs"
                           >
-                            <span className="font-mono font-bold text-amber-600 dark:text-amber-400 w-4">i.</span> Butir Romawi
+                            <span className="font-sans tabular-nums font-bold text-amber-600 dark:text-amber-400 w-4">i.</span> Butir Romawi
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => handleInsertPoint("bracket", idx + 1, scope)}
                             className="flex items-center gap-2 px-3 py-1 cursor-pointer rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] text-xs"
                           >
-                            <span className="font-mono font-bold text-blue-600 dark:text-blue-400 w-4">1)</span> Butir Kurung
+                            <span className="font-sans tabular-nums font-bold text-blue-600 dark:text-blue-400 w-4">1)</span> Butir Kurung
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => handleInsertPoint("plain", idx + 1, scope)}
                             className="flex items-center gap-2 px-3 py-1 cursor-pointer rounded-lg hover:bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] text-xs"
                           >
-                            <span className="font-mono w-4">¶</span> Paragraf Biasa
+                            <span className="font-sans tabular-nums w-4">¶</span> Paragraf Biasa
                           </DropdownMenuItem>
                           <DropdownMenuItem
                             onClick={() => handleInsertPoint("rincian", idx + 1, scope)}
@@ -1748,7 +1749,7 @@ function GenerateSuratDinasContent() {
                                 "text-xs px-2 py-1 rounded-lg border transition-colors",
                                 active
                                   ? ctrl.activeClass
-                                  : cn("text-zinc-600 dark:text-zinc-400 border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] hover:text-[var(--ds-fg)]", ctrl.hoverClass)
+                                  : cn("text-zinc-600 dark:text-zinc-400 border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:text-[var(--ds-fg)]", ctrl.hoverClass)
                               )}
                               title={ctrl.title}
                             >
@@ -1879,127 +1880,97 @@ function GenerateSuratDinasContent() {
     );
   };
 
+  const headerStatusText = editingSuratKeluarId
+    ? `Mode Edit #${editingSuratKeluarId} (${editingSuratKeluarStatus === "draft" ? "Draft" : "Terdaftar"})`
+    : `Permen Kehutanan 1/2025 (Hal. ${activeTabMeta.hal})`;
+
   return (
-    <div className="psr-ui w-full p-4 md:p-6 space-y-6 text-[var(--ds-fg)]">
-      {/* Enterprise Header Card */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
-        <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-          <div className="flex items-center gap-3">
-            <Link href="/surat/keluar">
+    <div className="psr-ui w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)]">
+      <PageHeader
+        className="lg:flex-wrap [&>div:first-child]:min-w-[280px]"
+        title={editingSuratKeluarId ? `Edit ${activeTabMeta.name}` : `Buat ${activeTabMeta.name}`}
+        description={`Generator naskah dinas resmi BKSDA Kalimantan Timur dengan pratinjau A4 presisi cetak — ${headerStatusText}.`}
+        actions={
+          <>
+            <Button
+              asChild
+              variant="outline"
+              size="sm"
+              className="kpg-secondary h-10 px-3 rounded-lg text-xs font-semibold gap-1.5"
+              title="Kembali ke Agenda Surat Keluar"
+            >
+              <Link href="/surat/keluar" aria-label="Kembali ke Agenda Surat Keluar">
+                <ArrowLeft className="h-4 w-4" />
+                Kembali
+              </Link>
+            </Button>
+            {editingSuratKeluarId && (
               <Button
                 variant="outline"
                 size="sm"
-                aria-label="Kembali ke Agenda Surat Keluar"
-                className="kpg-secondary h-10 w-10 p-0 rounded-lg shrink-0"
-                title="Kembali ke Agenda Surat Keluar"
+                onClick={handleCreateNew}
+                className="kpg-secondary h-10 px-3 rounded-lg text-xs font-semibold gap-2"
+                title="Keluar dari mode edit dan buat dokumen baru"
               >
-                <ArrowLeft className="h-5 w-5" />
+                <Plus className="w-3.5 h-3.5" />
+                Buat Baru
               </Button>
-            </Link>
-            <div className="kpg-support-icon w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
-              <activeTabMeta.icon className="w-5 h-5" />
-            </div>
-            <div>
-              <div className="flex items-center gap-2 flex-wrap">
-                <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-                  {editingSuratKeluarId ? `Edit ${activeTabMeta.name}` : `Buat ${activeTabMeta.name}`}
-                </h1>
-                {editingSuratKeluarId ? (
-                  <div className="flex items-center gap-2">
-                    <Badge variant="outline" className="text-xs uppercase font-semibold text-[var(--ds-accent-fg)] border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] rounded-lg">
-                      Mode Edit: #{editingSuratKeluarId}
-                    </Badge>
-                    {editingSuratKeluarStatus === "draft" ? (
-                      <Badge variant="outline" className="text-xs uppercase font-semibold text-[var(--ds-status-warning-fg)] border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] rounded-lg">
-                        Draft
-                      </Badge>
-                    ) : (
-                      <Badge variant="outline" className="text-xs uppercase font-semibold text-[var(--ds-status-success-fg)] border-[var(--ds-status-success-border)] bg-[var(--ds-status-success-bg)] rounded-lg">
-                        Terdaftar
-                      </Badge>
-                    )}
-                  </div>
-                ) : (
-                  <Badge variant="outline" className="text-xs uppercase font-semibold text-[var(--ds-accent-fg)] border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] rounded-lg">
-                    Permen Kehutanan 1/2025 (Hal. {activeTabMeta.hal})
-                  </Badge>
-                )}
-              </div>
-              <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-                Generator naskah dinas resmi BKSDA Kalimantan Timur dengan pratinjau A4 presisi cetak.
-              </p>
-            </div>
-          </div>
-
-          {/* Action Buttons */}
-          <div className="flex flex-wrap items-center gap-2">
-          {editingSuratKeluarId && (
+            )}
             <Button
               variant="outline"
               size="sm"
-              onClick={handleCreateNew}
-              className="kpg-secondary rounded-lg text-xs gap-2"
-              title="Keluar dari mode edit dan buat dokumen baru"
+              onClick={handleResetTemplate}
+              className="kpg-secondary h-10 px-3 rounded-lg text-xs font-semibold gap-2"
+              title="Reset ke template standar naskah ini"
             >
-              <Plus className="w-3.5 h-3.5" />
-              Buat Baru
+              <RotateCcw className="w-3.5 h-3.5" />
+              Template Baku
             </Button>
-          )}
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleResetTemplate}
-            className="kpg-secondary rounded-lg text-xs gap-2"
-            title="Reset ke template standar naskah ini"
-          >
-            <RotateCcw className="w-3.5 h-3.5" />
-            Template Baku
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={handleBlankForm}
-            className="kpg-secondary rounded-lg text-xs gap-2"
-            title="Kosongkan form"
-          >
-            <Eraser className="w-3.5 h-3.5" />
-            Kosongkan
-          </Button>
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => handleSaveSuratKeluar("draft")}
-            disabled={isRegistering}
-            className="rounded-lg text-xs gap-2 bg-[var(--ds-surface-raised)] dark:bg-amber-950/30 border-amber-300 dark:border-amber-700/70 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/50 shadow-xs"
-            title="Simpan sebagai draf di Daftar Surat Keluar"
-          >
-            <Bookmark className="w-3.5 h-3.5" />
-            {editingSuratKeluarId && editingSuratKeluarStatus === "draft" ? "Update Draf" : "Simpan Draf"}
-          </Button>
-          <Button
-            size="sm"
-            onClick={() => handleSaveSuratKeluar("terdaftar")}
-            disabled={isRegistering}
-            className="rounded-lg text-xs gap-2 font-semibold text-[var(--ds-accent-on-solid)] bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)]"
-            title="Daftarkan resmi ke Daftar Surat Keluar"
-          >
-            <Send className="w-3.5 h-3.5" />
-            {isRegistering ? "Menyimpan..." : editingSuratKeluarId ? "Update Naskah" : "Daftarkan Resmi"}
-          </Button>
-          <SuratDinasDownloadDropdown isExporting={isExporting} onPdf={handleExportPdf} onWord={handleExportWord} />
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={handleBlankForm}
+              className="kpg-secondary h-10 px-3 rounded-lg text-xs font-semibold gap-2"
+              title="Kosongkan form"
+            >
+              <Eraser className="w-3.5 h-3.5" />
+              Kosongkan
+            </Button>
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => handleSaveSuratKeluar("draft")}
+              disabled={isRegistering}
+              className="h-10 px-3 rounded-lg text-xs font-semibold gap-2 bg-[var(--ds-surface-raised)] dark:bg-amber-950/30 border-amber-300 dark:border-amber-700/70 text-amber-700 dark:text-amber-300 hover:bg-amber-50 dark:hover:bg-amber-950/50 shadow-xs"
+              title="Simpan sebagai draf di Daftar Surat Keluar"
+            >
+              <Bookmark className="w-3.5 h-3.5" />
+              {editingSuratKeluarId && editingSuratKeluarStatus === "draft" ? "Update Draf" : "Simpan Draf"}
+            </Button>
+            <Button
+              size="sm"
+              onClick={() => handleSaveSuratKeluar("terdaftar")}
+              disabled={isRegistering}
+              className="h-10 px-3.5 rounded-lg text-xs gap-2 font-semibold text-[var(--ds-accent-on-solid)] bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)]"
+              title="Daftarkan resmi ke Daftar Surat Keluar"
+            >
+              <Send className="w-3.5 h-3.5" />
+              {isRegistering ? "Menyimpan..." : editingSuratKeluarId ? "Update Naskah" : "Daftarkan Resmi"}
+            </Button>
+            <SuratDinasDownloadDropdown isExporting={isExporting} onPdf={handleExportPdf} onWord={handleExportWord} />
 
-          <Button
-            size="sm"
-            variant="outline"
-            onClick={handlePrintSuratDinas}
-            className="kpg-secondary rounded-lg text-xs gap-2"
-          >
-            <Printer className="w-3.5 h-3.5" />
-            Cetak Dokumen
-          </Button>
-        </div>
-      </div>
-      </div>
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={handlePrintSuratDinas}
+              className="kpg-secondary h-10 px-3 rounded-lg text-xs font-semibold gap-2"
+            >
+              <Printer className="w-3.5 h-3.5" />
+              Cetak Dokumen
+            </Button>
+          </>
+        }
+      />
 
       {/* Template Selector Bar */}
       <div className="flex flex-wrap items-center justify-between gap-3">
@@ -2007,7 +1978,7 @@ function GenerateSuratDinasContent() {
           <button
             type="button"
             onClick={() => setIsPickerModalOpen(true)}
-            className="group flex items-center gap-2 px-4 py-2 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs hover:border-[var(--ds-accent-soft-border)] hover:bg-[var(--ds-surface-muted)] transition-all text-xs cursor-pointer"
+            className="group flex items-center gap-2 px-4 py-2 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-xs hover:border-[var(--ds-accent-soft-border)] hover:bg-[var(--ds-surface-muted)] transition-all text-xs cursor-pointer"
           >
             <div className="w-6 h-6 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] flex items-center justify-center">
               <activeTabMeta.icon className="w-3.5 h-3.5" />
@@ -2016,11 +1987,11 @@ function GenerateSuratDinasContent() {
               <span className="font-bold text-[var(--ds-fg)]">
                 {activeTabMeta.name}
               </span>
-              <span className="text-xs font-mono text-[var(--ds-fg-muted)] bg-[var(--ds-surface-muted)] px-2 py-1 rounded-lg">
+              <span className="text-xs font-sans tabular-nums text-[var(--ds-fg-muted)] bg-[var(--ds-surface-muted)] px-2 py-1 rounded-lg">
                 Hal. {activeTabMeta.hal}
               </span>
             </div>
-            <span className="text-xs font-semibold text-[var(--ds-accent-fg)] flex items-center gap-1 pl-2 border-l border-slate-200/70 dark:border-zinc-800">
+            <span className="text-xs font-semibold text-[var(--ds-accent-fg)] flex items-center gap-1 pl-2 border-l border-[var(--ds-border-subtle)]">
               Ganti Format (20 Naskah)
               <ChevronDown className="w-3.5 h-3.5 group-hover:translate-y-0.5 transition-transform" />
             </span>
@@ -2041,7 +2012,7 @@ function GenerateSuratDinasContent() {
           <div
             role="tablist"
             aria-label="Bagian Naskah Dinas"
-            className="flex items-center gap-1 p-1 rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs"
+            className="flex items-center gap-1 p-1 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-xs"
           >
             <button
               type="button"
@@ -2083,7 +2054,7 @@ function GenerateSuratDinasContent() {
           {editorTab === "main" ? (
             <>
           {/* Card 1: Metadata Surat */}
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 space-y-4 shadow-xs">
+          <div className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 space-y-4 shadow-xs">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)] flex items-center gap-2">
               <Calendar className="w-3.5 h-3.5 text-[var(--ds-accent-fg)]" />
               1. Identitas &amp; Meta Dokumen
@@ -2094,13 +2065,13 @@ function GenerateSuratDinasContent() {
               <div className="space-y-2">
                 <div className="flex items-center justify-between gap-2">
                   <label className="font-semibold text-[var(--ds-fg)]">Nomor Naskah</label>
-                  <span className="font-mono text-xs font-medium text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] px-2 py-1 rounded-lg whitespace-pre">
+                  <span className="font-sans tabular-nums text-xs font-medium text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] px-2 py-1 rounded-lg whitespace-pre">
                     {data.nomor}
                   </span>
                 </div>
 
                 {/* Toggle Switcher: Pola Nomor Baku vs Nomor Naskah (${nomor_naskah}) */}
-                <div className="flex items-center p-1 bg-slate-100/80 dark:bg-zinc-950/60 rounded-lg border border-slate-200/80 dark:border-zinc-800 text-xs">
+                <div className="flex items-center p-1 bg-slate-100/80 dark:bg-zinc-950/60 rounded-lg border border-[var(--ds-border-subtle)] text-xs">
                   <button
                     type="button"
                     aria-pressed={!isAutoNomorNaskah}
@@ -2112,7 +2083,7 @@ function GenerateSuratDinasContent() {
                     className={cn(
                       "flex-1 py-2 px-3 rounded-lg transition-all text-center cursor-pointer font-medium text-xs",
                       !isAutoNomorNaskah
-                        ? "bg-[var(--ds-surface-raised)] text-[var(--ds-accent-fg)] font-semibold border border-slate-200/80 dark:border-zinc-800 shadow-xs"
+                        ? "bg-[var(--ds-surface-raised)] text-[var(--ds-accent-fg)] font-semibold border border-[var(--ds-border-subtle)] shadow-xs"
                         : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] border border-transparent"
                     )}
                   >
@@ -2125,7 +2096,7 @@ function GenerateSuratDinasContent() {
                     className={cn(
                       "flex-1 py-2 px-3 rounded-lg transition-all text-center cursor-pointer font-medium text-xs",
                       isAutoNomorNaskah
-                        ? "bg-[var(--ds-surface-raised)] text-[var(--ds-accent-fg)] font-semibold border border-slate-200/80 dark:border-zinc-800 shadow-xs"
+                        ? "bg-[var(--ds-surface-raised)] text-[var(--ds-accent-fg)] font-semibold border border-[var(--ds-border-subtle)] shadow-xs"
                         : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] border border-transparent"
                     )}
                   >
@@ -2135,8 +2106,8 @@ function GenerateSuratDinasContent() {
 
                 {isAutoNomorNaskah ? (
                   <div className="space-y-2">
-                    <div className="flex items-center gap-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 h-9 transition-[border-color,box-shadow] focus-within:border-[var(--ds-accent-fg)] focus-within:ring-[3px] focus-within:ring-[var(--ds-accent-fg)]/15">
-                      <span className="text-[var(--ds-fg-muted)] font-medium text-xs shrink-0 font-mono">
+                    <div className="flex items-center gap-2 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] px-3 h-9 transition-[border-color,box-shadow] focus-within:border-[var(--ds-accent-fg)] focus-within:ring-[3px] focus-within:ring-[var(--ds-accent-fg)]/15">
+                      <span className="text-[var(--ds-fg-muted)] font-medium text-xs shrink-0 font-sans tabular-nums">
                         Nomor :
                       </span>
                       <input
@@ -2145,12 +2116,12 @@ function GenerateSuratDinasContent() {
                         placeholder="${nomor_naskah}"
                         value={data.nomor}
                         onChange={(e) => updateField("nomor", e.target.value)}
-                        className="w-full min-w-0 bg-transparent font-mono text-xs font-medium text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] outline-none focus:outline-none"
+                        className="w-full min-w-0 bg-transparent font-sans tabular-nums text-xs font-medium text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] outline-none focus:outline-none"
                       />
                     </div>
                   </div>
                 ) : (
-                  <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/40 p-3 space-y-2">
+                  <div className="rounded-lg border border-[var(--ds-border-subtle)] bg-slate-50/70 dark:bg-zinc-950/40 p-3 space-y-2">
                     <div className="grid grid-cols-12 gap-2 items-end">
                       <div className="col-span-4">
                         <div className="flex items-center justify-between mb-1">
@@ -2158,7 +2129,7 @@ function GenerateSuratDinasContent() {
                           <button
                             type="button"
                             onClick={() => handleUpdateNomorUrut(getDefaultNomorPrefix(activeTemplate))}
-                            className="text-xs px-1 py-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 hover:bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] font-mono"
+                            className="text-xs px-1 py-1 rounded-lg border border-[var(--ds-border-subtle)] hover:bg-[var(--ds-surface)] text-[var(--ds-fg-muted)] font-sans tabular-nums"
                             title="Format baku"
                           >
                             {getDefaultNomorPrefix(activeTemplate)}
@@ -2168,12 +2139,12 @@ function GenerateSuratDinasContent() {
                           value={nomorSegments.nomorUrut}
                           onChange={(e) => handleUpdateNomorUrut(e.target.value)}
                           placeholder="Contoh: S.888 atau ND.102"
-                          className="h-8 text-xs font-mono font-medium text-left bg-[var(--ds-surface)] border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] px-2 rounded-lg"
+                          className="h-8 text-xs font-sans tabular-nums font-medium text-left bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)] px-2 rounded-lg"
                         />
                       </div>
 
                       <div className="col-span-3 text-center pb-2">
-                        <span className="text-xs font-mono font-normal text-[var(--ds-fg-muted)] select-none">
+                        <span className="text-xs font-sans tabular-nums font-normal text-[var(--ds-fg-muted)] select-none">
                           /K.18/TU/
                         </span>
                       </div>
@@ -2184,20 +2155,20 @@ function GenerateSuratDinasContent() {
                           value={nomorSegments.kodeKlasifikasi}
                           onChange={(e) => handleUpdateKlasifikasi(e.target.value)}
                           placeholder="KSA.01.05"
-                          className="h-8 text-xs font-mono font-medium bg-[var(--ds-surface)] border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] px-2 rounded-lg"
+                          className="h-8 text-xs font-sans tabular-nums font-medium bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)] px-2 rounded-lg"
                         />
                       </div>
 
                       <div className="col-span-2 text-center pb-2">
-                        <span className="text-xs font-mono font-normal text-[var(--ds-fg-muted)] select-none">
+                        <span className="text-xs font-sans tabular-nums font-normal text-[var(--ds-fg-muted)] select-none">
                           /B/{currentMonthSuffix}
                         </span>
                       </div>
                     </div>
 
-                    <div className="flex items-center justify-between text-xs text-[var(--ds-fg-muted)] pt-2 border-t border-slate-200/70 dark:border-zinc-800">
+                    <div className="flex items-center justify-between text-xs text-[var(--ds-fg-muted)] pt-2 border-t border-[var(--ds-border-subtle)]">
                       <span className="text-xs">
-                        Pola: <span className="font-medium text-[var(--ds-fg-secondary)] font-mono">/K.18/TU/</span> ... <span className="font-medium text-[var(--ds-fg-secondary)] font-mono">/B/{currentMonthSuffix}</span>
+                        Pola: <span className="font-medium text-[var(--ds-fg-secondary)] font-sans tabular-nums">/K.18/TU/</span> ... <span className="font-medium text-[var(--ds-fg-secondary)] font-sans tabular-nums">/B/{currentMonthSuffix}</span>
                       </span>
                       <button
                         type="button"
@@ -2214,7 +2185,7 @@ function GenerateSuratDinasContent() {
                           value={data.nomor}
                           onChange={(e) => updateField("nomor", e.target.value)}
                           placeholder="Ketik nomor surat lengkap..."
-                          className="h-8 text-xs font-mono bg-[var(--ds-surface)] border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg)] rounded-lg"
+                          className="h-8 text-xs font-sans tabular-nums bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)] rounded-lg"
                         />
                       </div>
                     )}
@@ -2230,7 +2201,7 @@ function GenerateSuratDinasContent() {
                     <select
                       value={data.sifat || "Biasa"}
                       onChange={(e) => updateField("sifat", e.target.value)}
-                      className="w-full mt-1 text-xs rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-2 text-[var(--ds-fg)]"
+                      className="w-full mt-1 text-xs rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-2 text-[var(--ds-fg)]"
                     >
                       <option value="Biasa">Biasa</option>
                       <option value="Penting">Penting</option>
@@ -2322,7 +2293,7 @@ function GenerateSuratDinasContent() {
           {/* Card 2: Field Spesifik Template */}
           <div
             ref={(el) => { sectionContainerRefs.current.yth = el; }}
-            className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 space-y-3 shadow-xs"
+            className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 space-y-3 shadow-xs"
           >
             <div className="flex items-center justify-between gap-2">
               <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)] flex items-center gap-2">
@@ -2341,7 +2312,7 @@ function GenerateSuratDinasContent() {
               {(activeTemplate === "nota_dinas" || activeTemplate === "memorandum") && (
                 <>
                   <div className="space-y-2">
-                    <div className="flex items-center justify-between border-b border-slate-200/70 dark:border-zinc-800 pb-2">
+                    <div className="flex items-center justify-between border-b border-[var(--ds-border-subtle)] pb-2">
                       <label className="font-semibold text-[var(--ds-fg-secondary)] flex items-center gap-2">
                         <Users className="w-3.5 h-3.5 text-[var(--ds-accent-fg)]" />
                         Yth. (Penerima)
@@ -2464,7 +2435,7 @@ function GenerateSuratDinasContent() {
                       </Button>
                     </div>
                     {(data.tabelPengantar || []).map((row, rIdx) => (
-                      <div key={rIdx} className="p-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 space-y-2 bg-zinc-50/50 dark:bg-zinc-950/40">
+                      <div key={rIdx} className="p-2 rounded-lg border border-[var(--ds-border-subtle)] space-y-2 bg-zinc-50/50 dark:bg-zinc-950/40">
                         <div className="flex items-center justify-between">
                           <span className="font-bold text-xs">Berkas #{rIdx + 1}</span>
                           <button
@@ -2704,7 +2675,7 @@ function GenerateSuratDinasContent() {
                     <label className="font-semibold text-[var(--ds-fg-secondary)] block">
                       Satuan Hitung Hari Cuti
                     </label>
-                    <div className="flex items-center gap-1 p-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-slate-100/80 dark:bg-zinc-950/60">
+                    <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--ds-border-subtle)] bg-slate-100/80 dark:bg-zinc-950/60">
                       {([
                         { id: "hari_kerja", label: "Hari Kerja" },
                         { id: "hari_kalender", label: "Hari Kalender" },
@@ -2725,7 +2696,7 @@ function GenerateSuratDinasContent() {
                             className={cn(
                               "flex-1 py-2 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer",
                               active
-                                ? "bg-[var(--ds-surface-raised)] text-[var(--ds-accent-fg)] font-semibold border border-slate-200/80 dark:border-zinc-800 shadow-xs"
+                                ? "bg-[var(--ds-surface-raised)] text-[var(--ds-accent-fg)] font-semibold border border-[var(--ds-border-subtle)] shadow-xs"
                                 : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] border border-transparent"
                             )}
                           >
@@ -2771,7 +2742,7 @@ function GenerateSuratDinasContent() {
             renderParagrafBlocksCard("main", `3. Batang Tubuh / Isi (${(data.paragraf || []).length} Butir)`)}
 
           {/* Card 4: Penandatangan */}
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 space-y-3 shadow-xs">
+          <div className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 space-y-3 shadow-xs">
             <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)] flex items-center gap-2">
               <UserCheck className="w-3.5 h-3.5 text-[var(--ds-accent-fg)]" />
               {activeTemplate === "berita_acara"
@@ -2809,12 +2780,12 @@ function GenerateSuratDinasContent() {
             {activeTemplate === "berita_acara" && (
               <div className="space-y-3">
                 {/* Toggle Jumlah Tanda Tangan: 2 TTD vs 3 TTD */}
-                <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 p-3 bg-[var(--ds-surface-muted)]">
+                <div className="rounded-lg border border-[var(--ds-border-subtle)] p-3 bg-[var(--ds-surface-muted)]">
                   <div className="flex items-center justify-between gap-2">
                     <span className="font-bold text-xs text-[var(--ds-fg)]">
                       Format Penandatangan
                     </span>
-                    <div className="flex rounded-lg border border-slate-200/80 dark:border-zinc-800 p-1 bg-[var(--ds-surface)]">
+                    <div className="flex rounded-lg border border-[var(--ds-border-subtle)] p-1 bg-[var(--ds-surface)]">
                       <button
                         type="button"
                         onClick={() => updateField("signerCount", 2)}
@@ -2891,7 +2862,7 @@ function GenerateSuratDinasContent() {
             {activeTemplate === "surat_pengantar" && (
               <div className="space-y-3">
                 {/* Pengirim (TTD Kanan) */}
-                <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 p-3 bg-[var(--ds-surface-muted)] space-y-2">
+                <div className="rounded-lg border border-[var(--ds-border-subtle)] p-3 bg-[var(--ds-surface-muted)] space-y-2">
                   <div className="flex items-center gap-2 text-xs font-bold text-[var(--ds-fg)]">
                     <UserRound className="w-3.5 h-3.5 text-[var(--ds-accent-fg)]" />
                     Pengirim Naskah (TTD Kanan)
@@ -2900,7 +2871,7 @@ function GenerateSuratDinasContent() {
                     <select
                       onChange={(e) => handleSelectEmployee(e.target.value)}
                       defaultValue=""
-                      className="w-full text-xs rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-2 text-[var(--ds-fg)]"
+                      className="w-full text-xs rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-2 text-[var(--ds-fg)]"
                     >
                       <option value="">-- Pilih dari Database Pegawai --</option>
                       {employeeOptions?.map((emp: any) => {
@@ -2927,7 +2898,7 @@ function GenerateSuratDinasContent() {
                         value={data.nipPenandatangan}
                         onChange={(e) => updateField("nipPenandatangan", e.target.value)}
                         placeholder="NIP Pengirim"
-                        className="h-8 text-xs bg-[var(--ds-surface)] font-mono rounded-lg"
+                        className="h-8 text-xs bg-[var(--ds-surface)] font-sans tabular-nums rounded-lg"
                       />
                       <Input
                         value={data.jabatanPenandatangan}
@@ -2959,7 +2930,7 @@ function GenerateSuratDinasContent() {
                     <label className="font-semibold text-[var(--ds-fg-secondary)]">Pilih dari Database Pegawai</label>
                     <select
                       onChange={(e) => handleSelectEmployee(e.target.value)}
-                      className="w-full mt-1 text-xs rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-2 text-[var(--ds-fg)]"
+                      className="w-full mt-1 text-xs rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-2 text-[var(--ds-fg)]"
                     >
                       <option value="">-- Pilih Pejabat / Pegawai --</option>
                       {employeeOptions?.map((emp: any) => {
@@ -3007,7 +2978,7 @@ function GenerateSuratDinasContent() {
                         value={data.nipPenandatangan}
                         onChange={(e) => updateField("nipPenandatangan", e.target.value)}
                         placeholder="19740514 199903 1 001"
-                        className="mt-1 text-xs font-mono rounded-lg"
+                        className="mt-1 text-xs font-sans tabular-nums rounded-lg"
                       />
                     </div>
                   </div>
@@ -3027,7 +2998,7 @@ function GenerateSuratDinasContent() {
           ) && (
             <div
               ref={(el) => { sectionContainerRefs.current.tembusan = el; }}
-              className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 space-y-3 shadow-xs"
+              className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 space-y-3 shadow-xs"
             >
               <div className="flex items-center justify-between gap-2">
                 <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)] flex items-center gap-2">
@@ -3077,7 +3048,7 @@ function GenerateSuratDinasContent() {
           )}
 
           {/* Integrasi Info */}
-          <div className="rounded-3xl border border-dashed border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] p-4 text-xs text-[var(--ds-fg-muted)] flex items-center justify-between">
+          <div className="rounded-2xl border border-dashed border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] p-4 text-xs text-[var(--ds-fg-muted)] flex items-center justify-between">
             <div className="flex items-center gap-2">
               <CheckCircle2 className="w-4 h-4 text-[var(--ds-accent-fg)] shrink-0" />
               <span>Otomatis terhubung dengan <strong>Daftar Surat Keluar</strong> BKSDA Kaltim.</span>
@@ -3091,7 +3062,7 @@ function GenerateSuratDinasContent() {
           </div>
             </>
           ) : !hasLampiran ? (
-                <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 space-y-4 shadow-xs">
+                <div className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 space-y-4 shadow-xs">
                   <div className="flex items-start gap-3">
                     <div className="kpg-support-icon w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
                       <Paperclip className="w-5 h-5" />
@@ -3106,14 +3077,14 @@ function GenerateSuratDinasContent() {
                     </div>
                   </div>
 
-                  <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] p-3 space-y-1 text-xs">
+                  <div className="rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] p-3 space-y-1 text-xs">
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[var(--ds-fg-muted)]">Default Judul Header:</span>
                       <span className="font-semibold text-[var(--ds-fg)]">{defaultLampiranTitle}</span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[var(--ds-fg-muted)]">Nomor Naskah:</span>
-                      <span className="font-mono text-[var(--ds-fg)]">{data.nomor || "-"}</span>
+                      <span className="font-sans tabular-nums text-[var(--ds-fg)]">{data.nomor || "-"}</span>
                     </div>
                     <div className="flex items-center justify-between gap-2">
                       <span className="text-[var(--ds-fg-muted)]">Tanggal Naskah:</span>
@@ -3134,7 +3105,7 @@ function GenerateSuratDinasContent() {
               ) : (
                 <>
                   {/* Card 1: Kepala & Tata Letak Lampiran */}
-                  <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 space-y-4 shadow-xs">
+                  <div className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 space-y-4 shadow-xs">
                     <div className="flex items-center justify-between gap-2">
                       <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)] flex items-center gap-2">
                         <Paperclip className="w-3.5 h-3.5 text-[var(--ds-accent-fg)]" />
@@ -3145,7 +3116,7 @@ function GenerateSuratDinasContent() {
                         variant="outline"
                         size="sm"
                         onClick={handleRemoveLampiran}
-                        className="h-7 px-2 rounded-lg text-xs gap-1 border-slate-200/80 dark:border-zinc-800 text-[var(--ds-status-danger-fg)] hover:bg-red-50 dark:hover:bg-red-950/30"
+                        className="h-7 px-2 rounded-lg text-xs gap-1 border-[var(--ds-border-subtle)] text-[var(--ds-status-danger-fg)] hover:bg-red-50 dark:hover:bg-red-950/30"
                         title="Hapus halaman lampiran"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -3154,7 +3125,7 @@ function GenerateSuratDinasContent() {
                     </div>
 
                     {/* Sync Info Nomor & Tanggal */}
-                    <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] p-3 space-y-1 text-xs">
+                    <div className="rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] p-3 space-y-1 text-xs">
                       <div className="flex items-center justify-between gap-2">
                         <span className="font-semibold text-[var(--ds-fg-secondary)]">
                           Sinkron dari 1. Identitas &amp; Meta Dokumen
@@ -3170,7 +3141,7 @@ function GenerateSuratDinasContent() {
                       <div className="grid grid-cols-1 gap-1 pt-1 text-[var(--ds-fg)]">
                         <div>
                           <span className="text-[var(--ds-fg-muted)]">Nomor: </span>
-                          <span className="font-mono font-medium">{data.nomor || "-"}</span>
+                          <span className="font-sans tabular-nums font-medium">{data.nomor || "-"}</span>
                         </div>
                         <div>
                           <span className="text-[var(--ds-fg-muted)]">Tanggal: </span>
@@ -3184,7 +3155,7 @@ function GenerateSuratDinasContent() {
                       <label className="font-semibold text-[var(--ds-fg-secondary)] block">
                         Orientasi Halaman Lampiran
                       </label>
-                      <div className="flex items-center gap-1 p-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-slate-100/80 dark:bg-zinc-950/60">
+                      <div className="flex items-center gap-1 p-1 rounded-lg border border-[var(--ds-border-subtle)] bg-slate-100/80 dark:bg-zinc-950/60">
                         {(["portrait", "landscape"] as LampiranOrientation[]).map((ori) => {
                           const active = (lampiranData?.orientation || "portrait") === ori;
                           return (
@@ -3196,7 +3167,7 @@ function GenerateSuratDinasContent() {
                               className={cn(
                                 "flex-1 py-2 px-3 rounded-lg text-xs font-medium transition-all cursor-pointer",
                                 active
-                                  ? "bg-[var(--ds-surface-raised)] text-[var(--ds-accent-fg)] font-semibold border border-slate-200/80 dark:border-zinc-800 shadow-xs"
+                                  ? "bg-[var(--ds-surface-raised)] text-[var(--ds-accent-fg)] font-semibold border border-[var(--ds-border-subtle)] shadow-xs"
                                   : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] border border-transparent"
                               )}
                             >
@@ -3221,7 +3192,7 @@ function GenerateSuratDinasContent() {
                             <button
                               type="button"
                               onClick={() => updateLampiranField("headerTitle", defaultLampiranTitle)}
-                              className="text-xs px-2 py-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] bg-[var(--ds-surface)]"
+                              className="text-xs px-2 py-1 rounded-lg border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)] bg-[var(--ds-surface)]"
                               title={`Kembalikan ke "${defaultLampiranTitle}"`}
                             >
                               Default
@@ -3272,12 +3243,12 @@ function GenerateSuratDinasContent() {
                     </div>
 
                     {/* Toggle Tanda Tangan di Lampiran */}
-                    <label className="flex items-start gap-3 p-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] cursor-pointer text-xs">
+                    <label className="flex items-start gap-3 p-3 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] cursor-pointer text-xs">
                       <input
                         type="checkbox"
                         checked={lampiranData?.showSignature ?? true}
                         onChange={(e) => updateLampiranField("showSignature", e.target.checked)}
-                        className="mt-1 h-4 w-4 rounded accent-teal-700 cursor-pointer shrink-0"
+                        className="mt-1 h-4 w-4 rounded accent-[var(--ds-accent-solid)] cursor-pointer shrink-0"
                       />
                       <div className="space-y-1">
                         <span className="font-semibold text-[var(--ds-fg)] block">
@@ -3303,8 +3274,8 @@ function GenerateSuratDinasContent() {
         </div>
 
         {/* RIGHT COLUMN: Live A4 Preview (7 cols on lg) */}
-        <div className="lg:col-span-7 sticky top-4">
-          <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs space-y-3">
+        <div className="lg:col-span-7 sticky top-[80px]">
+          <div className="rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] p-4 shadow-xs space-y-3">
             <div className="flex flex-wrap items-center justify-between gap-2 text-xs text-[var(--ds-fg-secondary)]">
               <span className="flex items-center gap-2 font-semibold">
                 <span className="w-2 h-2 rounded-full bg-[var(--ds-accent-solid)]" />
@@ -3325,7 +3296,7 @@ function GenerateSuratDinasContent() {
               </div>
             </div>
 
-            <div className="rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-950/40 p-4 overflow-x-auto">
+            <div className="rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] p-4 overflow-x-auto">
               <div className={cn("w-fit mx-auto", !hasLampiran && "shadow-xs")}>
                 <SuratDinasDocument data={deferredData} onUpdateField={updateField} />
               </div>
@@ -3353,7 +3324,7 @@ function GenerateSuratDinasContent() {
           <Dialog open onOpenChange={(open) => !open && setExpandedTableTarget(null)}>
             <DialogContent
               data-module="persuratan"
-              className="psr-ui sm:max-w-5xl w-[95vw] max-h-[90vh] overflow-y-auto bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-2xl space-y-3"
+              className="psr-ui sm:max-w-5xl w-[95vw] max-h-[90vh] overflow-y-auto bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] p-4 rounded-2xl space-y-3"
             >
               <DialogHeader>
                 <DialogTitle className="text-sm font-bold text-[var(--ds-fg)] flex items-center gap-2">
@@ -3419,7 +3390,7 @@ function SuratDinasDownloadDropdown({
       <DropdownMenuContent
         data-module="persuratan"
         align="end"
-        className="psr-ui w-56 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-lg rounded-2xl p-2 z-50"
+        className="psr-ui w-56 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] shadow-lg rounded-2xl p-2 z-50"
       >
         <DropdownMenuItem
           onClick={onPdf}

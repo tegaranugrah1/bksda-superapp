@@ -4,8 +4,9 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import Link from "next/link";
 import { useQuery } from "@tanstack/react-query";
-import { ArrowLeft, Inbox, Loader2 } from "lucide-react";
+import { ArrowLeft, Loader2 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { LembarDisposisiForm } from "../../_components/LembarDisposisiForm";
 import { api } from "@/lib/api";
 import type { SuratMasuk } from "../../_lib/surat-types";
@@ -51,48 +52,23 @@ function EditSuratMasukContent() {
     : undefined;
 
   return (
-    <div className="psr-ui w-full p-4 md:p-6 space-y-6 text-[var(--ds-fg)]">
-      {/* Enterprise Header Card */}
-      <div className="rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
-        <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-          <div className="flex items-center gap-4">
-            <Link href="/surat/masuk">
-              <Button
-                variant="outline"
-                size="sm"
-                aria-label="Kembali ke Agenda Surat Masuk"
-                className="kpg-secondary h-10 w-10 p-0 rounded-lg shrink-0"
-              >
-                <ArrowLeft className="h-5 w-5" />
-              </Button>
+    <div className="psr-ui w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)]">
+      <PageHeader
+        title={idParam ? "Edit Surat Masuk & Lembar Disposisi" : "Input Surat Masuk Baru & Lembar Disposisi"}
+        description="Form Lembar Disposisi presisi BKSDA KALTIM (Ukuran Kertas Letter dibagi 2)."
+        actions={
+          <Button
+            asChild
+            variant="outline"
+            className="kpg-secondary h-10 px-4 text-xs font-semibold rounded-lg gap-2"
+          >
+            <Link href="/surat/masuk" aria-label="Kembali ke Agenda Surat Masuk">
+              <ArrowLeft className="h-4 w-4" />
+              Daftar Agenda Masuk
             </Link>
-            <div className="kpg-support-icon w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] text-[var(--ds-accent-fg)] flex items-center justify-center shrink-0">
-              <Inbox className="h-5 w-5" />
-            </div>
-            <div>
-              <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-                {idParam ? "Edit Surat Masuk & Lembar Disposisi" : "Input Surat Masuk Baru & Lembar Disposisi"}
-              </h1>
-              <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-                Form Lembar Disposisi presisi BKSDA KALTIM (Ukuran Kertas Letter dibagi 2).
-              </p>
-            </div>
-          </div>
-
-          <div className="flex items-center gap-2 self-stretch sm:self-auto">
-            <Link href="/surat/masuk">
-              <Button
-                variant="outline"
-                size="sm"
-                className="kpg-secondary h-9 px-4 text-xs font-semibold rounded-lg gap-2"
-              >
-                <Inbox className="h-4 w-4 text-[var(--ds-accent-fg)]" />
-                Daftar Agenda Masuk
-              </Button>
-            </Link>
-          </div>
-        </div>
-      </div>
+          </Button>
+        }
+      />
 
       {/* Lembar Disposisi Form */}
       <LembarDisposisiForm

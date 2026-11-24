@@ -227,9 +227,9 @@ export function DiteruskanCellPopover({ item, onUpdated }: DiteruskanCellPopover
         side="bottom"
         sideOffset={8}
         collisionPadding={16}
-        className="psr-ui w-80 sm:w-96 rounded-3xl bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 shadow-lg z-50 p-4 space-y-3"
+        className="psr-ui w-80 sm:w-96 rounded-2xl bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] shadow-lg z-50 p-4 space-y-3"
       >
-        <div className="flex items-center justify-between pb-2 border-b border-slate-200/70 dark:border-zinc-800">
+        <div className="flex items-center justify-between pb-2 border-b border-[var(--ds-border-subtle)]">
           <div className="flex items-center gap-2">
             <Users className="h-4 w-4 text-[var(--ds-accent-fg)]" />
             <h4 className="text-xs font-bold text-[var(--ds-fg)]">

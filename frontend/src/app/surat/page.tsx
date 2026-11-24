@@ -115,8 +115,8 @@ export default function SuratHubPage() {
   const visibleQuickLinks = QUICK_LINKS.filter((item) => item.minRole === "user" || canWrite);
 
   return (
-    <div className="psr-ui psr-dashboard w-full p-4 md:p-6 space-y-6 text-[var(--ds-fg)] font-sans">
-      {/* 1. Header Banner Bersih & Formal */}
+    <div className="psr-ui psr-dashboard w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)] font-sans">
+      {/* 1. Direct Page Header */}
       <HeaderBanner canCreate={canCreate} canManageMasuk={canWrite} />
 
       {/* 2. Kartu Statistik Operasional */}
@@ -127,14 +127,20 @@ export default function SuratHubPage() {
       />
 
       {/* 3. Akses Pintas Modul Persuratan */}
-      <div className="space-y-2">
+      <div className="space-y-3">
         <div className="flex items-center justify-between">
-          <h2 className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-secondary)] flex items-center gap-2">
+          <h2 className="text-sm font-semibold text-[var(--ds-fg)] flex items-center gap-2">
             <Layers className="w-4 h-4 text-[var(--ds-accent-fg)]" />
             Akses Pintas Modul Persuratan
           </h2>
         </div>
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div
+          className={
+            visibleQuickLinks.length === 5
+              ? "grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-5 gap-3"
+              : "grid grid-cols-1 sm:grid-cols-3 gap-3"
+          }
+        >
           {visibleQuickLinks.map((item) => {
             const Icon = item.icon;
             return (
@@ -147,7 +153,7 @@ export default function SuratHubPage() {
               >
                 <Link
                   href={item.href}
-                  className="group relative overflow-hidden bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-3xl shadow-xs hover:border-[var(--ds-accent-soft-border)] hover:bg-[var(--ds-accent-soft)]/70 transition-colors duration-150 flex flex-col justify-between h-full"
+                  className="group relative overflow-hidden bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] p-4 rounded-2xl shadow-xs hover:border-[var(--ds-accent-soft-border)] hover:bg-[var(--ds-accent-soft)]/70 transition-colors duration-150 flex flex-col justify-between h-full"
                 >
                   <div className="flex items-center justify-between mb-2">
                     <div
@@ -158,10 +164,10 @@ export default function SuratHubPage() {
                     <ArrowUpRight className="w-4 h-4 text-[var(--ds-fg-muted)] group-hover:text-[var(--ds-accent-fg)] group-hover:translate-x-0.5 group-hover:-translate-y-0.5 transition-all duration-150" />
                   </div>
                   <div>
-                    <h3 className="font-bold text-sm text-[var(--ds-fg)] group-hover:text-[var(--ds-accent-fg)] transition-colors leading-tight">
+                    <h3 className="font-semibold text-sm text-[var(--ds-fg)] group-hover:text-[var(--ds-accent-fg)] transition-colors leading-tight">
                       {item.title}
                     </h3>
-                    <p className="text-xs text-[var(--ds-fg-muted)] mt-1 truncate">
+                    <p className="text-xs text-[var(--ds-fg-muted)] mt-1 line-clamp-2 leading-snug">
                       {item.description}
                     </p>
                   </div>

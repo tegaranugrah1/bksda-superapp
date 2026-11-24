@@ -9,7 +9,6 @@ import {
   Plus,
   FileCheck,
   CheckCircle2,
-  Mail,
   ChevronRight,
   Calendar,
   ExternalLink,
@@ -17,6 +16,7 @@ import {
   RefreshCw,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import type { SuratMasuk, SuratKeluar } from "../_lib/surat-types";
 
 export interface SuratMasukItem extends Partial<SuratMasuk> {
@@ -40,47 +40,38 @@ export function HeaderBanner({
   canManageMasuk?: boolean;
 }) {
   return (
-    <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-      <div className="flex items-start sm:items-center gap-4">
-        <div className="kpg-support-icon w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
-          <Mail className="w-5 h-5" />
-        </div>
-        <div>
-          <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-            Dashboard Persuratan
-          </h1>
-          <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-            {canManageMasuk
-              ? "Pusat penatausahaan surat masuk, surat keluar, lembar disposisi, dan tata naskah dinas BKSDA Kalimantan Timur."
-              : "Pusat pembuatan naskah dinas dan pengagendaan surat keluar pribadi Anda."}
-          </p>
-        </div>
-      </div>
-
-      {/* Action Buttons */}
-      {canCreate && (
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Button
-            asChild
-            variant="outline"
-            className="kpg-secondary h-10 px-4 text-xs font-bold rounded-lg gap-2"
-          >
-            <Link href="/surat/keluar/create">
-              <Plus className="h-4 w-4 text-[var(--ds-accent-fg)]" />
-              Input Surat Keluar
-            </Link>
-          </Button>
-          {canManageMasuk && (
-            <Button asChild className="h-10 px-4 text-xs font-bold rounded-lg gap-2">
-              <Link href="/surat/masuk/create">
-                <Plus className="h-4 w-4" />
-                Input Surat Masuk
+    <PageHeader
+      title="Dashboard Persuratan"
+      description={
+        canManageMasuk
+          ? "Pusat penatausahaan surat masuk, surat keluar, lembar disposisi, dan tata naskah dinas BKSDA Kalimantan Timur."
+          : "Pusat pembuatan naskah dinas dan pengagendaan surat keluar pribadi Anda."
+      }
+      actions={
+        canCreate ? (
+          <>
+            <Button
+              asChild
+              variant="outline"
+              className="kpg-secondary h-10 px-4 text-xs font-semibold rounded-lg gap-2"
+            >
+              <Link href="/surat/keluar/create">
+                <Plus className="h-4 w-4 text-[var(--ds-accent-fg)]" />
+                Input Surat Keluar
               </Link>
             </Button>
-          )}
-        </div>
-      )}
-    </div>
+            {canManageMasuk && (
+              <Button asChild className="h-10 px-4 text-xs font-semibold rounded-lg gap-2">
+                <Link href="/surat/masuk/create">
+                  <Plus className="h-4 w-4" />
+                  Input Surat Masuk
+                </Link>
+              </Button>
+            )}
+          </>
+        ) : undefined
+      }
+    />
   );
 }
 
@@ -95,8 +86,8 @@ export function BentoStatCards({
 }) {
   const reducedMotion = useReducedMotion();
   const totalVolume = totalSuratMasuk + totalSuratKeluar;
-  const masukPct = totalVolume > 0 ? Math.max(10, Math.round((totalSuratMasuk / totalVolume) * 100)) : 50;
-  const keluarPct = totalVolume > 0 ? Math.max(10, 100 - masukPct) : 50;
+  const masukPct = totalVolume > 0 ? Math.max(10, Math.round((totalSuratMasuk / totalVolume) * 100)) : 0;
+  const keluarPct = totalVolume > 0 ? Math.max(10, 100 - masukPct) : 0;
 
   const allStats = [
     {
@@ -109,6 +100,7 @@ export function BentoStatCards({
       toneClass: "text-[var(--ds-accent-fg)]",
       barClass: "bg-[var(--ds-accent-solid)]",
       pct: masukPct,
+      showBar: totalVolume > 0,
       delay: 0,
       masukOnly: true,
     },
@@ -121,7 +113,8 @@ export function BentoStatCards({
       icon: Send,
       toneClass: "text-blue-700 dark:text-blue-300",
       barClass: "bg-blue-600 dark:bg-blue-400",
-      pct: canManageMasuk ? keluarPct : 100,
+      pct: canManageMasuk ? keluarPct : totalSuratKeluar > 0 ? 100 : 0,
+      showBar: totalVolume > 0,
       delay: 0.1,
       masukOnly: false,
     },
@@ -135,20 +128,23 @@ export function BentoStatCards({
       icon: FileCheck,
       toneClass: "text-amber-700 dark:text-amber-300",
       barClass: "bg-amber-500 dark:bg-amber-400",
-      pct: 100,
+      pct: 0,
+      showBar: false,
       delay: 0.15,
       masukOnly: true,
     },
     {
       label: "Tata Kelola",
-      subLabel: "Terdata",
-      desc: "Generator 20 Format Permen 1/2025",
-      value: "100%",
+      subLabel: "Permen 1/2025",
+      desc: "Template Tata Naskah Dinas Resmi",
+      value: "20 Format",
+      valueClass: "text-xl",
       href: "/surat/keluar/dinas",
       icon: CheckCircle2,
       toneClass: "text-amber-700 dark:text-amber-300",
       barClass: "bg-amber-500 dark:bg-amber-400",
-      pct: 100,
+      pct: 0,
+      showBar: false,
       delay: 0.2,
       masukOnly: false,
     },
@@ -170,7 +166,7 @@ export function BentoStatCards({
           >
             <Link
               href={card.href}
-              className="group bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-accent-soft-border)] p-4 shadow-xs rounded-3xl transition-colors flex flex-col justify-between h-full"
+              className="group bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] hover:border-[var(--ds-accent-soft-border)] p-4 shadow-xs rounded-2xl transition-colors flex flex-col justify-between h-full"
             >
               <div>
                 <div className="flex items-center justify-between gap-2">
@@ -183,7 +179,7 @@ export function BentoStatCards({
                 </div>
                 <div className="mt-4">
                   <div className="flex items-baseline gap-2 flex-wrap">
-                    <p className={`font-bold text-[var(--ds-fg)] tracking-tight tabular-nums ${card.valueClass || "text-xl md:text-2xl"}`}>
+                    <p className={`font-semibold text-[var(--ds-fg)] tracking-tight tabular-nums ${card.valueClass || "text-xl md:text-2xl"}`}>
                       {card.value}
                     </p>
                     <span className={`kpg-support-badge text-xs font-semibold px-2 py-1 rounded-lg ${card.toneClass}`}>
@@ -196,19 +192,20 @@ export function BentoStatCards({
                 </div>
               </div>
 
-              {/* Animated Progress Proportion Bar */}
-              <div className="mt-4 w-full h-1 rounded-full bg-[var(--ds-surface-muted)] overflow-hidden">
-                <motion.div
-                  className={`h-full rounded-full ${card.barClass}`}
-                  initial={{ width: 0 }}
-                  animate={{ width: `${card.pct}%` }}
-                  transition={{
-                    duration: reducedMotion ? 0 : 0.6,
-                    ease: "easeOut",
-                    delay: reducedMotion ? 0 : card.delay,
-                  }}
-                />
-              </div>
+              {card.showBar && (
+                <div className="mt-4 w-full h-1 rounded-full bg-[var(--ds-surface-muted)] overflow-hidden">
+                  <motion.div
+                    className={`h-full rounded-full ${card.barClass}`}
+                    initial={{ width: 0 }}
+                    animate={{ width: `${card.pct}%` }}
+                    transition={{
+                      duration: reducedMotion ? 0 : 0.6,
+                      ease: "easeOut",
+                      delay: reducedMotion ? 0 : card.delay,
+                    }}
+                  />
+                </div>
+              )}
             </Link>
           </motion.div>
         );
@@ -236,7 +233,7 @@ export function RecentSuratWidget({
     return (
       <div
         role="alert"
-        className="rounded-3xl border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
+        className="rounded-2xl border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] p-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4"
       >
         <div className="flex items-center gap-2 text-xs font-semibold text-[var(--ds-status-danger-fg)]">
           <AlertCircle className="h-4 w-4 shrink-0" />
@@ -262,14 +259,14 @@ export function RecentSuratWidget({
     <div className={`grid grid-cols-1 ${canManageMasuk ? "lg:grid-cols-2" : "lg:grid-cols-1"} gap-4`}>
       {/* Kolom Kiri: Tabel Mini Surat Masuk Terbaru (Khusus Admin & Super Admin) */}
       {canManageMasuk && (
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl shadow-xs overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between p-4 border-b border-slate-200/70 dark:border-zinc-800">
+      <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl shadow-xs overflow-hidden flex flex-col">
+        <div className="flex items-center justify-between p-4 border-b border-[var(--ds-border-subtle)]">
           <div className="flex items-center gap-2">
             <div className="kpg-support-icon w-8 h-8 rounded-lg border text-[var(--ds-accent-fg)] flex items-center justify-center">
               <Inbox className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-[var(--ds-fg)]">
+              <h3 className="font-semibold text-sm text-[var(--ds-fg)]">
                 Surat Masuk Terbaru
               </h3>
               <p className="text-xs text-[var(--ds-fg-muted)]">
@@ -286,7 +283,12 @@ export function RecentSuratWidget({
           </Link>
         </div>
 
-        <div className="overflow-x-auto flex-1">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Tabel surat masuk terbaru"
+          className="overflow-x-auto flex-1"
+        >
           {isLoading ? (
             <div className="p-4 space-y-2">
               {[1, 2, 3].map((n) => (
@@ -299,7 +301,7 @@ export function RecentSuratWidget({
             </div>
           ) : (
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200/70 dark:border-zinc-800 text-xs uppercase font-bold text-[var(--ds-fg-muted)] bg-slate-50/70 dark:bg-zinc-800/30">
+              <thead className="border-b border-[var(--ds-border-subtle)] text-xs uppercase font-bold text-[var(--ds-fg-muted)] bg-[var(--ds-surface-muted)]">
                 <tr>
                   <th className="py-2 px-3">No Agenda</th>
                   <th className="py-2 px-3">No &amp; Tgl Surat</th>
@@ -307,7 +309,7 @@ export function RecentSuratWidget({
                   <th className="py-2 px-3 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+              <tbody className="divide-y divide-[var(--ds-border-subtle)]">
                 {suratMasukList.map((item) => {
                   const perihalText = item.isi_ringkas || item.perihal || "-";
                   const sifatText = (item.sifat_json && item.sifat_json[0]) || item.sifat || "Biasa";
@@ -370,14 +372,14 @@ export function RecentSuratWidget({
       )}
 
       {/* Kolom Kanan: Tabel Mini Surat Keluar Terbaru */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl shadow-xs overflow-hidden flex flex-col">
-        <div className="flex items-center justify-between p-4 border-b border-slate-200/70 dark:border-zinc-800">
+      <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl shadow-xs overflow-hidden flex flex-col">
+        <div className="flex items-center justify-between p-4 border-b border-[var(--ds-border-subtle)]">
           <div className="flex items-center gap-2">
             <div className="kpg-support-icon w-8 h-8 rounded-lg border text-blue-700 dark:text-blue-300 flex items-center justify-center">
               <Send className="w-4 h-4" />
             </div>
             <div>
-              <h3 className="font-bold text-sm text-[var(--ds-fg)]">
+              <h3 className="font-semibold text-sm text-[var(--ds-fg)]">
                 Surat Keluar Terbaru
               </h3>
               <p className="text-xs text-[var(--ds-fg-muted)]">
@@ -394,7 +396,12 @@ export function RecentSuratWidget({
           </Link>
         </div>
 
-        <div className="overflow-x-auto flex-1">
+        <div
+          tabIndex={0}
+          role="region"
+          aria-label="Tabel surat keluar terbaru"
+          className="overflow-x-auto flex-1"
+        >
           {isLoading ? (
             <div className="p-4 space-y-2">
               {[1, 2, 3].map((n) => (
@@ -407,7 +414,7 @@ export function RecentSuratWidget({
             </div>
           ) : (
             <table className="w-full text-left text-xs">
-              <thead className="border-b border-slate-200/70 dark:border-zinc-800 text-xs uppercase font-bold text-[var(--ds-fg-muted)] bg-slate-50/70 dark:bg-zinc-800/30">
+              <thead className="border-b border-[var(--ds-border-subtle)] text-xs uppercase font-bold text-[var(--ds-fg-muted)] bg-[var(--ds-surface-muted)]">
                 <tr>
                   <th className="py-2 px-3">No Surat</th>
                   <th className="py-2 px-3">Tanggal</th>
@@ -415,7 +422,7 @@ export function RecentSuratWidget({
                   <th className="py-2 px-3 text-right">Aksi</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+              <tbody className="divide-y divide-[var(--ds-border-subtle)]">
                 {suratKeluarList.map((item) => {
                   const isDraft = (item.status || "").toLowerCase() === "draft";
                   return (

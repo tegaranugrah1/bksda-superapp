@@ -375,9 +375,9 @@ export function TemplatePickerModal({ open, onOpenChange, onSelectTemplate }: Te
       <DialogContent
         data-module="persuratan"
         {...focusReturn}
-        className="psr-ui max-w-4xl sm:max-w-5xl p-6 bg-[var(--ds-surface)] rounded-3xl shadow-lg border border-slate-200/80 dark:border-zinc-800"
+        className="psr-ui max-w-4xl sm:max-w-5xl p-6 bg-[var(--ds-surface)] rounded-2xl shadow-lg border border-[var(--ds-border-subtle)]"
       >
-        <DialogHeader className="pb-4 border-b border-slate-200/70 dark:border-zinc-800 sm:pr-8">
+        <DialogHeader className="pb-4 border-b border-[var(--ds-border-subtle)] sm:pr-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4">
             <div className="flex items-center gap-3">
               <div className="kpg-support-icon w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
@@ -456,7 +456,7 @@ export function TemplatePickerModal({ open, onOpenChange, onSelectTemplate }: Te
                   <Link
                     href={`/surat/keluar/dinas?template=${tpl.id}`}
                     onClick={(e) => handleCardClick(e, tpl.id)}
-                    className="kpg-card group relative flex flex-col justify-between p-4 rounded-3xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs hover:bg-[var(--ds-surface-muted)] hover:border-[var(--ds-accent-soft-border)] transition-all duration-150 text-left h-full"
+                    className="kpg-card group relative flex flex-col justify-between p-4 rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-xs hover:bg-[var(--ds-surface-muted)] hover:border-[var(--ds-accent-soft-border)] transition-all duration-150 text-left h-full"
                   >
                     <div>
                       <div className="flex items-center justify-between gap-2 mb-2">
@@ -471,7 +471,7 @@ export function TemplatePickerModal({ open, onOpenChange, onSelectTemplate }: Te
                             </span>
                           )}
                         </div>
-                        <span className="text-xs font-mono text-[var(--ds-fg-muted)] font-semibold">
+                        <span className="text-xs font-sans tabular-nums text-[var(--ds-fg-muted)] font-semibold">
                           Hal. {tpl.hal}
                         </span>
                       </div>
@@ -480,7 +480,7 @@ export function TemplatePickerModal({ open, onOpenChange, onSelectTemplate }: Te
                         {tpl.name}
                       </h3>
 
-                      <div className="text-xs font-mono text-[var(--ds-fg-muted)] mt-1 mb-2 bg-[var(--ds-surface-muted)] px-2 py-1 rounded-lg inline-block">
+                      <div className="text-xs font-sans tabular-nums text-[var(--ds-fg-muted)] mt-1 mb-2 bg-[var(--ds-surface-muted)] px-2 py-1 rounded-lg inline-block">
                         {tpl.prefix}
                       </div>
 
@@ -489,7 +489,7 @@ export function TemplatePickerModal({ open, onOpenChange, onSelectTemplate }: Te
                       </p>
                     </div>
 
-                    <div className="flex items-center justify-between pt-3 mt-3 border-t border-slate-200/70 dark:border-zinc-800 text-xs font-semibold text-[var(--ds-accent-fg)]">
+                    <div className="flex items-center justify-between pt-3 mt-3 border-t border-[var(--ds-border-subtle)] text-xs font-semibold text-[var(--ds-accent-fg)]">
                       <span>Buat Dokumen</span>
                       <ArrowRight className="h-3.5 w-3.5 transform group-hover:translate-x-1 transition-transform" />
                     </div>
