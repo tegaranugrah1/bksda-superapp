@@ -12,6 +12,7 @@ import { BuatSuratTugasScreen } from "../features/kepegawaian/BuatSuratTugasScre
 import { InboxSuratCutiScreen } from "../features/kepegawaian/screens/InboxSuratCutiScreen";
 import {
   KEPEGAWAIAN_FONT_FAMILY,
+  KEPEGAWAIAN_MODULE_HEADING,
   KepegawaianShell,
   KepegawaianTransitionView,
   useKepegawaianTheme,
@@ -67,30 +68,31 @@ function SuratTugasHub({
   route?: any;
   initialFilter?: InboxStFilter;
 }) {
-  const { colors, r, shadowXs } = useKepegawaianTheme();
+  const { isDark, colors } = useKepegawaianTheme();
   const routeFilter = route?.params?.initialFilter as InboxStFilter | undefined;
   const resolvedInitialFilter: InboxStFilter = routeFilter || initialFilter || "all";
   const [stCount, setStCount] = React.useState<number | null>(null);
   const refreshRef = React.useRef<(() => void) | null>(null);
+  const headingInk = isDark ? colors.textDark : KEPEGAWAIAN_MODULE_HEADING;
+  const controlBg = isDark ? colors.surfaceRaised : "#FFFFFF";
 
   const hubTitle = "Surat Tugas";
   const hubSubtitle =
     stCount !== null ? `Total ${stCount} Surat Tugas` : "Daftar penugasan dinas & sampah ST";
 
   const floatingTitleCard = (
-    <View
-      testID="st-hub-title-card"
-      style={[
-        styles.hubTitleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
+    <View testID="st-hub-title-card" style={styles.hubTitleCard}>
       <View style={styles.hubTitleTextWrap}>
-        <Text style={[styles.hubTitleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
+        <Text
+          style={[styles.hubTitleText, { color: headingInk, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}
+          numberOfLines={1}
+        >
           {hubTitle}
         </Text>
-        <Text style={[styles.hubSubtitleText, { color: colors.textMuted }]} numberOfLines={1}>
+        <Text
+          style={[styles.hubSubtitleText, { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}
+          numberOfLines={1}
+        >
           {hubSubtitle}
         </Text>
       </View>
@@ -104,13 +106,15 @@ function SuratTugasHub({
           accessibilityLabel="Buat Surat Tugas Baru"
         >
           <Ionicons name="add" size={16} color={colors.accentOnSolid} />
-          <Text style={[styles.hubCreateBtnText, { color: colors.accentOnSolid }]}>Buat ST</Text>
+          <Text style={[styles.hubCreateBtnText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+            Buat ST
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           testID="st-hub-refresh-btn"
           style={[
             styles.hubRefreshBtn,
-            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+            { backgroundColor: controlBg, borderColor: colors.headerBorder },
           ]}
           onPress={() => refreshRef.current?.()}
           hitSlop={4}
@@ -528,10 +532,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    flexWrap: "wrap",
     gap: 12,
   },
   hubTitleTextWrap: {
@@ -539,13 +540,16 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   hubTitleText: {
-    fontWeight: "700",
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "600",
     letterSpacing: -0.3,
   },
   hubSubtitleText: {
-    fontSize: 12.5,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: "500",
-    marginTop: 2,
+    marginTop: 4,
   },
   hubActionsRow: {
     flexDirection: "row",
@@ -556,17 +560,17 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    height: 40,
-    paddingHorizontal: 12,
+    minHeight: 44,
+    paddingHorizontal: 14,
     borderRadius: 12,
   },
   hubCreateBtnText: {
-    fontSize: 12.5,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "600",
   },
   hubRefreshBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",

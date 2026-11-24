@@ -32,6 +32,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { useRole } from "@/hooks/useRole";
+import { PageHeader } from "@/components/layout/page-header";
 
 type AttachmentType = "incoming" | "supporting" | "reply";
 type Category = "Mahasiswa" | "Instansi" | "Internal" | "Masyarakat" | "Lainnya";
@@ -470,44 +471,34 @@ export default function EmployeeIncomingLettersPage() {
   const isThisMonthFilter = startDate === thisMonthFirst && endDate === thisMonthLast;
 
   return (
-    <div data-module="kepegawaian" className="kpg-ui min-w-0 max-w-full overflow-x-hidden p-5 md:p-7 space-y-5">
-      {/* Header Halaman */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col gap-4 xl:flex-row xl:items-center sm:justify-between">
-        <div className="flex items-center gap-4">
-          <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center text-[var(--ds-accent-fg)] shrink-0">
-            <Inbox className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight mt-1">
-              Arsip Surat Masuk
-            </h1>
-            <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-              Pencatatan agenda surat masuk, pengelolaan berkas lampiran, dan penelusuran status balasan balai.
-            </p>
-          </div>
-        </div>
-        <div className="flex flex-wrap items-center gap-3">
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={() => setExportOpen(true)}
-            className="kpg-secondary h-9 px-3 rounded-lg gap-2 text-xs font-semibold cursor-pointer"
-          >
-            <FileSpreadsheet className="h-4 w-4 text-[var(--ds-status-success-fg)]" />
-            <span>Export Excel</span>
-          </Button>
-          {canWrite && (
+    <div data-module="kepegawaian" className="kpg-ui min-w-0 max-w-full overflow-x-hidden p-4 sm:p-5 lg:p-6 space-y-5">
+      <PageHeader
+        title="Arsip Surat Masuk"
+        description="Pencatatan agenda surat masuk, pengelolaan berkas lampiran, dan penelusuran status balasan balai."
+        actions={
+          <>
             <Button
+              variant="outline"
               size="sm"
-              onClick={openCreate}
-              className="h-9 px-4 rounded-lg gap-2 text-xs font-bold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] shadow-xs cursor-pointer"
+              onClick={() => setExportOpen(true)}
+              className="kpg-secondary min-h-11 px-3.5 rounded-[var(--radius-md)] gap-2 text-xs font-semibold cursor-pointer"
             >
-              <Plus className="h-4 w-4" />
-              <span>Tambah Arsip</span>
+              <FileSpreadsheet aria-hidden="true" className="h-4 w-4 text-[var(--ds-status-success-fg)]" />
+              <span>Export Excel</span>
             </Button>
-          )}
-        </div>
-      </div>
+            {canWrite && (
+              <Button
+                size="sm"
+                onClick={openCreate}
+                className="min-h-11 px-4 rounded-[var(--radius-md)] gap-2 text-xs font-semibold bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] shadow-[var(--shadow-sm)] cursor-pointer"
+              >
+                <Plus aria-hidden="true" className="h-4 w-4" />
+                <span>Tambah Arsip</span>
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* Quick Filter Summary Cards */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">

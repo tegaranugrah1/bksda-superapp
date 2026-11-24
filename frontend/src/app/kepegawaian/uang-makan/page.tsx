@@ -9,7 +9,6 @@ import { KepegawaianDialog } from "../_components/KepegawaianDialog";
 import React, { useState, useEffect, useMemo } from "react";
 import Link from "next/link";
 import {
-  UtensilsCrossed,
   UploadCloud,
   FileSpreadsheet,
   AlertTriangle,
@@ -45,6 +44,7 @@ import { Input } from "@/components/ui/input";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
 import { useRole } from "@/hooks/useRole";
+import { PageHeader } from "@/components/layout/page-header";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence, useReducedMotion } from "framer-motion";
@@ -711,29 +711,13 @@ export default function UangMakanPage() {
   const grandTotalNetto = items.reduce((sum, it) => sum + it.total_netto, 0);
 
   return (
-    <div data-module="kepegawaian" className="kpg-ui p-4 md:p-6 w-full space-y-6">
-      {/* Top Header Card */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4 bg-[var(--ds-surface)] p-4 md:px-6 md:py-4 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-xs">
-        <div className="flex items-center gap-4">
-          <div className="w-12 h-12 rounded-lg bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] flex items-center justify-center border border-[var(--ds-status-warning-border)] shadow-xs">
-            <UtensilsCrossed className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold text-[var(--ds-fg)]">
-                Hitung &amp; Rekonsiliasi Uang Makan
-              </h1>
-            </div>
-            <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-              Otomasi komparasi presensi SIKADIR Kemenhut vs Surat Tugas resmi untuk mencegah temuan dobel bayar BPK/Itjen.
-            </p>
-          </div>
-        </div>
-
-        {/* Month & Year Selectors */}
-        <div className="flex items-center gap-2">
-          <div className="flex items-center gap-2 bg-[var(--ds-surface)] px-3 py-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 shadow-xs">
-            <Calendar className="w-4 h-4 text-[var(--ds-fg-muted)]" />
+    <div data-module="kepegawaian" className="kpg-ui p-4 sm:p-5 lg:p-6 w-full space-y-5">
+      <PageHeader
+        title="Hitung & Rekonsiliasi Uang Makan"
+        description="Otomasi komparasi presensi SIKADIR Kemenhut vs Surat Tugas resmi untuk mencegah temuan dobel bayar BPK/Itjen."
+        actions={
+          <div className="min-h-11 flex items-center gap-2 bg-[var(--ds-surface)] px-3 py-2 rounded-[var(--radius-md)] border border-slate-200/80 dark:border-zinc-800 shadow-[var(--shadow-sm)]">
+            <Calendar aria-hidden="true" className="w-4 h-4 text-[var(--ds-fg-muted)]" />
             <select
               value={selectedMonth}
               onChange={(e) => setSelectedMonth(e.target.value)}
@@ -762,8 +746,8 @@ export default function UangMakanPage() {
               <option value="2027">2027</option>
             </select>
           </div>
-        </div>
-      </div>
+        }
+      />
 
       {/* Metric Counters Banner (Visible when data exists) */}
       {items.length > 0 && (

@@ -2484,20 +2484,15 @@ export function SuratTugasForm({
                 : "Draft"}
             </span>
           </div>
-          <div className="flex items-center gap-4">
-            <div className="w-10 h-10 bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] rounded-lg flex items-center justify-center shrink-0">
-              <FileText className="w-5 h-5" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-[var(--ds-fg)] tracking-tight">
-                ST Builder <span className="text-[var(--ds-accent-fg)]">Premium</span>
-              </h1>
-              <p className="text-xs text-[var(--ds-fg-muted)]">
-                {isPublished
-                  ? "Mode Pratinjau (Read Only)"
-                  : "Penyusunan Naskah & Pengajuan Persetujuan"}
-              </p>
-            </div>
+          <div>
+            <h1 className="text-xl font-semibold text-[var(--ds-fg)] tracking-tight leading-tight">
+              ST Builder <span className="text-[var(--ds-accent-fg)]">Premium</span>
+            </h1>
+            <p className="text-[13px] text-[var(--ds-fg-muted)] mt-1">
+              {isPublished
+                ? "Mode Pratinjau (Read Only)"
+                : "Penyusunan Naskah & Pengajuan Persetujuan"}
+            </p>
           </div>
         </header>
 

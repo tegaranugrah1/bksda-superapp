@@ -421,7 +421,7 @@ export function KepegawaianShell({
             backgroundColor: colors.headerBg,
             paddingTop: topPadding,
             paddingBottom: S.x3,
-            borderBottomWidth: seamlessHeader ? 0 : 1,
+            borderBottomWidth: seamlessHeader || hasFloatingHeader ? 0 : 1,
             borderBottomColor: colors.headerBorder,
           },
         ]}
@@ -533,10 +533,12 @@ export function KepegawaianShell({
           testID="kepegawaian-floating-header"
           style={[
             styles.floatingHeaderWrap,
-            { maxWidth: r.size.maxContentWidth, backgroundColor: colors.bgDark },
+            { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder },
           ]}
         >
-          {floatingHeader}
+          <View style={[styles.floatingHeaderInner, { maxWidth: r.size.maxContentWidth }]}>
+            {floatingHeader}
+          </View>
         </View>
       ) : null}
 
@@ -562,10 +564,14 @@ const styles = StyleSheet.create({
   },
   floatingHeaderWrap: {
     width: "100%",
-    alignSelf: "center",
+    borderBottomWidth: 1,
     paddingHorizontal: 16,
-    paddingTop: 12,
-    paddingBottom: 4,
+    paddingTop: 2,
+    paddingBottom: 14,
+  },
+  floatingHeaderInner: {
+    width: "100%",
+    alignSelf: "center",
   },
   headerInner: {
     width: "100%",

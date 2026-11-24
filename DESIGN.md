@@ -330,15 +330,15 @@ Checklist penerimaan per perubahan:
 
 Gunakan screenshot browser/Playwright jika tersedia, bandingkan sebelum dan sesudah. Untuk bug layout laporkan root cause terukur, bukan dugaan saja. Jangan mengklaim test berhasil jika belum dijalankan. Laporkan file yang berubah, komponen/token, hasil testing, dan keterbatasan tersisa.
 
-## Direct Page Header (Standar Header Halaman Langsung)
+## Direct Page Header & Functional Card Policy
 
-Setiap halaman utama modul (termasuk Dashboard, halaman daftar/inbox, dan halaman profil) wajib membuka workspace langsung dengan **Direct Page Header**:
+Seluruh halaman Portal dan modul operasional (Web maupun Mobile) wajib menggunakan **Direct Page Header** yang terintegrasi langsung dengan main workspace atau contextual header — tidak dibungkus dalam card dekoratif.
 
-- **Tanpa breadcrumb navigasi** (seperti `Portal / Kepegawaian`, `Kepegawaian / Dashboard`, atau `Portal > Profil Saya`) pada dashboard maupun halaman utama modul; konteks modul sudah diwakili oleh active state pada sidebar navigation dan topbar/module switcher.
-- **Tanpa label kategori/eyebrow kecil yang berulang** di atas judul halaman.
-- **Struktur desktop**: Page title (`24px–28px`, `font-weight: 600`), deskripsi singkat 1 baris (`13px–14px`), serta tombol aksi utama/sekunder sejajar di sisi kanan (right-aligned) pada ruang workspace terbuka — bukan di dalam card besar terpisah.
-- **Struktur mobile**: Page title diikuti deskripsi singkat, lalu tombol aksi ringkas di bawahnya dengan jarak minimal `8px` (`min-h-[44px]` touch target).
-- **Halaman detail / buat / edit**: Boleh mempertahankan tombol `Kembali` menuju halaman daftar/induk, tetap tanpa breadcrumb berulang.
+- **Global & Functional Card Policy:** Jangan membungkus page header dalam white card wrapper, border, shadow, rounded container yang tidak diperlukan, ikon dekoratif besar di samping judul, breadcrumb dekoratif (`Portal / Kepegawaian`, `Kepegawaian / Dashboard`, dsb.), atau label kategori/eyebrow yang mengulang identitas modul. Card **hanya** digunakan apabila memiliki fungsi pengelompokan informasi atau interaksi yang jelas (summary metrics, data tables, charts, filter toolbar, activity lists, information panels, grouped forms, detail information, functional alerts, dan personal welcome section pada Portal); jangan membuat card hanya untuk membungkus page title, description, section title, atau action buttons, dan hindari card nesting yang tidak perlu.
+- **Desktop Page Header:** Tata letak horizontal dengan page title (`24px–28px`, `font-weight: 600`) + deskripsi singkat di bawahnya (`13px–14px`, jarak `4px–6px`) di sisi kiri, serta tombol aksi (tinggi `40px–44px`, rata kanan, responsive wrap bila ruang menyempit) di sisi kanan; background mengikuti global workspace, `border: none`, `shadow: none`, serta section spacing `20px–24px`.
+- **Mobile Page Header (Soft Forest Native UI):** Judul halaman dan deskripsi singkat terintegrasi langsung pada solid soft module header atau workspace tanpa card tambahan hanya untuk membungkus judul; action buttons dapat ditempatkan di samping judul atau di bawah judul menyesuaikan ruang (`min-h-[44px]` touch target), dan pertahankan solid soft module surface bila menjadi bagian mobile header.
+- **Halaman detail / buat / edit:** Boleh mempertahankan tombol `Kembali` menuju halaman daftar/induk bersama header actions yang relevan, tetap tanpa breadcrumb dekoratif berulang maupun duplikasi identitas modul.
+- **Standar permanen ekosistem BKSDA Kaltim:** Aturan Direct Page Header & Functional Card Policy wajib diikuti pada seluruh modul yang diredesign berikutnya. *Direct headers establish hierarchy. Cards organize information. Do not use cards as decoration.*
 
 ## Desktop Application Shell Variants
 

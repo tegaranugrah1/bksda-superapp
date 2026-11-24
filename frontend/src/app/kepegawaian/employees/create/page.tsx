@@ -10,7 +10,6 @@ import {
   Image as ImageIcon,
   X,
   ChevronDown,
-  UserPlus,
   ShieldCheck,
   Briefcase,
   UserCheck,
@@ -23,6 +22,7 @@ import { api } from "@/lib/api";
 import Link from "next/link";
 import { toast } from "sonner";
 import { useRole } from "@/hooks/useRole";
+import { PageHeader } from "@/components/layout/page-header";
 import { useMasterLocations, getLocationHierarchy } from "@/lib/locations";
 import {
   PANGKAT_PNS_OPTIONS,
@@ -300,31 +300,20 @@ export default function EmployeeCreatePage() {
     jenisPegawai === "PPPK" ? PANGKAT_PPPK_OPTIONS : PANGKAT_PNS_OPTIONS;
 
   return (
-    <div data-module="kepegawaian" className="kpg-ui w-full p-4 md:p-6 space-y-6 text-[var(--ds-fg)]">
-      {/* 1. Unified Clean Enterprise Header Bar */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-3xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
-            <UserPlus className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-              Tambah Pegawai Baru
-            </h1>
-            <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-              Input data personil PNS, PPPK (P3K), atau Masyarakat Mitra Polhut (MMP).
-            </p>
-          </div>
-        </div>
-
-        <Link
-          href="/kepegawaian/employees"
-          className="inline-flex items-center gap-2 px-4 py-2 rounded-lg kpg-secondary text-[var(--ds-fg)] text-xs font-bold shadow-xs transition-colors shrink-0 cursor-pointer"
-        >
-          <ArrowLeft className="w-4 h-4" />
-          <span>Kembali ke Daftar</span>
-        </Link>
-      </div>
+    <div data-module="kepegawaian" className="kpg-ui w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)]">
+      <PageHeader
+        title="Tambah Pegawai Baru"
+        description="Input data personil PNS, PPPK (P3K), atau Masyarakat Mitra Polhut (MMP)."
+        actions={
+          <Link
+            href="/kepegawaian/employees"
+            className="min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-md)] kpg-secondary text-[var(--ds-fg)] text-xs font-semibold transition-colors shrink-0 cursor-pointer"
+          >
+            <ArrowLeft aria-hidden="true" className="w-4 h-4" />
+            <span>Kembali ke Daftar</span>
+          </Link>
+        }
+      />
 
       {errorMsg && (
         <div className="p-4 rounded-3xl bg-[var(--ds-status-danger-bg)] border border-[var(--ds-status-danger-border)] text-[var(--ds-status-danger-fg)] text-xs font-semibold flex items-center justify-between gap-3">

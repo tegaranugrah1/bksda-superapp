@@ -18,6 +18,7 @@ import { api } from "@/lib/api";
 import Link from "next/link";
 import { motion, useReducedMotion } from "framer-motion";
 import { useRole } from "@/hooks/useRole";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   RecentActivitiesFeedCard,
   SatkerDistributionCard,
@@ -98,45 +99,39 @@ export default function KepegawaianDashboardPage() {
       data-module="kepegawaian"
       className="kpg-ui kpg-dashboard w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)]"
     >
-      {/* Direct Page Header (Integrated on open workspace, no breadcrumb, no card wrapper) */}
-      <div className="flex flex-col xl:flex-row xl:items-center xl:justify-between gap-3">
-        <div className="min-w-0">
-          <h1 className="text-2xl sm:text-[26px] font-semibold text-[var(--ds-fg)] tracking-tight leading-tight">
-            Dashboard Kepegawaian
-          </h1>
-          <p className="text-[13px] sm:text-sm text-[var(--ds-fg-muted)] mt-1 leading-relaxed">
-            Ringkasan komposisi personil, Surat Tugas, layanan cuti, dan arsip surat masuk.
-          </p>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2 shrink-0">
-          <Link
-            href="/kepegawaian/employees"
-            className="kpg-secondary min-h-11 inline-flex items-center gap-2 px-3.5 py-2 font-semibold text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer"
-          >
-            <Users aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)]" />
-            <span>Daftar Pegawai</span>
-          </Link>
-          {canWrite && (
+      <PageHeader
+        title="Dashboard Kepegawaian"
+        description="Ringkasan komposisi personil, Surat Tugas, layanan cuti, dan arsip surat masuk."
+        actions={
+          <>
             <Link
-              href="/kepegawaian/employees/create"
+              href="/kepegawaian/employees"
               className="kpg-secondary min-h-11 inline-flex items-center gap-2 px-3.5 py-2 font-semibold text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer"
             >
-              <UserPlus aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)]" />
-              <span>Tambah Pegawai</span>
+              <Users aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)]" />
+              <span>Daftar Pegawai</span>
             </Link>
-          )}
-          {canWrite && (
-            <Link
-              href="/surat-tugas"
-              className="min-h-11 inline-flex items-center gap-2 px-4 py-2 bg-[var(--module-primary)] hover:bg-[var(--module-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs rounded-[var(--radius-md)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
-            >
-              <FileText aria-hidden="true" className="w-4 h-4" />
-              <span>Buat Surat Tugas</span>
-            </Link>
-          )}
-        </div>
-      </div>
+            {canWrite && (
+              <Link
+                href="/kepegawaian/employees/create"
+                className="kpg-secondary min-h-11 inline-flex items-center gap-2 px-3.5 py-2 font-semibold text-xs rounded-[var(--radius-md)] transition-colors cursor-pointer"
+              >
+                <UserPlus aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)]" />
+                <span>Tambah Pegawai</span>
+              </Link>
+            )}
+            {canWrite && (
+              <Link
+                href="/surat-tugas"
+                className="min-h-11 inline-flex items-center gap-2 px-4 py-2 bg-[var(--module-primary)] hover:bg-[var(--module-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs rounded-[var(--radius-md)] shadow-[var(--shadow-sm)] transition-colors cursor-pointer"
+              >
+                <FileText aria-hidden="true" className="w-4 h-4" />
+                <span>Buat Surat Tugas</span>
+              </Link>
+            )}
+          </>
+        }
+      />
 
       {isError && (
         <div

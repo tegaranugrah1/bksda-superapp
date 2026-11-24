@@ -20,6 +20,8 @@ import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { BuatSuratTugasScreen } from "./BuatSuratTugasScreen";
 import {
+  KEPEGAWAIAN_FONT_FAMILY,
+  KEPEGAWAIAN_MODULE_HEADING,
   KepegawaianShell,
   KepegawaianTransitionView,
   canWriteKepegawaian,
@@ -136,7 +138,9 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   refreshRef,
   onCountChange,
 }) => {
-  const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
+  const { isDark, colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
+  const headingInk = isDark ? colors.textDark : KEPEGAWAIAN_MODULE_HEADING;
+  const controlBg = isDark ? colors.surfaceRaised : "#FFFFFF";
   const { user } = usePermissions();
   const canForceDelete = canWriteKepegawaian(user);
   const fetchSeqRef = React.useRef(0);
@@ -1425,19 +1429,24 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   }
 
   const floatingTitleCard = (
-    <View
-      testID="inbox-st-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
+    <View testID="inbox-st-title-card" style={styles.titleCard}>
       <View style={styles.titleCardTextWrap}>
-        <Text style={[styles.pageTitle, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
+        <Text
+          style={[
+            styles.pageTitle,
+            { color: headingInk, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+          ]}
+          numberOfLines={1}
+        >
           Surat Tugas
         </Text>
-        <Text style={[styles.pageSubtitle, { color: colors.textMuted }]} numberOfLines={1}>
+        <Text
+          style={[
+            styles.pageSubtitle,
+            { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+          ]}
+          numberOfLines={1}
+        >
           {`Total ${statusCounts.all} Surat Tugas`}
         </Text>
       </View>
@@ -1455,13 +1464,15 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           activeOpacity={0.85}
         >
           <Ionicons name="add" size={16} color={colors.accentOnSolid} />
-          <Text style={[styles.createStBtnText, { color: colors.accentOnSolid }]}>Buat ST</Text>
+          <Text style={[styles.createStBtnText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+            Buat ST
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           testID="inbox-st-refresh-btn"
           style={[
             styles.refreshBtn,
-            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+            { backgroundColor: controlBg, borderColor: colors.headerBorder },
           ]}
           onPress={fetchSuratTugas}
           hitSlop={4}
@@ -1496,10 +1507,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    flexWrap: "wrap",
     gap: 12,
   },
   titleCardTextWrap: {
@@ -1512,29 +1520,32 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   pageTitle: {
-    fontWeight: "700",
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "600",
     letterSpacing: -0.3,
   },
   pageSubtitle: {
-    fontSize: 12.5,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: "500",
-    marginTop: 2,
+    marginTop: 4,
   },
   createStBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    height: 40,
-    paddingHorizontal: 12,
+    minHeight: 44,
+    paddingHorizontal: 14,
     borderRadius: 12,
   },
   createStBtnText: {
-    fontSize: 12.5,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "600",
   },
   refreshBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",

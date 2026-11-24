@@ -33,6 +33,8 @@ import {
 } from "@/components/FormulirCutiPrintModal";
 import { EditCutiModal } from "../components/EditCutiModal";
 import {
+  KEPEGAWAIAN_FONT_FAMILY,
+  KEPEGAWAIAN_MODULE_HEADING,
   KepegawaianShell,
   KepegawaianTransitionView,
   canWriteKepegawaian,
@@ -186,7 +188,9 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   const user = auth?.user;
   const canWrite = auth === undefined || canWriteKepegawaian(user);
 
-  const { colors, r, shadowXs, shadowLg, bottomInset } = useKepegawaianTheme();
+  const { isDark, colors, r, shadowXs, shadowLg, bottomInset } = useKepegawaianTheme();
+  const headingInk = isDark ? colors.textDark : KEPEGAWAIAN_MODULE_HEADING;
+  const controlBg = isDark ? colors.surfaceRaised : "#FFFFFF";
   const portalStyles = useMemo(() => createPortalStyles(r), [r]);
   const showBack = Boolean(onBack || route?.name === "InboxSuratCuti");
   const { leaveScanModal, closeLeaveScanModal, handleOpenLeaveScan } = usePortalLeaveActions({
@@ -1009,19 +1013,22 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   };
 
   const floatingTitleCard = (
-    <View
-      testID="inbox-cuti-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
+    <View testID="inbox-cuti-title-card" style={styles.titleCard}>
       <View style={styles.titleCardTextWrap}>
-        <Text style={[styles.pageTitle, { color: colors.textDark, fontSize: r.type.xl }]}>
+        <Text
+          style={[
+            styles.pageTitle,
+            { color: headingInk, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+          ]}
+        >
           Inbox Surat Cuti
         </Text>
-        <Text style={[styles.pageSubtitle, { color: colors.textMuted }]}>
+        <Text
+          style={[
+            styles.pageSubtitle,
+            { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+          ]}
+        >
           Total {total} Pengajuan Cuti
         </Text>
       </View>
@@ -1036,14 +1043,16 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
             accessibilityLabel="Catat Surat Izin Cuti"
           >
             <Ionicons name="add" size={16} color={colors.accentOnSolid} />
-            <Text style={[styles.catatBtnText, { color: colors.accentOnSolid }]}>Catat SI</Text>
+            <Text style={[styles.catatBtnText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+              Catat SI
+            </Text>
           </TouchableOpacity>
         )}
         <TouchableOpacity
           testID="inbox-cuti-refresh-btn"
           style={[
             styles.refreshBtn,
-            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+            { backgroundColor: controlBg, borderColor: colors.headerBorder },
           ]}
           onPress={onRefresh}
           hitSlop={4}
@@ -2246,10 +2255,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    flexWrap: "wrap",
     gap: 12,
   },
   titleCardTextWrap: {
@@ -2265,26 +2271,29 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
-    height: 40,
-    paddingHorizontal: 12,
+    minHeight: 44,
+    paddingHorizontal: 14,
     borderRadius: 12,
   },
   catatBtnText: {
-    fontSize: 12.5,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "600",
   },
   pageTitle: {
-    fontWeight: "700",
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "600",
     letterSpacing: -0.3,
   },
   pageSubtitle: {
-    fontSize: 12.5,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: "500",
-    marginTop: 2,
+    marginTop: 4,
   },
   refreshBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",

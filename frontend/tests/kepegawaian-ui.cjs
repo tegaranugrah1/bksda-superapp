@@ -132,6 +132,7 @@ const dashboardImports = {
   'next/link': { default: 'a' },
   'framer-motion': { motion: { div: 'motion-div' }, useReducedMotion: () => false },
   '@/hooks/useRole': { useRole: () => ({ canWrite: false }) },
+  '@/components/layout/page-header': { PageHeader: ({ title, description, actions }) => element('header', { children: [title, description, actions] }) },
   './_components/KepegawaianDashboardComponents': { RecentActivitiesFeedCard: 'recent', SatkerDistributionCard: 'distribution' },
 };
 const { default: Dashboard } = load('app/kepegawaian/page.tsx', dashboardImports);

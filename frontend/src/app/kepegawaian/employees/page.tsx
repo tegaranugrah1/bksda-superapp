@@ -28,6 +28,7 @@ import { useConfirm } from "@/components/ui/confirm-dialog";
 import { EmployeeAccessSheet } from "../_components/EmployeeAccessSheet";
 import { EmployeeLifecycleModal } from "./_components/EmployeeLifecycleModal";
 import { useRole } from "@/hooks/useRole";
+import { PageHeader } from "@/components/layout/page-header";
 import { motion, AnimatePresence } from "framer-motion";
 import { isPppk } from "@/lib/letter-utils";
 import { isMmpEmployee, type Employee } from "../_lib";
@@ -351,38 +352,25 @@ export default function EmployeeListPage() {
   ];
 
   return (
-    <div data-module="kepegawaian" className="kpg-ui p-4 md:p-6 space-y-6 text-[var(--ds-fg)]">
-      {/* 1. Unified Clean Enterprise Header Bar */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
-            <Users className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-              Daftar Pegawai
-            </h1>
-            <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-              Kelola informasi personil PNS, PPPK, MMP, dan hak akses sistem.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
-          {canWrite && (
+    <div data-module="kepegawaian" className="kpg-ui p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)]">
+      <PageHeader
+        title="Daftar Pegawai"
+        description="Kelola informasi personil PNS, PPPK, MMP, dan hak akses sistem."
+        actions={
+          canWrite ? (
             <>
-              <Link href="/kepegawaian/cuti" className="min-h-11 inline-flex items-center gap-2 px-4 py-2 kpg-secondary text-[var(--ds-fg)] rounded-lg text-xs font-bold shadow-xs transition-colors cursor-pointer">
-                <Inbox className="w-4 h-4 text-[var(--ds-accent-fg)]" />
+              <Link href="/kepegawaian/cuti" className="min-h-11 inline-flex items-center gap-2 px-4 py-2 kpg-secondary text-[var(--ds-fg)] rounded-[var(--radius-md)] text-xs font-semibold transition-colors cursor-pointer">
+                <Inbox aria-hidden="true" className="w-4 h-4 text-[var(--ds-accent-fg)]" />
                 <span>Inbox Surat Cuti</span>
               </Link>
-              <Link href="/kepegawaian/employees/create" className="min-h-11 inline-flex items-center gap-2 px-4 py-2 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-lg text-xs font-bold transition-colors shadow-xs cursor-pointer">
-                <Plus className="w-4 h-4" />
+              <Link href="/kepegawaian/employees/create" className="min-h-11 inline-flex items-center gap-2 px-4 py-2 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] rounded-[var(--radius-md)] text-xs font-semibold transition-colors shadow-[var(--shadow-sm)] cursor-pointer">
+                <Plus aria-hidden="true" className="w-4 h-4" />
                 <span>Tambah Pegawai</span>
               </Link>
             </>
-          )}
-        </div>
-      </div>
+          ) : undefined
+        }
+      />
 
       {/* Summary Stat Cards */}
       <div

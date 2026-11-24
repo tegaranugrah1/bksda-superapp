@@ -14,6 +14,8 @@ import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
 import {
+  KEPEGAWAIAN_FONT_FAMILY,
+  KEPEGAWAIAN_MODULE_HEADING,
   KepegawaianShell,
   KepegawaianTransitionView,
   canWriteKepegawaian,
@@ -68,7 +70,9 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
   onBack,
   onNavigateToModule,
 }) => {
-  const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
+  const { isDark, colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
+  const headingInk = isDark ? colors.textDark : KEPEGAWAIAN_MODULE_HEADING;
+  const controlBg = isDark ? colors.surfaceRaised : "#FFFFFF";
   const { user } = useAuth();
   const [searchQuery, setSearchQuery] = useState("");
   const [debouncedSearch, setDebouncedSearch] = useState("");
@@ -334,19 +338,23 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
   const totalEmployeeCount = counts?.active ?? counts?.total ?? displayedEmployees.length;
 
   const floatingTitleCard = (
-    <View
-      testID="pegawai-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
+    <View testID="pegawai-title-card" style={styles.titleCard}>
       <View style={styles.titleCardTextWrap}>
-        <Text style={[styles.mainTitle, { color: colors.textDark, fontSize: r.type.xl }]}>
+        <Text
+          style={[
+            styles.mainTitle,
+            { color: headingInk, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+          ]}
+        >
           Daftar Pegawai
         </Text>
-        <Text style={[styles.mainSub, { color: colors.textMuted }]} numberOfLines={1}>
+        <Text
+          style={[
+            styles.mainSub,
+            { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+          ]}
+          numberOfLines={1}
+        >
           Total {totalEmployeeCount} Personil BKSDA Kaltim
         </Text>
       </View>
@@ -360,13 +368,15 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
           accessibilityLabel="Tambah Pegawai"
         >
           <Ionicons name="person-add-outline" size={15} color={colors.accentOnSolid} />
-          <Text style={[styles.tambahPegawaiText, { color: colors.accentOnSolid }]}>Tambah</Text>
+          <Text style={[styles.tambahPegawaiText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+            Tambah
+          </Text>
         </TouchableOpacity>
         <TouchableOpacity
           testID="pegawai-refresh-btn"
           style={[
             styles.refreshBtn,
-            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+            { backgroundColor: controlBg, borderColor: colors.headerBorder },
           ]}
           onPress={fetchEmployeeData}
           hitSlop={4}
@@ -753,10 +763,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
+    flexWrap: "wrap",
     gap: 12,
   },
   titleCardTextWrap: {
@@ -769,17 +776,20 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   mainTitle: {
-    fontWeight: "700",
+    fontSize: 24,
+    lineHeight: 30,
+    fontWeight: "600",
     letterSpacing: -0.3,
   },
   mainSub: {
-    fontSize: 12.5,
+    fontSize: 13,
+    lineHeight: 18,
     fontWeight: "500",
-    marginTop: 2,
+    marginTop: 4,
   },
   refreshBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",
@@ -807,16 +817,16 @@ const styles = StyleSheet.create({
   },
   tambahPegawaiBtn: {
     borderRadius: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     gap: 5,
-    height: 40,
+    minHeight: 44,
   },
   tambahPegawaiText: {
-    fontSize: 12.5,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "600",
   },
   filterScroll: {
     marginBottom: 12,

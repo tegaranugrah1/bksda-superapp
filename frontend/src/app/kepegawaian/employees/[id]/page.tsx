@@ -43,6 +43,7 @@ import {
 } from "lucide-react";
 import { api } from "@/lib/api";
 import Link from "next/link";
+import { PageHeader } from "@/components/layout/page-header";
 import { AssignmentLetterHistory } from "../_components/AssignmentLetterHistory";
 import { EmployeeAccessSheet } from "../../_components/EmployeeAccessSheet";
 import { EmployeeLeaveTab } from "../_components/EmployeeLeaveTab";
@@ -514,59 +515,55 @@ export default function EmployeeDetailPage() {
   const latestAllowance = allowancesData?.data?.[0];
 
   return (
-    <div data-module="kepegawaian" className="kpg-ui p-4 sm:p-6 lg:p-6 space-y-6 w-full min-h-screen">
-      {/* Top Breadcrumb & Quick Actions Header */}
-      <div className="flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="flex min-w-0 items-center gap-3">
-          <Link
-            href="/kepegawaian/employees"
-            className="inline-flex items-center gap-2 text-xs font-semibold px-3 py-2 rounded-lg kpg-secondary text-[var(--ds-fg-muted)] hover:text-[var(--ds-status-success-fg)] transition-colors shadow-xs cursor-pointer"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span>Kembali ke Daftar Pegawai</span>
-          </Link>
-          <span className="text-[var(--ds-fg-muted)]">/</span>
-          <span className="text-xs font-medium text-[var(--ds-fg-muted)] truncate max-w-[200px] sm:max-w-md">
-            {employee.nama_lengkap}
-          </span>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-2">
-          {canWrite && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-lg text-xs gap-2 border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-warning-border)] hover:bg-[var(--ds-status-warning-bg)] text-[var(--ds-fg)] cursor-pointer"
-              onClick={() => setResetDialogOpen(true)}
+    <div data-module="kepegawaian" className="kpg-ui p-4 sm:p-5 lg:p-6 space-y-5 w-full min-h-screen">
+      <PageHeader
+        title={isEditing ? "Edit Pegawai" : "Detail Pegawai"}
+        description={`${employee.nama_lengkap}${employee.jabatan ? ` — ${employee.jabatan}` : ""}`}
+        actions={
+          <>
+            <Link
+              href="/kepegawaian/employees"
+              className="min-h-11 inline-flex items-center gap-2 text-xs font-semibold px-3.5 py-2 rounded-[var(--radius-md)] kpg-secondary text-[var(--ds-fg)] transition-colors cursor-pointer"
             >
-              <KeyRound className="w-4 h-4 text-[var(--ds-status-warning-fg)]" />
-              <span>Reset Password</span>
-            </Button>
-          )}
-          {canManageAccess && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-lg text-xs gap-2 border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-success-border)] hover:bg-[var(--ds-status-success-bg)] text-[var(--ds-fg)] cursor-pointer"
-              onClick={(event) => { accessTriggerRef.current = event.currentTarget; setAccessSheetOpen(true); }}
-            >
-              <Shield className="w-4 h-4 text-[var(--ds-status-success-fg)]" />
-              <span>Kelola Akses (IAM)</span>
-            </Button>
-          )}
-          {canWrite && (
-            <Button
-              variant="outline"
-              size="sm"
-              className="rounded-lg text-xs gap-2 border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-danger-border)] hover:bg-[var(--ds-status-danger-bg)] text-[var(--ds-fg)] cursor-pointer"
-              onClick={() => setLifecycleModalOpen(true)}
-            >
-              <UserX className="w-4 h-4 text-[var(--ds-status-danger-fg)]" />
-              <span>Status & Pensiun</span>
-            </Button>
-          )}
-        </div>
-      </div>
+              <ArrowLeft aria-hidden="true" className="w-4 h-4" />
+              <span>Kembali ke Daftar</span>
+            </Link>
+            {canWrite && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 rounded-[var(--radius-md)] text-xs font-semibold gap-2 border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-warning-border)] hover:bg-[var(--ds-status-warning-bg)] text-[var(--ds-fg)] cursor-pointer"
+                onClick={() => setResetDialogOpen(true)}
+              >
+                <KeyRound aria-hidden="true" className="w-4 h-4 text-[var(--ds-status-warning-fg)]" />
+                <span>Reset Password</span>
+              </Button>
+            )}
+            {canManageAccess && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 rounded-[var(--radius-md)] text-xs font-semibold gap-2 border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-success-border)] hover:bg-[var(--ds-status-success-bg)] text-[var(--ds-fg)] cursor-pointer"
+                onClick={(event) => { accessTriggerRef.current = event.currentTarget; setAccessSheetOpen(true); }}
+              >
+                <Shield aria-hidden="true" className="w-4 h-4 text-[var(--ds-status-success-fg)]" />
+                <span>Kelola Akses (IAM)</span>
+              </Button>
+            )}
+            {canWrite && (
+              <Button
+                variant="outline"
+                size="sm"
+                className="min-h-11 rounded-[var(--radius-md)] text-xs font-semibold gap-2 border-slate-200/80 dark:border-zinc-800 hover:border-[var(--ds-status-danger-border)] hover:bg-[var(--ds-status-danger-bg)] text-[var(--ds-fg)] cursor-pointer"
+                onClick={() => setLifecycleModalOpen(true)}
+              >
+                <UserX aria-hidden="true" className="w-4 h-4 text-[var(--ds-status-danger-fg)]" />
+                <span>Status &amp; Pensiun</span>
+              </Button>
+            )}
+          </>
+        }
+      />
 
       {/* Main 2-Column Responsive Full-Screen Layout */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
@@ -644,9 +641,9 @@ export default function EmployeeDetailPage() {
               </div>
 
               {/* Name & Category Badges */}
-              <h1 className="text-xl font-black text-[var(--ds-fg)] leading-tight">
+              <h2 className="text-lg font-semibold text-[var(--ds-fg)] leading-tight">
                 {employee.nama_lengkap}
-              </h1>
+              </h2>
 
               <div className="flex items-center gap-2 mt-2 flex-wrap justify-center">
                 <span

@@ -10,6 +10,7 @@ import { needsBuilderCompletion } from "./_lib/status-helpers";
 import { Plus, Inbox } from "lucide-react";
 import api from "@/lib/api";
 import { useRole } from "@/hooks/useRole";
+import { PageHeader } from "@/components/layout/page-header";
 import { useAdminInboxLive } from "@/hooks/useAdminInboxLive";
 
 import type {
@@ -715,32 +716,20 @@ export default function SuratTugasInbox() {
   }
 
   return (
-    <div data-module="kepegawaian" className="st-ui st-page-enter min-w-0 max-w-full overflow-x-hidden p-4 md:p-6 space-y-4">
-      {/* Header Top Section: Title & Compose Button (Matching /kepegawaian/cuti) */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div>
-          <div className="flex items-center gap-2">
-            <div className="p-2 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]">
-              <Inbox className="w-5 h-5" />
-            </div>
-            <h1 className="text-xl font-bold text-[var(--ds-fg)]">
-              Inbox Surat Tugas Pegawai
-            </h1>
-          </div>
-          <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-            Daftar pengajuan & arsip surat tugas pegawai (Otorisasi, Cetak, Buat PLH, dan Kelola Arsip).
-          </p>
-        </div>
-
-        {/* Compose Button ala Gmail "Tulis" */}
-        <button
-          onClick={() => router.push("/surat-tugas")}
-          className="min-h-11 flex items-center justify-center gap-2 px-5 py-2 rounded-lg bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-bold text-xs shadow-xs transition-colors shrink-0"
-        >
-          <Plus className="w-4 h-4" />
-          <span>Buat Surat Tugas</span>
-        </button>
-      </div>
+    <div data-module="kepegawaian" className="st-ui st-page-enter min-w-0 max-w-full overflow-x-hidden p-4 sm:p-5 lg:p-6 space-y-5">
+      <PageHeader
+        title="Inbox Surat Tugas Pegawai"
+        description="Daftar pengajuan & arsip surat tugas pegawai (Otorisasi, Cetak, Buat PLH, dan Kelola Arsip)."
+        actions={
+          <button
+            onClick={() => router.push("/surat-tugas")}
+            className="min-h-11 flex items-center justify-center gap-2 px-5 py-2 rounded-[var(--radius-md)] bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs shadow-[var(--shadow-sm)] transition-colors shrink-0"
+          >
+            <Plus aria-hidden="true" className="w-4 h-4" />
+            <span>Buat Surat Tugas</span>
+          </button>
+        }
+      />
 
       {/* Filter Toolbar ala /kepegawaian/cuti */}
       <GmailInboxHeader

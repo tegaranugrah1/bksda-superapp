@@ -23,6 +23,7 @@ import {
 import { cn } from "@/lib/utils";
 import { motion, AnimatePresence } from "framer-motion";
 import { useRole } from "@/hooks/useRole";
+import { PageHeader } from "@/components/layout/page-header";
 import { useAdminInboxLive } from "@/hooks/useAdminInboxLive";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { calculateMasaKerja } from "../_lib/employee-helpers";
@@ -362,34 +363,23 @@ export default function InboxSuratCutiPage() {
   };
 
   return (
-    <div data-module="kepegawaian" className="kpg-ui p-4 md:p-6 space-y-6">
-      {/* Header Bar - Clean Enterprise Pro Max */}
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-        <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center text-[var(--ds-accent-fg)] shrink-0">
-            <Inbox className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-              Inbox &amp; Riwayat Surat Cuti Pegawai
-            </h1>
-            <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-              Kelola pengajuan cuti mandiri, penerbitan Surat Izin (SI) resmi, dan arsip berkas scan pegawai.
-            </p>
-          </div>
-        </div>
-
-        {canWrite && (
-          <Button
-            type="button"
-            onClick={() => setIsCatatModalOpen(true)}
-            className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-bold rounded-lg gap-2 h-9 px-4 shadow-xs shrink-0 cursor-pointer"
-          >
-            <Plus className="w-4 h-4" />
-            Catat Surat Izin
-          </Button>
-        )}
-      </div>
+    <div data-module="kepegawaian" className="kpg-ui p-4 sm:p-5 lg:p-6 space-y-5">
+      <PageHeader
+        title="Inbox & Riwayat Surat Cuti Pegawai"
+        description="Kelola pengajuan cuti mandiri, penerbitan Surat Izin (SI) resmi, dan arsip berkas scan pegawai."
+        actions={
+          canWrite ? (
+            <Button
+              type="button"
+              onClick={() => setIsCatatModalOpen(true)}
+              className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] text-xs font-semibold rounded-[var(--radius-md)] gap-2 min-h-11 px-4 shadow-[var(--shadow-sm)] shrink-0 cursor-pointer"
+            >
+              <Plus aria-hidden="true" className="w-4 h-4" />
+              Catat Surat Izin
+            </Button>
+          ) : undefined
+        }
+      />
 
       {/* Quick Filter Summary Cards */}
       <div className="grid grid-cols-2 xl:grid-cols-4 gap-3">
