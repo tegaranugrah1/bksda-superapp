@@ -1,9 +1,10 @@
 import { BmnPhotoImage } from "@/components/BmnPhotoImage";
 import React from "react";
-import { View, Text, TouchableOpacity, ScrollView, TextInput } from "react-native";
+import { View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassCard } from "@/components/ui/GlassCard";
 import type { PortalViewProps, PortalServiceScreen } from "./portalViewTypes";
+import type { PortalLoadStatus } from "./usePortalData";
 import { getTonePalette, formatDateIndo } from "./portalHelpers";
 import { getPrimaryAssetPhoto, formatAssetCondition, formatAssetMerkTipe, matchesAssetCategory } from "./portalAssetHelpers";
 
@@ -11,6 +12,9 @@ interface PortalAssetsViewProps extends PortalViewProps {
   showHeader?: boolean;
   myAssetsList: any[];
   activeLoansList: any[];
+  assetsStatus?: PortalLoadStatus;
+  loansStatus?: PortalLoadStatus;
+  onRetry?: () => void;
   bmnActiveTab: "aset" | "pinjaman";
   bmnSearchQuery: string;
   bmnCategoryFilter: string;
@@ -28,12 +32,19 @@ interface PortalAssetsViewProps extends PortalViewProps {
 
 export function PortalAssetsView({
   showHeader = true,
-  styles, colors, r, shadowXs,
-  myAssetsList, activeLoansList, bmnActiveTab, bmnSearchQuery,
+  styles, colors, r,
+  myAssetsList, activeLoansList,
+  assetsStatus = "ready",
+  loansStatus = "ready",
+  onRetry,
+  bmnActiveTab, bmnSearchQuery,
   bmnCategoryFilter, bmnViewMode, failedBmnThumbs, loanCheckNowTs,
   isLoanOverdue, setLayananSubScreen, setBmnActiveTab, setBmnSearchQuery,
   setBmnCategoryFilter, setBmnViewMode, setFailedBmnThumbs,
 }: PortalAssetsViewProps) {
+  const dividerColor = (colors as any).divider || colors.glassBorder;
+  const inactiveSegText = (colors as any).headerSubText || colors.textSecondary;
+
   const failedPhotoUrls = Object.keys(failedBmnThumbs).filter(url => failedBmnThumbs[url]);
   const query = bmnSearchQuery.toLowerCase().trim();
   const matchesSearch = (item: any) =>
@@ -54,6 +65,49 @@ export function PortalAssetsView({
     peralatan: myAssetsList.filter((item: any) => matchesAssetCategory(item, "peralatan")).length,
   };
   const activeBmnItems = bmnActiveTab === "aset" ? filteredBmnAssets : filteredBmnLoans;
+  const activeTabRawList = bmnActiveTab === "aset" ? myAssetsList : activeLoansList;
+  const activeTabStatus = bmnActiveTab === "aset" ? assetsStatus : loansStatus;
+
+  const resolveEmptyCopy = (): { testID: string; title: string; desc: string; icon: string } => {
+    if (bmnActiveTab === "aset") {
+      if (myAssetsList.length === 0) {
+        return {
+          testID: "bmn-empty-no-assets",
+          icon: "cube-outline",
+          title: "Belum ada aset tetap",
+          desc: "Anda belum memiliki Barang Milik Negara yang tercatat atas nama Anda.",
+        };
+      }
+      if (query.length > 0) {
+        return {
+          testID: "bmn-empty-search",
+          icon: "search-outline",
+          title: "Aset tidak ditemukan",
+          desc: `Tidak ada Barang Milik Negara yang cocok dengan pencarian "${bmnSearchQuery.trim()}".`,
+        };
+      }
+      return {
+        testID: "bmn-empty-category",
+        icon: "funnel-outline",
+        title: "Tidak ada aset di kategori ini",
+        desc: "Pilih kategori lain atau Semua untuk melihat daftar aset Anda.",
+      };
+    }
+    if (activeLoansList.length === 0) {
+      return {
+        testID: "bmn-empty-no-loans",
+        icon: "cube-outline",
+        title: "Tidak ada pinjaman aktif",
+        desc: "Anda tidak memiliki barang pinjaman yang sedang berjalan.",
+      };
+    }
+    return {
+      testID: "bmn-empty-loan-search",
+      icon: "search-outline",
+      title: "Pinjaman tidak ditemukan",
+      desc: `Tidak ada pinjaman aktif yang cocok dengan pencarian "${bmnSearchQuery.trim()}".`,
+    };
+  };
 
   return (
     <>
@@ -69,40 +123,64 @@ export function PortalAssetsView({
             <Ionicons name="arrow-back" size={r.size.iconLg} color={colors.textDark} />
           </TouchableOpacity>
           <View style={{ flex: 1 }}>
-            <Text style={[styles.subScreenTitle, { color: colors.textDark }]}>Inventaris BMN Saya</Text>
+            <Text style={[styles.subScreenTitle, { color: colors.textDark }]}>Aset Saya</Text>
             <Text style={[styles.subScreenSubtitle, { color: colors.textMuted }]}>
-              Aset Tetap & Pinjaman Operasional Dinas
+              Barang Milik Negara & peminjaman operasional
             </Text>
           </View>
         </View>
       )}
 
-      {/* Segmented Switcher [ Aset Tetap Saya | Pinjaman Berjalan ] */}
-      <View style={[styles.bmnSegmentedWrapper, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+      {/* Segmented Switcher [ Aset Tetap | Pinjaman Berjalan ] on Soft Sage surface */}
+      <View
+        testID="bmn-segmented-tabs"
+        style={[styles.sfSegmentContainer, { backgroundColor: colors.accentSoft, marginBottom: 12 }]}
+      >
         <TouchableOpacity
-          style={[styles.bmnSegmentBtn, bmnActiveTab === "aset" && [{ backgroundColor: colors.surfaceRaised }, shadowXs]]}
+          testID="bmn-tab-aset"
+          style={[styles.sfSegmentBtn, bmnActiveTab === "aset" && { backgroundColor: colors.accentSolid }]}
           onPress={() => setBmnActiveTab("aset")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: bmnActiveTab === "aset" }}
           activeOpacity={0.8}
         >
-          <Text style={[styles.bmnSegmentText, { color: bmnActiveTab === "aset" ? colors.accentFg : colors.textMuted }, bmnActiveTab === "aset" && styles.bmnSegmentTextActive]}>
-            Aset Tetap ({myAssetsList.length})
+          <Text
+            style={[
+              styles.sfSegmentText,
+              { color: bmnActiveTab === "aset" ? colors.accentOnSolid : inactiveSegText },
+              bmnActiveTab === "aset" && styles.sfSegmentTextActive,
+            ]}
+            numberOfLines={1}
+          >
+            {`Aset Tetap (${myAssetsList.length})`}
           </Text>
         </TouchableOpacity>
         <TouchableOpacity
-          style={[styles.bmnSegmentBtn, bmnActiveTab === "pinjaman" && [{ backgroundColor: colors.surfaceRaised }, shadowXs]]}
+          testID="bmn-tab-pinjaman"
+          style={[styles.sfSegmentBtn, bmnActiveTab === "pinjaman" && { backgroundColor: colors.accentSolid }]}
           onPress={() => setBmnActiveTab("pinjaman")}
+          accessibilityRole="button"
+          accessibilityState={{ selected: bmnActiveTab === "pinjaman" }}
           activeOpacity={0.8}
         >
-          <Text style={[styles.bmnSegmentText, { color: bmnActiveTab === "pinjaman" ? colors.accentFg : colors.textMuted }, bmnActiveTab === "pinjaman" && styles.bmnSegmentTextActive]}>
-            Pinjaman Berjalan ({activeLoansList.length})
+          <Text
+            style={[
+              styles.sfSegmentText,
+              { color: bmnActiveTab === "pinjaman" ? colors.accentOnSolid : inactiveSegText },
+              bmnActiveTab === "pinjaman" && styles.sfSegmentTextActive,
+            ]}
+            numberOfLines={1}
+          >
+            {`Pinjaman Berjalan (${activeLoansList.length})`}
           </Text>
         </TouchableOpacity>
       </View>
 
       {/* Search Bar Input */}
-      <View style={[styles.searchBarWrapper, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-        <Ionicons name="search-outline" size={r.size.iconMd} color={colors.textMuted} style={styles.searchIcon} />
+      <View style={[styles.sfSearchInputRow, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+        <Ionicons name="search-outline" size={18} color={colors.textMuted} />
         <TextInput
+          testID="bmn-search-input"
           style={[styles.searchInput, { color: colors.textDark }]}
           placeholder={bmnActiveTab === "aset" ? "Cari nama barang, merk, atau NUP..." : "Cari pinjaman aktif..."}
           placeholderTextColor={colors.textMuted}
@@ -110,13 +188,18 @@ export function PortalAssetsView({
           onChangeText={setBmnSearchQuery}
         />
         {bmnSearchQuery.length > 0 && (
-          <TouchableOpacity onPress={() => setBmnSearchQuery("")}>
-            <Ionicons name="close-circle" size={r.size.iconMd} color={colors.textMuted} />
+          <TouchableOpacity
+            style={styles.sfSearchClearBtn}
+            accessibilityRole="button"
+            accessibilityLabel="Hapus pencarian"
+            onPress={() => setBmnSearchQuery("")}
+          >
+            <Ionicons name="close-circle" size={18} color={colors.textMuted} />
           </TouchableOpacity>
         )}
       </View>
 
-      {/* Category Pills (Only when Aset Tetap tab is active) */}
+      {/* Category Filter Chips (Only when Aset Tetap tab is active) */}
       {bmnActiveTab === "aset" && (
         <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.catPillScrollView} contentContainerStyle={styles.catPillContent}>
           {[
@@ -129,19 +212,24 @@ export function PortalAssetsView({
             return (
               <TouchableOpacity
                 key={pill.key}
+                testID={`bmn-cat-${pill.key}`}
                 style={[
                   styles.catPillBtn,
                   {
                     backgroundColor: active ? colors.accentSoft : colors.cardBg,
                     borderColor: active ? colors.accentSoftBorder : colors.glassBorder,
+                    minHeight: 38,
+                    justifyContent: "center",
                   },
                 ]}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
                 onPress={() => setBmnCategoryFilter(pill.key)}
               >
                 <Text
                   style={[
                     styles.catPillText,
-                    { color: active ? colors.accentFg : colors.textMuted },
+                    { color: active ? colors.accentFg : colors.textSecondary },
                     active && styles.catPillTextActive,
                   ]}
                 >
@@ -153,66 +241,127 @@ export function PortalAssetsView({
         </ScrollView>
       )}
 
-      {/* Web-Parity View Switcher Toolbar (Default Grid + Toggle List) */}
+      {/* View Switcher Toolbar */}
       <View style={styles.bmnViewToolbar}>
-        <Text style={[styles.sectionTitle, { color: colors.textMuted }]} numberOfLines={1}>
-          {bmnActiveTab === "aset"
-            ? `Daftar Aset Tetap (${filteredBmnAssets.length})`
-            : `Daftar Pinjaman Aktif (${filteredBmnLoans.length})`}
+        <Text style={[styles.sfSectionHeading, { color: colors.textDark, fontSize: 15.5, flex: 1 }]}>
+          {bmnActiveTab === "aset" ? "Daftar aset tetap" : "Daftar pinjaman aktif"}
+          <Text style={{ color: colors.textMuted, fontWeight: "500" }}>
+            {`  (${activeBmnItems.length})`}
+          </Text>
         </Text>
-        <View style={[styles.bmnViewToggleBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
+        <View style={[styles.bmnViewToggleBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
           <TouchableOpacity
+            testID="bmn-view-grid"
             style={[
               styles.bmnViewToggleBtn,
+              { minWidth: 38, minHeight: 36 },
               bmnViewMode === "grid" && { backgroundColor: colors.accentSolid },
             ]}
             activeOpacity={0.8}
             onPress={() => setBmnViewMode("grid")}
+            accessibilityRole="button"
             accessibilityLabel="Tampilan Grid"
+            accessibilityState={{ selected: bmnViewMode === "grid" }}
           >
             <Ionicons
               name="grid-outline"
               size={r.size.iconMd}
-              color={bmnViewMode === "grid" ? colors.accentOnSolid : colors.textMuted}
+              color={bmnViewMode === "grid" ? colors.accentOnSolid : colors.textSecondary}
             />
           </TouchableOpacity>
           <TouchableOpacity
+            testID="bmn-view-list"
             style={[
               styles.bmnViewToggleBtn,
+              { minWidth: 38, minHeight: 36 },
               bmnViewMode === "list" && { backgroundColor: colors.accentSolid },
             ]}
             activeOpacity={0.8}
             onPress={() => setBmnViewMode("list")}
+            accessibilityRole="button"
             accessibilityLabel="Tampilan List"
+            accessibilityState={{ selected: bmnViewMode === "list" }}
           >
             <Ionicons
               name="list-outline"
               size={r.size.iconMd}
-              color={bmnViewMode === "list" ? colors.accentOnSolid : colors.textMuted}
+              color={bmnViewMode === "list" ? colors.accentOnSolid : colors.textSecondary}
             />
           </TouchableOpacity>
         </View>
       </View>
 
-      {/* Items Grid (Default) / List View */}
-      {activeBmnItems.length === 0 ? (
-        <View style={[styles.emptySubStateCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
-          <Ionicons
-            name={bmnActiveTab === "aset" ? "cube-outline" : "checkmark-circle-outline"}
-            size={r.size.iconEmpty}
-            color={bmnActiveTab === "aset" ? colors.textMuted : colors.successFg}
-          />
-          <Text style={[styles.emptySubTitle, { color: colors.textDark }]}>
-            {bmnActiveTab === "aset" ? "Tidak Ada Aset Ditemukan" : "Tidak Ada Pinjaman Aktif"}
-          </Text>
-          <Text style={[styles.emptySubDesc, { color: colors.textMuted }]}>
-            {bmnActiveTab === "aset"
-              ? `Tidak ada Barang Milik Negara yang sesuai dengan filter pencarian "${bmnSearchQuery}".`
-              : "Seluruh alat dinas lapangan telah dikembalikan secara tertib ke petugas BMN Balai KSDA Kaltim."}
-          </Text>
+      {/* Content Area */}
+      {activeTabStatus === "loading" && activeTabRawList.length === 0 ? (
+        <View
+          testID="bmn-loading"
+          style={[styles.sfInlineStatusCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, marginTop: 12 }]}
+        >
+          <ActivityIndicator size="small" color={colors.accentFg} />
+          <View style={styles.sfActivityRowBody}>
+            <Text style={[styles.sfActivityRowTitle, { color: colors.textDark }]}>
+              {bmnActiveTab === "aset" ? "Memuat daftar aset tetap" : "Memuat pinjaman aktif"}
+            </Text>
+            <Text style={[styles.sfActivityRowSub, { color: colors.textSecondary }]}>
+              Sedang mengambil data inventaris terbaru...
+            </Text>
+          </View>
         </View>
+      ) : activeTabStatus === "error" && activeTabRawList.length === 0 ? (
+        <View
+          testID="bmn-error"
+          style={[styles.sfInlineStatusCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, marginTop: 12 }]}
+        >
+          <Ionicons name="alert-circle-outline" size={20} color={colors.dangerFg} />
+          <View style={styles.sfActivityRowBody}>
+            <Text style={[styles.sfActivityRowTitle, { color: colors.textDark }]}>
+              {bmnActiveTab === "aset" ? "Gagal memuat aset tetap" : "Gagal memuat pinjaman aktif"}
+            </Text>
+            <Text style={[styles.sfActivityRowSub, { color: colors.textSecondary }]}>
+              Periksa koneksi lalu coba muat ulang.
+            </Text>
+          </View>
+          {onRetry && (
+            <TouchableOpacity
+              testID="bmn-error-retry"
+              style={[styles.sfRetryBtn, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}
+              onPress={onRetry}
+            >
+              <Text style={[styles.sfRetryBtnText, { color: colors.accentFg }]}>Muat ulang</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      ) : activeBmnItems.length === 0 ? (
+        (() => {
+          const empty = resolveEmptyCopy();
+          return (
+            <View
+              testID={empty.testID}
+              style={[
+                styles.sfCompactEmptyCard,
+                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, marginTop: 12 },
+              ]}
+            >
+              <View style={[styles.sfActivityIconBox, { backgroundColor: bmnActiveTab === "aset" ? colors.accentSoft : colors.infoBg }]}>
+                <Ionicons
+                  name={empty.icon as any}
+                  size={20}
+                  color={bmnActiveTab === "aset" ? colors.accentFg : colors.infoFg}
+                />
+              </View>
+              <View style={styles.sfCompactEmptyBody}>
+                <Text style={[styles.sfCompactEmptyTitle, { color: colors.textDark }]}>
+                  {empty.title}
+                </Text>
+                <Text style={[styles.sfCompactEmptySub, { color: colors.textSecondary }]}>
+                  {empty.desc}
+                </Text>
+              </View>
+            </View>
+          );
+        })()
       ) : bmnViewMode === "grid" ? (
-        <View style={styles.bmnGrid}>
+        <View testID="bmn-grid-container" style={styles.bmnGrid}>
           {activeBmnItems.map((item: any, idx: number) => {
             const isLoanTab = bmnActiveTab === "pinjaman";
             const isLate = isLoanTab && isLoanOverdue(item);
@@ -236,13 +385,12 @@ export function PortalAssetsView({
                     styles.bmnGridCard,
                     {
                       backgroundColor: colors.cardBg,
-                      borderColor: isLate ? colors.dangerBorder : colors.glassBorder,
+                      borderColor: colors.glassBorder,
                     },
-                    shadowXs,
                   ]}
                 >
                   {/* Top Photo / Placeholder Container */}
-                  <View style={[styles.bmnGridPhotoWrap, { backgroundColor: colors.surfaceMuted, borderBottomColor: colors.glassBorder }]}>
+                  <View style={[styles.bmnGridPhotoWrap, { backgroundColor: colors.bgDark, borderBottomColor: dividerColor }]}>
                     {showPhoto ? (
                       <BmnPhotoImage
                         key={photo!.url}
@@ -275,19 +423,19 @@ export function PortalAssetsView({
                         style={[
                           styles.bmnGridHeroBadge,
                           {
-                            backgroundColor: isLate ? colors.dangerSolid : loanBadgePal.bg,
-                            borderColor: isLate ? colors.dangerSolid : loanBadgePal.border,
+                            backgroundColor: isLate ? colors.dangerBg : loanBadgePal.bg,
+                            borderColor: isLate ? colors.dangerBorder : loanBadgePal.border,
                           },
                         ]}
                       >
                         <Text
                           style={[
                             styles.bmnGridHeroBadgeText,
-                            { color: isLate ? colors.accentOnSolid : loanBadgePal.fg },
+                            { color: isLate ? colors.dangerFg : loanBadgePal.fg },
                           ]}
                           numberOfLines={1}
                         >
-                          {isLate ? "TERLAMBAT" : "DIPINJAM"}
+                          {isLate ? "Terlambat" : "Dipinjam"}
                         </Text>
                       </View>
                     )}
@@ -296,32 +444,33 @@ export function PortalAssetsView({
                   {/* Card Body: Nama + Merk/Tipe top, Jenis & Lokasi + Footer anchored bottom */}
                   <View style={styles.bmnGridBody}>
                     <View>
-                      <Text style={[styles.bmnGridTitle, { color: colors.textDark }]} numberOfLines={2}>
+                      <Text style={[styles.bmnGridTitle, { color: colors.textDark }]}>
                         {item.nama_barang}
                       </Text>
-                      <Text style={[styles.bmnGridSub, { color: colors.textMuted }]} numberOfLines={2}>
-                        {merkDisplay}
-                      </Text>
+                      {merkDisplay !== "-" && (
+                        <Text style={[styles.bmnGridSub, { color: colors.textSecondary }]}>
+                          {merkDisplay}
+                        </Text>
+                      )}
                     </View>
 
                     <View style={styles.bmnGridBottom}>
-                      <View style={[styles.bmnGridMetaBox, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
+                      <View style={[styles.bmnGridMetaBox, { backgroundColor: colors.bgDark, borderColor: dividerColor }]}>
                         {isLoanTab ? (
                           <>
                             <View style={styles.bmnGridMetaRow}>
                               <Text style={[styles.bmnGridMetaKey, { color: colors.textMuted }]}>Pinjam</Text>
-                              <Text style={[styles.bmnGridMetaVal, { color: colors.textDark }]} numberOfLines={1}>
+                              <Text style={[styles.bmnGridMetaVal, { color: colors.textDark }]}>
                                 {formatDateIndo(item.loan_date)}
                               </Text>
                             </View>
                             <View style={styles.bmnGridMetaRow}>
-                              <Text style={[styles.bmnGridMetaKey, { color: colors.textMuted }]}>Batas</Text>
+                              <Text style={[styles.bmnGridMetaKey, { color: colors.textMuted }]}>Jatuh tempo</Text>
                               <Text
                                 style={[
                                   styles.bmnGridMetaVal,
                                   { color: isLate ? colors.dangerFg : colors.textDark },
                                 ]}
-                                numberOfLines={1}
                               >
                                 {formatDateIndo(dueRaw)}
                               </Text>
@@ -331,13 +480,13 @@ export function PortalAssetsView({
                           <>
                             <View style={styles.bmnGridMetaRow} accessible accessibilityLabel={`Jenis aset: ${item.jenis_bmn || "BMN"}`}>
                               <Ionicons name="cube-outline" size={r.size.iconSm} color={colors.textMuted} accessible={false} />
-                              <Text style={[styles.bmnGridMetaVal, { color: colors.textDark, textAlign: "left" }]} numberOfLines={1}>
+                              <Text style={[styles.bmnGridMetaVal, { color: colors.textDark, textAlign: "left" }]}>
                                 {item.jenis_bmn || "BMN"}
                               </Text>
                             </View>
                             <View style={styles.bmnGridMetaRow} accessible accessibilityLabel={`Lokasi aset: ${assetLokasi}`}>
                               <Ionicons name="location-outline" size={r.size.iconSm} color={colors.textMuted} accessible={false} />
-                              <Text style={[styles.bmnGridMetaVal, { color: colors.textDark, textAlign: "left" }]} numberOfLines={1}>
+                              <Text style={[styles.bmnGridMetaVal, { color: colors.textDark, textAlign: "left" }]}>
                                 {assetLokasi}
                               </Text>
                             </View>
@@ -346,13 +495,13 @@ export function PortalAssetsView({
                       </View>
 
                       {/* Footer */}
-                      <View style={[styles.bmnGridFooter, { borderTopColor: colors.glassBorder }]}>
+                      <View style={[styles.bmnGridFooter, { borderTopColor: dividerColor }]}>
                         <View style={styles.bmnGridFooterIdCol}>
-                          <Text style={[styles.bmnGridCode, { color: colors.textMuted }]} numberOfLines={1}>
+                          <Text style={[styles.bmnGridCode, { color: colors.textMuted }]}>
                             {item.kode_barang || "-"}
                           </Text>
-                          <Text style={[styles.bmnGridNup, { color: colors.textDark }]} numberOfLines={1}>
-                            {`NUP: ${item.nup || "-"}`}
+                          <Text style={[styles.bmnGridNup, { color: colors.textDark }]}>
+                            {`NUP ${item.nup || "-"}`}
                           </Text>
                         </View>
                         <View
@@ -372,7 +521,7 @@ export function PortalAssetsView({
                           >
                             {isLoanTab
                               ? isLate
-                                ? "Lewat"
+                                ? "Terlambat"
                                 : dueDaysLeft !== null && dueDaysLeft >= 0
                                 ? `${dueDaysLeft} Hari`
                                 : "Aktif"
@@ -380,6 +529,21 @@ export function PortalAssetsView({
                           </Text>
                         </View>
                       </View>
+
+                      {isLate && (
+                        <View
+                          testID={`bmn-loan-overdue-${item.loan_id || item.id || idx}`}
+                          style={[
+                            styles.sfOverdueNoticeBox,
+                            { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder, padding: 8, marginTop: 0 },
+                          ]}
+                        >
+                          <Ionicons name="alert-circle-outline" size={14} color={colors.dangerFg} />
+                          <Text style={[styles.sfOverdueDesc, { color: colors.dangerFg, flex: 1, fontWeight: "600" }]}>
+                            Pengembalian terlambat
+                          </Text>
+                        </View>
+                      )}
                     </View>
                   </View>
                 </GlassCard>
@@ -388,7 +552,7 @@ export function PortalAssetsView({
           })}
         </View>
       ) : (
-        <View style={styles.bmnListStack}>
+        <View testID="bmn-list-container" style={styles.bmnListStack}>
           {activeBmnItems.map((item: any, idx: number) => {
             const isLoanTab = bmnActiveTab === "pinjaman";
             const isLate = isLoanTab && isLoanOverdue(item);
@@ -408,15 +572,19 @@ export function PortalAssetsView({
             return (
               <GlassCard
                 key={thumbKey}
-                style={[styles.bmnDetailCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+                style={[
+                  styles.sfAssetListCard,
+                  { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                ]}
               >
-                <View style={styles.bmnDetailHeader}>
+                {/* Top: Left Photo/Fallback + Right Metadata */}
+                <View style={styles.sfAssetListTop}>
                   <View
                     style={[
-                      styles.bmnIconBox,
-                      isLoanTab
-                        ? { backgroundColor: loanPal.bg, borderColor: loanPal.border }
-                        : { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                      styles.sfAssetPhotoBox,
+                      {
+                        backgroundColor: isLoanTab ? loanPal.bg : colors.accentSoft,
+                      },
                     ]}
                   >
                     {showPhoto ? (
@@ -430,78 +598,160 @@ export function PortalAssetsView({
                         }
                       />
                     ) : (
-                      <Ionicons
-                        name={
-                          isLoanTab
-                            ? "swap-horizontal-outline"
-                            : item.no_polisi
-                            ? "car-outline"
-                            : item.kategori === "it"
-                            ? "laptop-outline"
-                            : "cube-outline"
-                        }
-                        size={r.size.iconLg}
-                        color={isLoanTab ? loanPal.fg : colors.accentFg}
-                      />
+                      <>
+                        <Ionicons
+                          name={
+                            isLoanTab
+                              ? "swap-horizontal-outline"
+                              : item.no_polisi
+                              ? "car-outline"
+                              : item.kategori === "it" || String(item.nama_barang || "").toLowerCase().includes("laptop")
+                              ? "laptop-outline"
+                              : "cube-outline"
+                          }
+                          size={24}
+                          color={isLoanTab ? loanPal.fg : colors.accentFg}
+                        />
+                        <Text style={[styles.sfAssetNoPhotoLabel, { color: isLoanTab ? loanPal.fg : colors.textSecondary }]}>
+                          {getPrimaryAssetPhoto(item) ? "Foto tidak dapat dimuat" : "Foto aset"}
+                        </Text>
+                      </>
                     )}
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={[styles.bmnItemTitle, { color: colors.textDark }]} numberOfLines={2}>
-                      {item.nama_barang}
+
+                  <View style={styles.sfAssetHeaderCol}>
+                    <Text style={[styles.sfCardTitle, { color: colors.textDark }]}>
+                      {item.nama_barang || "Aset BMN"}
                     </Text>
-                    <Text style={[styles.bmnItemSub, { color: colors.textMuted }]} numberOfLines={2}>
-                      {merkDisplay}
-                    </Text>
-                    <Text style={[styles.bmnItemCode, { color: colors.textMuted }]} numberOfLines={1}>
-                      {`${item.kode_barang || "-"} • NUP: ${item.nup || "-"}`}
-                      {item.no_polisi ? ` • ${item.no_polisi}` : ""}
+
+                    {merkDisplay !== "-" && (
+                      <Text style={[styles.sfLoanSubText, { color: colors.textSecondary }]}>
+                        {merkDisplay}
+                      </Text>
+                    )}
+
+                    {Boolean(item.no_polisi) && (
+                      <View style={[styles.sfAssetPlatePill, { backgroundColor: colors.infoBg }]}>
+                        <Text style={[styles.sfAssetPlateText, { color: colors.infoFg }]}>
+                          {item.no_polisi}
+                        </Text>
+                      </View>
+                    )}
+
+                    {isLoanTab ? (
+                      <View style={{ alignSelf: "flex-start", marginTop: 2 }}>
+                        <View
+                          style={[
+                            styles.sfStatusPill,
+                            { backgroundColor: loanPal.bg, borderColor: loanPal.border },
+                          ]}
+                        >
+                          <Text style={[styles.sfStatusPillText, { color: loanPal.fg }]}>
+                            {isLate ? "Terlambat" : item.status || "Dipinjam"}
+                          </Text>
+                        </View>
+                      </View>
+                    ) : (
+                      <View style={styles.sfConditionDotRow}>
+                        <View style={[styles.sfConditionDot, { backgroundColor: condPal.fg }]} />
+                        <Text style={[styles.sfConditionText, { color: condPal.fg }]}>
+                          {condInfo.label}
+                        </Text>
+                      </View>
+                    )}
+                  </View>
+                </View>
+
+                <View style={[styles.sfAssetDivider, { backgroundColor: dividerColor }]} />
+
+                {/* 2-Column Code & NUP Pair */}
+                <View style={styles.sfAssetMetaPairRow}>
+                  <View style={styles.sfAssetMetaPairCol}>
+                    <Text style={[styles.sfAssetMetaLabel, { color: colors.textMuted }]}>Kode barang</Text>
+                    <Text style={[styles.sfAssetMetaVal, { color: colors.textDark }]}>
+                      {item.kode_barang || "-"}
                     </Text>
                   </View>
-                  <View
-                    style={[
-                      styles.bmnConditionBadge,
-                      isLoanTab
-                        ? { backgroundColor: loanPal.bg, borderColor: loanPal.border }
-                        : { backgroundColor: condPal.bg, borderColor: condPal.border },
-                    ]}
-                  >
-                    <Text style={[styles.bmnConditionText, { color: isLoanTab ? loanPal.fg : condPal.fg }]}>
-                      {isLoanTab ? (isLate ? "TERLAMBAT" : String(item.status || "DIPINJAM").toUpperCase()) : condInfo.label}
+                  <View style={styles.sfAssetMetaPairCol}>
+                    <Text style={[styles.sfAssetMetaLabel, { color: colors.textMuted }]}>NUP</Text>
+                    <Text style={[styles.sfAssetMetaVal, { color: colors.textDark }]}>
+                      {item.nup || "-"}
                     </Text>
                   </View>
                 </View>
 
                 {isLoanTab ? (
-                  <View style={[styles.loanMetaGrid, { borderTopColor: colors.glassBorder }]}>
-                    <View style={styles.loanMetaCol}>
-                      <Text style={[styles.loanMetaLabel, { color: colors.textMuted }]}>TGL PINJAM</Text>
-                      <Text style={[styles.loanMetaVal, { color: colors.textDark }]}>
-                        {formatDateIndo(item.loan_date)}
-                      </Text>
+                  <>
+                    <View style={[styles.sfAssetInfoBox, { backgroundColor: colors.bgDark }]}>
+                      <View style={styles.sfLoanDateRow}>
+                        <Text style={[styles.sfAssetMetaLabel, { color: colors.textSecondary }]}>
+                          Tanggal pinjam
+                        </Text>
+                        <Text style={[styles.sfLoanDateValue, { color: colors.textDark }]}>
+                          {formatDateIndo(item.loan_date)}
+                        </Text>
+                      </View>
+                      <View style={styles.sfLoanDateRow}>
+                        <Text style={[styles.sfAssetMetaLabel, { color: colors.textSecondary }]}>
+                          Jatuh tempo
+                        </Text>
+                        <Text
+                          style={[
+                            styles.sfLoanDateValue,
+                            { color: isLate ? colors.dangerFg : colors.textDark },
+                          ]}
+                        >
+                          {formatDateIndo(dueRaw)}
+                        </Text>
+                      </View>
+                      <View style={styles.sfLoanDateRow}>
+                        <Text style={[styles.sfAssetMetaLabel, { color: colors.textSecondary }]}>
+                          Status
+                        </Text>
+                        <Text style={[styles.sfLoanDateValue, { color: loanPal.fg }]}>
+                          {isLate
+                            ? "Terlambat"
+                            : dueDaysLeft !== null && dueDaysLeft >= 0
+                            ? `Sisa ${dueDaysLeft} Hari`
+                            : "Aktif"}
+                        </Text>
+                      </View>
                     </View>
-                    <View style={styles.loanMetaCol}>
-                      <Text style={[styles.loanMetaLabel, { color: colors.textMuted }]}>BATAS KEMBALI</Text>
-                      <Text style={[styles.loanMetaVal, { color: isLate ? colors.dangerFg : colors.textDark }]}>
-                        {formatDateIndo(dueRaw)}
-                      </Text>
-                    </View>
-                    <View style={styles.loanMetaCol}>
-                      <Text style={[styles.loanMetaLabel, { color: colors.textMuted }]}>STATUS</Text>
-                      <Text style={[styles.loanMetaVal, { color: loanPal.fg }]}>
-                        {isLate
-                          ? "Terlambat"
-                          : dueDaysLeft !== null && dueDaysLeft >= 0
-                          ? `Sisa ${dueDaysLeft} Hari`
-                          : "Aktif"}
-                      </Text>
-                    </View>
-                  </View>
+
+                    {isLate && (
+                      <View
+                        testID={`bmn-loan-overdue-${item.loan_id || item.id || idx}`}
+                        style={[
+                          styles.sfOverdueNoticeBox,
+                          { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder, marginTop: 0 },
+                        ]}
+                      >
+                        <Ionicons name="alert-circle-outline" size={16} color={colors.dangerFg} />
+                        <View style={styles.sfOverdueTextCol}>
+                          <Text style={[styles.sfOverdueTitle, { color: colors.dangerFg }]}>
+                            Pengembalian terlambat
+                          </Text>
+                          <Text style={[styles.sfOverdueDesc, { color: colors.dangerFg }]}>
+                            Segera lakukan pengembalian barang.
+                          </Text>
+                        </View>
+                      </View>
+                    )}
+                  </>
                 ) : (
-                  <View style={[styles.bmnLocationRow, { borderTopColor: colors.glassBorder }]}>
-                    <Ionicons name="location-outline" size={r.size.iconSm} color={colors.accentFg} style={styles.inlineIcon} />
-                    <Text style={[styles.bmnLocationText, { color: colors.textMuted }]} numberOfLines={1}>
-                      {`${item.jenis_bmn || "BMN"} • ${assetLokasi}`}
-                    </Text>
+                  <View style={[styles.sfAssetInfoBox, { backgroundColor: colors.bgDark }]}>
+                    <View style={styles.sfAssetInfoRow}>
+                      <Ionicons name="cube-outline" size={15} color={colors.textSecondary} />
+                      <Text style={[styles.sfAssetInfoText, { color: colors.textDark }]}>
+                        {item.jenis_bmn || "BMN"}
+                      </Text>
+                    </View>
+                    <View style={styles.sfAssetInfoRow}>
+                      <Ionicons name="location-outline" size={15} color={colors.textSecondary} />
+                      <Text style={[styles.sfAssetInfoText, { color: colors.textSecondary }]}>
+                        {assetLokasi}
+                      </Text>
+                    </View>
                   </View>
                 )}
               </GlassCard>

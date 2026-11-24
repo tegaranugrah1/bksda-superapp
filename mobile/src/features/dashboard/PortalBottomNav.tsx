@@ -12,6 +12,7 @@ interface PortalBottomNavProps extends Pick<PortalViewProps, "styles" | "colors"
   setActiveTab: React.Dispatch<React.SetStateAction<string>>;
   setLayananSubScreen: React.Dispatch<React.SetStateAction<PortalServiceScreen>>;
   setFabModalVisible: React.Dispatch<React.SetStateAction<boolean>>;
+  fabRef?: React.RefObject<any>;
 }
 
 export function PortalBottomNav({
@@ -24,6 +25,7 @@ export function PortalBottomNav({
   setActiveTab,
   setLayananSubScreen,
   setFabModalVisible,
+  fabRef,
 }: PortalBottomNavProps) {
   const insets = React.useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const bottomOffset = Math.max(12, insets.bottom + 8);
@@ -121,6 +123,7 @@ export function PortalBottomNav({
 
         <View style={styles.sfBottomNavFabSlot}>
           <TouchableOpacity
+            ref={fabRef}
             testID="portal-nav-fab"
             style={[
               styles.sfBottomNavFabBtn,
@@ -133,8 +136,8 @@ export function PortalBottomNav({
             ]}
             onPress={() => setFabModalVisible(true)}
             accessibilityRole="button"
-            accessibilityLabel="Buka aksi cepat"
-            activeOpacity={0.9}
+            accessibilityLabel="Buat Pengajuan Baru"
+            activeOpacity={0.85}
           >
             <Ionicons name="add" size={r.size.iconXl} color={colors.accentOnSolid} />
           </TouchableOpacity>

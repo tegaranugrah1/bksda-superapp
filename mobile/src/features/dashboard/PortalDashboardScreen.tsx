@@ -3,6 +3,7 @@ import { useFocusEffect, useIsFocused } from "@react-navigation/native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { StatusBar } from "expo-status-bar";
 import {
+  BackHandler,
   View,
   ScrollView,
   Platform,
@@ -28,7 +29,9 @@ import {
   PORTAL_SOFT_FOREST_COLORS,
   formatPortalRankDisplay,
   formatPortalRoleLabel,
+  getLeaveStatusMeta,
 } from "./portalHelpers";
+import { resolveMobilePhotoUrl } from "./portalAssetHelpers";
 import { PortalBottomNav } from "./PortalBottomNav";
 import { PortalHomeTab } from "./PortalHomeTab";
 import { PortalQuickActionsModal } from "./PortalQuickActionsModal";
@@ -127,11 +130,12 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
   );
 
   const isDashboard = activeTab === "dashboard";
+  const isProfile = activeTab === "profile";
   const colors = PORTAL_SOFT_FOREST_COLORS[isDark ? "dark" : "light"];
 
   // Center FAB Quick Action Modal
   const [fabModalVisible, setFabModalVisible] = useState(false);
-  const pendingAssignmentNavigation = React.useRef(false);
+  const fabButtonRef = React.useRef<any>(null);
 
   // SBM Calculator Modal
   const [sbmModalVisible, setSbmModalVisible] = useState(false);
@@ -144,7 +148,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
   // Layanan Sub-screens: 'menu' (cards) | 'bmn' (inventaris bmn screen) | 'cuti' (riwayat cuti screen)
   const [layananSubScreen, setLayananSubScreen] = useState<PortalServiceScreen>("menu");
   const [bmnActiveTab, setBmnActiveTab] = useState<"aset" | "pinjaman">("aset");
-  const [bmnViewMode, setBmnViewMode] = useState<"grid" | "list">("grid");
+  const [bmnViewMode, setBmnViewMode] = useState<"grid" | "list">("list");
   const [failedBmnThumbs, setFailedBmnThumbs] = useState<Record<string, boolean>>({});
   const [bmnSearchQuery, setBmnSearchQuery] = useState("");
   const [bmnCategoryFilter, setBmnCategoryFilter] = useState<string>("all");
@@ -160,10 +164,31 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
     myAssetsList,
     activeLoansList,
     loanCheckNowTs,
+    stStatus,
+    loansStatus,
+    assetsStatus,
+    leaveRequestsStatus,
+    leaveBalanceStatus,
     fetchMyLeaveRequests,
     fetchMyLeaveBalance,
     refreshAllPortalData,
   } = usePortalData(employee ?? user?.employee);
+
+  React.useEffect(() => {
+    if (Platform.OS !== "android" || !isScreenFocused) return;
+    const sub = BackHandler.addEventListener("hardwareBackPress", () => {
+      if (activeTab === "layanan" && layananSubScreen !== "menu") {
+        setLayananSubScreen("menu");
+        return true;
+      }
+      if (activeTab !== "dashboard") {
+        setActiveTab("dashboard");
+        return true;
+      }
+      return false;
+    });
+    return () => sub.remove();
+  }, [isScreenFocused, activeTab, layananSubScreen]);
 
   const {
     cutiPreviewItem,
@@ -189,8 +214,19 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
   const shadowXs = PORTAL_5_TOKENS.shadow.xs(isDark);
   const shadowLg = PORTAL_5_TOKENS.shadow.lg(isDark);
   const cutiPendingHari = Number(leaveBalance?.pending_cuti_tahunan ?? 0);
+  const pendingLeaveCount = React.useMemo(
+    () =>
+      leaveRequests.filter((req) => {
+        const k = getLeaveStatusMeta(req).kind;
+        return k === "pending" || k === "verified";
+      }).length,
+    [leaveRequests]
+  );
 
   const linkedEmployee = employee ?? user?.employee ?? null;
+  const canSubmitAssignment = Boolean(onNavigateToModule);
+  const canSubmitLeave =
+    Boolean(linkedEmployee) && canFetchLeaveBalance && linkedEmployee?.is_active !== false;
   const resolvedName =
     userProfile?.name || user?.name || linkedEmployee?.name || "Pengguna BKSDA";
   const resolvedJabatan =
@@ -202,6 +238,34 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
   );
   const todayIndo = formatTodayIndo();
   const greetingText = getLiveGreeting();
+
+  const profileDisplayName =
+    linkedEmployee?.name || user?.name || resolvedName;
+  const profilePhotoUrl = resolveMobilePhotoUrl(linkedEmployee?.photo);
+  const profileIdentifier = linkedEmployee?.nip
+    ? `NIP ${linkedEmployee.nip}`
+    : user?.username
+    ? `Username: ${user.username}`
+    : "";
+  const profileUnit = linkedEmployee?.department || "";
+  const profileRank = formatPortalRankDisplay(linkedEmployee?.rank);
+  const profileStatusActive = linkedEmployee
+    ? typeof linkedEmployee.is_active === "boolean"
+      ? linkedEmployee.is_active
+      : undefined
+    : typeof user?.is_active === "boolean"
+    ? user.is_active
+    : undefined;
+  const profileStatusLabel =
+    profileStatusActive === undefined
+      ? ""
+      : linkedEmployee
+      ? profileStatusActive
+        ? "Pegawai aktif"
+        : "Nonaktif"
+      : profileStatusActive
+      ? "Akun aktif"
+      : "Akun nonaktif";
 
   const bottomContentPadding = r.size.bottomNavHeight + Math.max(12, insets.bottom + 8) + 44;
 
@@ -266,17 +330,17 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
       testID="portal-surface"
       style={[
         styles.container,
-        { backgroundColor: isDashboard ? colors.headerBg : colors.bgDark },
+        { backgroundColor: colors.headerBg },
       ]}
     >
       {isScreenFocused && <StatusBar style={isDark ? "light" : "dark"} />}
 
-      {isDashboard ? (
-        <ScrollView
-          style={styles.portalScroll}
-          contentContainerStyle={styles.sfHomeScrollContent}
-          showsVerticalScrollIndicator={false}
-        >
+      <ScrollView
+        style={styles.portalScroll}
+        contentContainerStyle={styles.sfHomeScrollContent}
+        showsVerticalScrollIndicator={false}
+      >
+        {isDashboard ? (
           <PortalHeader
             variant="home"
             styles={styles}
@@ -292,18 +356,66 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
             positionText={resolvedJabatan}
             rankText={resolvedPangkat}
           />
+        ) : isProfile ? (
+          <PortalHeader
+            variant="profile"
+            styles={styles}
+            colors={colors}
+            r={r}
+            isDark={isDark}
+            toggleTheme={toggleTheme}
+            notifications={notifications}
+            setNotificationsVisible={setNotificationsVisible}
+            title="Profil Saya"
+            profileName={profileDisplayName}
+            profilePhotoUrl={profilePhotoUrl}
+            photoFailed={Boolean(profilePhotoUrl && failedProfilePhoto === profilePhotoUrl)}
+            onPhotoError={() => {
+              if (profilePhotoUrl) setFailedProfilePhoto(profilePhotoUrl);
+            }}
+            canEditPhoto={Boolean(linkedEmployee)}
+            onEditPhoto={() => {
+              setProfileNotice("");
+              setProfileSetting("photo");
+            }}
+            identifierText={profileIdentifier}
+            positionText={resolvedJabatan}
+            rankText={profileRank}
+            unitText={profileUnit}
+            statusLabel={profileStatusLabel}
+            statusActive={profileStatusActive}
+          />
+        ) : (
+          <PortalHeader
+            variant="contextual"
+            styles={styles}
+            colors={colors}
+            r={r}
+            isDark={isDark}
+            toggleTheme={toggleTheme}
+            notifications={notifications}
+            setNotificationsVisible={setNotificationsVisible}
+            title={secondaryHeader.title}
+            subtitle={secondaryHeader.subtitle}
+            onBack={secondaryHeader.onBack}
+          />
+        )}
 
-          <View
-            testID="portal-body"
-            style={[
-              styles.sfRoundedBody,
-              {
-                backgroundColor: colors.bgDark,
-                paddingBottom: bottomContentPadding,
-              },
-            ]}
+        <View
+          testID="portal-body"
+          style={[
+            styles.sfRoundedBody,
+            {
+              backgroundColor: colors.bgDark,
+              paddingBottom: bottomContentPadding,
+            },
+          ]}
+        >
+          <AnimateUiScreen
+            style={styles.contentWidthWrap}
+            transitionKey={isDashboard ? "dashboard:home" : `${activeTab}:${layananSubScreen}`}
           >
-            <AnimateUiScreen style={styles.contentWidthWrap} transitionKey="dashboard:home">
+            {isDashboard && (
               <PortalHomeTab
                 isDark={isDark}
                 styles={styles}
@@ -318,6 +430,9 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
                 assetsBadgeCount={assetsBadgeCount}
                 myStList={myStList}
                 activeLoansList={activeLoansList}
+                stStatus={stStatus}
+                loansStatus={loansStatus}
+                onRetry={refreshAllPortalData}
                 isLoanOverdue={isLoanOverdue}
                 onNavigateToModule={onNavigateToModule}
                 handleOpenStPreview={handleOpenStPreview}
@@ -326,146 +441,125 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
                 setBmnActiveTab={setBmnActiveTab}
                 setPinjamanModalVisible={setPinjamanModalVisible}
               />
-            </AnimateUiScreen>
-          </View>
-        </ScrollView>
-      ) : (
-        <>
-          <PortalHeader
-            variant="minimal"
-            styles={styles}
-            colors={colors}
-            r={r}
-            isDark={isDark}
-            toggleTheme={toggleTheme}
-            notifications={notifications}
-            setNotificationsVisible={setNotificationsVisible}
-            title={secondaryHeader.title}
-            subtitle={secondaryHeader.subtitle}
-            onBack={secondaryHeader.onBack}
-          />
+            )}
 
-          <View testID="portal-body" style={[styles.sfFlatBody, { backgroundColor: colors.bgDark }]}>
-            <ScrollView
-              style={styles.portalScroll}
-              contentContainerStyle={[
-                styles.sfSecondaryScrollContent,
-                { paddingBottom: bottomContentPadding },
-              ]}
-              showsVerticalScrollIndicator={false}
-            >
-              <AnimateUiScreen
-                style={styles.contentWidthWrap}
-                transitionKey={`${activeTab}:${layananSubScreen}`}
-              >
-                {activeTab === "surattugas" && (
-                  <PortalTasksTab
+            {activeTab === "surattugas" && (
+              <PortalTasksTab
+                showHeader={false}
+                styles={styles}
+                colors={colors}
+                r={r}
+                shadowXs={shadowXs}
+                displayStList={myStList}
+                stStatus={stStatus}
+                onRetry={refreshAllPortalData}
+                stFilter={stFilter}
+                setStFilter={setStFilter}
+                handleOpenStPreview={handleOpenStPreview}
+              />
+            )}
+
+            {activeTab === "layanan" && (
+              <>
+                {layananSubScreen === "menu" && (
+                  <PortalServicesMenu
                     showHeader={false}
                     styles={styles}
                     colors={colors}
                     r={r}
                     shadowXs={shadowXs}
-                    displayStList={myStList}
-                    stFilter={stFilter}
-                    setStFilter={setStFilter}
-                    handleOpenStPreview={handleOpenStPreview}
-                  />
-                )}
-
-                {activeTab === "layanan" && (
-                  <>
-                    {layananSubScreen === "menu" && (
-                      <PortalServicesMenu
-                        showHeader={false}
-                        styles={styles}
-                        colors={colors}
-                        r={r}
-                        shadowXs={shadowXs}
-                        myAssetsList={myAssetsList}
-                        activeLoansList={activeLoansList}
-                        resolvedSisaCuti={resolvedSisaCuti}
-                        displayLeaveRequests={leaveRequests}
-                        setLayananSubScreen={setLayananSubScreen}
-                        setBmnActiveTab={setBmnActiveTab}
-                        setSbmModalVisible={setSbmModalVisible}
-                      />
-                    )}
-                    {layananSubScreen === "bmn" && (
-                      <PortalAssetsView
-                        showHeader={false}
-                        styles={styles}
-                        colors={colors}
-                        r={r}
-                        shadowXs={shadowXs}
-                        myAssetsList={myAssetsList}
-                        activeLoansList={activeLoansList}
-                        bmnActiveTab={bmnActiveTab}
-                        bmnSearchQuery={bmnSearchQuery}
-                        bmnCategoryFilter={bmnCategoryFilter}
-                        bmnViewMode={bmnViewMode}
-                        failedBmnThumbs={failedBmnThumbs}
-                        loanCheckNowTs={loanCheckNowTs}
-                        isLoanOverdue={isLoanOverdue}
-                        setLayananSubScreen={setLayananSubScreen}
-                        setBmnActiveTab={setBmnActiveTab}
-                        setBmnSearchQuery={setBmnSearchQuery}
-                        setBmnCategoryFilter={setBmnCategoryFilter}
-                        setBmnViewMode={setBmnViewMode}
-                        setFailedBmnThumbs={setFailedBmnThumbs}
-                      />
-                    )}
-                    {layananSubScreen === "cuti" && (
-                      <PortalLeaveView
-                        showHeader={false}
-                        styles={styles}
-                        colors={colors}
-                        r={r}
-                        shadowXs={shadowXs}
-                        leaveBalance={leaveBalance}
-                        resolvedSisaCuti={resolvedSisaCuti}
-                        cutiPendingHari={cutiPendingHari}
-                        cutiYearFilter={cutiYearFilter}
-                        displayLeaveRequests={leaveRequests}
-                        setLayananSubScreen={setLayananSubScreen}
-                        setCutiModalVisible={setCutiModalVisible}
-                        setCutiYearFilter={setCutiYearFilter}
-                        renderLeaveCardActions={renderLeaveCardActions}
-                      />
-                    )}
-                  </>
-                )}
-
-                {activeTab === "profile" && (
-                  <PortalProfileTab
-                    showHeader={false}
-                    styles={styles}
-                    colors={colors}
-                    r={r}
-                    shadowXs={shadowXs}
-                    user={user}
-                    employee={employee}
-                    leaveBalance={leaveBalance}
-                    canFetchLeaveBalance={canFetchLeaveBalance}
                     myAssetsList={myAssetsList}
                     activeLoansList={activeLoansList}
-                    failedProfilePhoto={failedProfilePhoto}
-                    setFailedProfilePhoto={setFailedProfilePhoto}
-                    profileNotice={profileNotice}
-                    setProfileNotice={setProfileNotice}
-                    setProfileSetting={setProfileSetting}
-                    setActiveTab={setActiveTab}
+                    resolvedSisaCuti={resolvedSisaCuti}
+                    displayLeaveRequests={leaveRequests}
+                    pendingLeaveCount={pendingLeaveCount}
                     setLayananSubScreen={setLayananSubScreen}
-                    setProfilePasswordVisible={setProfilePasswordVisible}
-                    refreshUser={refreshUser}
-                    refreshAllPortalData={refreshAllPortalData}
-                    handleLogout={handleLogout}
+                    setBmnActiveTab={setBmnActiveTab}
+                    setSbmModalVisible={setSbmModalVisible}
                   />
                 )}
-              </AnimateUiScreen>
-            </ScrollView>
-          </View>
-        </>
-      )}
+                {layananSubScreen === "bmn" && (
+                  <PortalAssetsView
+                    showHeader={false}
+                    styles={styles}
+                    colors={colors}
+                    r={r}
+                    shadowXs={shadowXs}
+                    myAssetsList={myAssetsList}
+                    activeLoansList={activeLoansList}
+                    assetsStatus={assetsStatus}
+                    loansStatus={loansStatus}
+                    onRetry={refreshAllPortalData}
+                    bmnActiveTab={bmnActiveTab}
+                    bmnSearchQuery={bmnSearchQuery}
+                    bmnCategoryFilter={bmnCategoryFilter}
+                    bmnViewMode={bmnViewMode}
+                    failedBmnThumbs={failedBmnThumbs}
+                    loanCheckNowTs={loanCheckNowTs}
+                    isLoanOverdue={isLoanOverdue}
+                    setLayananSubScreen={setLayananSubScreen}
+                    setBmnActiveTab={setBmnActiveTab}
+                    setBmnSearchQuery={setBmnSearchQuery}
+                    setBmnCategoryFilter={setBmnCategoryFilter}
+                    setBmnViewMode={setBmnViewMode}
+                    setFailedBmnThumbs={setFailedBmnThumbs}
+                  />
+                )}
+                {layananSubScreen === "cuti" && (
+                  <PortalLeaveView
+                    showHeader={false}
+                    styles={styles}
+                    colors={colors}
+                    r={r}
+                    shadowXs={shadowXs}
+                    leaveBalance={leaveBalance}
+                    resolvedSisaCuti={resolvedSisaCuti}
+                    cutiPendingHari={cutiPendingHari}
+                    leaveRequestsStatus={leaveRequestsStatus}
+                    leaveBalanceStatus={leaveBalanceStatus}
+                    onRetry={refreshAllPortalData}
+                    cutiYearFilter={cutiYearFilter}
+                    displayLeaveRequests={leaveRequests}
+                    setLayananSubScreen={setLayananSubScreen}
+                    setCutiModalVisible={setCutiModalVisible}
+                    setCutiYearFilter={setCutiYearFilter}
+                    renderLeaveCardActions={renderLeaveCardActions}
+                  />
+                )}
+              </>
+            )}
+
+            {isProfile && (
+              <PortalProfileTab
+                showHeader={false}
+                isDark={isDark}
+                styles={styles}
+                colors={colors}
+                r={r}
+                shadowXs={shadowXs}
+                user={user}
+                employee={employee}
+                leaveBalance={leaveBalance}
+                canFetchLeaveBalance={canFetchLeaveBalance}
+                myAssetsList={myAssetsList}
+                activeLoansList={activeLoansList}
+                failedProfilePhoto={failedProfilePhoto}
+                setFailedProfilePhoto={setFailedProfilePhoto}
+                profileNotice={profileNotice}
+                setProfileNotice={setProfileNotice}
+                setProfileSetting={setProfileSetting}
+                setActiveTab={setActiveTab}
+                setLayananSubScreen={setLayananSubScreen}
+                setBmnActiveTab={setBmnActiveTab}
+                setProfilePasswordVisible={setProfilePasswordVisible}
+                refreshUser={refreshUser}
+                refreshAllPortalData={refreshAllPortalData}
+                handleLogout={handleLogout}
+              />
+            )}
+          </AnimateUiScreen>
+        </View>
+      </ScrollView>
 
       <PortalBottomNav
         styles={styles}
@@ -478,6 +572,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
         setActiveTab={setActiveTab}
         setLayananSubScreen={setLayananSubScreen}
         setFabModalVisible={setFabModalVisible}
+        fabRef={fabButtonRef}
       />
 
       <PortalNotifications
@@ -511,6 +606,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
           onClose={() => setProfileSetting(null)}
           onSaved={(message) => {
             setProfileSetting(null);
+            setFailedProfilePhoto(null);
             setProfileNotice(message);
           }}
         />
@@ -524,15 +620,19 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
       />
 
       <PortalQuickActionsModal
+        isDark={isDark}
         styles={styles}
         colors={colors}
         r={r}
         shadowLg={shadowLg}
         fabModalVisible={fabModalVisible}
         setFabModalVisible={setFabModalVisible}
-        pendingAssignmentNavigation={pendingAssignmentNavigation}
         setCutiModalVisible={setCutiModalVisible}
         resolvedSisaCuti={resolvedSisaCuti}
+        leaveBalanceStatus={leaveBalanceStatus}
+        canSubmitAssignment={canSubmitAssignment}
+        canSubmitLeave={canSubmitLeave}
+        fabReturnFocusRef={fabButtonRef}
         onNavigateToModule={onNavigateToModule}
       />
 

@@ -7,6 +7,8 @@ import type { Employee } from "@/types/auth";
 import type { PratinjauSuratTugasItem } from "@/components/PratinjauSuratTugasModal";
 import type { LeaveRequestPrintData } from "@/components/FormulirCutiPrintModal";
 
+export type PortalLoadStatus = "loading" | "ready" | "error";
+
 /** Personal portal data stays mounted across tabs; refreshing does not reset UI state. */
 export function usePortalData(employee?: Employee | null) {
   const mounted = React.useRef(true);
@@ -18,39 +20,58 @@ export function usePortalData(employee?: Employee | null) {
   const [myStList, setMyStList] = useState<PratinjauSuratTugasItem[]>([]);
   const [leaveRequests, setLeaveRequests] = useState<LeaveRequestPrintData[]>([]);
   const [leaveBalance, setLeaveBalance] = useState<any>(null);
+  const canFetchLeaveBalance = !!employee &&
+    !employee?.nip?.toUpperCase().startsWith("MMP-");
+
+  const [stStatus, setStStatus] = useState<PortalLoadStatus>("loading");
+  const [loansStatus, setLoansStatus] = useState<PortalLoadStatus>("loading");
+  const [assetsStatus, setAssetsStatus] = useState<PortalLoadStatus>("loading");
+  const [leaveRequestsStatus, setLeaveRequestsStatus] = useState<PortalLoadStatus>("loading");
+  const [leaveBalanceStatus, setLeaveBalanceStatus] = useState<PortalLoadStatus>(() =>
+    canFetchLeaveBalance ? "loading" : "ready"
+  );
 
   // 1. Employee Leave Requests (GET /me/leave-requests)
   const fetchMyLeaveRequests = React.useCallback(async () => {
     if (!mounted.current) return;
     const request = ++requests.current.leaves;
+    setLeaveRequestsStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     try {
       const response = await apiClient.get<any>("/me/leave-requests");
       if (!mounted.current || request !== requests.current.leaves) return;
       const list = Array.isArray(response.data?.data) ? response.data.data : response.data || [];
       setLeaveRequests(list);
+      setLeaveRequestsStatus("ready");
     } catch {
-      if (mounted.current && request === requests.current.leaves) setLeaveRequests([]);
+      if (mounted.current && request === requests.current.leaves) {
+        setLeaveRequests([]);
+        setLeaveRequestsStatus("error");
+      }
     }
   }, []);
 
   // 2. Employee Leave Balance (GET /me/leave-balance)
-  const canFetchLeaveBalance = !!employee &&
-    !employee?.nip?.toUpperCase().startsWith("MMP-");
   const fetchMyLeaveBalance = React.useCallback(async () => {
     if (!mounted.current) return;
     const request = ++requests.current.balance;
     if (!canFetchLeaveBalance) {
       setLeaveBalance(null);
+      setLeaveBalanceStatus("ready");
       return;
     }
+    setLeaveBalanceStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     try {
       const year = new Date().getFullYear();
       const response = await apiClient.get<any>(`/me/leave-balance?year=${year}`);
       if (!mounted.current || request !== requests.current.balance) return;
       const data = response.data?.data || response.data || {};
       setLeaveBalance(data);
+      setLeaveBalanceStatus("ready");
     } catch {
-      if (mounted.current && request === requests.current.balance) setLeaveBalance(null);
+      if (mounted.current && request === requests.current.balance) {
+        setLeaveBalance(null);
+        setLeaveBalanceStatus("error");
+      }
     }
   }, [canFetchLeaveBalance]);
 
@@ -60,13 +81,18 @@ export function usePortalData(employee?: Employee | null) {
   const fetchMyAssets = React.useCallback(async () => {
     if (!mounted.current) return;
     const request = ++requests.current.assets;
+    setAssetsStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     try {
       const response = await apiClient.get<any>("/me/assets");
       if (!mounted.current || request !== requests.current.assets) return;
       const list = Array.isArray(response.data?.data) ? response.data.data : response.data || [];
       setAssignedAssetsList(list);
+      setAssetsStatus("ready");
     } catch {
-      if (mounted.current && request === requests.current.assets) setAssignedAssetsList([]);
+      if (mounted.current && request === requests.current.assets) {
+        setAssignedAssetsList([]);
+        setAssetsStatus("error");
+      }
     }
   }, []);
 
@@ -83,14 +109,19 @@ export function usePortalData(employee?: Employee | null) {
     if (!mounted.current) return;
     const request = ++requests.current.loans;
     setLoanCheckNowTs(Date.now());
+    setLoansStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     try {
       const response = await apiClient.get<any>("/me/dashboard");
       if (!mounted.current || request !== requests.current.loans) return;
       const raw = response.data?.data || response.data || {};
       const loans = Array.isArray(raw.my_assets) ? raw.my_assets : [];
       setActiveLoansList(loans);
+      setLoansStatus("ready");
     } catch {
-      if (mounted.current && request === requests.current.loans) setActiveLoansList([]);
+      if (mounted.current && request === requests.current.loans) {
+        setActiveLoansList([]);
+        setLoansStatus("error");
+      }
     }
   }, []);
 
@@ -98,13 +129,19 @@ export function usePortalData(employee?: Employee | null) {
   const fetchMySt = React.useCallback(async () => {
     if (!mounted.current) return;
     const request = ++requests.current.letters;
+    setStStatus((prev) => (prev === "ready" ? "ready" : "loading"));
     try {
       const response = await apiClient.get<any>("/surat-tugas/my");
       if (!mounted.current || request !== requests.current.letters) return;
       if (response.data && Array.isArray(response.data.data)) {
         setMyStList(response.data.data);
       }
-    } catch {}
+      setStStatus("ready");
+    } catch {
+      if (mounted.current && request === requests.current.letters) {
+        setStStatus("error");
+      }
+    }
   }, []);
 
   const refreshAllPortalData = React.useCallback(() => {
@@ -127,6 +164,7 @@ export function usePortalData(employee?: Employee | null) {
   return {
     myStList, leaveRequests, leaveBalance, canFetchLeaveBalance,
     myAssetsList, activeLoansList, loanCheckNowTs,
+    stStatus, loansStatus, assetsStatus, leaveRequestsStatus, leaveBalanceStatus,
     fetchMyLeaveRequests, fetchMyLeaveBalance, refreshAllPortalData,
   };
 }

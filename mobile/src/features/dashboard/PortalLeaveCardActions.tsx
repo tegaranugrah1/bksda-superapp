@@ -34,7 +34,11 @@ export function PortalLeaveCardActions({
             disabled={!hasSuratIzin}
             style={[
               styles.leavePrintOfficialBtn,
-              { backgroundColor: hasSuratIzin ? colors.cardBg : colors.surfaceMuted, borderColor: hasSuratIzin ? colors.borderControl : colors.glassBorder },
+              {
+                flexGrow: 1,
+                backgroundColor: hasSuratIzin ? colors.bgDark : colors.surfaceMuted,
+                borderColor: hasSuratIzin ? colors.glassBorder : dividerFallback(colors),
+              },
             ]}
             onPress={() => {
               beforeModalOpen?.();
@@ -45,13 +49,13 @@ export function PortalLeaveCardActions({
             <Ionicons
               name="checkmark-done-outline"
               size={r.size.iconSm}
-              color={hasSuratIzin ? colors.textDark : colors.textMuted}
+              color={hasSuratIzin ? colors.accentFg : colors.textMuted}
               style={[styles.inlineIcon]}
             />
             <Text
               style={[
                 styles.leavePrintOfficialText,
-                { color: hasSuratIzin ? colors.textDark : colors.textMuted },
+                { color: hasSuratIzin ? colors.textDark : colors.textMuted, fontWeight: "600" },
               ]}
             >
               Surat Izin (Fisik/TTE)
@@ -63,7 +67,11 @@ export function PortalLeaveCardActions({
             disabled={!hasFormulir}
             style={[
               styles.leavePrintOfficialBtn,
-              { backgroundColor: hasFormulir ? colors.cardBg : colors.surfaceMuted, borderColor: hasFormulir ? colors.borderControl : colors.glassBorder },
+              {
+                flexGrow: 1,
+                backgroundColor: hasFormulir ? colors.bgDark : colors.surfaceMuted,
+                borderColor: hasFormulir ? colors.glassBorder : dividerFallback(colors),
+              },
             ]}
             onPress={() => {
               beforeModalOpen?.();
@@ -74,13 +82,13 @@ export function PortalLeaveCardActions({
             <Ionicons
               name="document-text-outline"
               size={r.size.iconSm}
-              color={hasFormulir ? colors.textDark : colors.textMuted}
+              color={hasFormulir ? colors.accentFg : colors.textMuted}
               style={[styles.inlineIcon]}
             />
             <Text
               style={[
                 styles.leavePrintOfficialText,
-                { color: hasFormulir ? colors.textDark : colors.textMuted },
+                { color: hasFormulir ? colors.textDark : colors.textMuted, fontWeight: "600" },
               ]}
             >
               Formulir Scan
@@ -95,7 +103,10 @@ export function PortalLeaveCardActions({
       {allowCancel && statusMeta.canCancel && Boolean(req.id) && (
         <TouchableOpacity
           testID={`leave-action-cancel-${req.id}`}
-          style={[styles.leavePrintOfficialBtn, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}
+          style={[
+            styles.leavePrintOfficialBtn,
+            { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+          ]}
           onPress={() => {
             beforeModalOpen?.();
             setCancelLeaveTarget(req);
@@ -103,12 +114,17 @@ export function PortalLeaveCardActions({
           activeOpacity={0.8}
         >
           <Ionicons name="close-circle-outline" size={r.size.iconSm} color={colors.dangerFg} style={[styles.inlineIcon]} />
-          <Text style={[styles.leavePrintOfficialText, { color: colors.dangerFg }]}>Batalkan</Text>
+          <Text style={[styles.leavePrintOfficialText, { color: colors.dangerFg, fontWeight: "600" }]}>
+            Batalkan
+          </Text>
         </TouchableOpacity>
       )}
       <TouchableOpacity
         testID={`leave-action-cetak-${req.id ?? "item"}`}
-        style={[styles.leavePrintOfficialBtn, { backgroundColor: colors.cardBg, borderColor: colors.borderControl }]}
+        style={[
+          styles.leavePrintOfficialBtn,
+          { flexGrow: 1, backgroundColor: colors.cardBg, borderColor: colors.accentSoftBorder },
+        ]}
         onPress={() => {
           beforeModalOpen?.();
           setCutiPreviewItem(req);
@@ -116,9 +132,15 @@ export function PortalLeaveCardActions({
         }}
         activeOpacity={0.8}
       >
-        <Ionicons name="print-outline" size={r.size.iconSm} color={colors.textDark} style={[styles.inlineIcon]} />
-        <Text style={[styles.leavePrintOfficialText, { color: colors.textDark }]}>Cetak Formulir Cuti</Text>
+        <Ionicons name="print-outline" size={r.size.iconSm} color={colors.accentFg} style={[styles.inlineIcon]} />
+        <Text style={[styles.leavePrintOfficialText, { color: colors.accentFg, fontWeight: "600" }]}>
+          Cetak Formulir Cuti
+        </Text>
       </TouchableOpacity>
     </View>
   );
+}
+
+function dividerFallback(colors: PortalLeaveCardActionsProps["colors"]) {
+  return (colors as any).divider || colors.glassBorder;
 }

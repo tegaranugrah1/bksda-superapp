@@ -1,9 +1,10 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Platform, type GestureResponderEvent } from "react-native";
+import { View, Text, TouchableOpacity, Image, Platform, type GestureResponderEvent } from "react-native";
 import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import { Ionicons } from "@expo/vector-icons";
 import type { usePortalNotifications } from "./PortalNotifications";
 import type { PortalViewProps } from "./portalViewTypes";
+import { getPortalInitials } from "./portalHelpers";
 
 export const BKSDA_FOREST = "#214F38";
 export const PORTAL_SOFT_SAGE = "#DCE9DF";
@@ -13,7 +14,7 @@ interface PortalHeaderProps extends Pick<PortalViewProps, "styles" | "colors" | 
   toggleTheme: (event?: GestureResponderEvent) => void;
   notifications: ReturnType<typeof usePortalNotifications>;
   setNotificationsVisible: React.Dispatch<React.SetStateAction<boolean>>;
-  variant?: "home" | "minimal";
+  variant?: "home" | "contextual" | "profile";
   todayText?: string;
   greetingText?: string;
   displayName?: string;
@@ -22,6 +23,16 @@ interface PortalHeaderProps extends Pick<PortalViewProps, "styles" | "colors" | 
   title?: string;
   subtitle?: string;
   onBack?: () => void;
+  profileName?: string;
+  profilePhotoUrl?: string | null;
+  photoFailed?: boolean;
+  onPhotoError?: () => void;
+  canEditPhoto?: boolean;
+  onEditPhoto?: () => void;
+  identifierText?: string;
+  unitText?: string;
+  statusLabel?: string;
+  statusActive?: boolean;
 }
 
 export function PortalHeader({
@@ -41,16 +52,24 @@ export function PortalHeader({
   title = "",
   subtitle = "",
   onBack,
+  profileName = "",
+  profilePhotoUrl = null,
+  photoFailed = false,
+  onPhotoError,
+  canEditPhoto = false,
+  onEditPhoto,
+  identifierText = "",
+  unitText = "",
+  statusLabel = "",
+  statusActive,
 }: PortalHeaderProps) {
   const insets = React.useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const topPad = Platform.OS === "web" ? 16 : Math.max(16, insets.top + 8);
   const headerText = "headerText" in colors ? colors.headerText : colors.textDark;
   const headerSubText = "headerSubText" in colors ? colors.headerSubText : colors.textSecondary;
   const headerMutedText = "headerMutedText" in colors ? colors.headerMutedText : colors.textMuted;
-  const controlBg =
-    variant === "home" && "headerControlBg" in colors ? colors.headerControlBg : colors.cardBg;
-  const controlBorder =
-    variant === "home" && "headerControlBorder" in colors ? colors.headerControlBorder : colors.glassBorder;
+  const controlBg = "headerControlBg" in colors ? colors.headerControlBg : colors.cardBg;
+  const controlBorder = "headerControlBorder" in colors ? colors.headerControlBorder : colors.glassBorder;
 
   const controls = (
     <View style={styles.sfHeaderControls}>
@@ -84,38 +103,202 @@ export function PortalHeader({
     </View>
   );
 
-  if (variant === "minimal") {
+  if (variant === "contextual") {
+    const stackTitleBelowBack = Boolean(onBack) && (title.length > 14 || r.width < 360);
+    const titleSize = r.isCompact ? 22 : 24;
+    const titleLineHeight = r.isCompact ? 28 : 30;
     return (
       <View
         testID="portal-header"
-        style={[styles.sfMinimalHeader, { backgroundColor: colors.bgDark, paddingTop: topPad }]}
+        style={[styles.sfContextualHeader, { backgroundColor: colors.headerBg, paddingTop: topPad }]}
       >
-        <View style={[styles.contentWidthWrap, styles.sfMinimalHeaderRow]}>
-          <View style={styles.sfMinimalLeft}>
-            {onBack && (
-              <TouchableOpacity
-                testID="portal-header-back"
-                style={[styles.sfHeaderIconBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
-                accessibilityRole="button"
-                accessibilityLabel="Kembali"
-                activeOpacity={0.75}
-                onPress={onBack}
-              >
-                <Ionicons name="arrow-back" size={20} color={colors.textDark} />
-              </TouchableOpacity>
-            )}
-            <View style={styles.sfMinimalTitleWrap}>
-              <Text style={[styles.sfMinimalTitle, { color: colors.textDark, fontSize: r.isCompact ? 22 : 24 }]}>
-                {title}
-              </Text>
-              {Boolean(subtitle) && (
-                <Text style={[styles.sfMinimalSubtitle, { color: colors.textSecondary }]}>
-                  {subtitle}
+        <View style={[styles.contentWidthWrap, styles.sfContextualInner]}>
+          <View style={styles.sfContextualTopRow}>
+            <View style={styles.sfContextualLeftCluster}>
+              {onBack && (
+                <TouchableOpacity
+                  testID="portal-header-back"
+                  style={[styles.sfHeaderIconBtn, { backgroundColor: controlBg, borderColor: controlBorder }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kembali"
+                  activeOpacity={0.75}
+                  onPress={onBack}
+                >
+                  <Ionicons name="arrow-back" size={20} color={colors.textDark} />
+                </TouchableOpacity>
+              )}
+              {!stackTitleBelowBack && (
+                <Text
+                  style={[
+                    styles.sfContextualTitle,
+                    { color: headerText, fontSize: titleSize, lineHeight: titleLineHeight },
+                  ]}
+                >
+                  {title}
                 </Text>
               )}
             </View>
+            {controls}
           </View>
-          {controls}
+
+          {stackTitleBelowBack && (
+            <Text
+              style={[
+                styles.sfContextualTitleStacked,
+                { color: headerText, fontSize: titleSize, lineHeight: titleLineHeight },
+              ]}
+            >
+              {title}
+            </Text>
+          )}
+
+          {Boolean(subtitle) && (
+            <Text style={[styles.sfContextualSubtitle, { color: headerSubText }]}>
+              {subtitle}
+            </Text>
+          )}
+        </View>
+      </View>
+    );
+  }
+
+  if (variant === "profile") {
+    const avatarSize = r.width < 350 ? 62 : 72;
+    const resolvedProfileName = profileName || displayName || "Pengguna BKSDA";
+    const showRealPhoto = Boolean(profilePhotoUrl) && !photoFailed;
+    const dotColor = statusActive ? colors.successFg : colors.neutralFg;
+    const statusTextColor = statusActive ? colors.accentFg : headerMutedText;
+
+    return (
+      <View
+        testID="portal-header"
+        style={[styles.sfProfileHeader, { backgroundColor: colors.headerBg, paddingTop: topPad }]}
+      >
+        <View style={styles.contentWidthWrap}>
+          <View style={styles.sfContextualTopRow}>
+            <Text
+              accessibilityRole="header"
+              style={[
+                styles.sfProfilePageTitle,
+                {
+                  color: headerText,
+                  fontSize: r.isCompact ? 22 : 24,
+                  lineHeight: r.isCompact ? 28 : 30,
+                },
+              ]}
+            >
+              {title || "Profil Saya"}
+            </Text>
+            {controls}
+          </View>
+
+          <View
+            testID="portal-profile-identity"
+            style={[styles.sfProfileIdentityRow, { gap: r.width < 350 ? 12 : 14 }]}
+          >
+            <View style={styles.sfProfileAvatarCol}>
+              <TouchableOpacity
+                testID="portal-profile-avatar-btn"
+                activeOpacity={0.8}
+                disabled={!canEditPhoto}
+                onPress={onEditPhoto}
+                accessibilityRole={canEditPhoto ? "button" : undefined}
+                accessibilityLabel={
+                  canEditPhoto ? "Ubah foto profil" : `Foto profil ${resolvedProfileName}`
+                }
+                style={[
+                  styles.sfProfileAvatar,
+                  {
+                    width: avatarSize,
+                    height: avatarSize,
+                    backgroundColor: colors.accentSolid,
+                  },
+                ]}
+              >
+                {showRealPhoto ? (
+                  <Image
+                    source={{ uri: profilePhotoUrl! }}
+                    style={styles.sfProfilePhotoImg}
+                    resizeMode="cover"
+                    accessibilityLabel={`Foto ${resolvedProfileName}`}
+                    onError={onPhotoError}
+                  />
+                ) : (
+                  <Text
+                    style={[
+                      styles.sfProfileAvatarText,
+                      {
+                        color: colors.accentOnSolid,
+                        fontSize: r.width < 350 ? 22 : 25,
+                      },
+                    ]}
+                  >
+                    {getPortalInitials(resolvedProfileName)}
+                  </Text>
+                )}
+              </TouchableOpacity>
+
+              {canEditPhoto && (
+                <TouchableOpacity
+                  testID="portal-profile-change-photo"
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Ubah foto"
+                  onPress={onEditPhoto}
+                  hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
+                  style={styles.sfProfileChangePhotoBtn}
+                >
+                  <Ionicons name="camera-outline" size={13} color={colors.accentFg} />
+                  <Text style={[styles.sfProfileChangePhotoText, { color: colors.accentFg }]}>
+                    Ubah foto
+                  </Text>
+                </TouchableOpacity>
+              )}
+            </View>
+
+            <View style={styles.sfProfileIdentityMain}>
+              <Text
+                style={[
+                  styles.sfProfileName,
+                  {
+                    color: headerText,
+                    fontSize: r.width < 350 ? 18 : 19.5,
+                    lineHeight: r.width < 350 ? 24 : 26,
+                  },
+                ]}
+              >
+                {resolvedProfileName}
+              </Text>
+              {Boolean(identifierText) && (
+                <Text selectable style={[styles.sfProfileNip, { color: headerSubText }]}>
+                  {identifierText}
+                </Text>
+              )}
+              {Boolean(positionText) && (
+                <Text style={[styles.sfProfileRole, { color: colors.accentFg }]}>
+                  {positionText}
+                </Text>
+              )}
+              {Boolean(rankText) && (
+                <Text style={[styles.sfProfileSub, { color: headerMutedText }]}>
+                  {rankText}
+                </Text>
+              )}
+              {Boolean(unitText) && (
+                <Text style={[styles.sfProfileSub, { color: headerMutedText }]}>
+                  {unitText}
+                </Text>
+              )}
+              {Boolean(statusLabel) && (
+                <View testID="portal-profile-status" style={styles.sfProfileStatusRow}>
+                  <View style={[styles.sfProfileStatusDot, { backgroundColor: dotColor }]} />
+                  <Text style={[styles.sfProfileStatusText, { color: statusTextColor }]}>
+                    {statusLabel}
+                  </Text>
+                </View>
+              )}
+            </View>
+          </View>
         </View>
       </View>
     );

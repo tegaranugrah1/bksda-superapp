@@ -1,14 +1,20 @@
 import React from "react";
-import { View, Text, TouchableOpacity, Image } from "react-native";
+import { ActivityIndicator, Image, Text, TouchableOpacity, View } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import type { PortalViewProps, PortalServiceScreen } from "./portalViewTypes";
-import type { Employee, User } from "@/types/auth";
 import type { ProfileSetting } from "@/features/profile/ProfileSettingsModal";
+import type { Employee, User } from "@/types/auth";
 import { resolveMobilePhotoUrl } from "./portalAssetHelpers";
-import { formatPortalRankDisplay, formatPortalRoleLabel } from "./portalHelpers";
+import {
+  PORTAL_MODULE_ACCENTS,
+  formatPortalRankDisplay,
+  formatPortalRoleLabel,
+  getPortalInitials,
+} from "./portalHelpers";
+import type { PortalServiceScreen, PortalViewProps } from "./portalViewTypes";
 
 interface PortalProfileTabProps extends PortalViewProps {
   showHeader?: boolean;
+  isDark?: boolean;
   user: User | null;
   employee: Employee | null;
   leaveBalance: any;
@@ -22,14 +28,26 @@ interface PortalProfileTabProps extends PortalViewProps {
   setProfileSetting: (value: ProfileSetting | null) => void;
   setActiveTab: (value: string) => void;
   setLayananSubScreen: (value: PortalServiceScreen) => void;
+  setBmnActiveTab: (value: "aset" | "pinjaman") => void;
   setProfilePasswordVisible: (value: boolean) => void;
   refreshUser: () => Promise<void>;
   refreshAllPortalData: () => void;
   handleLogout: () => void;
 }
 
+interface ProfileMenuItem {
+  label: string;
+  icon: string;
+  iconBg: string;
+  iconColor: string;
+  action: () => void;
+  loading?: boolean;
+  testID?: string;
+}
+
 export function PortalProfileTab({
-  showHeader = true,
+  showHeader = false,
+  isDark = false,
   styles,
   colors,
   r,
@@ -46,258 +64,147 @@ export function PortalProfileTab({
   setProfileSetting,
   setActiveTab,
   setLayananSubScreen,
+  setBmnActiveTab,
   setProfilePasswordVisible,
   refreshUser,
   refreshAllPortalData,
   handleLogout,
 }: PortalProfileTabProps) {
+  const [refreshingProfile, setRefreshingProfile] = React.useState(false);
+  const [noticeTone, setNoticeTone] = React.useState<"success" | "error">("success");
+
   const dividerColor = "divider" in colors ? colors.divider : colors.glassBorder;
   const headerText = "headerText" in colors ? colors.headerText : colors.textDark;
   const headerSubText = "headerSubText" in colors ? colors.headerSubText : colors.textSecondary;
   const headerMutedText = "headerMutedText" in colors ? colors.headerMutedText : colors.textMuted;
+  const softAccentBg = "softAccent" in colors ? colors.softAccent : colors.accentSoft;
+  const modeKey = isDark ? "dark" : "light";
 
-  const profileEmployee = employee || user?.employee;
+  const profileEmployee = employee || user?.employee || null;
   const profileName = profileEmployee?.name || user?.name || "Pengguna BKSDA";
   const profilePhoto = resolveMobilePhotoUrl(profileEmployee?.photo);
   const profileLeaveDays = leaveBalance?.sisa_cuti_tersedia ?? leaveBalance?.sisa_cuti_n;
-  const profileLeaveLabel = !canFetchLeaveBalance
-    ? "Tidak tersedia"
-    : profileLeaveDays == null
-    ? "Belum tersedia"
-    : `${profileLeaveDays} Hari Kerja`;
-  const formattedRank = formatPortalRankDisplay(profileEmployee?.rank);
-  const positionOrRole = profileEmployee?.position || formatPortalRoleLabel(user?.role) || "Akun Portal";
-  const showLeaveMetric = Boolean(profileEmployee) && canFetchLeaveBalance;
-  const showMetrics = showLeaveMetric || myAssetsList.length > 0 || activeLoansList.length > 0;
+  const profileLeaveLabel =
+    profileLeaveDays == null ? "Belum tersedia" : `${profileLeaveDays} hari`;
 
-  const menuActions = [
+  const formattedRank = formatPortalRankDisplay(profileEmployee?.rank);
+  const positionOrRole =
+    profileEmployee?.position || formatPortalRoleLabel(user?.role) || "Akun Portal";
+  const showLeaveMetric = Boolean(profileEmployee) && canFetchLeaveBalance;
+  const showAssetMetric = Boolean(profileEmployee);
+  const showMetrics = showLeaveMetric || showAssetMetric;
+  const stackSummaryCols = r.width < 300;
+
+  const hasExplicitVerificationField = Boolean(
+    user && Object.prototype.hasOwnProperty.call(user, "email_verified_at")
+  );
+  const isEmailUnverified =
+    hasExplicitVerificationField &&
+    (user as unknown as Record<string, unknown>)?.email_verified_at === null;
+
+  const handleRefreshProfile = async () => {
+    if (refreshingProfile) return;
+    setRefreshingProfile(true);
+    setNoticeTone("success");
+    try {
+      await refreshUser();
+      setFailedProfilePhoto(null);
+      refreshAllPortalData();
+      setProfileNotice("Data profil diperbarui.");
+    } catch {
+      setNoticeTone("error");
+      setProfileNotice("Data profil belum dapat diperbarui. Coba lagi.");
+    } finally {
+      setRefreshingProfile(false);
+    }
+  };
+
+  const contactRows: { label: string; value: string | null | undefined; icon: string }[] = [
+    { label: "Email", value: profileEmployee?.email || user?.email, icon: "mail-outline" },
+    ...(profileEmployee
+      ? [{ label: "Telepon", value: profileEmployee.phone, icon: "call-outline" }]
+      : []),
+    { label: "Username", value: user?.username, icon: "person-outline" },
+    ...(!profileEmployee
+      ? [
+          {
+            label: "Peran",
+            value: formatPortalRoleLabel(user?.role) || "Akun Portal",
+            icon: "shield-outline",
+          },
+        ]
+      : []),
+  ];
+
+  const kepegawaianItems: ProfileMenuItem[] = profileEmployee
+    ? [
+        {
+          testID: "portal-profile-menu-employment",
+          label: "Pangkat, Jabatan & Unit Kerja",
+          icon: "ribbon-outline",
+          iconBg: PORTAL_MODULE_ACCENTS.kepegawaian[modeKey].bg,
+          iconColor: PORTAL_MODULE_ACCENTS.kepegawaian[modeKey].fg,
+          action: () => setProfileSetting("employment"),
+        },
+        {
+          testID: "portal-profile-menu-surattugas",
+          label: "Riwayat Surat Tugas & SPPD",
+          icon: "document-text-outline",
+          iconBg: softAccentBg,
+          iconColor: colors.accentFg,
+          action: () => setActiveTab("surattugas"),
+        },
+        {
+          testID: "portal-profile-menu-cuti",
+          label: "Riwayat Pengajuan Cuti",
+          icon: "calendar-outline",
+          iconBg: PORTAL_MODULE_ACCENTS.keuangan[modeKey].bg,
+          iconColor: PORTAL_MODULE_ACCENTS.keuangan[modeKey].fg,
+          action: () => {
+            setActiveTab("layanan");
+            setLayananSubScreen("cuti");
+          },
+        },
+      ]
+    : [];
+
+  const accountSettingsItems: ProfileMenuItem[] = [
     {
-      label: "Data Pangkat, Jabatan & Unit Kerja",
-      icon: "ribbon-outline",
-      color: colors.infoFg,
-      action: () => setProfileSetting("employment"),
-    },
-    {
-      label: "Riwayat Surat Tugas & SPPD",
-      icon: "document-text-outline",
-      color: colors.accentFg,
-      action: () => setActiveTab("surattugas"),
-    },
-    {
-      label: "Riwayat Pengajuan Cuti Online",
-      icon: "calendar-outline",
-      color: colors.warningFg,
-      action: () => {
-        setActiveTab("layanan");
-        setLayananSubScreen("cuti");
-      },
-    },
-    {
+      testID: "portal-profile-menu-password",
       label: "Keamanan Akun & Ubah Kata Sandi",
       icon: "shield-checkmark-outline",
-      color: colors.textSecondary,
+      iconBg: colors.surfaceMuted,
+      iconColor: colors.textSecondary,
       action: () => setProfilePasswordVisible(true),
     },
     {
-      label: "Perbarui Data Profil",
+      testID: "portal-profile-menu-refresh",
+      label: refreshingProfile ? "Memperbarui Data Profil..." : "Perbarui Data Profil",
       icon: "refresh-outline",
-      color: colors.accentFg,
-      action: async () => {
-        await refreshUser();
-        refreshAllPortalData();
-        setProfileNotice("Data profil diperbarui.");
+      iconBg: colors.surfaceMuted,
+      iconColor: colors.textSecondary,
+      loading: refreshingProfile,
+      action: () => {
+        void handleRefreshProfile();
       },
     },
   ];
 
-  const contactRows: [string, string | null | undefined][] = [
-    ["Email", profileEmployee?.email || user?.email],
-    ...(profileEmployee ? [["Telepon", profileEmployee.phone] as [string, string | null | undefined]] : []),
-    ["Username", user?.username],
-  ];
-
-  return (
-    <View style={styles.sfProfileStack}>
-      {showHeader && (
-        <View style={styles.pageHeaderCol}>
-          <Text style={[styles.pageMainTitle, { color: colors.textDark }]}>Profil Saya</Text>
-          <Text style={[styles.pageMainSubtitle, { color: colors.textSecondary }]}>
-            Identitas pegawai, kontak, dan pengaturan akun
-          </Text>
-        </View>
-      )}
-
-      {/* Identity section on Solid Soft Sage */}
-      <View
-        testID="portal-profile-identity"
-        style={[styles.sfProfileIdentityCard, { backgroundColor: colors.headerBg }]}
-      >
-        <TouchableOpacity
-          accessibilityRole="button"
-          accessibilityLabel="Ubah foto profil"
-          disabled={!profileEmployee}
-          onPress={() => setProfileSetting("photo")}
-          style={[styles.sfProfileAvatar, { backgroundColor: colors.accentSolid }]}
-        >
-          {profilePhoto && failedProfilePhoto !== profilePhoto ? (
-            <Image
-              source={{ uri: profilePhoto }}
-              style={styles.profilePhoto}
-              accessibilityLabel={`Foto ${profileName}`}
-              onError={() => setFailedProfilePhoto(profilePhoto)}
-            />
-          ) : (
-            <Text style={[styles.sfProfileAvatarText, { color: colors.accentOnSolid }]}>
-              {profileName.charAt(0).toUpperCase()}
-            </Text>
-          )}
-          {Boolean(profileEmployee) && (
-            <View
-              style={[
-                styles.profileCamera,
-                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-              ]}
-            >
-              <Ionicons name="camera-outline" size={14} color={colors.accentFg} />
-            </View>
-          )}
-        </TouchableOpacity>
-
-        <View style={styles.sfProfileIdentityMain}>
-          <Text style={[styles.sfProfileName, { color: headerText }]}>{profileName}</Text>
-          <Text selectable style={[styles.sfProfileNip, { color: headerSubText }]}>
-            {profileEmployee?.nip ? `NIP ${profileEmployee.nip}` : `Username: ${user?.username || "—"}`}
-          </Text>
-          <Text style={[styles.sfProfileRole, { color: colors.accentFg }]}>{positionOrRole}</Text>
-          {Boolean(formattedRank) && (
-            <Text style={[styles.sfProfileSub, { color: headerMutedText }]}>{formattedRank}</Text>
-          )}
-          {Boolean(profileEmployee?.department) && (
-            <Text style={[styles.sfProfileSub, { color: headerMutedText }]}>
-              {profileEmployee?.department}
-            </Text>
-          )}
-          {Boolean(profileEmployee) && (
-            <View
-              style={[
-                styles.sfStatusPill,
-                {
-                  marginTop: 6,
-                  alignSelf: "flex-start",
-                  backgroundColor: profileEmployee?.is_active ? colors.successBg : colors.neutralBg,
-                  borderColor: profileEmployee?.is_active ? colors.successBorder : colors.neutralBorder,
-                },
-              ]}
-            >
-              <Text
-                style={[
-                  styles.sfStatusPillText,
-                  { color: profileEmployee?.is_active ? colors.successFg : colors.neutralFg },
-                ]}
-              >
-                {profileEmployee?.is_active ? "Pegawai Aktif" : "Nonaktif"}
-              </Text>
-            </View>
-          )}
-        </View>
-      </View>
-
-      {/* Grouped summary metrics */}
-      {showMetrics && (
-        <View
-          style={[
-            styles.sfGroupedMetricsCard,
-            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-          ]}
-        >
-          <View style={styles.sfGroupedMetricsRow}>
-            {showLeaveMetric && (
-              <>
-                <View style={styles.sfProfileStatCell}>
-                  <Text style={[styles.sfProfileStatLabel, { color: colors.textSecondary }]}>
-                    Sisa cuti tahunan
-                  </Text>
-                  <Text style={[styles.sfProfileStatVal, { color: colors.textDark }]}>
-                    {profileLeaveLabel}
-                  </Text>
-                </View>
-                <View style={[styles.sfMetricDividerVertical, { backgroundColor: dividerColor }]} />
-              </>
-            )}
-            <View style={styles.sfProfileStatCell}>
-              <Text style={[styles.sfProfileStatLabel, { color: colors.textSecondary }]}>
-                Aset & pinjaman
-              </Text>
-              <Text style={[styles.sfProfileStatVal, { color: colors.accentFg }]}>
-                {`${myAssetsList.length} aset · ${activeLoansList.length} pinjaman`}
-              </Text>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {Boolean(profileNotice) && (
-        <Text
-          accessibilityLiveRegion="polite"
-          style={[styles.sfProfileNotice, { color: colors.accentFg }]}
-        >
-          {profileNotice}
-        </Text>
-      )}
-
-      {/* Contact information card */}
-      <View
-        style={[
-          styles.sfFunctionalCard,
-          { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        ]}
-      >
-        <View style={styles.sfProfileContactHead}>
-          <Text style={[styles.sfSectionHeading, { color: colors.textDark }]}>Informasi kontak</Text>
-          <TouchableOpacity
-            accessibilityRole="button"
-            accessibilityLabel="Edit informasi kontak"
-            onPress={() => {
-              setProfileNotice("");
-              setProfileSetting("contact");
-            }}
-            style={styles.profileEditButton}
-          >
-            <Ionicons name="create-outline" size={20} color={colors.accentFg} />
-          </TouchableOpacity>
-        </View>
-
-        <View style={styles.sfProfileContactList}>
-          {contactRows.map(([label, value], idx) => (
-            <View
-              key={label}
-              style={[
-                styles.sfProfileContactRow,
-                idx > 0 && { borderTopWidth: 1, borderTopColor: dividerColor, paddingTop: 10 },
-              ]}
-            >
-              <Text style={[styles.sfProfileContactLabel, { color: colors.textSecondary }]}>
-                {label}
-              </Text>
-              <Text selectable style={[styles.sfProfileContactValue, { color: colors.textDark }]}>
-                {value || "Belum diisi"}
-              </Text>
-            </View>
-          ))}
-        </View>
-      </View>
-
-      {/* Grouped Menu Actions List with horizontal dividers */}
+  const renderMenuGroup = (testID: string, title: string, items: ProfileMenuItem[]) => (
+    <View testID={testID} style={styles.sfSectionBlock}>
+      <Text style={[styles.sfSectionHeading, { color: colors.textDark }]}>{title}</Text>
       <View
         style={[
           styles.sfGroupedMenuCard,
           { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
         ]}
       >
-        {menuActions.map((item, idx) => (
+        {items.map((item, idx) => (
           <TouchableOpacity
             key={item.label}
+            testID={item.testID}
             activeOpacity={0.75}
+            disabled={item.loading}
             accessibilityRole="button"
             accessibilityLabel={item.label}
             onPress={item.action}
@@ -306,7 +213,13 @@ export function PortalProfileTab({
               idx > 0 && { borderTopWidth: 1, borderTopColor: dividerColor },
             ]}
           >
-            <Ionicons name={item.icon as any} size={18} color={item.color} />
+            <View style={[styles.sfProfileMenuIconBox, { backgroundColor: item.iconBg }]}>
+              {item.loading ? (
+                <ActivityIndicator size="small" color={colors.accentFg} />
+              ) : (
+                <Ionicons name={item.icon as any} size={19} color={item.iconColor} />
+              )}
+            </View>
             <Text style={[styles.sfGroupedMenuLabel, { color: colors.textDark }]}>
               {item.label}
             </Text>
@@ -314,8 +227,250 @@ export function PortalProfileTab({
           </TouchableOpacity>
         ))}
       </View>
+    </View>
+  );
 
-      {/* Logout Button */}
+  return (
+    <View style={styles.sfProfileStack}>
+      {showHeader && (
+        <View style={[styles.sfProfileHeader, { backgroundColor: colors.headerBg }]}>
+          <View style={styles.sfProfileIdentityRow}>
+            <View style={styles.sfProfileAvatarCol}>
+              <View
+                style={[
+                  styles.sfProfileAvatar,
+                  { width: 72, height: 72, backgroundColor: colors.accentSolid },
+                ]}
+              >
+                {profilePhoto && failedProfilePhoto !== profilePhoto ? (
+                  <Image
+                    source={{ uri: profilePhoto }}
+                    style={styles.sfProfilePhotoImg}
+                    resizeMode="cover"
+                    accessibilityLabel={`Foto ${profileName}`}
+                    onError={() => setFailedProfilePhoto(profilePhoto)}
+                  />
+                ) : (
+                  <Text
+                    style={[
+                      styles.sfProfileAvatarText,
+                      { color: colors.accentOnSolid, fontSize: 24 },
+                    ]}
+                  >
+                    {getPortalInitials(profileName)}
+                  </Text>
+                )}
+              </View>
+            </View>
+            <View style={styles.sfProfileIdentityMain}>
+              <Text style={[styles.sfProfileName, { color: headerText, fontSize: 19 }]}>
+                {profileName}
+              </Text>
+              {Boolean(profileEmployee?.nip) && (
+                <Text selectable style={[styles.sfProfileNip, { color: headerSubText }]}>
+                  {`NIP ${profileEmployee?.nip}`}
+                </Text>
+              )}
+              <Text style={[styles.sfProfileRole, { color: colors.accentFg }]}>
+                {positionOrRole}
+              </Text>
+              {Boolean(formattedRank) && (
+                <Text style={[styles.sfProfileSub, { color: headerMutedText }]}>
+                  {formattedRank}
+                </Text>
+              )}
+            </View>
+          </View>
+        </View>
+      )}
+
+      {Boolean(profileNotice) && (
+        <View
+          accessibilityLiveRegion="polite"
+          style={[
+            styles.sfProfileNoticeBox,
+            {
+              backgroundColor: noticeTone === "error" ? colors.dangerBg : colors.successBg,
+              borderColor: noticeTone === "error" ? colors.dangerBorder : colors.successBorder,
+            },
+          ]}
+        >
+          <Ionicons
+            name={noticeTone === "error" ? "alert-circle-outline" : "checkmark-circle-outline"}
+            size={18}
+            color={noticeTone === "error" ? colors.dangerFg : colors.successFg}
+          />
+          <Text
+            style={[
+              styles.sfProfileNotice,
+              { color: noticeTone === "error" ? colors.dangerFg : colors.successFg },
+            ]}
+          >
+            {profileNotice}
+          </Text>
+        </View>
+      )}
+
+      {/* 1. Ringkasan pegawai (linked employee only — omitted cleanly for pure Super Admin) */}
+      {showMetrics && (
+        <View
+          testID="portal-profile-summary"
+          style={[
+            styles.sfGroupedMetricsCard,
+            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+          ]}
+        >
+          <View style={stackSummaryCols ? styles.sfGroupedMetricsStack : styles.sfGroupedMetricsRow}>
+            {showLeaveMetric && (
+              <>
+                <TouchableOpacity
+                  testID="portal-profile-summary-cuti"
+                  activeOpacity={0.75}
+                  accessibilityRole="button"
+                  accessibilityLabel="Buka riwayat pengajuan cuti"
+                  onPress={() => {
+                    setActiveTab("layanan");
+                    setLayananSubScreen("cuti");
+                  }}
+                  style={[styles.sfProfileStatCell, stackSummaryCols && styles.sfMetricCellStacked]}
+                >
+                  <Ionicons name="calendar-outline" size={18} color={colors.textSecondary} />
+                  <Text style={[styles.sfProfileStatLabel, { color: colors.textSecondary }]}>
+                    Sisa cuti tahunan
+                  </Text>
+                  <Text
+                    style={[
+                      styles.sfProfileStatVal,
+                      {
+                        color: profileLeaveDays == null ? colors.textSecondary : colors.accentFg,
+                        fontSize:
+                          profileLeaveDays == null ? 15 : r.width < 360 ? 19 : 21,
+                        lineHeight: profileLeaveDays == null ? 21 : 26,
+                      },
+                    ]}
+                  >
+                    {profileLeaveLabel}
+                  </Text>
+                </TouchableOpacity>
+                <View
+                  style={
+                    stackSummaryCols
+                      ? [styles.sfMetricDividerHorizontal, { backgroundColor: dividerColor }]
+                      : [styles.sfMetricDividerVertical, { backgroundColor: dividerColor }]
+                  }
+                />
+              </>
+            )}
+
+            <TouchableOpacity
+              testID="portal-profile-summary-aset"
+              activeOpacity={0.75}
+              accessibilityRole="button"
+              accessibilityLabel="Buka aset dan pinjaman BMN"
+              onPress={() => {
+                setActiveTab("layanan");
+                setLayananSubScreen("bmn");
+                setBmnActiveTab("aset");
+              }}
+              style={[styles.sfProfileStatCell, stackSummaryCols && styles.sfMetricCellStacked]}
+            >
+              <Ionicons name="cube-outline" size={18} color={colors.textSecondary} />
+              <Text style={[styles.sfProfileStatLabel, { color: colors.textSecondary }]}>
+                Aset & pinjaman
+              </Text>
+              <Text
+                style={[
+                  styles.sfProfileStatVal,
+                  {
+                    color: colors.accentFg,
+                    fontSize: r.width < 360 ? 15.5 : r.width < 410 ? 17 : 18.5,
+                    lineHeight: r.width < 360 ? 21 : r.width < 410 ? 24 : 25,
+                  },
+                ]}
+              >
+                {`${myAssetsList.length} aset · ${activeLoansList.length} pinjaman`}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        </View>
+      )}
+
+      {/* 2. Informasi kontak / Informasi akun */}
+      <View testID="portal-profile-contact" style={styles.sfSectionBlock}>
+        <View style={styles.sfSectionHeaderRow}>
+          <Text style={[styles.sfSectionHeading, { color: colors.textDark }]}>
+            {profileEmployee ? "Informasi kontak" : "Informasi akun"}
+          </Text>
+          <TouchableOpacity
+            testID="portal-profile-edit-contact"
+            activeOpacity={0.75}
+            accessibilityRole="button"
+            accessibilityLabel="Edit informasi kontak"
+            onPress={() => {
+              setNoticeTone("success");
+              setProfileNotice("");
+              setProfileSetting("contact");
+            }}
+            style={styles.sfProfileEditAction}
+          >
+            <Ionicons name="create-outline" size={16} color={colors.accentFg} />
+            <Text style={[styles.sfProfileEditText, { color: colors.accentFg }]}>Edit</Text>
+          </TouchableOpacity>
+        </View>
+
+        <View
+          style={[
+            styles.sfProfileGroupedCard,
+            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+          ]}
+        >
+          {contactRows.map((row, idx) => (
+            <View
+              key={row.label}
+              style={[
+                styles.sfProfileContactRow,
+                idx > 0 && { borderTopWidth: 1, borderTopColor: dividerColor },
+              ]}
+            >
+              <View style={styles.sfProfileContactIconWrap}>
+                <Ionicons name={row.icon as any} size={18} color={colors.textMuted} />
+              </View>
+              <View style={styles.sfProfileContactBody}>
+                <Text style={[styles.sfProfileContactLabel, { color: colors.textSecondary }]}>
+                  {row.label}
+                </Text>
+                <Text selectable style={[styles.sfProfileContactValue, { color: colors.textDark }]}>
+                  {row.value || "Belum diisi"}
+                </Text>
+              </View>
+            </View>
+          ))}
+
+          {isEmailUnverified && (
+            <View
+              testID="portal-profile-email-unverified"
+              style={[
+                styles.sfProfileVerifyBanner,
+                { backgroundColor: colors.warningBg, borderTopColor: colors.warningBorder },
+              ]}
+            >
+              <Ionicons name="alert-circle-outline" size={17} color={colors.warningFg} />
+              <Text style={[styles.sfProfileVerifyText, { color: colors.warningFg }]}>
+                Email belum terverifikasi. Gunakan Edit untuk memperbarui atau memicu pengiriman tautan verifikasi.
+              </Text>
+            </View>
+          )}
+        </View>
+      </View>
+
+      {/* 3. Data kepegawaian (linked employee only) */}
+      {kepegawaianItems.length > 0 &&
+        renderMenuGroup("portal-profile-employment-group", "Data kepegawaian", kepegawaianItems)}
+
+      {/* 4. Pengaturan akun */}
+      {renderMenuGroup("portal-profile-settings-group", "Pengaturan akun", accountSettingsItems)}
+
+      {/* 5. Logout Button */}
       <TouchableOpacity
         testID="portal-profile-logout"
         style={[
@@ -324,16 +479,14 @@ export function PortalProfileTab({
         ]}
         activeOpacity={0.8}
         accessibilityRole="button"
-        accessibilityLabel="Keluar Akun (Logout)"
+        accessibilityLabel="Keluar Akun"
         onPress={handleLogout}
       >
         <Ionicons name="log-out-outline" size={18} color={colors.dangerFg} />
-        <Text style={[styles.logoutBtnText, { color: colors.dangerFg }]}>
-          Keluar Akun (Logout)
-        </Text>
+        <Text style={[styles.sfLogoutBtnText, { color: colors.dangerFg }]}>Keluar Akun</Text>
       </TouchableOpacity>
 
-      {/* Institutional identity & copyright (exclusively on Profil Saya in authenticated Portal Mobile) */}
+      {/* 6. Institutional identity & copyright (exclusively on Profil Saya in authenticated Portal Mobile) */}
       <View
         testID="portal-profile-institution"
         style={[styles.sfInstitutionBlock, { borderTopColor: dividerColor }]}

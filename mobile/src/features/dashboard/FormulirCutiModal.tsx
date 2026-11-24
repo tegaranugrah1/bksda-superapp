@@ -15,6 +15,7 @@ import { Ionicons } from "@expo/vector-icons";
 import { apiClient } from "../../lib/api/client";
 import { PORTAL_5_TOKENS, useTheme, usePortalResponsive, type ResponsivePortalMetrics } from "../../theme/ThemeContext";
 import { AppDatePickerModal } from "../../components/AppDatePickerModal";
+import { PORTAL_SOFT_FOREST_COLORS } from "./portalHelpers";
 import type { ApiError, ApiSuccess } from "@/types/api";
 
 interface FormulirCutiModalProps {
@@ -36,7 +37,7 @@ interface PortalLeaveType {
 }
 
 const FONT_FAMILY = Platform.select({
-  web: '"Inter", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
+  web: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   default: undefined,
 });
 
@@ -97,7 +98,8 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
   onClose,
   onSuccess,
 }) => {
-  const { isDark, colors } = useTheme();
+  const { isDark } = useTheme();
+  const colors = PORTAL_SOFT_FOREST_COLORS[isDark ? "dark" : "light"];
   const r = usePortalResponsive();
   const styles = React.useMemo(() => createLeaveStyles(r), [r]);
   const shadowLg = PORTAL_5_TOKENS.shadow.lg(isDark);
@@ -286,32 +288,32 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
           <View
             style={[
               styles.sheet,
-              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
               shadowLg,
             ]}
           >
             <View style={[styles.sheetHandle, { backgroundColor: colors.glassBorder }]} />
 
             {/* Header */}
-            <View style={[styles.header, { borderBottomColor: colors.glassBorder }]}>
+            <View style={[styles.header, { backgroundColor: colors.cardBg, borderBottomColor: colors.divider }]}>
               <View style={{ flex: 1 }}>
                 <Text style={[styles.headerTitle, { color: colors.textDark }]}>
                   Formulir Pengajuan Cuti
                 </Text>
-                <Text style={[styles.headerSubtitle, { color: colors.textMuted }]}>
+                <Text style={[styles.headerSubtitle, { color: colors.textSecondary }]}>
                   Balai KSDA Kalimantan Timur
                 </Text>
               </View>
               <TouchableOpacity
                 style={[
                   styles.closeBtn,
-                  { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                  { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
                 ]}
                 disabled={isSubmitting}
                 onPress={handleClose}
                 accessibilityLabel="Tutup formulir cuti"
               >
-                <Ionicons name="close" size={18} color={colors.textMuted} />
+                <Ionicons name="close" size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             </View>
 
@@ -320,7 +322,7 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
               <View
                 style={[
                   styles.infoBanner,
-                  { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                  { backgroundColor: colors.softAccent, borderColor: colors.accentSoftBorder },
                 ]}
               >
                 <Ionicons name="checkmark-circle-outline" size={20} color={colors.accentFg} />
@@ -328,7 +330,7 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
                   <Text style={[styles.infoBannerTitle, { color: colors.textDark }]}>
                     {`Sisa Hak Cuti Tahunan (${currentYear})`}
                   </Text>
-                  <Text style={[styles.infoBannerSub, { color: colors.textMuted }]}>
+                  <Text style={[styles.infoBannerSub, { color: colors.textSecondary }]}>
                     Sesuai saldo akumulasi PerBKN 24/2017
                   </Text>
                 </View>
@@ -546,13 +548,13 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
             <View
               style={[
                 styles.footer,
-                { backgroundColor: colors.cardBg, borderTopColor: colors.glassBorder },
+                { backgroundColor: colors.cardBg, borderTopColor: colors.divider },
               ]}
             >
               <TouchableOpacity
                 style={[
                   styles.cancelBtn,
-                  { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                  { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
                 ]}
                 disabled={isSubmitting}
                 onPress={handleClose}
@@ -687,88 +689,88 @@ function createLeaveStyles(r: ResponsivePortalMetrics) {
       width: "100%",
       maxWidth: r.size.maxContentWidth,
       alignSelf: "center",
-      borderTopLeftRadius: R.card,
-      borderTopRightRadius: R.card,
+      borderTopLeftRadius: 24,
+      borderTopRightRadius: 24,
       borderWidth: 1,
       borderBottomWidth: 0,
       maxHeight: "90%",
     },
     sheetHandle: {
       width: 44,
-      height: S.x1,
-      borderRadius: R.bar,
+      height: S.x1 ?? 4,
+      borderRadius: R.bar ?? 4,
       alignSelf: "center",
-      marginTop: S.x3,
+      marginTop: S.x3 ?? 12,
     },
     header: {
       flexDirection: "row",
       justifyContent: "space-between",
       alignItems: "center",
-      paddingHorizontal: S.x4,
-      paddingTop: S.x3,
-      paddingBottom: S.x3,
+      paddingHorizontal: S.x4 ?? 16,
+      paddingTop: S.x3 ?? 12,
+      paddingBottom: S.x3 ?? 12,
       borderBottomWidth: 1,
-      gap: S.x2,
+      gap: S.x2 ?? 8,
     },
     headerTitle: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xl,
-      fontWeight: "700",
+      fontSize: T.xl ?? 18,
+      fontWeight: "600",
       letterSpacing: -0.2,
     },
     headerSubtitle: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs,
-      marginTop: S.x1,
+      fontSize: T.xs ?? 12,
+      marginTop: 2,
     },
     closeBtn: {
-      width: 48,
-      height: 48,
-      borderRadius: R.pill,
+      width: 44,
+      height: 44,
+      borderRadius: R.pill ?? 9999,
       borderWidth: 1,
       alignItems: "center",
       justifyContent: "center",
     },
     formScroll: {
-      paddingHorizontal: S.x4,
-      paddingTop: S.x4,
+      paddingHorizontal: S.x4 ?? 16,
+      paddingTop: S.x4 ?? 16,
     },
     infoBanner: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       borderWidth: 1,
-      borderRadius: R.inner,
-      padding: S.x3,
-      marginBottom: S.x2,
-      gap: S.x2,
+      borderRadius: R.card ?? 16,
+      padding: S.x3 ?? 12,
+      marginBottom: S.x2 ?? 8,
+      gap: S.x2 ?? 8,
     },
     infoBannerMain: {
       flex: 1,
     },
     infoBannerTitle: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs,
-      fontWeight: "700",
+      fontSize: T.xs ?? 12,
+      fontWeight: "600",
       fontVariant: ["tabular-nums"],
     },
     infoBannerSub: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs,
-      marginTop: S.x1,
+      fontSize: T.xs ?? 12,
+      marginTop: 2,
     },
     infoBannerRight: {
       alignItems: "flex-end",
     },
     infoBannerValue: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xl,
-      fontWeight: "700",
+      fontSize: T.xl ?? 18,
+      fontWeight: "600",
       fontVariant: ["tabular-nums"],
     },
     infoBannerPending: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs,
+      fontSize: T.xs ?? 12,
       fontWeight: "600",
       fontVariant: ["tabular-nums"],
     },
@@ -777,69 +779,69 @@ function createLeaveStyles(r: ResponsivePortalMetrics) {
       alignItems: "center",
       justifyContent: "space-between",
       borderWidth: 1,
-      borderRadius: R.inner,
-      paddingHorizontal: S.x3,
-      paddingVertical: S.x2,
-      marginTop: S.x2,
-      gap: S.x2,
+      borderRadius: 10,
+      paddingHorizontal: S.x3 ?? 12,
+      paddingVertical: S.x2 ?? 8,
+      marginTop: S.x2 ?? 8,
+      gap: S.x2 ?? 8,
     },
     durationLabel: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs,
+      fontSize: T.xs ?? 12,
       fontWeight: "500",
     },
     durationValue: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs,
-      fontWeight: "700",
+      fontSize: T.xs ?? 12,
+      fontWeight: "600",
       fontVariant: ["tabular-nums"],
     },
     errorBanner: {
       flexDirection: "row",
       alignItems: "center",
       borderWidth: 1,
-      borderRadius: R.inner,
-      padding: S.x3,
-      marginBottom: S.x2,
-      gap: S.x2,
+      borderRadius: 10,
+      padding: S.x3 ?? 12,
+      marginBottom: S.x2 ?? 8,
+      gap: S.x2 ?? 8,
     },
     errorBannerText: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs,
+      fontSize: T.xs ?? 12,
       fontWeight: "600",
       flex: 1,
     },
     label: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs,
-      fontWeight: "700",
-      marginTop: S.x3,
-      marginBottom: S.x2,
+      fontSize: T.xs ?? 12,
+      fontWeight: "600",
+      marginTop: S.x3 ?? 12,
+      marginBottom: S.x2 ?? 8,
     },
     pickerTrigger: {
-      minHeight: 48,
+      minHeight: 46,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
       borderWidth: 1,
-      borderRadius: R.inner,
-      paddingHorizontal: S.x3,
-      paddingVertical: S.x3,
+      borderRadius: 10,
+      paddingHorizontal: S.x3 ?? 12,
+      paddingVertical: S.x3 ?? 12,
     },
     pickerTriggerText: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.sm,
+      fontSize: T.sm ?? 14,
       fontWeight: "500",
       flex: 1,
-      marginRight: S.x2,
+      marginRight: S.x2 ?? 8,
     },
     triggerIcon: {
-      marginRight: S.x2,
+      marginRight: S.x2 ?? 8,
     },
     dropdownOverlay: {
       ...StyleSheet.absoluteFill,
       justifyContent: "center",
-      paddingHorizontal: S.x4,
+      paddingHorizontal: S.x4 ?? 16,
       zIndex: 20,
     },
     dropdownBackdrop: {
@@ -851,104 +853,105 @@ function createLeaveStyles(r: ResponsivePortalMetrics) {
       maxWidth: r.size.maxContentWidth,
       alignSelf: "center",
       borderWidth: 1,
-      borderRadius: R.card,
+      borderRadius: R.card ?? 16,
       overflow: "hidden",
     },
     dropdownHeader: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingHorizontal: S.x4,
-      paddingVertical: S.x3,
+      paddingHorizontal: S.x4 ?? 16,
+      paddingVertical: S.x3 ?? 12,
       borderBottomWidth: 1,
     },
     dropdownTitle: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.sm,
-      fontWeight: "700",
+      fontSize: T.sm ?? 14,
+      fontWeight: "600",
     },
     dropdownItem: {
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "space-between",
-      paddingHorizontal: S.x3,
-      paddingVertical: S.x3,
+      paddingHorizontal: S.x3 ?? 12,
+      paddingVertical: S.x3 ?? 12,
     },
     dropdownItemText: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.sm,
+      fontSize: T.sm ?? 14,
       fontWeight: "500",
       flex: 1,
     },
     dropdownItemTextSelected: {
-      fontWeight: "700",
+      fontWeight: "600",
     },
     dateRow: {
       flexDirection: r.isExtraNarrow ? "column" : "row",
-      gap: S.x3,
+      gap: S.x3 ?? 12,
     },
     dateCol: {
       flex: 1,
     },
     dateText: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.sm,
+      fontSize: T.sm ?? 14,
       fontWeight: "600",
       fontVariant: ["tabular-nums"],
       flex: 1,
     },
     input: {
       fontFamily: FONT_FAMILY,
+      minHeight: 46,
       borderWidth: 1,
-      borderRadius: R.inner,
-      paddingHorizontal: S.x3,
-      paddingVertical: S.x3,
-      fontSize: T.sm,
+      borderRadius: 10,
+      paddingHorizontal: S.x3 ?? 12,
+      paddingVertical: S.x3 ?? 12,
+      fontSize: T.sm ?? 14,
     },
     multilineInput: {
       textAlignVertical: "top",
-      minHeight: 72,
+      minHeight: 76,
     },
     scrollBottomSpacer: {
-      height: S.x6,
+      height: S.x6 ?? 24,
     },
     footer: {
       flexDirection: "row",
       alignItems: "center",
-      gap: S.x3,
-      paddingHorizontal: S.x4,
-      paddingVertical: S.x3,
+      gap: S.x3 ?? 12,
+      paddingHorizontal: S.x4 ?? 16,
+      paddingVertical: S.x3 ?? 12,
       borderTopWidth: 1,
     },
     cancelBtn: {
-      minHeight: 48,
-      paddingVertical: S.x3,
-      paddingHorizontal: S.x4,
-      borderRadius: R.inner,
+      minHeight: 46,
+      paddingVertical: S.x3 ?? 12,
+      paddingHorizontal: S.x4 ?? 16,
+      borderRadius: 12,
       borderWidth: 1,
       alignItems: "center",
       justifyContent: "center",
     },
     cancelBtnText: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.sm,
+      fontSize: T.sm ?? 14,
       fontWeight: "600",
     },
     submitBtn: {
-      minHeight: 48,
+      minHeight: 46,
       flex: 1,
       flexDirection: "row",
       alignItems: "center",
       justifyContent: "center",
-      paddingVertical: S.x3,
-      paddingHorizontal: S.x4,
-      borderRadius: R.inner,
+      paddingVertical: S.x3 ?? 12,
+      paddingHorizontal: S.x4 ?? 16,
+      borderRadius: 12,
     },
     submitBtnText: {
       flexShrink: 1,
       fontFamily: FONT_FAMILY,
-      fontSize: T.sm,
-      fontWeight: "700",
+      fontSize: T.sm ?? 14,
+      fontWeight: "600",
     },
     btnDisabled: {
       opacity: 0.6,

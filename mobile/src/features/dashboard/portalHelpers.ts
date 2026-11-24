@@ -145,6 +145,57 @@ export const PORTAL_MODULE_ACCENTS: Record<
   },
 };
 
+export const PORTAL_FAB_ACTION_TOKENS = {
+  light: {
+    backdrop: "rgba(15, 23, 20, 0.36)",
+    dragHandle: "#C9D3CA",
+    spt: {
+      surface: "#E5EEE3",
+      iconBg: "#214F38",
+      iconFg: "#FFFFFF",
+      title: "#183E2C",
+      desc: "#35493D",
+      chevron: "#214F38",
+    },
+    cuti: {
+      surface: "#F3ECDF",
+      iconBg: "#926B35",
+      iconFg: "#FFFFFF",
+      title: "#73532A",
+      desc: "#5C4930",
+      chevron: "#926B35",
+      divider: "#E3D7C3",
+      quotaIcon: "#926B35",
+      quotaLabel: "#5C4930",
+      quotaValue: "#73532A",
+    },
+  },
+  dark: {
+    backdrop: "rgba(5, 10, 8, 0.56)",
+    dragHandle: "#3A4E43",
+    spt: {
+      surface: "#1B2E24",
+      iconBg: "#285E42",
+      iconFg: "#FFFFFF",
+      title: "#EEF3EF",
+      desc: "#C7D6CD",
+      chevron: "#7AD1A2",
+    },
+    cuti: {
+      surface: "#2E2518",
+      iconBg: "#926B35",
+      iconFg: "#FFFFFF",
+      title: "#F2DFC0",
+      desc: "#D2C2A8",
+      chevron: "#D6AD72",
+      divider: "#453724",
+      quotaIcon: "#D6AD72",
+      quotaLabel: "#D2C2A8",
+      quotaValue: "#F2DFC0",
+    },
+  },
+} as const;
+
 export function formatPortalRoleLabel(role?: string | null): string {
   const clean = String(role || "").trim().toLowerCase();
   if (!clean) return "";
@@ -160,6 +211,17 @@ export function formatPortalRankDisplay(rank?: string | null): string {
   const match = clean.match(/^(.+?)\s*\(([^)]+)\)$/);
   if (match) return `${match[1].trim()} · ${match[2].trim()}`;
   return clean;
+}
+
+/** Extract up to 2 initials from a person's display name, ignoring academic titles/prefixes. */
+export function getPortalInitials(name?: string | null): string {
+  const baseName = String(name || "").split(",")[0]?.trim() || "";
+  if (!baseName) return "P";
+  const tokens = baseName.split(/\s+/).filter(Boolean);
+  const nameTokens = tokens.filter((token) => !token.endsWith("."));
+  const picked = nameTokens.length > 0 ? nameTokens : tokens;
+  if (picked.length === 1) return picked[0].charAt(0).toUpperCase();
+  return `${picked[0].charAt(0)}${picked[1].charAt(0)}`.toUpperCase();
 }
 
 export function getTonePalette(colors: ThemeColors, tone: ToneKey) {
@@ -289,7 +351,7 @@ export function getPortalStStatusMeta(
       kind: "completed",
       label: noReport ? "SELESAI" : "SELESAI & LAPOR",
       shortLabel: "Selesai",
-      caption: noReport ? "Penugasan selesai" : "Laporan pelaksanaan terunggah",
+      caption: noReport ? "Penugasan selesai" : "Laporan Pelaksanaan Terunggah",
       tone: getTonePalette(colors, "success"),
       showDot: false,
     };
@@ -300,7 +362,7 @@ export function getPortalStStatusMeta(
       kind: "running",
       label: "SEDANG DINAS",
       shortLabel: status === "approved" || status === "published" ? "Disetujui" : "Sedang dinas",
-      caption: "SPPD aktif",
+      caption: "SPPD Aktif",
       tone: getTonePalette(colors, "success"),
       showDot: true,
     };
