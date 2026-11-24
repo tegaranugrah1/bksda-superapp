@@ -30,6 +30,7 @@ const imports = {
   '@/lib/utils': { cn: (...args) => args.filter(Boolean).join(' ') },
   '@/hooks/useRole': { useRole: () => ({ hasPermission: () => writable }) },
   '@/components/ui/confirm-dialog': { useConfirm: () => async () => false },
+  '@/components/layout/page-header': { PageHeader: ({ title, description, actions }) => el('header', { children: [title, description, actions] }) },
   '@/components/ui/button': { Button: 'button' },
   '@/components/ui/dialog': Object.fromEntries(['Dialog', 'DialogContent', 'DialogHeader', 'DialogTitle', 'DialogDescription', 'DialogClose'].map(k => [k, k])),
   sonner: { toast: { info() {}, success() {}, error() {} } },

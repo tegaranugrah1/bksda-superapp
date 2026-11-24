@@ -19,6 +19,7 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { cn } from "@/lib/utils";
 import { motion } from "framer-motion";
+import { PageHeader } from "@/components/layout/page-header";
 import { useRole } from "@/hooks/useRole";
 import { useAdminInboxLive } from "@/hooks/useAdminInboxLive";
 import { ReturnLoanModal } from "./_components/ReturnLoanModal";
@@ -189,31 +190,20 @@ export default function LoansPage() {
     };
 
     return (
-        <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 sm:p-6 space-y-6 text-[var(--ds-fg)]">
-            <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-                <div className="flex items-start sm:items-center gap-4">
-                    <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
-                        <Handshake className="w-5 h-5" />
-                    </div>
-                    <div>
-                        <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-                            Peminjaman Aset
-                        </h1>
-                        <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-                            Kelola data sirkulasi, peminjaman, dan pengembalian BMN.
-                        </p>
-                    </div>
-                </div>
-                <div className="flex items-center gap-2 flex-wrap shrink-0">
+        <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)] font-sans">
+            <PageHeader
+                title="Peminjaman Aset"
+                description="Kelola data sirkulasi, peminjaman, dan pengembalian BMN."
+                actions={
                     <Button
                         onClick={() => router.push('/bmn/loans/create')}
                         size="sm"
-                        className="rounded-lg gap-2 text-xs bmn-primary shadow-xs cursor-pointer"
+                        className="rounded-[var(--radius-md)] gap-2 text-xs bmn-primary shadow-xs cursor-pointer min-h-11"
                     >
-                        <Plus className="w-4 h-4" /> Pinjam Aset
+                        <Plus className="w-4 h-4" aria-hidden="true" /> Pinjam Aset
                     </Button>
-                </div>
-            </div>
+                }
+            />
 
             {/* Sliding Pill Status Filter */}
             <div className="flex flex-wrap items-center gap-1 bg-[var(--ds-surface-muted)] p-1 rounded-lg w-fit">
@@ -250,14 +240,14 @@ export default function LoansPage() {
             </div>
 
             {/* Table */}
-            <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
-                <div className="p-4 border-b border-slate-200/70 dark:border-zinc-800 flex justify-between items-center">
+            <div className="overflow-hidden rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-xs">
+                <div className="p-4 border-b border-[var(--ds-border-subtle)] flex justify-between items-center">
                     <h2 className="font-semibold text-[var(--ds-fg)] text-sm tabular-nums">Riwayat Peminjaman ({pagination.total})</h2>
                 </div>
-                <div className="overflow-x-auto">
+                <div tabIndex={0} role="region" aria-label="Tabel peminjaman aset BMN" className="overflow-x-auto">
                     <table className={`${records.length ? "bmn-wide-table" : ""} w-full text-left`}>
                         <thead className={records.length ? "" : "hidden sm:table-header-group"}>
-                            <tr className="border-b border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30">
+                            <tr className="border-b border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)]">
                                 <th className="px-4 py-3 text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider w-[200px]">Aset</th>
                                 <th className="px-4 py-3 text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">Kode / NUP</th>
                                 <th className="px-4 py-3 text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">Lokasi & Pengguna</th>
@@ -270,7 +260,7 @@ export default function LoansPage() {
                                 )}
                             </tr>
                         </thead>
-                        <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+                        <tbody className="divide-y divide-[var(--ds-border-subtle)]">
                             {loading ? (
                                 [...Array(5)].map((_, i) => (
                                     <tr key={i} className="animate-pulse">
@@ -289,16 +279,16 @@ export default function LoansPage() {
                                 </tr>
                             ) : (
                                 records.map((r) => (
-                                    <tr key={r.id} className="hover:bg-slate-50/60 dark:hover:bg-zinc-800/30 transition-colors group">
+                                    <tr key={r.id} className="hover:bg-[var(--ds-surface-muted)]/60 transition-colors group">
                                         <td className="px-4 py-3">
                                             <div className="font-bold text-[var(--ds-fg)] line-clamp-2 text-sm">{r.asset?.nama_barang || 'Aset Terhapus'}</div>
                                             {(r.asset?.merk || r.asset?.merk_tipe) && <div className="text-xs text-[var(--ds-fg-muted)]">{r.asset.merk_tipe || r.asset.merk}</div>}
                                             {r.asset?.no_polisi && r.asset.no_polisi !== '-' && <div className="text-xs text-[var(--ds-status-info-fg)] font-medium mt-1">No. Polisi: {r.asset.no_polisi}</div>}
                                         </td>
                                         <td className="px-4 py-3">
-                                            <div className="text-xs font-mono font-bold text-[var(--ds-accent-fg)] tabular-nums">{r.asset?.kode_barang || '-'}</div>
-                                            <div className="text-xs text-[var(--ds-fg-muted)] font-mono tracking-tighter mt-1 tabular-nums">NUP: {r.asset?.nup || '-'}</div>
-                                            {r.asset?.nup_lama && <div className="text-xs text-[var(--ds-fg-muted)] font-mono tracking-tighter tabular-nums">NUP Lama: {r.asset.nup_lama}</div>}
+                                            <div className="text-xs font-sans font-bold text-[var(--ds-accent-fg)] tabular-nums">{r.asset?.kode_barang || '-'}</div>
+                                            <div className="text-xs text-[var(--ds-fg-muted)] font-sans mt-1 tabular-nums">NUP: {r.asset?.nup || '-'}</div>
+                                            {r.asset?.nup_lama && <div className="text-xs text-[var(--ds-fg-muted)] font-sans tabular-nums">NUP Lama: {r.asset.nup_lama}</div>}
                                         </td>
                                         <td className="px-4 py-3">
                                             <div className="text-xs text-[var(--ds-fg-muted)]">{r.asset?.lokasi_ruang || '-'}</div>

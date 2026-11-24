@@ -245,7 +245,7 @@ export function AssetCatalogModal({
                 <Boxes className="w-5 h-5 text-[var(--ds-accent-fg)]" />
                 <span>Katalog Aset BMN Layak Pinjam</span>
                 {!loading && (
-                  <Badge variant="secondary" className="text-xs font-mono font-medium px-2 py-1 ml-1 tabular-nums">
+                  <Badge variant="secondary" className="text-xs font-sans font-medium px-2 py-1 ml-1 tabular-nums">
                     {totalCount ? `${assets.length} dari ${totalCount} Aset` : `${assets.length} Aset`}
                   </Badge>
                 )}
@@ -418,7 +418,7 @@ export function AssetCatalogModal({
 
                       {/* Plate Badge */}
                       {asset.no_polisi && asset.no_polisi !== "-" && (
-                        <span className="absolute top-2 right-10 text-xs px-2 py-1 rounded-full font-mono font-bold uppercase bg-[var(--ds-fg)] text-[var(--ds-surface)] shadow-xs tabular-nums">
+                        <span className="absolute top-2 right-10 text-xs px-2 py-1 rounded-full font-sans font-bold uppercase bg-[var(--ds-fg)] text-[var(--ds-surface)] shadow-xs tabular-nums">
                           {asset.no_polisi}
                         </span>
                       )}
@@ -469,7 +469,7 @@ export function AssetCatalogModal({
                             {formatMerkTipe(asset.merk, asset.tipe, asset.merk_tipe)}
                           </p>
                         )}
-                        <div className="flex items-center gap-2 flex-wrap text-xs font-mono text-[var(--ds-fg-muted)] tabular-nums">
+                        <div className="flex items-center gap-2 flex-wrap text-xs font-sans text-[var(--ds-fg-muted)] tabular-nums">
                           <span className="bg-[var(--ds-surface-muted)] px-2 py-1 rounded-full text-[var(--ds-fg-muted)] font-semibold">
                             {asset.kode_barang}
                           </span>
@@ -613,13 +613,13 @@ export function AssetCatalogModal({
                           </span>
                         )}
                         {asset.no_polisi && asset.no_polisi !== "-" && (
-                          <span className="text-xs font-mono font-bold text-[var(--ds-status-info-fg)] bg-[var(--ds-status-info-bg)] px-2 py-1 rounded-full border border-[var(--ds-status-info-border)] tabular-nums">
+                          <span className="text-xs font-sans font-bold text-[var(--ds-status-info-fg)] bg-[var(--ds-status-info-bg)] px-2 py-1 rounded-full border border-[var(--ds-status-info-border)] tabular-nums">
                             No. Polisi: {asset.no_polisi}
                           </span>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 text-xs font-mono text-[var(--ds-fg-muted)] flex-wrap tabular-nums">
+                      <div className="flex items-center gap-2 text-xs font-sans text-[var(--ds-fg-muted)] flex-wrap tabular-nums">
                         <span className="bg-[var(--ds-surface-muted)] px-2 py-1 rounded-full text-[var(--ds-fg-muted)] font-semibold">
                           {asset.kode_barang}
                         </span>

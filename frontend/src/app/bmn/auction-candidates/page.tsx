@@ -20,6 +20,7 @@ import {
   Info,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Badge } from "@/components/ui/badge";
 import { Input } from "@/components/ui/input";
@@ -163,28 +164,23 @@ export default function BmnAuctionCandidatesPage() {
   };
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-8 space-y-6">
-      {/* Page Header */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold tracking-tight text-[var(--ds-fg)]">
-            Kandidat Rusak Berat
-          </h1>
-          <p className="text-sm text-[var(--ds-fg-muted)] mt-1">
-            Pilih aset-aset dengan kondisi Rusak Berat untuk dikelompokkan ke dalam paket dokumen lelang BMN.
-          </p>
-        </div>
-        {canCreateBatch && (
-          <Button
-            onClick={handleOpenCreateDialog}
-            disabled={selectedIds.size === 0 || isFetching || createBatchMutation.isPending}
-            className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold flex items-center gap-2 rounded-lg transition-colors duration-150 ease-out tabular-nums"
-          >
-            <Plus className="h-4 w-4" />
-            Buat Paket Lelang ({selectedIds.size})
-          </Button>
-        )}
-      </div>
+    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 font-sans">
+      <PageHeader
+        title="Kandidat Rusak Berat"
+        description="Pilih aset-aset dengan kondisi Rusak Berat untuk dikelompokkan ke dalam paket dokumen lelang BMN."
+        actions={
+          canCreateBatch ? (
+            <Button
+              onClick={handleOpenCreateDialog}
+              disabled={selectedIds.size === 0 || isFetching || createBatchMutation.isPending}
+              className="bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold flex items-center gap-2 rounded-[var(--radius-md)] transition-colors duration-150 ease-out tabular-nums min-h-11"
+            >
+              <Plus className="h-4 w-4" aria-hidden="true" />
+              Buat Paket Lelang ({selectedIds.size})
+            </Button>
+          ) : undefined
+        }
+      />
 
       {/* Summary Tiles */}
       <div className="grid gap-4 sm:grid-cols-3">
@@ -240,11 +236,11 @@ export default function BmnAuctionCandidatesPage() {
       </div>
 
       {/* Candidates Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
-        <div className="overflow-x-auto">
+      <div className="overflow-hidden rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-xs">
+        <div tabIndex={0} role="region" aria-label="Tabel kandidat aset rusak berat BMN" className="overflow-x-auto">
           <table className={`${assets.length > 0 ? "bmn-wide-table" : ""} w-full text-left border-collapse`}>
             <thead className={assets.length > 0 ? "" : "hidden sm:table-header-group"}>
-              <tr className="border-b border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30">
+              <tr className="border-b border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)]">
                 {canCreateBatch && (
                   <th className="w-12 px-4 py-3 text-center">
                     <Checkbox
@@ -272,7 +268,7 @@ export default function BmnAuctionCandidatesPage() {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[var(--ds-border-subtle)]">
               {isLoading ? (
                 <tr>
                   <td colSpan={canCreateBatch ? 6 : 5} className="p-12 text-center">
@@ -317,7 +313,7 @@ export default function BmnAuctionCandidatesPage() {
                           <div className="font-semibold text-sm text-[var(--ds-fg)]">
                             {asset.nama_barang}
                           </div>
-                          <div className="mt-1 flex flex-wrap items-center gap-2 font-mono text-xs text-[var(--ds-fg-muted)] tabular-nums">
+                          <div className="mt-1 flex flex-wrap items-center gap-2 font-sans text-xs text-[var(--ds-fg-muted)] tabular-nums">
                             <span className="font-bold text-[var(--ds-accent-fg)]">
                               {asset.kode_barang}
                             </span>

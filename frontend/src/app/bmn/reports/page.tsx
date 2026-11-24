@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { useRole } from "@/hooks/useRole";
 import { Archive, Download, FileClock, FileText, Handshake } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
@@ -153,19 +154,13 @@ export default function BmnReportsPage() {
   ] as const;
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-6 space-y-6">
-      <div className="flex flex-wrap items-start justify-between gap-4">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--ds-fg)] flex items-center gap-2">
-            <FileText className="w-6 h-6 text-[var(--ds-accent-fg)]" /> Laporan
-          </h1>
-          <p className="text-sm text-[var(--ds-fg-muted)] mt-1">
-            Export laporan dan generate dokumen BMN dari satu workspace.
-          </p>
-        </div>
-      </div>
+    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 font-sans">
+      <PageHeader
+        title="Laporan & Dokumen BMN"
+        description="Export laporan dan generate dokumen BMN dari satu workspace."
+      />
 
-      <div role="tablist" aria-label="Dokumen dan laporan BMN" className="flex max-w-full overflow-x-auto gap-2 border-b border-slate-200/70 dark:border-zinc-800">
+      <div role="tablist" aria-label="Dokumen dan laporan BMN" className="flex max-w-full overflow-x-auto gap-2 border-b border-[var(--ds-border-subtle)]">
         {tabs.map((tab) => {
           const TabIcon = tab.icon;
           const active = activeTab === tab.id;

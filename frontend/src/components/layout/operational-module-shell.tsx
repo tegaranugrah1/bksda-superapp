@@ -35,12 +35,23 @@ export interface OperationalSidebarItem {
   href: string;
   label: string;
   icon: React.ComponentType<{ className?: string }>;
-  minRole: "user" | "admin" | "super_admin";
+  minRole?: "user" | "admin" | "super_admin";
+  permission?: string;
   group: string;
 }
 
 interface OperationalModuleShellProps {
-  moduleKey: "kepegawaian" | "bmn" | "persuratan";
+  moduleKey:
+    | "kepegawaian"
+    | "bmn"
+    | "persuratan"
+    | "keuangan"
+    | "inventory"
+    | "dereporting"
+    | "cms"
+    | "drive";
+  requiredModule?: string | null;
+  roleScope?: string;
   moduleLabel: string;
   moduleSubtitle: string;
   moduleIcon: React.ComponentType<{ className?: string }>;
@@ -52,7 +63,9 @@ interface OperationalModuleShellProps {
   sidebarItems: OperationalSidebarItem[];
   groupOrder: readonly string[];
   isItemActive: (href: string, pathname: string) => boolean;
-  isRouteForbidden: boolean;
+  isItemVisible?: (item: OperationalSidebarItem) => boolean;
+  customSidebarContent?: React.ReactNode;
+  isRouteForbidden?: boolean;
   children: React.ReactNode;
 }
 
@@ -70,6 +83,8 @@ function getRoleDisplayLabel(role?: string | null, moduleLabel?: string): string
  */
 export function OperationalModuleShell({
   moduleKey,
+  requiredModule,
+  roleScope,
   moduleLabel,
   moduleSubtitle,
   moduleIcon: ModuleIcon,
@@ -81,7 +96,9 @@ export function OperationalModuleShell({
   sidebarItems,
   groupOrder,
   isItemActive,
-  isRouteForbidden,
+  isItemVisible,
+  customSidebarContent,
+  isRouteForbidden = false,
   children,
 }: OperationalModuleShellProps) {
   const pathname = usePathname();
@@ -104,7 +121,8 @@ export function OperationalModuleShell({
   }, [isOpen]);
 
   const { user } = useAuth();
-  const { role, canWrite, isSuperAdmin } = useRole(moduleKey);
+  const resolvedRoleScope = roleScope ?? (requiredModule === null ? moduleKey : requiredModule ?? moduleKey);
+  const { role, canWrite, isSuperAdmin } = useRole(resolvedRoleScope);
 
   useEffect(() => {
     if (user && isRouteForbidden) {
@@ -113,9 +131,11 @@ export function OperationalModuleShell({
   }, [user, isRouteForbidden, router, moduleHomeHref]);
 
   const visibleItems = sidebarItems.filter((item) => {
-    if (item.minRole === "user") return true;
-    if (item.minRole === "admin") return canWrite;
-    if (item.minRole === "super_admin") return isSuperAdmin;
+    if (isItemVisible) return isItemVisible(item);
+    const minRole = item.minRole ?? "user";
+    if (minRole === "user") return true;
+    if (minRole === "admin") return canWrite;
+    if (minRole === "super_admin") return isSuperAdmin;
     return false;
   });
 
@@ -132,7 +152,7 @@ export function OperationalModuleShell({
   };
 
   return (
-    <RouteGuard requiredModule={moduleKey}>
+    <RouteGuard requiredModule={requiredModule === null ? undefined : requiredModule ?? moduleKey}>
       <MotionConfig reducedMotion="user">
         <div
           data-module={moduleKey}
@@ -273,6 +293,12 @@ export function OperationalModuleShell({
               id={sidebarId}
               data-open={isOpen}
               data-collapsed={collapsed}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && isOpen) {
+                  setIsOpen(false);
+                  menuButton.current?.focus();
+                }
+              }}
               className={cn(
                 "kpg-op-sidebar fixed inset-y-0 left-0 z-50 w-[280px] md:w-full flex flex-col bg-[var(--color-sidebar)] border-r border-[var(--ds-border-subtle)] md:relative md:z-10 md:translate-x-0 print:hidden",
                 isOpen ? "translate-x-0" : "-translate-x-full md:translate-x-0"
@@ -280,7 +306,7 @@ export function OperationalModuleShell({
             >
               <div
                 className={cn(
-                  "md:sticky md:top-[var(--kpg-header-h)] md:self-start md:h-[calc(100dvh-var(--kpg-header-h))] w-full h-full flex flex-col min-h-0 gap-3",
+                  "md:sticky md:top-[var(--op-header-h,var(--kpg-header-h,64px))] md:self-start md:h-[calc(100dvh-var(--op-header-h,var(--kpg-header-h,64px)))] w-full h-full flex flex-col min-h-0 gap-3",
                   collapsed ? "p-2.5" : "p-3.5"
                 )}
               >
@@ -362,10 +388,16 @@ export function OperationalModuleShell({
                   </div>
                 )}
 
+                {customSidebarContent ? (
+                  <div className="flex-1 min-h-0 flex flex-col overflow-y-auto overscroll-contain pr-0.5 custom-scrollbar">
+                    {customSidebarContent}
+                  </div>
+                ) : (
+                <>
                 {/* Grouped Navigation */}
                 <nav
                   aria-label={sidebarAriaLabel}
-                  className="flex-1 min-h-0 overflow-y-auto space-y-3 pr-0.5 custom-scrollbar"
+                  className="flex-1 min-h-0 overflow-y-auto overscroll-contain space-y-3 pr-0.5 custom-scrollbar"
                 >
                   {groupOrder.map((groupName) => {
                     const groupItems = visibleItems.filter((i) => i.group === groupName);
@@ -391,7 +423,7 @@ export function OperationalModuleShell({
                               aria-label={item.label}
                               aria-current={isActive ? "page" : undefined}
                               className={cn(
-                                "group relative flex items-center rounded-[var(--radius-md)] text-[13px] transition-colors duration-150 select-none cursor-pointer",
+                                "group relative flex items-center min-h-11 rounded-[var(--radius-md)] text-[13px] transition-colors duration-150 select-none cursor-pointer",
                                 collapsed ? "justify-center px-2 py-2" : "gap-2.5 px-2.5 py-2",
                                 isActive
                                   ? "bg-[var(--module-accent)] text-[var(--module-heading)] font-semibold"
@@ -432,11 +464,13 @@ export function OperationalModuleShell({
                   )}
                   <LogoutButton collapsed={collapsed} />
                 </div>
+                </>
+                )}
               </div>
             </aside>
 
             {/* Right Column: Full-Width & Full-Height Main Workspace (No institutional footer) */}
-            <main className="kpg-main-container kpg-op-content-col flex-1 min-w-0 w-full bg-[var(--color-background)] print:bg-transparent">
+            <main className="kpg-main-container kpg-op-content-col flex-1 min-w-0 w-full overflow-x-clip bg-[var(--color-background)] print:bg-transparent print:overflow-visible">
               <motion.div
                 key={pathname}
                 initial={{ opacity: reducedMotion ? 1 : 0, y: reducedMotion ? 0 : 6 }}

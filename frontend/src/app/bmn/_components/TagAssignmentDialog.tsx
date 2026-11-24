@@ -397,7 +397,7 @@ export function TagAssignmentDialog({
                       >
                         <div className="flex items-center gap-2 min-w-0 flex-wrap">
                           {isSub && (
-                            <span className="font-mono text-[var(--ds-fg-muted)] text-xs font-bold shrink-0 select-none">↳</span>
+                            <span className="font-sans text-[var(--ds-fg-muted)] text-xs font-bold shrink-0 select-none">↳</span>
                           )}
                           <TagBadge tag={tag} size="md" />
                           {isSub && (

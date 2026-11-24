@@ -443,7 +443,7 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
                       <td className="px-4 py-3">
                         {isSub ? (
                           <div className="flex items-center gap-2 pl-6 sm:pl-8">
-                            <span className="font-mono text-[var(--ds-fg-muted)] text-sm font-bold select-none shrink-0">↳</span>
+                            <span className="font-sans text-[var(--ds-fg-muted)] text-sm font-bold select-none shrink-0">↳</span>
                             <span
                               className={cn(
                                 "inline-flex items-center gap-1 px-3 py-1 rounded-full text-xs font-bold border",
@@ -508,13 +508,13 @@ export function TagManagementTab({ tags, isLoading, canManage }: TagManagementTa
                       <td className="px-4 py-3">
                         <div className="flex items-center gap-2">
                           {isSub && tag.parent && (
-                            <span className="text-xs text-[var(--ds-fg-muted)] font-mono">
+                            <span className="text-xs text-[var(--ds-fg-muted)] font-sans tabular-nums">
                               {tag.parent.name} /
                             </span>
                           )}
-                          <code className="text-xs text-[var(--ds-fg-secondary)] font-mono bg-[var(--ds-surface-muted)] px-2 py-1 rounded-lg">
+                          <span className="text-xs text-[var(--ds-fg-secondary)] font-sans tabular-nums bg-[var(--ds-surface-muted)] px-2 py-1 rounded-lg">
                             {tag.name}
-                          </code>
+                          </span>
                         </div>
                       </td>
                       <td className="px-4 py-3">

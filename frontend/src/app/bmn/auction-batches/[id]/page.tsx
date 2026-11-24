@@ -22,6 +22,7 @@ import {
 import { motion, useReducedMotion } from "framer-motion";
 import { BmnTabContent } from "@/app/bmn/_components/BmnTabContent";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Tabs, TabsContent, TabsList, TabsTrigger } from "@/components/ui/tabs";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -158,126 +159,110 @@ export default function BmnAuctionBatchDetailPage({ params }: PageProps) {
   };
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter flex flex-col h-full min-h-screen bg-[var(--ds-surface-muted)]">
-      {/* Sticky Header Panel */}
-      <div className="sticky top-0 z-30 border-b border-slate-200/70 dark:border-zinc-800 bg-[var(--ds-surface)] px-4 sm:px-6 py-4 shadow-xs">
-        <div className="flex flex-col gap-4 md:flex-row md:items-center md:justify-between">
-          <div className="flex items-center gap-3">
-            <Button asChild aria-label="Kembali ke daftar paket lelang" variant="ghost" size="icon-sm" className="rounded-lg"><Link href="/bmn/auction-batches">
-                <ArrowLeft className="h-4 w-4" />
-              </Link></Button>
-            <div>
-              <div className="flex flex-wrap items-center gap-2">
-                <span className="font-mono text-xs font-bold text-[var(--ds-fg-muted)] tabular-nums">
-                  {batch.batch_number}
-                </span>
-                <Badge
-                  variant="outline"
-                  className={`${getStatusColorClass(
-                    batch.status
-                  )} text-xs font-bold px-2 py-1 rounded-full`}
-                >
-                  {getStatusLabel(batch.status)}
-                </Badge>
-              </div>
-              <h1 className="text-xl font-bold tracking-tight text-[var(--ds-fg)] mt-1">
-                {batch.name}
-              </h1>
-            </div>
-          </div>
-
-          <div className="flex flex-wrap items-center gap-4 text-sm font-medium text-[var(--ds-fg-muted)]">
-            <div className="flex items-center gap-2 bg-[var(--ds-surface-muted)] px-3 py-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 tabular-nums">
-              <Layers className="h-4 w-4 text-[var(--ds-fg-muted)]" />
-              <span>
-                Jumlah Aset: <strong className="text-[var(--ds-fg)]">{batch.assets_count}</strong>
-              </span>
-            </div>
-            <div className="flex items-center gap-2 bg-[var(--ds-surface-muted)] px-3 py-2 rounded-lg border border-slate-200/80 dark:border-zinc-800 tabular-nums">
-              <DollarSign className="h-4 w-4 text-[var(--ds-fg-muted)]" />
-              <span>
-                Total Taksiran: <strong className="text-[var(--ds-fg)]">{formatRupiah(batch.nilai_taksiran_total)}</strong>
-              </span>
-            </div>
+    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 flex flex-col gap-5 font-sans">
+      <PageHeader
+        title={batch.name}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2.5 font-sans tabular-nums">
+            <span className="font-semibold text-[var(--ds-fg-secondary)]">{batch.batch_number}</span>
+            <Badge
+              variant="outline"
+              className={`${getStatusColorClass(batch.status)} text-xs font-semibold px-2.5 py-0.5 rounded-full`}
+            >
+              {getStatusLabel(batch.status)}
+            </Badge>
+            <span>·</span>
+            <span>Jumlah Aset: <strong className="text-[var(--ds-fg)]">{batch.assets_count}</strong></span>
+            <span>·</span>
+            <span>Total Taksiran: <strong className="text-[var(--ds-fg)]">{formatRupiah(batch.nilai_taksiran_total)}</strong></span>
+          </span>
+        }
+        actions={
+          <>
+            <Button asChild variant="outline" size="sm" className="bmn-button bmn-secondary rounded-[var(--radius-md)] min-h-11">
+              <Link href="/bmn/auction-batches">
+                <ArrowLeft className="h-4 w-4 mr-1" aria-hidden="true" />
+                Kembali
+              </Link>
+            </Button>
             {canDelete && (batch.status === "DRAFT" || batch.status === "BATAL") && (
               <Button
                 variant="outline"
                 size="sm"
                 disabled={isDeleting}
                 onClick={handleDeleteBatch}
-                className="bmn-icon-danger border-[var(--ds-status-danger-border)] text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] hover:text-[var(--ds-status-danger-fg)] hover:border-[var(--ds-status-danger-border)] rounded-lg text-xs font-semibold flex items-center gap-2"
+                className="bmn-icon-danger border-[var(--ds-status-danger-border)] text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)] hover:text-[var(--ds-status-danger-fg)] hover:border-[var(--ds-status-danger-border)] rounded-[var(--radius-md)] text-xs font-semibold flex items-center gap-2 min-h-11"
                 title="Hapus paket lelang ini"
               >
                 {isDeleting ? (
-                  <Loader2 className="h-4 w-4 animate-spin text-[var(--ds-status-danger-fg)]" />
+                  <Loader2 className="h-4 w-4 animate-spin text-[var(--ds-status-danger-fg)]" aria-hidden="true" />
                 ) : (
-                  <Trash2 className="h-4 w-4" />
+                  <Trash2 className="h-4 w-4" aria-hidden="true" />
                 )}
                 Hapus Paket
               </Button>
             )}
-          </div>
-        </div>
+          </>
+        }
+      />
 
-        {/* Horizontal Status Timeline */}
-        <div className="mt-6 border-t border-slate-200/70 dark:border-zinc-800 pt-4 overflow-x-auto">
-          <div className="flex items-center min-w-175 justify-between px-2">
-            {isCancelled ? (
-              <div className="flex items-center w-full justify-center gap-2 text-[var(--ds-status-danger-fg)] font-bold text-sm bg-[var(--ds-status-danger-bg)] border border-[var(--ds-status-danger-border)] p-3 rounded-lg">
-                <AlertCircle className="h-4 w-4" />
-                <span>Paket ini telah dibatalkan (BATAL) dan berstatus read-only.</span>
-              </div>
-            ) : (
-              statusesOrder.map((statusKey, index) => {
-                const stepState = getStatusStepState(statusKey);
-                const isCompleted = stepState === "completed";
-                const isActive = stepState === "active";
-                const isLast = index === statusesOrder.length - 1;
-                return (
-                  <React.Fragment key={statusKey}>
-                    <div className="flex items-center gap-2">
-                      <div
+      {/* Functional Status Timeline Card */}
+      <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl p-4 shadow-xs overflow-x-auto">
+        <div className="flex items-center min-w-175 justify-between px-2">
+          {isCancelled ? (
+            <div className="flex items-center w-full justify-center gap-2 text-[var(--ds-status-danger-fg)] font-bold text-sm bg-[var(--ds-status-danger-bg)] border border-[var(--ds-status-danger-border)] p-3 rounded-lg">
+              <AlertCircle className="h-4 w-4" />
+              <span>Paket ini telah dibatalkan (BATAL) dan berstatus read-only.</span>
+            </div>
+          ) : (
+            statusesOrder.map((statusKey, index) => {
+              const stepState = getStatusStepState(statusKey);
+              const isCompleted = stepState === "completed";
+              const isActive = stepState === "active";
+              const isLast = index === statusesOrder.length - 1;
+              return (
+                <React.Fragment key={statusKey}>
+                  <div className="flex items-center gap-2">
+                    <div
+                      className={cn(
+                        "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors duration-150 ease-out tabular-nums",
+                        isActive && "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] ring-4 ring-[var(--ds-accent-soft-border)] shadow-xs",
+                        isCompleted && "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)]",
+                        !isActive && !isCompleted && "bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)]"
+                      )}
+                    >
+                      {isCompleted ? <Check className="h-4 w-4" /> : index + 1}
+                    </div>
+                    <div>
+                      <p
                         className={cn(
-                          "w-8 h-8 rounded-full flex items-center justify-center text-xs font-bold transition-colors duration-150 ease-out tabular-nums",
-                          isActive && "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)] ring-4 ring-[var(--ds-accent-soft-border)] shadow-xs",
-                          isCompleted && "bg-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)]",
-                          !isActive && !isCompleted && "bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)]"
+                          "text-xs font-bold leading-tight",
+                          isActive && "text-[var(--ds-accent-fg)]",
+                          isCompleted && "text-[var(--ds-fg)]",
+                          !isActive && !isCompleted && "text-[var(--ds-fg-muted)]"
                         )}
                       >
-                        {isCompleted ? <Check className="h-4 w-4" /> : index + 1}
-                      </div>
-                      <div>
-                        <p
-                          className={cn(
-                            "text-xs font-bold leading-tight",
-                            isActive && "text-[var(--ds-accent-fg)]",
-                            isCompleted && "text-[var(--ds-fg)]",
-                            !isActive && !isCompleted && "text-[var(--ds-fg-muted)]"
-                          )}
-                        >
-                          {getStatusLabel(statusKey as AuctionBatchStatus)}
-                        </p>
-                      </div>
+                        {getStatusLabel(statusKey as AuctionBatchStatus)}
+                      </p>
                     </div>
-                    {!isLast && (
-                      <div
-                        className={cn(
-                          "h-1 flex-1 mx-3 rounded-full transition-colors duration-150 ease-out",
-                          isCompleted ? "bg-[var(--ds-accent-solid)]" : "bg-[var(--ds-border-subtle)]"
-                        )}
-                      />
-                    )}
-                  </React.Fragment>
-                );
-              })
-            )}
-          </div>
+                  </div>
+                  {!isLast && (
+                    <div
+                      className={cn(
+                        "h-1 flex-1 mx-3 rounded-full transition-colors duration-150 ease-out",
+                        isCompleted ? "bg-[var(--ds-accent-solid)]" : "bg-[var(--ds-border-subtle)]"
+                      )}
+                    />
+                  )}
+                </React.Fragment>
+              );
+            })
+          )}
         </div>
-
       </div>
 
       {/* Main Workspace Body with Tabs */}
-      <div className="flex-1 p-4 md:p-6 max-w-7xl w-full mx-auto">
+      <div className="flex-1 w-full">
         <Tabs value={activeTab} onValueChange={setActiveTab} className="space-y-6">
           {/* Mobile Tab Select Dropdown (< md) */}
           <div className="md:hidden">

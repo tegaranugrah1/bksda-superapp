@@ -19,6 +19,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { Input } from "@/components/ui/input";
 import { Badge } from "@/components/ui/badge";
 import { useConfirm } from "@/components/ui/confirm-dialog";
@@ -125,34 +126,21 @@ export default function BmnAuctionBatchesListPage() {
   };
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-6 space-y-6">
-      {/* Enterprise Header Card */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 md:px-6 md:py-4 rounded-2xl shadow-xs">
-        <div className="flex items-center gap-4">
-          <div className="p-3 bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] rounded-lg border border-[var(--ds-accent-soft-border)] shadow-xs">
-            <Layers className="w-6 h-6" />
-          </div>
-          <div>
-            <div className="flex items-center gap-2">
-              <h1 className="text-xl font-bold tracking-tight text-[var(--ds-fg)]">
-                Paket Lelang BMN
-              </h1>
-              <span className="text-xs font-medium px-2 py-1 rounded-full bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)]">
-                Lelang & Penghapusan
-              </span>
-            </div>
-            <p className="text-sm text-[var(--ds-fg-muted)] mt-1">
-              Daftar paket dokumen lelang BMN yang sedang diproses maupun yang telah terealisasi.
-            </p>
-          </div>
-        </div>
-        {canCreate && (
-          <Button asChild className="w-full sm:w-auto bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold flex items-center justify-center gap-2 rounded-lg transition-colors duration-150 ease-out min-h-11 shadow-xs"><Link href="/bmn/auction-candidates">
-              <Plus className="h-4 w-4" />
-              Buat Paket Baru
-            </Link></Button>
-        )}
-      </div>
+    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 font-sans">
+      <PageHeader
+        title="Paket Lelang BMN"
+        description="Daftar paket dokumen lelang BMN yang sedang diproses maupun yang telah terealisasi."
+        actions={
+          canCreate ? (
+            <Button asChild className="w-full sm:w-auto bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold flex items-center justify-center gap-2 rounded-[var(--radius-md)] transition-colors duration-150 ease-out min-h-11 shadow-xs">
+              <Link href="/bmn/auction-candidates">
+                <Plus className="h-4 w-4" aria-hidden="true" />
+                Buat Paket Baru
+              </Link>
+            </Button>
+          ) : undefined
+        }
+      />
 
       {/* Filters and Search */}
       <div className="rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-4 shadow-xs">
@@ -196,11 +184,11 @@ export default function BmnAuctionBatchesListPage() {
       </div>
 
       {/* Batches Table */}
-      <div className="overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] shadow-xs">
-        <div className="overflow-x-auto">
+      <div className="overflow-hidden rounded-2xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] shadow-xs">
+        <div tabIndex={0} role="region" aria-label="Tabel paket lelang BMN" className="overflow-x-auto">
           <table className={`${batches.length ? "bmn-wide-table" : ""} w-full text-left border-collapse`}>
             <thead className={batches.length ? "" : "hidden sm:table-header-group"}>
-              <tr className="border-b border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30">
+              <tr className="border-b border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)]">
                 <th className="px-4 py-3 text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">
                   Nomor Batch
                 </th>
@@ -227,7 +215,7 @@ export default function BmnAuctionBatchesListPage() {
                 </th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[var(--ds-border-subtle)]">
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
@@ -273,7 +261,7 @@ export default function BmnAuctionBatchesListPage() {
                     key={batch.id}
                     className="bmn-table-row"
                   >
-                    <td className="px-4 py-4 font-mono text-xs font-bold text-[var(--ds-fg)] tabular-nums">
+                    <td className="px-4 py-4 font-sans text-xs font-bold text-[var(--ds-fg)] tabular-nums">
                       {batch.batch_number}
                     </td>
                     <td className="px-4 py-4">

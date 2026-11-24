@@ -413,7 +413,7 @@ export function LocationManagementTab({
                                 {loc.name}
                               </span>
                               {loc.code && (
-                                <span className="px-2 py-1 rounded-lg bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 font-mono text-xs text-[var(--ds-fg-muted)]">
+                                <span className="px-2 py-1 rounded-lg bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] font-sans text-xs text-[var(--ds-fg-muted)] tabular-nums">
                                   {loc.code}
                                 </span>
                               )}
@@ -714,7 +714,7 @@ export function LocationManagementTab({
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
                   placeholder="Otomatis jika kosong"
-                  className="w-full h-9 px-3 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-xs font-mono text-[var(--ds-fg)]"
+                  className="w-full min-h-11 px-3 rounded-lg bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] text-xs font-sans text-[var(--ds-fg)] tabular-nums"
                 />
               </div>
               <div>

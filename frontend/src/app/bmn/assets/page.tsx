@@ -15,6 +15,7 @@ import { Popover, PopoverTrigger, PopoverContent } from "@/components/ui/popover
 import "./assets.css";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { useConfirm } from "@/components/ui/confirm-dialog";
 import { formatRupiah, deduplicateMerkTipe, shortenLokasi, getAssetUser } from "@/app/bmn/_lib/asset-utils";
 import { TagAssignmentDialog } from "@/app/bmn/_components/TagAssignmentDialog";
@@ -383,44 +384,34 @@ export default function BmnAssetsPage() {
   const allSelected = response?.data ? response.data.length > 0 && response.data.every(a => selectedIds.has(a.id)) : false;
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-assets-enter p-4 sm:p-6 space-y-6">
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-4">
-          <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
-            <Package className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-              Data Aset
-            </h1>
-            <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-              Katalog seluruh Barang Milik Negara BKSDA Kalimantan Timur.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex items-center gap-2 flex-wrap shrink-0">
-          <Popover open={showExportMenu} onOpenChange={setShowExportMenu}>
-            <PopoverTrigger asChild>
-              <Button variant="outline" size="sm" className="bmn-button bmn-secondary bmn-lift rounded-lg gap-2 text-xs">
-                <Download className="w-4 h-4" /> Export
-              </Button>
-            </PopoverTrigger>
-            <PopoverContent data-module="bmn" aria-label="Pilihan export aset" align="end" className="bmn-assets-ui bmn-popover w-60 p-1 rounded-2xl border border-slate-200/80 dark:border-zinc-800 shadow-lg">
-              {hasActiveFilters && (
-                <p className="px-3 py-2 text-xs text-[var(--ds-accent-fg)]">Export sesuai filter aktif</p>
-              )}
-              <button onClick={() => { handleExport(true); setShowExportMenu(false); }} className="bmn-button bmn-secondary w-full text-left px-3 py-2 text-xs rounded-lg">
-                Dengan NUP Lama (80 kolom)
-              </button>
-              <button onClick={() => { handleExport(false); setShowExportMenu(false); }} className="bmn-button bmn-secondary w-full text-left px-3 py-2 text-xs rounded-lg">
-                Tanpa NUP Lama (79 kolom)
-              </button>
-            </PopoverContent>
-          </Popover>
-          {canImport && <AssetImportDialog onImportSuccess={() => { setPage(1); queryClient.invalidateQueries({ queryKey: ["bmn-assets"] }); }} />}
-        </div>
-      </div>
+    <div data-module="bmn" className="bmn-assets-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 font-sans">
+      <PageHeader
+        title="Data Aset"
+        description="Katalog seluruh Barang Milik Negara BKSDA Kalimantan Timur."
+        actions={
+          <>
+            <Popover open={showExportMenu} onOpenChange={setShowExportMenu}>
+              <PopoverTrigger asChild>
+                <Button variant="outline" size="sm" className="bmn-button bmn-secondary bmn-lift rounded-[var(--radius-md)] gap-2 text-xs min-h-11">
+                  <Download className="w-4 h-4" aria-hidden="true" /> Export
+                </Button>
+              </PopoverTrigger>
+              <PopoverContent data-module="bmn" aria-label="Pilihan export aset" align="end" className="bmn-assets-ui bmn-popover w-60 p-1 rounded-2xl border border-[var(--ds-border-subtle)] shadow-lg">
+                {hasActiveFilters && (
+                  <p className="px-3 py-2 text-xs text-[var(--ds-accent-fg)]">Export sesuai filter aktif</p>
+                )}
+                <button onClick={() => { handleExport(true); setShowExportMenu(false); }} className="bmn-button bmn-secondary w-full text-left px-3 py-2 text-xs rounded-lg">
+                  Dengan NUP Lama (80 kolom)
+                </button>
+                <button onClick={() => { handleExport(false); setShowExportMenu(false); }} className="bmn-button bmn-secondary w-full text-left px-3 py-2 text-xs rounded-lg">
+                  Tanpa NUP Lama (79 kolom)
+                </button>
+              </PopoverContent>
+            </Popover>
+            {canImport && <AssetImportDialog onImportSuccess={() => { setPage(1); queryClient.invalidateQueries({ queryKey: ["bmn-assets"] }); }} />}
+          </>
+        }
+      />
 
       {/* Filters */}
       <div className="flex flex-wrap gap-3">
@@ -949,10 +940,10 @@ export default function BmnAssetsPage() {
             )}
           </>
         ) : (
-        <div className="overflow-x-auto">
+        <div tabIndex={0} role="region" aria-label="Tabel data aset BMN" className="overflow-x-auto">
           <table aria-label="Daftar aset BMN" aria-busy={isFetching} className="w-full text-left">
             <thead>
-              <tr className="border-b border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30">
+              <tr className="border-b border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)]">
                 {canWrite && (
                   <th className="px-3 py-3 w-10">
                     <input type="checkbox" checked={allSelected} onChange={toggleSelectAll} aria-label="Pilih semua aset pada halaman ini" className="w-4 h-4 accent-[var(--ds-accent-solid)]" />
@@ -967,7 +958,7 @@ export default function BmnAssetsPage() {
                 <th className="px-4 py-3 text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider text-center">Aksi</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[var(--ds-border-subtle)]">
               {isLoading ? (
                 [...Array(5)].map((_, i) => (
                   <tr key={i} className="animate-pulse motion-reduce:animate-none">
@@ -987,9 +978,9 @@ export default function BmnAssetsPage() {
                       </td>
                     )}
                     <td className="px-4 py-3">
-                      <p className="text-xs font-mono font-bold text-[var(--ds-accent-fg)] tabular-nums">{asset.kode_barang}</p>
-                      <p className="text-xs text-[var(--ds-fg-muted)] font-mono tabular-nums">NUP: {asset.nup}</p>
-                      {asset.nup_lama && <p className="text-xs text-[var(--ds-fg-muted)] font-mono tabular-nums">NUP Lama: {asset.nup_lama}</p>}
+                      <p className="text-xs font-sans font-bold text-[var(--ds-accent-fg)] tabular-nums">{asset.kode_barang}</p>
+                      <p className="text-xs text-[var(--ds-fg-muted)] font-sans tabular-nums">NUP: {asset.nup}</p>
+                      {asset.nup_lama && <p className="text-xs text-[var(--ds-fg-muted)] font-sans tabular-nums">NUP Lama: {asset.nup_lama}</p>}
                     </td>
                     <td className="px-4 py-3">
                       <p className="text-xs font-semibold text-[var(--ds-fg-muted)]">{asset.jenis_bmn || "-"}</p>

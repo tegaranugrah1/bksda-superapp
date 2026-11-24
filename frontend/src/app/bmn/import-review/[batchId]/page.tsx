@@ -5,6 +5,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { Badge } from "@/components/ui/badge";
 import { Checkbox } from "@/components/ui/checkbox";
 import { Input } from "@/components/ui/input";
@@ -484,57 +485,55 @@ export default function ImportReviewDetailPage({ params }: { params: Promise<{ b
   }
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-6 space-y-6">
-      {/* Enterprise Header Card */}
-      <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 sm:p-6 rounded-2xl shadow-xs">
-        <div className="flex min-w-0 flex-wrap items-center gap-4">
-            <Button asChild variant="ghost" size="sm" className="rounded-lg">
-          <Link href="/bmn/import-review">
-              <ArrowLeft className="w-4 h-4 mr-1" /> Kembali
-          </Link>
+    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 font-sans">
+      <PageHeader
+        title={
+          <span className="inline-flex flex-wrap items-center gap-2 min-w-0">
+            <span className="min-w-0 break-words">{batch?.filename}</span>
+            <span data-status="neutral" className="text-xs font-medium px-2.5 py-0.5 rounded-full">
+              Review Impor
+            </span>
+          </span>
+        }
+        description={
+          <span className="tabular-nums">
+            {batch?.total_rows} baris total · Diupload {batch?.created_at ? new Date(batch.created_at).toLocaleDateString("id-ID") : ""}
+          </span>
+        }
+        actions={
+          <>
+            <Button asChild variant="outline" size="sm" className="bmn-button bmn-secondary rounded-[var(--radius-md)] min-h-11">
+              <Link href="/bmn/import-review">
+                <ArrowLeft className="w-4 h-4 mr-1" aria-hidden="true" /> Kembali
+              </Link>
             </Button>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="min-w-0 text-xl font-bold text-[var(--ds-fg)] flex items-start gap-2">
-                <FileSpreadsheet className="w-5 h-5 shrink-0 mt-1 text-[var(--ds-accent-fg)]" />
-                <span className="min-w-0 break-words">{batch?.filename}</span>
-              </h1>
-              <span data-status="neutral" className="text-xs font-medium px-2 py-1 rounded-full">
-                Review Impor
-              </span>
-            </div>
-            <p className="text-xs text-[var(--ds-fg-muted)] mt-1 tabular-nums">
-              {batch?.total_rows} baris total •{" "}
-              Diupload {batch?.created_at ? new Date(batch.created_at).toLocaleDateString("id-ID") : ""}
-            </p>
-          </div>
-        </div>
-
-        {canApprove && isPending && (
-          <div className="flex flex-wrap items-center gap-2 shrink-0">
-            <Button
-              onClick={handleReject}
-              disabled={isRejecting || isApproving || isFetching}
-              variant="outline"
-              className="bmn-icon-danger rounded-lg"
-            >
-              {isRejecting ? <Loader2 className="w-4 h-4 mr-1 animate-spin" /> : <XCircle className="w-4 h-4 mr-1" />}
-              Tolak
-            </Button>
-            <Button
-              onClick={handleApprove}
-              disabled={isApproving || isRejecting || isFetching || pendingToggleCount > 0 || totalActionable === 0}
-              className="rounded-lg bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold tabular-nums"
-            >
-              {isApproving ? (
-                <><Loader2 className="w-4 h-4 mr-1 animate-spin" />Memproses...</>
-              ) : (
-                <><CheckCircle2 className="w-4 h-4 mr-1" />Setujui ({totalActionable} dipilih)</>
-              )}
-            </Button>
-          </div>
-        )}
-      </div>
+            {canApprove && isPending && (
+              <>
+                <Button
+                  onClick={handleReject}
+                  disabled={isRejecting || isApproving || isFetching}
+                  variant="outline"
+                  className="bmn-icon-danger rounded-[var(--radius-md)] min-h-11"
+                >
+                  {isRejecting ? <Loader2 className="w-4 h-4 mr-1 animate-spin" aria-hidden="true" /> : <XCircle className="w-4 h-4 mr-1" aria-hidden="true" />}
+                  Tolak
+                </Button>
+                <Button
+                  onClick={handleApprove}
+                  disabled={isApproving || isRejecting || isFetching || pendingToggleCount > 0 || totalActionable === 0}
+                  className="rounded-[var(--radius-md)] bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold tabular-nums min-h-11"
+                >
+                  {isApproving ? (
+                    <><Loader2 className="w-4 h-4 mr-1 animate-spin" aria-hidden="true" />Memproses...</>
+                  ) : (
+                    <><CheckCircle2 className="w-4 h-4 mr-1" aria-hidden="true" />Setujui ({totalActionable} dipilih)</>
+                  )}
+                </Button>
+              </>
+            )}
+          </>
+        }
+      />
 
       {!canApprove && isPending && (
         <div className="rounded-lg border border-[var(--ds-status-warning-border)] bg-[var(--ds-status-warning-bg)] px-4 py-3 text-sm text-[var(--ds-status-warning-fg)]">

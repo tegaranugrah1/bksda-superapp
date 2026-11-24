@@ -24,6 +24,7 @@ import {
 import { api } from "@/lib/api";
 import Link from "next/link";
 import { cn } from "@/lib/utils";
+import { PageHeader } from "@/components/layout/page-header";
 import { formatRupiah } from "@/app/bmn/_lib/asset-utils";
 import { useRole } from "@/hooks/useRole";
 import { motion } from "framer-motion";
@@ -185,8 +186,8 @@ export default function BmnDashboardPage() {
 
   if (isLoading) {
     return (
-      <div className="p-6 md:p-8 space-y-6 animate-pulse motion-reduce:animate-none max-w-[1600px] mx-auto" role="status" aria-label="Memuat dashboard BMN">
-        <div className="h-20 bg-[var(--ds-surface-muted)] rounded-2xl" />
+      <div className="w-full p-4 sm:p-5 lg:p-6 space-y-5 animate-pulse motion-reduce:animate-none" role="status" aria-label="Memuat dashboard BMN">
+        <div className="h-14 bg-[var(--ds-surface-muted)] rounded-xl" />
         <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
           {[1, 2, 3, 4].map(i => <div key={i} className="h-32 bg-[var(--ds-surface-muted)] rounded-2xl" />)}
         </div>
@@ -198,39 +199,29 @@ export default function BmnDashboardPage() {
   }
 
   return (
-    <div data-module="bmn" className="bmn-dashboard-enter max-w-[1600px] w-full mx-auto p-4 sm:p-6 space-y-6 font-sans">
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col xl:flex-row xl:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-4">
-          <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
-            <Package className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-              Dashboard BMN
-            </h1>
-            <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-              Ikhtisar pengelolaan Barang Milik Negara BKSDA Kalimantan Timur.
-            </p>
-          </div>
-        </div>
-
-        <div className="flex flex-wrap items-center gap-3 shrink-0">
-          <Link
-            href="/bmn/assets"
-            className="bmn-motion-action bmn-hover-link min-h-11 flex items-center gap-2 px-4 py-2.5 bg-[var(--ds-surface-raised)] hover:bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] hover:border-[var(--ds-border-control)] text-[var(--ds-secondary-fg)] font-bold text-xs rounded-lg shadow-xs transition-colors cursor-pointer"
-          >
-            <Package className="w-4 h-4 text-[var(--ds-accent-fg)]" />
-            <span>Daftar Aset</span>
-          </Link>
-          <Link
-            href="/bmn/loans"
-            className="bmn-motion-action bmn-hover-link min-h-11 flex items-center gap-2 px-4 py-2.5 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] active:bg-[var(--ds-accent-active)] text-[color:var(--ds-accent-on-solid)] font-bold text-xs rounded-lg transition-colors cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-accent-fg)]"
-          >
-            <HandCoins className="w-4 h-4" />
-            <span>Peminjaman Aset</span>
-          </Link>
-        </div>
-      </div>
+    <div data-module="bmn" className="bmn-dashboard-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 font-sans">
+      <PageHeader
+        title="Dashboard BMN"
+        description="Ikhtisar pengelolaan Barang Milik Negara BKSDA Kalimantan Timur."
+        actions={
+          <>
+            <Link
+              href="/bmn/assets"
+              className="bmn-motion-action bmn-hover-link min-h-11 inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--ds-surface-raised)] hover:bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] hover:border-[var(--ds-border-control)] text-[var(--ds-secondary-fg)] font-semibold text-xs sm:text-[13px] rounded-[var(--radius-md)] shadow-xs transition-colors cursor-pointer"
+            >
+              <Package className="w-4 h-4 text-[var(--ds-accent-fg)]" aria-hidden="true" />
+              <span>Daftar Aset</span>
+            </Link>
+            <Link
+              href="/bmn/loans"
+              className="bmn-motion-action bmn-hover-link min-h-11 inline-flex items-center gap-2 px-4 py-2.5 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] active:bg-[var(--ds-accent-active)] text-[color:var(--ds-accent-on-solid)] font-semibold text-xs sm:text-[13px] rounded-[var(--radius-md)] transition-colors cursor-pointer shadow-xs focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--ds-accent-fg)]"
+            >
+              <HandCoins className="w-4 h-4" aria-hidden="true" />
+              <span>Peminjaman Aset</span>
+            </Link>
+          </>
+        }
+      />
 
       {/* TOP KPI SUMMARY CARDS */}
       <section
@@ -306,7 +297,7 @@ export default function BmnDashboardPage() {
       </section>
 
       {/* BENTO GRID ROW 1: Kondisi Aset, Peringatan STNK, & Distribusi per Jenis */}
-      <section aria-label="Grafik Kondisi dan Peringatan Aset" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section aria-label="Grafik Kondisi dan Peringatan Aset" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Card: Kondisi Aset BMN (Col 4) */}
         <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
@@ -482,7 +473,7 @@ export default function BmnDashboardPage() {
                             <h3 className="text-xs font-bold text-[var(--ds-fg)]">
                               {v.nama_barang} <span className="font-normal text-[var(--ds-fg-muted)]">({v.merk})</span>
                             </h3>
-                            <p className="text-xs font-mono font-bold text-[var(--ds-fg-secondary)] mt-1">
+                            <p className="text-xs font-sans font-bold text-[var(--ds-fg-secondary)] mt-1 tabular-nums">
                               {v.no_polisi || "Tanpa Polisi"}
                             </p>
                           </div>
@@ -492,7 +483,7 @@ export default function BmnDashboardPage() {
                             <AlertTriangle className="w-3 h-3" />
                             Expired
                           </span>
-                          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-mono tabular-nums">{v.tanggal_pajak_stnk}</p>
+                          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-sans tabular-nums">{v.tanggal_pajak_stnk}</p>
                         </div>
                       </Link>
                     </div>
@@ -502,17 +493,17 @@ export default function BmnDashboardPage() {
                     <div key={`soon-${v.id}`}>
                       <Link
                         href={`/bmn/assets/${v.id}`}
-                        className="bmn-motion-action bmn-hover-link p-3 bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 rounded-lg flex items-center justify-between hover:bg-[var(--ds-status-warning-bg)] hover:border-[var(--ds-status-warning-border)] transition-colors"
+                        className="bmn-motion-action bmn-hover-link p-3 bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] rounded-lg flex items-center justify-between hover:bg-[var(--ds-status-warning-bg)] hover:border-[var(--ds-status-warning-border)] transition-colors"
                       >
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] flex items-center justify-center font-bold text-xs shrink-0">
+                          <div className="w-8 h-8 rounded-lg bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] flex items-center justify-center font-bold text-xs shrink-0">
                             <Car className="w-4 h-4" />
                           </div>
                           <div>
                             <h3 className="text-xs font-bold text-[var(--ds-fg)]">
                               {v.nama_barang} <span className="font-normal text-[var(--ds-fg-muted)]">({v.merk})</span>
                             </h3>
-                            <p className="text-xs font-mono font-bold text-[var(--ds-accent-fg)] mt-1">
+                            <p className="text-xs font-sans font-bold text-[var(--ds-accent-fg)] mt-1 tabular-nums">
                               {v.no_polisi || "Tanpa Polisi"}
                             </p>
                           </div>
@@ -522,7 +513,7 @@ export default function BmnDashboardPage() {
                             <AlertTriangle className="w-3 h-3" />
                             Pajak Dekat
                           </span>
-                          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-mono tabular-nums">{v.tanggal_pajak_stnk}</p>
+                          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-sans tabular-nums">{v.tanggal_pajak_stnk}</p>
                         </div>
                       </Link>
                     </div>
@@ -532,17 +523,17 @@ export default function BmnDashboardPage() {
                     <div key={`plat-${v.id}`}>
                       <Link
                         href={`/bmn/assets/${v.id}`}
-                        className="bmn-motion-action bmn-hover-link p-3 bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 rounded-lg flex items-center justify-between hover:bg-[var(--ds-status-danger-bg)] hover:border-[var(--ds-status-danger-border)] transition-colors"
+                        className="bmn-motion-action bmn-hover-link p-3 bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] rounded-lg flex items-center justify-between hover:bg-[var(--ds-status-danger-bg)] hover:border-[var(--ds-status-danger-border)] transition-colors"
                       >
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] flex items-center justify-center font-bold text-xs shrink-0">
+                          <div className="w-8 h-8 rounded-lg bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] flex items-center justify-center font-bold text-xs shrink-0">
                             <Car className="w-4 h-4" />
                           </div>
                           <div>
                             <h3 className="text-xs font-bold text-[var(--ds-fg)]">
                               {v.nama_barang} <span className="font-normal text-[var(--ds-fg-muted)]">({v.merk})</span>
                             </h3>
-                            <p className="text-xs font-mono font-bold text-[var(--ds-accent-fg)] mt-1">
+                            <p className="text-xs font-sans font-bold text-[var(--ds-accent-fg)] mt-1 tabular-nums">
                               {v.no_polisi || "Tanpa Polisi"}
                             </p>
                           </div>
@@ -551,7 +542,7 @@ export default function BmnDashboardPage() {
                           <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--ds-status-danger-bg)] text-[var(--ds-status-danger-fg)] border border-[var(--ds-status-danger-border)] text-xs font-bold">
                             Ganti Plat
                           </span>
-                          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-mono tabular-nums">{v.tanggal_ganti_plat}</p>
+                          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-sans tabular-nums">{v.tanggal_ganti_plat}</p>
                         </div>
                       </Link>
                     </div>
@@ -560,17 +551,17 @@ export default function BmnDashboardPage() {
                     <div key={`plat-soon-${v.id}`}>
                       <Link
                         href={`/bmn/assets/${v.id}`}
-                        className="bmn-motion-action bmn-hover-link p-3 bg-[var(--ds-surface-muted)] border border-slate-200/80 dark:border-zinc-800 rounded-lg flex items-center justify-between hover:bg-[var(--ds-status-warning-bg)] hover:border-[var(--ds-status-warning-border)] transition-colors"
+                        className="bmn-motion-action bmn-hover-link p-3 bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] rounded-lg flex items-center justify-between hover:bg-[var(--ds-status-warning-bg)] hover:border-[var(--ds-status-warning-border)] transition-colors"
                       >
                         <div className="flex items-center gap-3">
-                          <div className="w-8 h-8 rounded-lg bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] flex items-center justify-center font-bold text-xs shrink-0">
+                          <div className="w-8 h-8 rounded-lg bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] flex items-center justify-center font-bold text-xs shrink-0">
                             <Car className="w-4 h-4" />
                           </div>
                           <div>
                             <h3 className="text-xs font-bold text-[var(--ds-fg)]">
                               {v.nama_barang} <span className="font-normal text-[var(--ds-fg-muted)]">({v.merk})</span>
                             </h3>
-                            <p className="text-xs font-mono font-bold text-[var(--ds-accent-fg)] mt-1">
+                            <p className="text-xs font-sans font-bold text-[var(--ds-accent-fg)] mt-1 tabular-nums">
                               {v.no_polisi || "Tanpa Polisi"}
                             </p>
                           </div>
@@ -579,7 +570,7 @@ export default function BmnDashboardPage() {
                           <span className="inline-flex items-center gap-1 px-2 py-1 rounded-lg bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)] text-xs font-bold">
                             Plat Dekat
                           </span>
-                          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-mono tabular-nums">{v.tanggal_ganti_plat}</p>
+                          <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-sans tabular-nums">{v.tanggal_ganti_plat}</p>
                         </div>
                       </Link>
                     </div>
@@ -602,7 +593,7 @@ export default function BmnDashboardPage() {
                           <span className="inline-flex items-center px-2 py-1 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-status-danger-fg)] border border-[var(--ds-status-danger-border)] text-xs font-bold">
                             Terlambat
                           </span>
-                          {loan.due_date && <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-mono tabular-nums">{loan.due_date}</p>}
+                          {loan.due_date && <p className="text-xs text-[var(--ds-fg-muted)] mt-1 font-sans tabular-nums">{loan.due_date}</p>}
                         </div>
                       </Link>
                     </div>
@@ -710,11 +701,11 @@ export default function BmnDashboardPage() {
       </section>
 
       {/* BENTO GRID ROW 2: Top Lokasi Ruang, Aktivitas Terbaru, & Akses Cepat Modul */}
-      <section aria-label="Lokasi Ruang, Aktivitas dan Akses Cepat" className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+      <section aria-label="Lokasi Ruang, Aktivitas dan Akses Cepat" className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-start">
         {/* Card: Top Lokasi Ruang (Col 4) */}
-        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--ds-border-subtle)]">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-[var(--ds-accent-soft)] rounded-lg text-[var(--ds-accent-fg)]">
                   <MapPin className="w-4 h-4" />
@@ -760,7 +751,7 @@ export default function BmnDashboardPage() {
             </div>
           </div>
 
-          <div className="mt-4 pt-3 border-t border-slate-200/70 dark:border-zinc-800 flex items-center justify-between text-xs text-[var(--ds-fg-muted)] font-medium">
+          <div className="mt-4 pt-3 border-t border-[var(--ds-border-subtle)] flex items-center justify-between text-xs text-[var(--ds-fg-muted)] font-medium">
             <span>Distribusi per Ruang Kerja</span>
             <Link href="/bmn/assets" className="text-[var(--ds-accent-fg)] hover:underline font-semibold">
               Lihat Semua Lokasi
@@ -769,9 +760,9 @@ export default function BmnDashboardPage() {
         </div>
 
         {/* Card: Aktivitas Terbaru (Col 4) */}
-        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs flex flex-col justify-between">
+        <div className="lg:col-span-4 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl p-4 shadow-xs flex flex-col justify-between">
           <div>
-            <div className="flex items-center justify-between pb-3 border-b border-slate-200/70 dark:border-zinc-800">
+            <div className="flex items-center justify-between pb-3 border-b border-[var(--ds-border-subtle)]">
               <div className="flex items-center gap-2">
                 <div className="p-2 bg-[var(--ds-accent-soft)] rounded-lg text-[var(--ds-accent-fg)]">
                   <Calendar className="w-4 h-4" />
@@ -790,7 +781,7 @@ export default function BmnDashboardPage() {
                   {data.recent_transactions.slice(0, 5).map((tx, i) => (
                     <div
                       key={i}
-                      className="flex items-start justify-between gap-2 p-3 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] transition-colors"
+                      className="flex items-start justify-between gap-2 p-3 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)] hover:bg-[var(--ds-accent-soft)] transition-colors"
                     >
                       <div className="flex items-center gap-3 min-w-0">
                         <div className="w-8 h-8 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
@@ -813,7 +804,7 @@ export default function BmnDashboardPage() {
                           </p>
                         </div>
                       </div>
-                      <span className="text-xs font-mono font-medium text-[var(--ds-fg-muted)] bg-[var(--ds-surface)] px-2 py-1 rounded-lg border border-slate-200/80 dark:border-zinc-800 shrink-0 tabular-nums">
+                      <span className="text-xs font-sans font-medium text-[var(--ds-fg-muted)] bg-[var(--ds-surface)] px-2 py-1 rounded-lg border border-[var(--ds-border-subtle)] shrink-0 tabular-nums">
                         {tx.tanggal}
                       </span>
                     </div>

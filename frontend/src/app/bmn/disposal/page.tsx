@@ -6,6 +6,7 @@ import { api } from "@/lib/api";
 import { Trash2, Loader2, Search, Package, RotateCcw, AlertTriangle } from "lucide-react";
 import { useDebounce } from "@/hooks/use-debounce";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { Checkbox } from "@/components/ui/checkbox";
 import { toast } from "sonner";
 import { useRole } from "@/hooks/useRole";
@@ -110,39 +111,25 @@ export default function BmnDisposalPage() {
   };
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-8 space-y-6">
-      {/* Enterprise Header Card */}
-      <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 p-4 rounded-2xl shadow-xs">
-        <div className="flex min-w-0 items-start sm:items-center gap-4">
-          <div className="shrink-0 p-3 bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] rounded-lg border border-[var(--ds-accent-soft-border)]">
-            <Trash2 className="w-6 h-6" />
+    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 font-sans">
+      <PageHeader
+        title="Aset Dihapus (Disposal)"
+        description={`Daftar aset BMN yang telah dihapus buku${canWrite ? ". Dapat di-restore atau dihapus permanen sesuai hak akses." : "."}`}
+        actions={
+          <div className="relative w-full sm:w-64">
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ds-fg-muted)]" aria-hidden="true" />
+            <input
+              aria-label="Cari aset dihapus"
+              disabled={busy}
+              type="text"
+              placeholder="Cari aset dihapus..."
+              value={searchTerm}
+              onChange={(e) => { setSearchTerm(e.target.value); setPage(1); setSelectedIds(new Set()); setConfirmDelete(false); }}
+              className="w-full min-h-11 pl-9 pr-4 py-2 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-[var(--radius-md)] text-sm text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] transition-colors duration-150 ease-out"
+            />
           </div>
-          <div className="min-w-0">
-            <div className="flex flex-wrap items-center gap-2">
-              <h1 className="text-xl font-bold text-[var(--ds-fg)]">
-                Aset Dihapus (Disposal)
-              </h1>
-              <span className="text-xs font-medium px-2 py-1 rounded-full bg-[var(--ds-status-neutral-bg)] text-[var(--ds-status-neutral-fg)] border border-[var(--ds-status-neutral-border)]">
-                Arsip Penghapusan
-              </span>
-            </div>
-            <p className="text-sm text-[var(--ds-fg-muted)] mt-1">
-              Daftar aset BMN yang telah dihapus buku{canWrite ? ". Dapat di-restore atau dihapus permanen sesuai hak akses." : "."}
-            </p>
-          </div>
-        </div>
-        <div className="relative w-full sm:w-auto">
-          <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[var(--ds-fg-muted)]" />
-          <input
-            aria-label="Cari aset dihapus"
-            disabled={busy}
-            type="text" placeholder="Cari aset dihapus..."
-            value={searchTerm}
-            onChange={(e) => { setSearchTerm(e.target.value); setPage(1); setSelectedIds(new Set()); setConfirmDelete(false); }}
-            className="w-full sm:w-64 pl-9 pr-4 py-2 bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-lg text-sm text-[var(--ds-fg)] placeholder:text-[var(--ds-fg-muted)] transition-colors duration-150 ease-out"
-          />
-        </div>
-      </div>
+        }
+      />
 
       {/* Bulk Actions */}
       {canWrite && selectedIds.size > 0 && (
@@ -196,11 +183,11 @@ export default function BmnDisposalPage() {
         </div>
       )}
 
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+      <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl overflow-hidden shadow-xs">
+        <div tabIndex={0} role="region" aria-label="Tabel aset dihapus disposal BMN" className="overflow-x-auto">
           <table className={`${assets.length > 0 ? "bmn-wide-table" : ""} w-full text-left`}>
             <thead>
-              <tr className="border-b border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30">
+              <tr className="border-b border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)]">
                 {canWrite && (
                   <th className="px-4 py-3 w-10">
                     <Checkbox
@@ -216,7 +203,7 @@ export default function BmnDisposalPage() {
                 <th className="px-4 py-3 text-xs font-bold text-[var(--ds-fg-muted)] uppercase text-right">Nilai</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[var(--ds-border-subtle)]">
               {isLoading ? (
                 Array.from({ length: 5 }).map((_, i) => (
                   <tr key={i} className="animate-pulse">
@@ -264,8 +251,8 @@ export default function BmnDisposalPage() {
                     <td className="px-4 py-3">
                       <p className="text-sm font-semibold text-[var(--ds-fg)] max-w-[250px] truncate">{asset.nama_barang}</p>
                       <div className="flex items-center gap-2 mt-1">
-                        <span className="text-xs font-mono text-[var(--ds-fg-muted)]">{asset.kode_barang}</span>
-                        <span className="text-xs bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] px-2 py-1 rounded-lg font-mono">NUP: {asset.nup}</span>
+                        <span className="text-xs font-sans text-[var(--ds-fg-muted)] tabular-nums">{asset.kode_barang}</span>
+                        <span className="text-xs bg-[var(--ds-surface-muted)] text-[var(--ds-fg-muted)] px-2 py-1 rounded-lg font-sans tabular-nums">NUP: {asset.nup}</span>
                         {asset.jenis_bmn && <span className="text-xs text-[var(--ds-fg-muted)]">{asset.jenis_bmn}</span>}
                       </div>
                     </td>

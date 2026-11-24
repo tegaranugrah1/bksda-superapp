@@ -44,6 +44,7 @@ const imports = {
     post() { throw new Error('Unexpected API write'); }, delete() { throw new Error('Unexpected API write'); },
   } },
   sonner: { toast: { success() {}, error() {} } },
+  '@/components/layout/page-header': { PageHeader: ({ title, description, actions }) => element('header', { children: [title, description, actions] }) },
   '@/components/ui/button': { Button: props => props.asChild
     ? element(props.children.type, { ...props, ...props.children.props, children: props.children.props.children })
     : element('button', props) },

@@ -25,7 +25,7 @@ export function TagBadge({ tag, size = "sm", className }: TagBadgeProps) {
       )}
     >
       {isSub ? (
-        <span className="font-mono text-xs leading-none opacity-80 select-none font-bold">↳</span>
+        <span className="font-sans text-xs leading-none opacity-80 select-none font-bold">↳</span>
       ) : (
         <TagIcon className="w-3 h-3" />
       )}

@@ -101,8 +101,8 @@
 
 .bmn-standard-ui .bmn-status-toggle:hover { border-color: var(--ds-status-warning-fg); }
 
-.bmn-shell > aside :is(a, button):focus-visible, .bmn-shell > div > header button:focus-visible { outline: 2px solid var(--ds-accent-fg); outline-offset: 2px; box-shadow: none; }
-.bmn-shell > aside button, .bmn-shell > div > header button { cursor: pointer; transition: color 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out; }
-.bmn-shell > aside button:disabled { cursor: default; }
-.bmn-shell > aside nav a { min-height: 44px; }
+.bmn-shell aside :is(a, button):focus-visible, .bmn-shell header button:focus-visible { outline: 2px solid var(--ds-accent-fg); outline-offset: 2px; box-shadow: none; }
+.bmn-shell aside button, .bmn-shell header button { cursor: pointer; transition: color 150ms ease-out, background-color 150ms ease-out, border-color 150ms ease-out; }
+.bmn-shell aside button:disabled { cursor: default; }
+.bmn-shell aside nav a { min-height: 44px; }
 @media (prefers-reduced-motion: reduce) { .bmn-shell *, .bmn-assets-ui * { animation: none !important; transition-duration: 0ms !important; } }

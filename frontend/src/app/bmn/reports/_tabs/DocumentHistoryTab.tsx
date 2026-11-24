@@ -374,7 +374,7 @@ export function DocumentHistoryTab({
                     <td className="px-3 py-2 font-semibold tabular-nums">
                       {isDraftNumber(item.number) ? (
                         <div>
-                          <span className="font-mono text-xs text-[var(--ds-fg-secondary)]">{item.number}</span>
+                          <span className="font-sans text-xs text-[var(--ds-fg-secondary)] tabular-nums">{item.number}</span>
                           <span className="block text-xs font-medium text-[var(--ds-status-warning-fg)]">
                             Belum ada nomor
                           </span>

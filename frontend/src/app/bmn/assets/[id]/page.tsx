@@ -30,6 +30,7 @@ import {
   AlertCircle,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import {
   DetailSection,
   DetailRow,
@@ -356,74 +357,69 @@ function AssetDetail({ assetId }: { assetId: string }) {
   );
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-detail-ui min-h-screen bg-[var(--ds-canvas)]">
-      {/* ==================== TOP OPERATIONAL COCKPIT BAR ==================== */}
-      <header className="sticky top-0 z-30 bg-[var(--ds-surface)] px-4 sm:px-6 py-4 flex items-center justify-between border-b border-slate-200/70 dark:border-zinc-800 shadow-xs">
-        {/* Navigation & Breadcrumbs */}
-        <div className="flex items-center gap-2 sm:gap-3 text-xs flex-wrap min-w-0">
-          <button
-            type="button"
-            aria-label="Kembali ke Data Aset"
-            onClick={() => router.back()}
-            className="min-h-11 px-2 inline-flex items-center gap-2 font-semibold text-[var(--ds-fg-muted)] hover:text-[var(--ds-accent-fg)] transition-colors shrink-0 rounded-lg"
-          >
-            <ArrowLeft className="w-4 h-4" />
-            <span className="hidden sm:inline">Kembali</span>
-          </button>
-          <span className="text-[var(--ds-fg-muted)] hidden sm:inline">/</span>
-          <span className="uppercase tracking-wider font-semibold text-[var(--ds-fg-muted)] truncate max-w-[120px] sm:max-w-xs hidden sm:inline">
-            {asset.jenis_bmn || "Aset BMN"}
+    <div data-module="bmn" className={cn("bmn-assets-ui bmn-detail-ui w-full p-4 sm:p-5 lg:p-6 flex flex-col gap-5 font-sans", isEditMode && "max-sm:pb-24")}>
+      <PageHeader
+        title={asset.nama_barang}
+        description={
+          <span className="inline-flex flex-wrap items-center gap-2 font-sans tabular-nums">
+            <span>{asset.jenis_bmn || "Aset BMN"}</span>
+            <span aria-hidden="true">·</span>
+            <span>Kode: {asset.kode_barang}</span>
+            <span aria-hidden="true">·</span>
+            <span className="font-semibold text-[var(--ds-accent-fg)]">NUP {asset.nup}</span>
           </span>
-          <span className="text-[var(--ds-fg-muted)] hidden sm:inline">/</span>
-          <span className="font-mono font-semibold text-[var(--ds-fg-muted)] hidden sm:inline tabular-nums">
-            {asset.kode_barang}
-          </span>
-          <span className="text-[var(--ds-fg-muted)] hidden sm:inline">/</span>
-          <span className="font-mono font-bold text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] px-2 py-1 rounded-full text-xs tabular-nums">
-            NUP {asset.nup}
-          </span>
-        </div>
-
-        {/* Right Header Actions */}
-        <div className="flex items-center gap-2">
-          {canWrite && !isEditMode && (
+        }
+        actions={
+          <>
             <button
               type="button"
-              onClick={startEditMode}
-              className="min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 shadow-xs bmn-button bmn-primary"
+              aria-label="Kembali ke Data Aset"
+              onClick={() => router.back()}
+              className="bmn-button bmn-secondary min-h-11 inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--radius-md)] text-xs sm:text-[13px] font-medium transition-colors"
             >
-              <Pencil className="w-4 h-4" />
-              <span>Edit Aset</span>
+              <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+              <span>Kembali</span>
             </button>
-          )}
 
-          {canWrite && isEditMode && (
-            <>
+            {canWrite && !isEditMode && (
               <button
                 type="button"
-                onClick={handleCancelEdit}
-                disabled={isSaving}
-                className="bmn-button bmn-secondary min-h-11 inline-flex items-center gap-2 px-3 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 border border-slate-200/80 dark:border-zinc-800 text-[var(--ds-fg-muted)] hover:bg-[var(--ds-surface-muted)] disabled:opacity-50"
+                onClick={startEditMode}
+                className="min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-md)] text-xs sm:text-[13px] font-semibold transition-colors duration-150 shadow-xs bmn-button bmn-primary"
               >
-                <X className="w-4 h-4" />
-                <span>Batal</span>
+                <Pencil className="w-4 h-4" aria-hidden="true" />
+                <span>Edit Aset</span>
               </button>
-              <button
-                type="button"
-                onClick={handleSaveAll}
-                disabled={isSaving}
-                className="min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-lg text-xs font-semibold transition-colors duration-150 shadow-xs bmn-button bmn-primary disabled:opacity-50"
-              >
-                {isSaving ? <Loader2 className="w-4 h-4 animate-spin" /> : <Check className="w-4 h-4" />}
-                <span>Simpan Perubahan</span>
-              </button>
-            </>
-          )}
-        </div>
-      </header>
+            )}
+
+            {canWrite && isEditMode && (
+              <>
+                <button
+                  type="button"
+                  onClick={handleCancelEdit}
+                  disabled={isSaving}
+                  className="bmn-button bmn-secondary min-h-11 inline-flex items-center gap-2 px-3.5 py-2 rounded-[var(--radius-md)] text-xs sm:text-[13px] font-semibold transition-colors duration-150 border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] hover:bg-[var(--ds-surface-muted)] disabled:opacity-50"
+                >
+                  <X className="w-4 h-4" aria-hidden="true" />
+                  <span>Batal</span>
+                </button>
+                <button
+                  type="button"
+                  onClick={handleSaveAll}
+                  disabled={isSaving}
+                  className="min-h-11 inline-flex items-center gap-2 px-4 py-2 rounded-[var(--radius-md)] text-xs sm:text-[13px] font-semibold transition-colors duration-150 shadow-xs bmn-button bmn-primary disabled:opacity-50"
+                >
+                  {isSaving ? <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> : <Check className="w-4 h-4" aria-hidden="true" />}
+                  <span>Simpan Perubahan</span>
+                </button>
+              </>
+            )}
+          </>
+        }
+      />
 
       {/* ==================== MAIN WORKSPACE ==================== */}
-      <div className={cn("p-4 sm:p-6 max-w-7xl mx-auto w-full flex flex-col gap-6", isEditMode && "max-sm:pb-24")}>
+      <div className="w-full flex flex-col gap-5">
         {/* ==================== SECTION 1: EXECUTIVE OPERATIONS COCKPIT (BENTO MATRIX) ==================== */}
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 items-stretch">
           {/* TILE 1: Primary Geotag Visual Hero Box (Col 5) */}
@@ -522,7 +518,7 @@ function AssetDetail({ assetId }: { assetId: string }) {
                 {/* Top Row: Code Badge, Status Flags */}
                 <div className="flex flex-wrap items-center justify-between gap-2 mb-4">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] text-xs font-mono font-bold tabular-nums">
+                    <span className="inline-flex items-center gap-1 px-3 py-1 rounded-full bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] text-xs font-sans font-bold tabular-nums">
                       #{asset.kode_barang}
                     </span>
                     <span className="text-xs text-[var(--ds-fg-muted)] tabular-nums">
@@ -567,15 +563,15 @@ function AssetDetail({ assetId }: { assetId: string }) {
                   </div>
                   <div className="flex-1 min-w-0">
                     <div className="flex items-center gap-3 flex-wrap">
-                      <h1 className="text-2xl font-bold text-[var(--ds-fg)] tracking-tight leading-tight">
+                      <h2 className="text-xl font-bold text-[var(--ds-fg)] tracking-tight leading-tight">
                         {asset.nama_barang}
-                      </h1>
+                      </h2>
                       {asset.jenis_bmn === "ALAT ANGKUTAN BERMOTOR" &&
                         currentData.no_polisi &&
                         currentData.no_polisi.trim() !== "" &&
                         currentData.no_polisi.trim() !== "-" && (
                           <span
-                            className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--ds-surface-muted)] text-[var(--ds-fg)] font-mono font-bold text-xs tracking-wider border border-slate-200/80 dark:border-zinc-800 shadow-xs select-all tabular-nums"
+                            className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-[var(--ds-surface-muted)] text-[var(--ds-fg)] font-sans font-bold text-xs tracking-wider border border-[var(--ds-border-subtle)] shadow-xs select-all tabular-nums"
                             title={`Nomor Polisi: ${currentData.no_polisi}`}
                           >
                             <span className="w-2 h-2 rounded-full bg-[var(--ds-fg-muted)]" />

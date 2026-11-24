@@ -7,11 +7,11 @@ import { useRole } from "@/hooks/useRole";
 import { cn } from "@/lib/utils";
 import {
   Tag as TagIcon,
-  Layers,
   MapPin,
   Box,
 } from "lucide-react";
 import { motion, useReducedMotion } from "framer-motion";
+import { PageHeader } from "@/components/layout/page-header";
 import { BmnTabContent } from "@/app/bmn/_components/BmnTabContent";
 import { Button } from "@/components/ui/button";
 import { type IBmnTag } from "../_lib/tag-utils";
@@ -69,23 +69,13 @@ export default function BmnSettingsPage() {
   ] as const;
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-8 space-y-6">
-      {/* Header */}
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 border-b border-slate-200/70 dark:border-zinc-800 pb-6">
-        <div>
-          <h1 className="text-2xl font-bold text-[var(--ds-fg)] flex items-center gap-3">
-            <span className="p-2 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]">
-              <Layers className="w-5 h-5" />
-            </span>
-            Pengaturan & Master Data BMN
-          </h1>
-          <p className="text-sm text-[var(--ds-fg-muted)] mt-1">
-            Konfigurasi tagifikasi aset, master lokasi & ruangan, serta klasifikasi jenis Barang Milik Negara.
-          </p>
-        </div>
-      </div>
+    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 font-sans">
+      <PageHeader
+        title="Pengaturan & Master Data BMN"
+        description="Konfigurasi tagifikasi aset, master lokasi & ruangan, serta klasifikasi jenis Barang Milik Negara."
+      />
 
-      <div role="tablist" aria-label="Pengaturan master BMN" className="flex border-b border-slate-200/70 dark:border-zinc-800 gap-4 overflow-x-auto">
+      <div role="tablist" aria-label="Pengaturan master BMN" className="flex border-b border-[var(--ds-border-subtle)] gap-4 overflow-x-auto">
         {tabs.map((tab) => {
           const active = activeTab === tab.id;
           const Icon = tab.icon;

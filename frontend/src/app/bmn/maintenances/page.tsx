@@ -3,8 +3,9 @@
 import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { api } from "@/lib/api";
-import { Wrench, Loader2, Calendar, Package } from "lucide-react";
+import { Loader2, Calendar, Package } from "lucide-react";
 import { Button } from "@/components/ui/button";
+import { PageHeader } from "@/components/layout/page-header";
 import { formatRupiah } from "@/app/bmn/_lib/asset-utils";
 
 interface IMaintenance {
@@ -29,34 +30,23 @@ export default function BmnMaintenancePage() {
   const lastPage = response?.meta?.last_page ?? response?.last_page ?? 1;
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 sm:p-6 space-y-6 text-[var(--ds-fg)] ">
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 md:px-6 md:py-4 shadow-xs flex flex-col sm:flex-row sm:items-center justify-between gap-4">
-        <div className="flex items-start sm:items-center gap-4">
-          <div className="w-10 h-10 rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] flex items-center justify-center shrink-0">
-            <Wrench className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-xl md:text-2xl font-bold text-[var(--ds-fg)] tracking-tight">
-              Pemeliharaan Aset
-            </h1>
-            <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-              Riwayat servis, perbaikan teknis, dan catatan biaya pemeliharaan BMN.
-            </p>
-          </div>
-        </div>
-      </div>
+    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 text-[var(--ds-fg)] font-sans">
+      <PageHeader
+        title="Pemeliharaan Aset"
+        description="Riwayat servis, perbaikan teknis, dan catatan biaya pemeliharaan BMN."
+      />
 
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl overflow-hidden shadow-xs">
-        <div className="overflow-x-auto">
+      <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl overflow-hidden shadow-xs">
+        <div tabIndex={0} role="region" aria-label="Tabel pemeliharaan aset BMN" className="overflow-x-auto">
           <table className={`${response?.data?.length ? "bmn-wide-table" : ""} w-full text-left`}>
             <thead>
-              <tr className="border-b border-slate-200/70 dark:border-zinc-800 bg-slate-50/70 dark:bg-zinc-800/30">
+              <tr className="border-b border-[var(--ds-border-subtle)] bg-[var(--ds-surface-muted)]">
                 <th className="px-4 py-3 text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">Tanggal & Aset</th>
                 <th className="px-4 py-3 text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider">Deskripsi</th>
                 <th className="px-4 py-3 text-xs font-bold text-[var(--ds-fg-muted)] uppercase tracking-wider text-right">Biaya</th>
               </tr>
             </thead>
-            <tbody className="divide-y divide-slate-200/70 dark:divide-zinc-800">
+            <tbody className="divide-y divide-[var(--ds-border-subtle)]">
               {isLoading ? (
                 [...Array(5)].map((_, i) => (
                   <tr key={i} className="animate-pulse">
@@ -77,7 +67,7 @@ export default function BmnMaintenancePage() {
                         <Calendar className="w-4 h-4 text-[var(--ds-fg-muted)]" /> {log.tanggal_service}
                       </p>
                       <p className="text-xs text-[var(--ds-fg-muted)] mt-1">{log.asset?.nama_barang || "Aset Terhapus"}</p>
-                      <p className="text-xs text-[var(--ds-fg-muted)] font-mono">{log.asset?.kode_barang}</p>
+                      <p className="text-xs text-[var(--ds-fg-muted)] font-sans tabular-nums">{log.asset?.kode_barang}</p>
                     </td>
                     <td className="px-4 py-3">
                       <p className="text-sm text-[var(--ds-fg-muted)] max-w-sm truncate">{log.deskripsi}</p>

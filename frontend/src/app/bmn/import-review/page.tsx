@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import Link from "next/link";
+import { PageHeader } from "@/components/layout/page-header";
 import { useRole } from "@/hooks/useRole";
 
 interface ImportBatch {
@@ -90,17 +91,14 @@ export default function ImportReviewPage() {
   };
 
   return (
-    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter p-4 md:p-8 space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-2xl font-bold text-[var(--ds-fg)]">Import Review</h1>
-        <p className="text-sm text-[var(--ds-fg-muted)] mt-1">
-          Upload Excel → Review perubahan → Approve untuk menerapkan ke database.
-        </p>
-      </div>
+    <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui bmn-assets-enter w-full p-4 sm:p-5 lg:p-6 space-y-5 font-sans">
+      <PageHeader
+        title="Import Review"
+        description="Upload Excel → Review perubahan → Approve untuk menerapkan ke database."
+      />
 
       {canUpload ? (
-      <div className="bg-[var(--ds-surface)] border border-slate-200/80 dark:border-zinc-800 rounded-2xl p-4 shadow-xs">
+      <div className="bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl p-4 shadow-xs">
         <h2 className="text-sm font-semibold text-[var(--ds-fg)] mb-4 flex items-center gap-2">
           <Upload className="w-4 h-4 text-[var(--ds-accent-fg)]" />
           Upload File Baru

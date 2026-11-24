@@ -13,6 +13,7 @@ import { api } from "@/lib/api";
 import { toast } from "sonner";
 import { Badge } from "@/components/ui/badge";
 import { EmployeeSelect, type Employee } from "@/components/ui/employee-select";
+import { PageHeader } from "@/components/layout/page-header";
 import { BmnTabContent } from "@/app/bmn/_components/BmnTabContent";
 import {
   AssetCatalogModal,
@@ -74,26 +75,26 @@ export default function LoanCreatePage() {
     const fmtDate = (d: string) => d ? new Date(d).toLocaleDateString('id-ID', { day: 'numeric', month: 'long', year: 'numeric' }) : '-';
 
     return (
-        <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui h-full bg-[var(--ds-surface-muted)] flex flex-col overflow-hidden rounded-2xl border border-slate-200/80 dark:border-zinc-800">
-            {/* Header */}
-            <div className="bg-[var(--ds-surface)] border-b border-slate-200/70 dark:border-zinc-800 flex-none z-30">
-                <div className="w-full px-4 sm:px-6 min-h-16 py-2 flex items-center gap-3">
-                    <Button aria-label="Kembali ke Peminjaman" variant="ghost" size="icon" onClick={() => router.back()} className="min-h-11 min-w-11 rounded-full hover:bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)]"><ArrowLeft className="w-5 h-5" /></Button>
-                    <div>
-                        <h1 className="text-xl font-bold text-[var(--ds-fg)]">Form Permohonan Peminjaman Aset</h1>
-                        <p className="text-xs text-[var(--ds-fg-muted)] hidden sm:block">Lengkapi detail di bawah ini untuk mengajukan peminjaman Barang Milik Negara.</p>
-                    </div>
-                </div>
-            </div>
+        <div data-module="bmn" className="bmn-assets-ui bmn-standard-ui w-full p-4 sm:p-5 lg:p-6 flex flex-col gap-5 font-sans">
+            <PageHeader
+                title="Form Permohonan Peminjaman Aset"
+                description="Lengkapi detail di bawah ini untuk mengajukan peminjaman Barang Milik Negara."
+                actions={
+                    <Button aria-label="Kembali ke Peminjaman" variant="outline" onClick={() => router.back()} className="bmn-button bmn-secondary min-h-11 rounded-[var(--radius-md)] gap-2 text-xs sm:text-[13px]">
+                        <ArrowLeft className="w-4 h-4" aria-hidden="true" />
+                        <span>Kembali</span>
+                    </Button>
+                }
+            />
 
-            <div className="flex-1 overflow-y-auto p-4 sm:p-6">
-                <div className="w-full space-y-4 pb-4">
+            <div className="flex-1">
+                <div className="w-full space-y-5 pb-4">
                     {/* Stepper */}
                     <div className="relative flex items-center justify-between w-full max-w-3xl mx-auto mb-8">
                         <div className="absolute left-0 top-1/2 -translate-y-1/2 w-full h-1 rounded-full bg-[var(--ds-border-subtle)] -z-10" />
                         <div className="absolute left-0 top-1/2 -translate-y-1/2 h-1 rounded-full w-full bg-[var(--ds-accent-solid)] origin-left transition-transform duration-150" style={{ scale: `${(step - 1) / 2} 1` }} />
                         {[{ id: 1, label: "Daftar Barang" }, { id: 2, label: "Detail" }, { id: 3, label: "Konfirmasi" }].map((s) => (
-                            <div key={s.id} className="flex flex-col items-center gap-2 bg-[var(--ds-surface-muted)] px-2">
+                            <div key={s.id} className="flex flex-col items-center gap-2 bg-[var(--ds-canvas)] px-2">
                                 <div className={cn("w-10 h-10 rounded-full flex items-center justify-center text-sm font-bold border-2 transition-colors duration-150 tabular-nums", step >= s.id ? "bg-[var(--ds-accent-solid)] border-[var(--ds-accent-solid)] text-[var(--ds-accent-on-solid)]" : "bg-[var(--ds-surface)] border-[var(--ds-border-control)] text-[var(--ds-fg-muted)]")}>
                                     {step > s.id ? <Check className="w-5 h-5" /> : s.id}
                                 </div>
@@ -219,11 +220,11 @@ export default function LoanCreatePage() {
                                                                     </p>
                                                                 )}
                                                                 <div className="flex flex-wrap items-center gap-2 mt-2">
-                                                                    <span className="text-xs font-mono font-bold text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] px-2 py-1 rounded-full border border-[var(--ds-accent-soft-border)] tabular-nums">
+                                                                    <span className="text-xs font-sans font-bold text-[var(--ds-accent-fg)] bg-[var(--ds-accent-soft)] px-2 py-1 rounded-full border border-[var(--ds-accent-soft-border)] tabular-nums">
                                                                         NUP {asset.nup}
                                                                     </span>
                                                                     {asset.no_polisi && asset.no_polisi !== '-' && (
-                                                                        <span className="text-xs font-mono font-bold text-[var(--ds-status-info-fg)] bg-[var(--ds-status-info-bg)] px-2 py-1 rounded-full border border-[var(--ds-status-info-border)] tabular-nums">
+                                                                        <span className="text-xs font-sans font-bold text-[var(--ds-status-info-fg)] bg-[var(--ds-status-info-bg)] px-2 py-1 rounded-full border border-[var(--ds-status-info-border)] tabular-nums">
                                                                             No. Polisi: {asset.no_polisi}
                                                                         </span>
                                                                     )}

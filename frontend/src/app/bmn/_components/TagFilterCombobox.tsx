@@ -170,7 +170,7 @@ export function TagFilterCombobox({
               >
                 <span className="flex items-center gap-2 truncate">
                   {isSub ? (
-                    <span className="font-mono text-[var(--ds-fg-muted)] text-xs font-bold shrink-0 select-none">↳</span>
+                    <span className="font-sans text-[var(--ds-fg-muted)] text-xs font-bold shrink-0 select-none">↳</span>
                   ) : (
                     <span
                       className={cn(

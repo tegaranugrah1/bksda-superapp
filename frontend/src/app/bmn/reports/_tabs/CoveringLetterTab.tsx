@@ -456,14 +456,14 @@ export function CoveringLetterTab({
                     <label className="block">
                       <span className="text-xs font-semibold text-[var(--ds-fg-muted)]">Nomor Urut</span>
                       <div className="mt-1 flex items-center min-h-11 rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 text-xs bmn-field-group">
-                        <span className="font-mono text-[var(--ds-fg-muted)] mr-1 select-none">SP.</span>
+                        <span className="font-sans text-[var(--ds-fg-muted)] mr-1 select-none tabular-nums">SP.</span>
                         <input
                           aria-label="Nomor Urut Surat Pengantar"
                           data-plain
                   value={coveringSequence}
                           onChange={(e) => setCoveringSequence(e.target.value)}
                           placeholder="52"
-                          className="w-full bg-transparent outline-none font-mono tabular-nums"
+                          className="w-full bg-transparent outline-none font-sans tabular-nums"
                         />
                       </div>
                     </label>
@@ -473,21 +473,21 @@ export function CoveringLetterTab({
                         value={coveringKap}
                         onChange={(e) => setCoveringKap(e.target.value)}
                         placeholder="KAP.06.01"
-                        className="mt-1 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 text-xs outline-none font-mono tabular-nums"
+                        className="mt-1 w-full rounded-lg border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] px-3 py-2 text-xs outline-none font-sans tabular-nums"
                       />
                     </label>
                   </div>
 
                   <div className="rounded-lg bg-[var(--ds-surface-muted)] px-3 py-2 text-xs text-[var(--ds-fg-secondary)] tabular-nums">
                     <span className="text-[var(--ds-fg-muted)]">Hasil Format Nomor: </span>
-                    <span className="font-mono font-bold text-[var(--ds-accent-fg)]">{fullCoveringNumber}</span>
+                    <span className="font-sans font-bold text-[var(--ds-accent-fg)] tabular-nums">{fullCoveringNumber}</span>
                   </div>
                 </>
               )}
 
               {coveringHeaderMode === "dash" && (
                 <div className="rounded-lg border border-dashed border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface-muted)] px-3 py-2 text-center text-xs text-[var(--ds-fg-secondary)]">
-                  Nomor surat diatur: <span className="font-mono font-bold text-[var(--ds-accent-fg)]">Nomor : -</span>
+                  Nomor surat diatur: <span className="font-sans font-bold text-[var(--ds-accent-fg)] tabular-nums">Nomor : -</span>
                 </div>
               )}
 
