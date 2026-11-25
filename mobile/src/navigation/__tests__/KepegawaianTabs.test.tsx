@@ -169,14 +169,25 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     });
 
     const buatStBtn = tree.root.findByProps({ testID: "quick-action-buat-st" });
+    const catatSiBtn = tree.root.findByProps({ testID: "quick-action-catat-si" });
     const tambahPegawaiBtn = tree.root.findByProps({ testID: "quick-action-tambah-pegawai" });
     expect(tree.root.findByProps({ testID: "kepegawaian-fab-sheet" })).toBeTruthy();
     expect(buatStBtn).toBeTruthy();
+    expect(catatSiBtn).toBeTruthy();
+    expect(flattenText(catatSiBtn)).toContain("Catat SI");
     expect(tambahPegawaiBtn).toBeTruthy();
     expect(flattenText(tree.root.findByProps({ testID: "kepegawaian-fab-sheet" }))).not.toContain("Tutup Menu");
 
     act(() => {
-      tambahPegawaiBtn.props.onPress();
+      catatSiBtn.props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("Cuti", { openCatatSiAt: expect.any(Number) });
+
+    act(() => {
+      navTree.root.findByProps({ testID: "kepegawaian-fab-btn" }).props.onPress();
+    });
+    act(() => {
+      tree.root.findByProps({ testID: "quick-action-tambah-pegawai" }).props.onPress();
     });
     expect(mockTabNav.navigate).toHaveBeenCalledWith("TambahPegawai");
 
@@ -301,11 +312,34 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     const hubHeaderText = flattenText(hubTree.root.findByProps({ testID: "kepegawaian-header" }));
     expect(hubHeaderText).toContain("Surat Tugas");
     expect(hubHeaderText).not.toContain("Inbox Surat Tugas");
-    expect(hubTree.root.findByProps({ testID: "st-hub-create-btn" })).toBeTruthy();
+    expect(hubTree.root.findAllByProps({ testID: "st-hub-create-btn" })).toHaveLength(0);
+    expect(hubTree.root.findAllByProps({ testID: "inbox-st-create-btn" })).toHaveLength(0);
     expect(hubTree.root.findByProps({ testID: "st-hub-refresh-btn" })).toBeTruthy();
+    expect(hubTree.root.findByProps({ placeholder: "Cari surat tugas..." })).toBeTruthy();
     expect(hubTree.root.findAllByProps({ testID: "st-segment-riwayat" })).toHaveLength(0);
     expect(flattenText(hubTree.toJSON())).not.toContain("Riwayat & Sampah");
 
+    const primaryStSegs = hubTree.root.findByProps({ testID: "inbox-st-segments" });
+    const secondaryStSegs = hubTree.root.findByProps({ testID: "inbox-st-secondary-segments" });
+    expect(
+      new Set(
+        primaryStSegs
+          .findAllByProps({ accessibilityRole: "tab" })
+          .map((n: any) => n.props.testID)
+          .filter(Boolean)
+      ).size
+    ).toBe(3);
+    expect(
+      new Set(
+        secondaryStSegs
+          .findAllByProps({ accessibilityRole: "tab" })
+          .map((n: any) => n.props.testID)
+          .filter(Boolean)
+      ).size
+    ).toBe(3);
+    expect(secondaryStSegs.findByProps({ testID: "inbox-st-filter-draft" })).toBeTruthy();
+    expect(secondaryStSegs.findByProps({ testID: "inbox-st-filter-rejected" })).toBeTruthy();
+    expect(secondaryStSegs.findByProps({ testID: "inbox-st-filter-trashed" })).toBeTruthy();
     expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-all" }))).toContain("Semua 2");
     expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-pending" }))).toContain("Menunggu 1");
     expect(flattenText(hubTree.root.findByProps({ testID: "inbox-st-filter-approved" }))).toContain("Diterbitkan 1");
@@ -350,7 +384,7 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     const openedDetailModal = hubTree.root.findByProps({ testID: "st-detail-modal" });
     expect(openedDetailModal.props.visible).toBe(true);
     expect(openedDetailModal.props.animationType).toBe("slide");
-    expect(hubTree.root.findByProps({ testID: "st-hub-create-btn" })).toBeTruthy();
+    expect(hubTree.root.findAllByProps({ testID: "st-hub-create-btn" })).toHaveLength(0);
     expect(flattenText(openedDetailModal.findByProps({ testID: "kepegawaian-header" }))).toContain(
       "Detail Surat Tugas"
     );
@@ -597,6 +631,52 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     expect(mockTabNav.navigate).toHaveBeenCalledWith("Cuti", undefined);
 
     act(() => {
+      tree.unmount();
+    });
+  });
+
+  it("hides admin-only FAB actions Catat SI and Tambah Pegawai for non-admin user", () => {
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "kepegawaian",
+      isSuperAdmin: () => false,
+      isAdmin: () => false,
+      can: () => false,
+      user: { id: 3, role: "user", access_modules: ["kepegawaian"] },
+    });
+
+    let tree: any;
+    act(() => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <KepegawaianTabs navigation={mockOuterNav} />
+        </ThemeProvider>
+      );
+    });
+
+    let navTree: any;
+    act(() => {
+      navTree = renderer.create(
+        <ThemeProvider>
+          <>
+            {capturedTabBar!({
+              state: { index: 0, routes: [{ name: "Beranda" }] },
+              navigation: mockTabNav,
+            })}
+          </>
+        </ThemeProvider>
+      );
+    });
+
+    act(() => {
+      navTree.root.findByProps({ testID: "kepegawaian-fab-btn" }).props.onPress();
+    });
+
+    expect(tree.root.findByProps({ testID: "quick-action-buat-st" })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: "quick-action-catat-si" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "quick-action-tambah-pegawai" })).toHaveLength(0);
+
+    act(() => {
+      navTree.unmount();
       tree.unmount();
     });
   });

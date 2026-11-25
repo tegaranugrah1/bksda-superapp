@@ -18,7 +18,7 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
-import { PortalSegmentedControl, type SegmentTone } from "../dashboard/PortalSegmentedControl";
+import { PortalSegmentedControl, type PortalSegmentItem } from "../dashboard/PortalSegmentedControl";
 import { BuatSuratTugasScreen } from "./BuatSuratTugasScreen";
 import {
   KEPEGAWAIAN_FONT_FAMILY,
@@ -132,7 +132,6 @@ interface SuratTugasItem {
 export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   navigation,
   onBack,
-  onNavigateToModule,
   embedded = false,
   initialFilter = "all",
   refreshRef,
@@ -158,6 +157,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     trashed?: number;
   } | null>(null);
   const [isLoading, setIsLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [isDownloadingDoc, setIsDownloadingDoc] = useState(false);
   const [actionBusyId, setActionBusyId] = useState<string | null>(null);
   const [detailModalVisible, setDetailModalVisible] = useState(false);
@@ -482,7 +482,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
       if (isTrashTab) setTrashedList([]);
       else setStList([]);
     } finally {
-      if (!isStale()) setIsLoading(false);
+      if (!isStale()) {
+        setIsLoading(false);
+        setHasLoadedOnce(true);
+      }
     }
   }, [isTrashTab, mapApiLetterToItem]);
 
@@ -1026,14 +1029,14 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           />
         }
       >
-        {/* Search + Action Toolbar */}
+        {/* Search + Refresh FAB-First Toolbar */}
         <View style={styles.searchToolbarRow}>
           <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-            <Ionicons name="search-outline" size={17} color={colors.textSecondary} style={{ marginRight: 8 }} />
+            <Ionicons name="search-outline" size={18} color={colors.textSecondary} style={{ marginRight: 8 }} />
             <TextInput
               testID="inbox-st-search-input"
               style={[styles.searchInput, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}
-              placeholder="Cari nomor ST, kegiatan, lokasi..."
+              placeholder="Cari surat tugas..."
               placeholderTextColor={colors.textSecondary}
               value={searchQuery}
               onChangeText={setSearchQuery}
@@ -1051,66 +1054,64 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
             ) : null}
           </View>
 
-          <View style={styles.titleActionsRow}>
-            <TouchableOpacity
-              testID={embedded ? "st-hub-create-btn" : "inbox-st-create-btn"}
-              style={[styles.createStBtn, { backgroundColor: colors.accentSolid }]}
-              onPress={() => {
-                if (navigation && typeof navigation.navigate === "function") {
-                  navigation.navigate("BuatSuratTugas");
-                } else if (onNavigateToModule) {
-                  onNavigateToModule("buat-surat-tugas");
-                }
-              }}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Buat Surat Tugas Baru"
-            >
-              <Ionicons name="add" size={16} color={colors.accentOnSolid} />
-              <Text style={[styles.createStBtnText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
-                Buat ST
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              testID={embedded ? "st-hub-refresh-btn" : "inbox-st-refresh-btn"}
-              style={[
-                styles.refreshBtn,
-                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-              ]}
-              onPress={fetchSuratTugas}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Muat ulang daftar surat tugas"
-            >
-              <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            testID={embedded ? "st-hub-refresh-btn" : "inbox-st-refresh-btn"}
+            style={[
+              styles.refreshBtn,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+            ]}
+            onPress={fetchSuratTugas}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Muat ulang daftar surat tugas"
+          >
+            <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
+          </TouchableOpacity>
         </View>
 
-        {/* Individual Metric Segments (6 Status Tabs in Responsive 3x2 Grid) */}
-        <PortalSegmentedControl
-          testID="inbox-st-segments"
-          value={selectedStatusFilter}
-          onChange={(nextKey) => {
+        {/* Priority Metric Filters 3 + 3 (Primary: Semua/Menunggu/Diterbitkan; Secondary: Draf/Ditolak/Sampah) */}
+        {(() => {
+          const ready = hasLoadedOnce || !isLoading || Boolean(serverCounts);
+          const countOrDash = (n: number) => (ready ? n : "—");
+          const handleStFilterChange = (nextKey: string) => {
             setSelectedStatusFilter(nextKey as InboxStFilter);
             setDetailModalVisible(false);
-          }}
-          colors={colors}
-          fontFamily={KEPEGAWAIAN_FONT_FAMILY}
-          items={(
-            [
-              { key: "all", label: "Semua", count: statusCounts.all, tone: "primary" },
-              { key: "pending", label: "Menunggu", count: statusCounts.pending, tone: "warning" },
-              { key: "approved", label: "Diterbitkan", count: statusCounts.approved, tone: "success" },
-              { key: "draft", label: "Draf", count: statusCounts.draft, tone: "neutral" },
-              { key: "rejected", label: "Ditolak", count: statusCounts.rejected, tone: "danger" },
-              { key: "trashed", label: "Sampah", count: statusCounts.trashed, tone: "danger", activeTone: "danger" },
-            ] as { key: InboxStFilter; label: string; count: number; tone: SegmentTone; activeTone?: "primary" | "danger" }[]
-          ).map((tab) => ({
-            ...tab,
-            testID: `inbox-st-filter-${tab.key}`,
-          }))}
-        />
+          };
+          const primaryItems: PortalSegmentItem[] = [
+            { key: "all", label: "Semua", count: countOrDash(statusCounts.all), tone: "primary", testID: "inbox-st-filter-all" },
+            { key: "pending", label: "Menunggu", count: countOrDash(statusCounts.pending), tone: "warning", testID: "inbox-st-filter-pending" },
+            { key: "approved", label: "Diterbitkan", count: countOrDash(statusCounts.approved), tone: "success", testID: "inbox-st-filter-approved" },
+          ];
+          const secondaryItems: PortalSegmentItem[] = [
+            { key: "draft", label: "Draf", icon: "create-outline", count: countOrDash(statusCounts.draft), tone: "neutral", testID: "inbox-st-filter-draft" },
+            { key: "rejected", label: "Ditolak", icon: "close-circle-outline", count: countOrDash(statusCounts.rejected), tone: "danger", testID: "inbox-st-filter-rejected" },
+            { key: "trashed", label: "Sampah", icon: "trash-outline", count: countOrDash(statusCounts.trashed), tone: "danger", testID: "inbox-st-filter-trashed" },
+          ];
+          return (
+            <>
+              <PortalSegmentedControl
+                testID="inbox-st-segments"
+                variant="primary"
+                value={selectedStatusFilter}
+                onChange={handleStFilterChange}
+                colors={colors}
+                fontFamily={KEPEGAWAIAN_FONT_FAMILY}
+                style={{ marginBottom: 6 }}
+                items={primaryItems}
+              />
+              <PortalSegmentedControl
+                testID="inbox-st-secondary-segments"
+                variant="secondary"
+                value={selectedStatusFilter}
+                onChange={handleStFilterChange}
+                colors={colors}
+                fontFamily={KEPEGAWAIAN_FONT_FAMILY}
+                style={{ marginBottom: 12 }}
+                items={secondaryItems}
+              />
+            </>
+          );
+        })()}
 
         {/* Vertical List of Portal-Style Surat Tugas Cards */}
         <KepegawaianTransitionView
@@ -1134,7 +1135,15 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                     color={colors.textMuted}
                   />
                   <Text style={[styles.emptyTitle, { color: colors.textDark }]}>
-                    {isTrashTab ? "Sampah Surat Tugas Kosong" : "Belum Ada Surat Tugas"}
+                    {isTrashTab
+                      ? "Sampah Surat Tugas Kosong"
+                      : selectedStatusFilter === "draft"
+                      ? "Tidak Ada Surat Tugas Draf"
+                      : selectedStatusFilter === "rejected"
+                      ? "Tidak Ada Surat Tugas Ditolak"
+                      : selectedStatusFilter === "pending"
+                      ? "Tidak Ada Surat Tugas Menunggu"
+                      : "Belum Ada Surat Tugas"}
                   </Text>
                   <Text style={[styles.emptySub, { color: colors.textMuted }]}>
                     {isTrashTab
@@ -1441,23 +1450,6 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  titleActionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
-  createStBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  createStBtnText: {
-    fontSize: 13,
-    fontWeight: "600",
-  },
   refreshBtn: {
     width: 44,
     height: 44,
@@ -1465,6 +1457,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
   emptyCard: {
     alignItems: "center",
@@ -1488,14 +1481,13 @@ const styles = StyleSheet.create({
   },
   searchToolbarRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
     gap: 8,
     marginBottom: 12,
   },
   searchBox: {
     flex: 1,
-    minWidth: 160,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,

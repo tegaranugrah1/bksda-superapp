@@ -6,6 +6,7 @@ import * as DocumentPicker from "expo-document-picker";
 import { ThemeProvider } from "@/theme/ThemeContext";
 import { apiClient } from "@/lib/api/client";
 import { AuthContext } from "@/features/auth/AuthProvider";
+import { NavigationRouteContext } from "@react-navigation/native";
 import { InboxSuratCutiScreen } from "../screens/InboxSuratCutiScreen";
 
 jest.setTimeout(30000);
@@ -287,6 +288,11 @@ describe("InboxSuratCutiScreen", () => {
     expect(fullText).toContain("Belum Ada Nomor Surat Izin");
     expect(fullText).not.toContain("Polisi Kehutanan Terampil");
     expect(fullText).not.toContain("Pranata Komputer Terampil");
+    expect(tree!.root.findAllByProps({ testID: "inbox-cuti-catat-btn" })).toHaveLength(0);
+    expect(collectText(tree!.root.findByProps({ testID: "inbox-cuti-filter-label" }))).toContain("Filter permohonan");
+    expect(tree!.root.findByProps({ placeholder: "Cari pengajuan cuti..." })).toBeTruthy();
+    expect(tree!.root.findByProps({ testID: "inbox-cuti-year-trigger" })).toBeTruthy();
+    expect(tree!.root.findByProps({ testID: "inbox-cuti-refresh-btn" })).toBeTruthy();
     expect(tree!.root.findByProps({ testID: "inbox-cuti-approve-btn-101" })).toBeTruthy();
     expect(tree!.root.findByProps({ testID: "inbox-cuti-reject-btn-101" })).toBeTruthy();
     expect(tree!.root.findAllByProps({ testID: "inbox-cuti-approve-btn-102" }).length).toBe(0);
@@ -537,12 +543,18 @@ describe("InboxSuratCutiScreen", () => {
       params: { type: "formulir" },
     });
 
-    // Open Catat SI modal -> pick employee -> fill nomor -> submit
+    // Trigger Catat SI via FAB route param -> pick employee -> fill nomor -> submit
     await act(async () => {
-      tree!.root.findByProps({ testID: "inbox-cuti-catat-btn" }).props.onPress();
+      tree!.update(
+        <ThemeProvider>
+          <NavigationRouteContext.Provider value={{ key: "Cuti-1", name: "Cuti", params: { openCatatSiAt: 1700000001 } } as any}>
+            <InboxSuratCutiScreen />
+          </NavigationRouteContext.Provider>
+        </ThemeProvider>
+      );
     });
     await act(async () => {
-      await new Promise((resolve) => setTimeout(resolve, 200));
+      await new Promise((resolve) => setTimeout(resolve, 250));
     });
     await flushPromises();
 
@@ -573,7 +585,7 @@ describe("InboxSuratCutiScreen", () => {
     });
   });
 
-  it("fails closed on admin write controls when AuthContext provides a null user", async () => {
+  it("fails closed on admin write controls and FAB Catat SI route param when AuthContext provides a null user", async () => {
     installDefaultGetMock();
     let tree: renderer.ReactTestRenderer;
     await act(async () => {
@@ -594,7 +606,9 @@ describe("InboxSuratCutiScreen", () => {
               refreshUser: jest.fn(),
             }}
           >
-            <InboxSuratCutiScreen />
+            <NavigationRouteContext.Provider value={{ key: "Cuti-unauth", name: "Cuti", params: { openCatatSiAt: 1700000002 } } as any}>
+              <InboxSuratCutiScreen />
+            </NavigationRouteContext.Provider>
           </AuthContext.Provider>
         </ThemeProvider>
       );
@@ -602,6 +616,7 @@ describe("InboxSuratCutiScreen", () => {
     await flushPromises();
 
     expect(tree!.root.findAllByProps({ testID: "inbox-cuti-catat-btn" })).toHaveLength(0);
+    expect(tree!.root.findAllByProps({ testID: "catat-nomor-input" })).toHaveLength(0);
     expect(tree!.root.findAllByProps({ testID: "inbox-cuti-approve-btn-101" })).toHaveLength(0);
     expect(tree!.root.findAllByProps({ testID: "inbox-cuti-reject-btn-101" })).toHaveLength(0);
 

@@ -210,20 +210,45 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
       ? employees
       : localFilteredEmployees.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE);
 
-  const filterOptions: {
+  const allEmployeeCount = counts?.active ?? counts?.total;
+  const primaryFilterOptions: {
     key: EmployeeFilterKey;
     label: string;
+    accessibilityLabel?: string;
     count?: number;
     tone: SegmentTone;
-    danger?: boolean;
   }[] = [
-    { key: "all", label: "Semua Pegawai", count: counts?.active ?? counts?.total, tone: "primary" },
+    {
+      key: "all",
+      label: "Semua",
+      accessibilityLabel:
+        typeof allEmployeeCount === "number" ? `Semua Pegawai, ${allEmployeeCount}` : "Semua Pegawai",
+      count: allEmployeeCount,
+      tone: "primary",
+    },
     { key: "pns", label: "PNS", count: counts?.pns, tone: "info" },
     { key: "pppk", label: "PPPK", count: counts?.pppk, tone: "warning" },
     { key: "mmp", label: "MMP", count: counts?.mmp, tone: "success" },
-    { key: "inactive", label: "Purna Tugas", count: counts?.inactive, tone: "neutral" },
+  ];
+
+  const secondaryFilterOptions: {
+    key: EmployeeFilterKey;
+    label: string;
+    icon: "person-remove-outline" | "trash-outline";
+    count?: number;
+    tone: SegmentTone;
+  }[] = [
+    { key: "inactive", label: "Purna Tugas", icon: "person-remove-outline", count: counts?.inactive, tone: "neutral" },
     ...(canViewTrashed
-      ? [{ key: "trashed" as const, label: "Terhapus", count: counts?.trashed, tone: "danger" as const, danger: true }]
+      ? [
+          {
+            key: "trashed" as const,
+            label: "Terhapus",
+            icon: "trash-outline" as const,
+            count: counts?.trashed,
+            tone: "danger" as const,
+          },
+        ]
       : []),
   ];
 
@@ -353,10 +378,10 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
         {/* Search & Workspace Action Toolbar */}
         <View style={styles.controlsRow}>
           <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-            <Ionicons name="search-outline" size={17} color={colors.textSecondary} style={{ marginRight: 8 }} />
+            <Ionicons name="search-outline" size={18} color={colors.textSecondary} style={{ marginRight: 8 }} />
             <TextInput
               style={[styles.searchInput, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}
-              placeholder="Cari nama, NIP, atau penempatan..."
+              placeholder="Cari pegawai..."
               placeholderTextColor={colors.textSecondary}
               value={searchQuery}
               onChangeText={handleSearchChange}
@@ -373,49 +398,68 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
             ) : null}
           </View>
 
-          <View style={styles.titleActionsRow}>
-            <TouchableOpacity
-              testID="pegawai-tambah-btn"
-              style={[styles.tambahPegawaiBtn, { backgroundColor: colors.accentSolid }]}
-              onPress={handleOpenTambahPegawai}
-              activeOpacity={0.85}
-              accessibilityRole="button"
-              accessibilityLabel="Tambah Pegawai"
-            >
-              <Ionicons name="person-add-outline" size={15} color={colors.accentOnSolid} />
-              <Text style={[styles.tambahPegawaiText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
-                Tambah
-              </Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              testID="pegawai-refresh-btn"
-              style={[
-                styles.refreshBtn,
-                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-              ]}
-              onPress={fetchEmployeeData}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Muat ulang daftar pegawai"
-            >
-              <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            testID="pegawai-tambah-btn"
+            style={[styles.tambahPegawaiBtn, { backgroundColor: colors.accentSolid }]}
+            onPress={handleOpenTambahPegawai}
+            activeOpacity={0.85}
+            accessibilityRole="button"
+            accessibilityLabel="Tambah Pegawai"
+          >
+            <Ionicons name="person-add-outline" size={16} color={colors.accentOnSolid} />
+            <Text style={[styles.tambahPegawaiText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+              Tambah
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            testID="pegawai-refresh-btn"
+            style={[
+              styles.refreshBtn,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+            ]}
+            onPress={fetchEmployeeData}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Muat ulang daftar pegawai"
+          >
+            <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
+          </TouchableOpacity>
         </View>
 
-        {/* Individual Metric Segments (Semua Pegawai, PNS, PPPK, MMP, Purna Tugas, Terhapus) */}
+        {/* Priority Metric Filters 4 + 2 (Semua, PNS, PPPK, MMP / Purna Tugas, Terhapus) */}
         <PortalSegmentedControl
           testID="employee-filter-segments"
+          variant="primary"
           value={effectiveFilter}
           onChange={(nextKey) => handleFilterChange(nextKey as EmployeeFilterKey)}
           colors={colors}
           fontFamily={KEPEGAWAIAN_FONT_FAMILY}
-          items={filterOptions.map((opt) => ({
+          style={{ marginBottom: 6 }}
+          items={primaryFilterOptions.map((opt) => ({
             key: opt.key,
             label: opt.label,
+            accessibilityLabel: opt.accessibilityLabel,
             count: typeof opt.count === "number" ? opt.count : "—",
             tone: opt.tone,
-            activeTone: opt.danger ? "danger" : "primary",
+            testID: `employee-filter-${opt.key}`,
+          }))}
+        />
+
+        <PortalSegmentedControl
+          testID="employee-secondary-filter-segments"
+          variant="secondary"
+          value={effectiveFilter}
+          onChange={(nextKey) => handleFilterChange(nextKey as EmployeeFilterKey)}
+          colors={colors}
+          fontFamily={KEPEGAWAIAN_FONT_FAMILY}
+          style={{ marginBottom: 12 }}
+          items={secondaryFilterOptions.map((opt) => ({
+            key: opt.key,
+            label: opt.label,
+            icon: opt.icon,
+            count: typeof opt.count === "number" ? opt.count : "—",
+            tone: opt.tone,
             testID: `employee-filter-${opt.key}`,
           }))}
         />
@@ -453,7 +497,11 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
         ) : displayedEmployees.length === 0 ? (
           <GlassCard style={[styles.stateCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
             <Text style={{ color: colors.textMuted, fontSize: 13 }}>
-              {isTrashedView ? "Tidak ada data pegawai di tempat sampah." : "Tidak ada data pegawai ditemukan."}
+              {isTrashedView
+                ? "Tidak ada pegawai terhapus."
+                : effectiveFilter === "inactive"
+                ? "Tidak ada pegawai purna tugas."
+                : "Tidak ada data pegawai ditemukan."}
             </Text>
           </GlassCard>
         ) : (
@@ -698,11 +746,6 @@ const styles = StyleSheet.create({
     paddingHorizontal: 16,
     paddingTop: 14,
   },
-  titleActionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
   refreshBtn: {
     width: 44,
     height: 44,
@@ -710,17 +753,17 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
   controlsRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
     gap: 8,
     marginBottom: 12,
   },
   searchBox: {
     flex: 1,
-    minWidth: 170,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
@@ -736,12 +779,13 @@ const styles = StyleSheet.create({
   },
   tambahPegawaiBtn: {
     borderRadius: 12,
-    paddingHorizontal: 12,
+    paddingHorizontal: 11,
     flexDirection: "row",
     justifyContent: "center",
     alignItems: "center",
     gap: 5,
     minHeight: 44,
+    flexShrink: 0,
   },
   tambahPegawaiText: {
     fontSize: 13,

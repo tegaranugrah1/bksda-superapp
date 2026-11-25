@@ -145,10 +145,31 @@ describe("KepegawaianScreen employee card list & filters", () => {
     // No static "NIP" label above the tabular NIP inside cards
     expect(flattenText(tree.root.findByProps({ testID: "employee-card-body-101" }))).not.toContain("NIP");
 
-    // Filter pills visible except Terhapus for normal user
+    // Filter pills visible (4 primary + Purna Tugas secondary; Terhapus hidden for user)
+    const primarySegments = tree.root.findByProps({ testID: "employee-filter-segments" });
+    const secondarySegments = tree.root.findByProps({ testID: "employee-secondary-filter-segments" });
+    expect(
+      new Set(
+        primarySegments
+          .findAllByProps({ accessibilityRole: "tab" })
+          .map((n: any) => n.props.testID)
+          .filter(Boolean)
+      ).size
+    ).toBe(4);
+    expect(
+      new Set(
+        secondarySegments
+          .findAllByProps({ accessibilityRole: "tab" })
+          .map((n: any) => n.props.testID)
+          .filter(Boolean)
+      ).size
+    ).toBe(1);
+    expect(primarySegments.findAllByProps({ testID: "employee-filter-inactive" })).toHaveLength(0);
+    expect(secondarySegments.findByProps({ testID: "employee-filter-inactive" })).toBeTruthy();
     const allFilter = tree.root.findByProps({ testID: "employee-filter-all" });
     expect(allFilter.props.accessibilityRole).toBe("tab");
-    expect(flattenText(allFilter)).toContain("Semua Pegawai 12");
+    expect(allFilter.props.accessibilityLabel).toBe("Semua Pegawai, 12");
+    expect(flattenText(allFilter)).toContain("Semua 12");
     expect(flattenText(tree.root.findByProps({ testID: "employee-filter-pns" }))).toContain("PNS 7");
     expect(flattenText(tree.root.findByProps({ testID: "employee-filter-pppk" }))).toContain("PPPK 3");
     expect(flattenText(tree.root.findByProps({ testID: "employee-filter-mmp" }))).toContain("MMP 2");
@@ -196,7 +217,7 @@ describe("KepegawaianScreen employee card list & filters", () => {
     });
 
     // Debounced search query triggers backend search param
-    const searchInput = tree.root.findByProps({ placeholder: "Cari nama, NIP, atau penempatan..." });
+    const searchInput = tree.root.findByProps({ placeholder: "Cari pegawai..." });
     act(() => {
       searchInput.props.onChangeText("Balikpapan");
     });
@@ -230,7 +251,16 @@ describe("KepegawaianScreen employee card list & filters", () => {
       );
     });
 
-    const trashedFilter = tree.root.findByProps({ testID: "employee-filter-trashed" });
+    const secondarySegments = tree.root.findByProps({ testID: "employee-secondary-filter-segments" });
+    expect(
+      new Set(
+        secondarySegments
+          .findAllByProps({ accessibilityRole: "tab" })
+          .map((n: any) => n.props.testID)
+          .filter(Boolean)
+      ).size
+    ).toBe(2);
+    const trashedFilter = secondarySegments.findByProps({ testID: "employee-filter-trashed" });
     expect(flattenText(trashedFilter)).toContain("Terhapus 2");
 
     // Non-trashed super_admin buttons don't open detail modal

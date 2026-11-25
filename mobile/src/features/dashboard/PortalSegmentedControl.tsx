@@ -1,5 +1,6 @@
 import React from "react";
 import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyle } from "react-native";
+import { Ionicons } from "@expo/vector-icons";
 import type { ThemeColors } from "@/theme/ThemeContext";
 import { PORTAL_FONT_FAMILY } from "./portalStyles";
 
@@ -11,6 +12,8 @@ export interface PortalSegmentItem {
   count?: number | string;
   tone?: SegmentTone;
   activeTone?: "primary" | "danger";
+  icon?: keyof typeof Ionicons.glyphMap;
+  accessibilityLabel?: string;
   testID?: string;
   disabled?: boolean;
 }
@@ -20,6 +23,8 @@ interface PortalSegmentedControlProps {
   value: string;
   onChange: (key: string) => void;
   colors: ThemeColors;
+  variant?: "primary" | "secondary";
+  wrap?: boolean;
   fontFamily?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
@@ -43,17 +48,20 @@ function resolveSegmentToneColor(colors: ThemeColors, tone: SegmentTone = "prima
   }
 }
 
-/** Reusable Individual Metric Segments control: separate cards, label above, semantic tabular count below. */
+/** Reusable Priority & Individual Metric Segments control: Variant A (vertical label + count) & Variant B (compact horizontal icon + label + count). */
 export function PortalSegmentedControl({
   items,
   value,
   onChange,
   colors,
+  variant = "primary",
+  wrap,
   fontFamily = PORTAL_FONT_FAMILY,
   testID,
   style,
 }: PortalSegmentedControlProps) {
-  const wrapSegments = items.length > 4;
+  const isSecondary = variant === "secondary";
+  const wrapSegments = wrap ?? (!isSecondary && items.length > 4);
 
   return (
     <View
@@ -71,7 +79,9 @@ export function PortalSegmentedControl({
         const isDangerActive = item.activeTone === "danger";
         const activeBg = isDangerActive ? colors.dangerSolid : colors.accentSolid;
         const activeFg = colors.accentOnSolid;
-        const inactiveCountColor = resolveSegmentToneColor(colors, item.tone);
+        const inactiveSemanticColor = resolveSegmentToneColor(colors, item.tone);
+        const a11yLabel =
+          item.accessibilityLabel ?? (hasCount ? `${item.label}, ${item.count}` : item.label);
 
         return (
           <TouchableOpacity
@@ -81,10 +91,11 @@ export function PortalSegmentedControl({
             activeOpacity={0.82}
             accessibilityRole="tab"
             accessibilityState={{ selected: isActive, disabled: Boolean(item.disabled) }}
-            accessibilityLabel={hasCount ? `${item.label}, ${item.count}` : item.label}
+            accessibilityLabel={a11yLabel}
             onPress={() => onChange(item.key)}
             style={[
               segStyles.segment,
+              isSecondary ? segStyles.segmentSecondary : segStyles.segmentPrimary,
               wrapSegments && segStyles.segmentWrap,
               {
                 backgroundColor: isActive ? activeBg : colors.cardBg,
@@ -93,30 +104,72 @@ export function PortalSegmentedControl({
               item.disabled && segStyles.segmentDisabled,
             ]}
           >
-            <Text
-              style={[
-                segStyles.label,
-                {
-                  fontFamily,
-                  color: isActive ? activeFg : colors.textDark,
-                  fontWeight: isActive ? "600" : "500",
-                },
-              ]}
-            >
-              {item.label}
-            </Text>
-            {hasCount && (
-              <Text
-                style={[
-                  segStyles.count,
-                  {
-                    fontFamily,
-                    color: isActive ? activeFg : inactiveCountColor,
-                  },
-                ]}
-              >
-                {String(item.count)}
-              </Text>
+            {isSecondary ? (
+              <>
+                <View style={segStyles.secondaryLeft}>
+                  {item.icon ? (
+                    <Ionicons
+                      name={item.icon}
+                      size={14}
+                      color={isActive ? activeFg : inactiveSemanticColor}
+                      style={segStyles.secondaryIcon}
+                    />
+                  ) : null}
+                  <Text
+                    style={[
+                      segStyles.secondaryLabel,
+                      {
+                        fontFamily,
+                        color: isActive ? activeFg : colors.textDark,
+                        fontWeight: isActive ? "600" : "500",
+                      },
+                    ]}
+                  >
+                    {item.label}
+                  </Text>
+                </View>
+                {hasCount && (
+                  <Text
+                    style={[
+                      segStyles.secondaryCount,
+                      {
+                        fontFamily,
+                        color: isActive ? activeFg : inactiveSemanticColor,
+                      },
+                    ]}
+                  >
+                    {String(item.count)}
+                  </Text>
+                )}
+              </>
+            ) : (
+              <>
+                <Text
+                  style={[
+                    segStyles.label,
+                    {
+                      fontFamily,
+                      color: isActive ? activeFg : colors.textDark,
+                      fontWeight: isActive ? "600" : "500",
+                    },
+                  ]}
+                >
+                  {item.label}
+                </Text>
+                {hasCount && (
+                  <Text
+                    style={[
+                      segStyles.count,
+                      {
+                        fontFamily,
+                        color: isActive ? activeFg : inactiveSemanticColor,
+                      },
+                    ]}
+                  >
+                    {String(item.count)}
+                  </Text>
+                )}
+              </>
             )}
           </TouchableOpacity>
         );
@@ -138,14 +191,25 @@ const segStyles = StyleSheet.create({
   segment: {
     flex: 1,
     minWidth: 0,
-    minHeight: 52,
     borderRadius: 10,
     borderWidth: 1,
-    paddingHorizontal: 6,
+  },
+  segmentPrimary: {
+    minHeight: 50,
+    paddingHorizontal: 5,
     paddingVertical: 8,
     alignItems: "center",
     justifyContent: "center",
-    gap: 2,
+    gap: 3,
+  },
+  segmentSecondary: {
+    minHeight: 44,
+    paddingHorizontal: 7,
+    paddingVertical: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 5,
   },
   segmentWrap: {
     flexGrow: 1,
@@ -165,5 +229,28 @@ const segStyles = StyleSheet.create({
     fontWeight: "600",
     fontVariant: ["tabular-nums"],
     textAlign: "center",
+  },
+  secondaryLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    flex: 1,
+    minWidth: 0,
+  },
+  secondaryIcon: {
+    flexShrink: 0,
+  },
+  secondaryLabel: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    flexShrink: 1,
+  },
+  secondaryCount: {
+    fontSize: 13.5,
+    lineHeight: 17,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+    flexShrink: 0,
+    textAlign: "right",
   },
 });

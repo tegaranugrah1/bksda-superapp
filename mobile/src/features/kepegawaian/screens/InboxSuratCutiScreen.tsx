@@ -197,6 +197,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
 
   const [requests, setRequests] = useState<LeaveRequestPrintData[]>([]);
   const [loading, setLoading] = useState(true);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
@@ -374,6 +375,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     } finally {
       if (!isStale()) {
         setLoading(false);
+        setHasLoadedOnce(true);
         setRefreshing(false);
       }
     }
@@ -624,7 +626,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     }
   };
 
-  const openCatatModal = () => {
+  const openCatatModal = useCallback(() => {
     const today = getTodayIso();
     catatManualDaysRef.current = false;
     setCatatEmpSearch("");
@@ -644,7 +646,19 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     setCatatFileSuratIzin(null);
     setCatatError(null);
     setCatatVisible(true);
-  };
+  }, []);
+
+  const openCatatSiAt = (route?.params as { openCatatSiAt?: number } | undefined)?.openCatatSiAt;
+  const lastHandledCatatAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!openCatatSiAt || openCatatSiAt === lastHandledCatatAtRef.current) return;
+    if (!canWrite) return;
+    const timer = setTimeout(() => {
+      lastHandledCatatAtRef.current = openCatatSiAt;
+      openCatatModal();
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [openCatatSiAt, canWrite, openCatatModal]);
 
   const catatLeaveYear = useMemo(() => {
     const y = parseInt(catatMulai.slice(0, 4), 10);
@@ -1035,14 +1049,14 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
       }
     >
       <View style={[styles.widthContainer, { maxWidth: r.size.maxContentWidth }]}>
-        {/* Search + Year Dropdown + Actions Toolbar */}
+        {/* Alternatif C FAB-First Toolbar: Row 1 Search + Refresh; Row 2 Filter permohonan + Year selector */}
         <View style={styles.searchToolbarRow}>
           <View style={[styles.searchContainer, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-            <Ionicons name="search-outline" size={17} color={colors.textSecondary} style={styles.searchIcon} />
+            <Ionicons name="search-outline" size={18} color={colors.textSecondary} style={styles.searchIcon} />
             <TextInput
               testID="inbox-cuti-search-input"
               style={[styles.searchInput, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}
-              placeholder="Cari nama, NIP, no. surat..."
+              placeholder="Cari pengajuan cuti..."
               placeholderTextColor={colors.textSecondary}
               value={searchQuery}
               onChangeText={(text) => {
@@ -1057,41 +1071,15 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
                   setSearchQuery("");
                   setPage(1);
                 }}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Bersihkan pencarian"
               >
                 <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             )}
           </View>
 
-          <TouchableOpacity
-            testID="inbox-cuti-year-trigger"
-            style={[styles.yearDropdownBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
-            onPress={() => setYearMenuVisible(true)}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Filter tahun pengajuan cuti"
-          >
-            <Text style={[styles.yearDropdownText, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]} numberOfLines={1}>
-              {YEAR_OPTIONS.find((y) => y.key === selectedYear)?.label || "Semua Tahun"}
-            </Text>
-            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
-          </TouchableOpacity>
-
-          {canWrite && (
-            <TouchableOpacity
-              testID="inbox-cuti-catat-btn"
-              style={[styles.catatBtn, { backgroundColor: colors.accentSolid }]}
-              onPress={openCatatModal}
-              activeOpacity={0.8}
-              accessibilityRole="button"
-              accessibilityLabel="Catat Surat Izin Cuti"
-            >
-              <Ionicons name="add" size={16} color={colors.accentOnSolid} />
-              <Text style={[styles.catatBtnText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
-                Catat SI
-              </Text>
-            </TouchableOpacity>
-          )}
           <TouchableOpacity
             testID="inbox-cuti-refresh-btn"
             style={[styles.refreshBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
@@ -1104,10 +1092,37 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
           </TouchableOpacity>
         </View>
 
-        {/* Individual Metric Segments (Semua, Pengajuan, Disetujui, Ditolak) */}
+        <View style={styles.yearFilterRow}>
+          <Text
+            testID="inbox-cuti-filter-label"
+            style={[
+              styles.filterPermohonanLabel,
+              { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+            ]}
+          >
+            Filter permohonan
+          </Text>
+          <TouchableOpacity
+            testID="inbox-cuti-year-trigger"
+            style={[styles.yearDropdownBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}
+            onPress={() => setYearMenuVisible(true)}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Filter tahun pengajuan cuti"
+          >
+            <Ionicons name="calendar-outline" size={15} color={colors.accentFg} />
+            <Text style={[styles.yearDropdownText, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]} numberOfLines={1}>
+              {YEAR_OPTIONS.find((y) => y.key === selectedYear)?.label || "Semua Tahun"}
+            </Text>
+            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+          </TouchableOpacity>
+        </View>
+
+        {/* Primary Metric Segments 4 x 1 (Semua, Pengajuan, Disetujui, Ditolak) */}
         <View style={styles.filterWrap}>
           <PortalSegmentedControl
             testID="inbox-cuti-segments"
+            variant="primary"
             value={selectedFilter}
             onChange={(nextKey) => {
               setSelectedFilter(nextKey);
@@ -1117,10 +1132,34 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
             fontFamily={KEPEGAWAIAN_FONT_FAMILY}
             style={{ marginBottom: 0 }}
             items={[
-              { key: "Semua", label: "Semua", count: summaryCounts.all, tone: "primary", testID: "inbox-cuti-filter-Semua" },
-              { key: "Pengajuan", label: "Pengajuan", count: summaryCounts.PENGAJUAN, tone: "warning", testID: "inbox-cuti-filter-Pengajuan" },
-              { key: "Disetujui", label: "Disetujui", count: summaryCounts.DISETUJUI, tone: "success", testID: "inbox-cuti-filter-Disetujui" },
-              { key: "Ditolak", label: "Ditolak", count: summaryCounts.DITOLAK, tone: "danger", testID: "inbox-cuti-filter-Ditolak" },
+              {
+                key: "Semua",
+                label: "Semua",
+                count: hasLoadedOnce || !loading ? summaryCounts.all : "—",
+                tone: "primary",
+                testID: "inbox-cuti-filter-Semua",
+              },
+              {
+                key: "Pengajuan",
+                label: "Pengajuan",
+                count: hasLoadedOnce || !loading ? summaryCounts.PENGAJUAN : "—",
+                tone: "warning",
+                testID: "inbox-cuti-filter-Pengajuan",
+              },
+              {
+                key: "Disetujui",
+                label: "Disetujui",
+                count: hasLoadedOnce || !loading ? summaryCounts.DISETUJUI : "—",
+                tone: "success",
+                testID: "inbox-cuti-filter-Disetujui",
+              },
+              {
+                key: "Ditolak",
+                label: "Ditolak",
+                count: hasLoadedOnce || !loading ? summaryCounts.DITOLAK : "—",
+                tone: "danger",
+                testID: "inbox-cuti-filter-Ditolak",
+              },
             ]}
           />
         </View>
@@ -1207,9 +1246,21 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
             ListEmptyComponent={
               <View style={styles.emptyContainer}>
                 <Ionicons name="calendar-outline" size={48} color={colors.textMuted} />
-                <Text style={[styles.emptyTitle, { color: colors.textDark }]}>Tidak Ada Permohonan Cuti</Text>
+                <Text style={[styles.emptyTitle, { color: colors.textDark }]}>
+                  {selectedFilter === "Ditolak"
+                    ? "Tidak ada permohonan cuti ditolak."
+                    : selectedFilter === "Pengajuan"
+                    ? "Tidak Ada Pengajuan Baru"
+                    : selectedFilter === "Disetujui"
+                    ? "Belum Ada Cuti Disetujui"
+                    : "Tidak Ada Permohonan Cuti"}
+                </Text>
                 <Text style={[styles.emptySubtitle, { color: colors.textMuted }]}>
-                  Belum ada pengajuan cuti pegawai dengan kriteria ini.
+                  {selectedFilter === "Ditolak"
+                    ? "Belum ada permohonan cuti pegawai yang ditolak pada periode ini."
+                    : selectedFilter === "Pengajuan"
+                    ? "Seluruh permohonan cuti yang masuk sudah diproses."
+                    : "Belum ada pengajuan cuti pegawai dengan kriteria ini."}
                 </Text>
               </View>
             }
@@ -2189,18 +2240,6 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
-  catatBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    minHeight: 44,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-  },
-  catatBtnText: {
-    fontSize: 13,
-    fontWeight: "600",
-  },
   refreshBtn: {
     width: 44,
     height: 44,
@@ -2208,6 +2247,7 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
   errorBanner: {
     marginHorizontal: 16,
@@ -2229,17 +2269,16 @@ const styles = StyleSheet.create({
 
   searchToolbarRow: {
     flexDirection: "row",
-    flexWrap: "wrap",
     alignItems: "center",
     marginHorizontal: 16,
     marginTop: 14,
-    marginBottom: 12,
+    marginBottom: 8,
     gap: 8,
     flexShrink: 0,
   },
   searchContainer: {
     flex: 1,
-    minWidth: 160,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     minHeight: 44,
@@ -2256,13 +2295,28 @@ const styles = StyleSheet.create({
     fontSize: Platform.select({ web: 16, default: 13.5 }),
     padding: 0,
   },
+  yearFilterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    marginHorizontal: 16,
+    marginBottom: 10,
+    flexShrink: 0,
+  },
+  filterPermohonanLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+    flexShrink: 1,
+  },
   yearDropdownBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 5,
+    gap: 6,
     minHeight: 44,
-    paddingHorizontal: 11,
-    borderRadius: 12,
+    paddingHorizontal: 12,
+    borderRadius: 10,
     borderWidth: 1,
     flexShrink: 0,
   },

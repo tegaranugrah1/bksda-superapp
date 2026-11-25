@@ -25,12 +25,12 @@ export type KepegawaianTabParamList = {
   Pegawai: undefined;
   AksiCepat_Placeholder: undefined;
   SuratTugas: { initialSegment?: "inbox" | "riwayat"; initialFilter?: InboxStFilter } | undefined;
-  Cuti: undefined;
+  Cuti: { openCatatSiAt?: number } | undefined;
   KepegawaianDashboard: undefined;
   TambahPegawai: undefined;
   InboxSuratTugas: undefined;
   RiwayatSuratTugas: undefined;
-  InboxSuratCuti: undefined;
+  InboxSuratCuti: { openCatatSiAt?: number } | undefined;
   BuatSuratTugas: undefined;
 };
 
@@ -207,6 +207,8 @@ function KepegawaianBottomNav({
   );
 }
 
+type QuickActionTarget = "BuatSuratTugas" | "CatatSI" | "TambahPegawai";
+
 function KepegawaianQuickActionsModal({
   visible,
   onClose,
@@ -215,13 +217,13 @@ function KepegawaianQuickActionsModal({
 }: {
   visible: boolean;
   onClose: () => void;
-  onSelectRoute: (routeName: "BuatSuratTugas" | "TambahPegawai") => void;
+  onSelectRoute: (routeName: QuickActionTarget) => void;
   canManageEmployees: boolean;
 }) {
   const { colors, insets } = useKepegawaianTheme();
-  const pendingRoute = React.useRef<"BuatSuratTugas" | "TambahPegawai" | null>(null);
+  const pendingRoute = React.useRef<QuickActionTarget | null>(null);
 
-  const handleChoose = (routeName: "BuatSuratTugas" | "TambahPegawai") => {
+  const handleChoose = (routeName: QuickActionTarget) => {
     if (Platform.OS === "web") {
       pendingRoute.current = routeName;
       onClose();
@@ -340,38 +342,73 @@ function KepegawaianQuickActionsModal({
             </TouchableOpacity>
 
             {canManageEmployees ? (
-              <TouchableOpacity
-                testID="quick-action-tambah-pegawai"
-                style={[
-                  styles.modalOptionCard,
-                  { backgroundColor: colors.infoBg, borderColor: colors.infoBorder },
-                ]}
-                activeOpacity={0.82}
-                onPress={() => handleChoose("TambahPegawai")}
-              >
-                <View style={[styles.modalOptionIconBg, { backgroundColor: colors.infoFg }]}>
-                  <Ionicons name="person-add-outline" size={22} color={colors.accentOnSolid} />
-                </View>
-                <View style={styles.modalOptionBody}>
-                  <Text
-                    style={[
-                      styles.modalOptionTitle,
-                      { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-                    ]}
-                  >
-                    Tambah Pegawai Baru
-                  </Text>
-                  <Text
-                    style={[
-                      styles.modalOptionDesc,
-                      { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-                    ]}
-                  >
-                    Daftarkan personil baru beserta NIP, jabatan, pangkat/golongan, dan penempatan satker.
-                  </Text>
-                </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.infoFg} />
-              </TouchableOpacity>
+              <>
+                <TouchableOpacity
+                  testID="quick-action-catat-si"
+                  style={[
+                    styles.modalOptionCard,
+                    { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
+                  ]}
+                  activeOpacity={0.82}
+                  onPress={() => handleChoose("CatatSI")}
+                >
+                  <View style={[styles.modalOptionIconBg, { backgroundColor: colors.warningFg }]}>
+                    <Ionicons name="document-attach-outline" size={22} color={colors.accentOnSolid} />
+                  </View>
+                  <View style={styles.modalOptionBody}>
+                    <Text
+                      style={[
+                        styles.modalOptionTitle,
+                        { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                      ]}
+                    >
+                      Catat SI
+                    </Text>
+                    <Text
+                      style={[
+                        styles.modalOptionDesc,
+                        { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                      ]}
+                    >
+                      Catat surat izin cuti pegawai yang telah disetujui beserta unggah scan berkas.
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.warningFg} />
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  testID="quick-action-tambah-pegawai"
+                  style={[
+                    styles.modalOptionCard,
+                    { backgroundColor: colors.infoBg, borderColor: colors.infoBorder },
+                  ]}
+                  activeOpacity={0.82}
+                  onPress={() => handleChoose("TambahPegawai")}
+                >
+                  <View style={[styles.modalOptionIconBg, { backgroundColor: colors.infoFg }]}>
+                    <Ionicons name="person-add-outline" size={22} color={colors.accentOnSolid} />
+                  </View>
+                  <View style={styles.modalOptionBody}>
+                    <Text
+                      style={[
+                        styles.modalOptionTitle,
+                        { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                      ]}
+                    >
+                      Tambah Pegawai Baru
+                    </Text>
+                    <Text
+                      style={[
+                        styles.modalOptionDesc,
+                        { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                      ]}
+                    >
+                      Daftarkan personil baru beserta NIP, jabatan, pangkat/golongan, dan penempatan satker.
+                    </Text>
+                  </View>
+                  <Ionicons name="chevron-forward" size={18} color={colors.infoFg} />
+                </TouchableOpacity>
+              </>
             ) : null}
           </ScrollView>
         </View>
@@ -412,6 +449,7 @@ export default function KepegawaianTabs({ navigation }: any) {
   const { hasModule, user } = usePermissions();
   const [quickActionsVisible, setQuickActionsVisible] = React.useState(false);
   const tabNavRef = React.useRef<any>(null);
+  const catatTriggerSeqRef = React.useRef(0);
   const canAccessKepegawaian = hasModule("kepegawaian");
   const canManageEmployees = canWriteKepegawaian(user);
 
@@ -465,7 +503,16 @@ export default function KepegawaianTabs({ navigation }: any) {
       <KepegawaianQuickActionsModal
         visible={quickActionsVisible}
         onClose={() => setQuickActionsVisible(false)}
-        onSelectRoute={(routeName) => (tabNavRef.current ?? navigation)?.navigate?.(routeName)}
+        onSelectRoute={(routeName) => {
+          const targetNav = tabNavRef.current ?? navigation;
+          if (routeName === "CatatSI") {
+            const nextTrigger = Math.max(catatTriggerSeqRef.current + 1, Date.now());
+            catatTriggerSeqRef.current = nextTrigger;
+            targetNav?.navigate?.("Cuti", { openCatatSiAt: nextTrigger });
+          } else {
+            targetNav?.navigate?.(routeName);
+          }
+        }}
         canManageEmployees={canManageEmployees}
       />
     </View>
