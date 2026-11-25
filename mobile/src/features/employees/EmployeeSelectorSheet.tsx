@@ -13,6 +13,7 @@ import { EmptyState } from '@/components/EmptyState';
 import { ErrorState } from '@/components/ErrorState';
 import { SearchInput } from '@/components/SearchInput';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import type { ThemeColors } from '@/theme/ThemeContext';
 import { EmployeeSelectorItem } from './types';
 import { useEmployeeSearch } from './useEmployeeSearch';
 
@@ -22,6 +23,7 @@ export type EmployeeSelectorSheetProps = {
   onSelect: (employee: EmployeeSelectorItem) => void;
   selectedEmployeeIds?: (string | number)[];
   title?: string;
+  customColors?: ThemeColors;
 };
 
 export default function EmployeeSelectorSheet({
@@ -30,8 +32,25 @@ export default function EmployeeSelectorSheet({
   onSelect,
   selectedEmployeeIds = [],
   title = 'Pilih Pegawai',
+  customColors,
 }: EmployeeSelectorSheetProps) {
-  const { colors, spacing, radius, typography } = useAppTheme();
+  const { colors: appColors, spacing, radius, typography } = useAppTheme();
+  const colors = React.useMemo(
+    () =>
+      customColors
+        ? {
+            ...appColors,
+            card: customColors.cardBg,
+            foreground: customColors.textDark,
+            mutedForeground: customColors.textSecondary,
+            border: customColors.glassBorder,
+            primary: customColors.accentFg,
+            secondary: customColors.accentSoft,
+            background: customColors.bgDark,
+          }
+        : appColors,
+    [appColors, customColors]
+  );
   const [search, setSearch] = React.useState('');
   const [debouncedSearch, setDebouncedSearch] = React.useState('');
   const selectedIds = React.useMemo(

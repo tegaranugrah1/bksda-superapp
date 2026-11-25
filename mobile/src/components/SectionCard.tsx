@@ -1,12 +1,18 @@
 import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import type { ThemeColors } from '@/theme/ThemeContext';
+
+export type CustomSectionCardColors = ThemeColors & {
+  headingText?: string;
+};
 
 export type SectionCardProps = {
   title: string;
   subtitle?: string;
   action?: React.ReactNode;
   children?: React.ReactNode;
+  customColors?: CustomSectionCardColors;
 };
 
 export function SectionCard({
@@ -14,18 +20,23 @@ export function SectionCard({
   subtitle,
   action,
   children,
+  customColors,
 }: SectionCardProps) {
   const { colors, spacing, radius, typography, shadows } = useAppTheme();
+  const cardBg = customColors?.cardBg ?? colors.card;
+  const borderCol = customColors?.glassBorder ?? colors.border;
+  const titleCol = customColors?.headingText ?? customColors?.textDark ?? colors.foreground;
+  const subtitleCol = customColors?.textSecondary ?? colors.mutedForeground;
 
   return (
     <View
       style={[
         styles.card,
         {
-          backgroundColor: colors.card,
+          backgroundColor: cardBg,
           borderRadius: radius.lg,
           padding: spacing.lg,
-          borderColor: colors.border,
+          borderColor: borderCol,
           borderWidth: 1,
           ...shadows.sm, // Using a clean, subtle shadow
         },
@@ -38,7 +49,7 @@ export function SectionCard({
             style={[
               styles.title,
               {
-                color: colors.foreground,
+                color: titleCol,
                 fontSize: typography.fontSizes.lg,
                 fontWeight: typography.fontWeights.bold,
               },
@@ -51,7 +62,7 @@ export function SectionCard({
               style={[
                 styles.subtitle,
                 {
-                  color: colors.mutedForeground,
+                  color: subtitleCol,
                   fontSize: typography.fontSizes.xs,
                   marginTop: spacing.xs,
                 },

@@ -15,7 +15,7 @@ import { apiClient } from "../../../lib/api/client";
 import { normalizeError } from "../../../lib/api/errors";
 import { AppDatePickerModal } from "../../../components/AppDatePickerModal";
 import { NotificationModal } from "../../../components/ui/NotificationModal";
-import { BmnShell, BmnTransitionView, useBmnTheme } from "../BmnShell";
+import { BMN_FONT_FAMILY, BmnShell, BmnTransitionView, useBmnTheme } from "../BmnShell";
 
 interface AssetOption {
   id: string;
@@ -234,6 +234,7 @@ export default function BmnLoanCreateScreen() {
   return (
     <BmnShell
       title="Peminjaman BMN"
+      subtitle="Formulir pengajuan peminjaman aset"
       onBackPress={handleBack}
       backAccessibilityLabel="Kembali ke daftar peminjaman"
     >
@@ -635,12 +636,14 @@ export default function BmnLoanCreateScreen() {
         variant={notification.variant}
         iconName={notification.iconName}
         buttonText="Mengerti"
+        customColors={colors}
         onClose={() => setNotification((current) => ({ ...current, visible: false }))}
       />
       <AppDatePickerModal
         visible={datePickerField !== null}
         value={datePickerField === "loanDate" ? loanDate : dueDate}
         title={datePickerField === "loanDate" ? "Pilih Tanggal Mulai" : "Pilih Tanggal Selesai"}
+        customColors={colors}
         onConfirm={(date) => {
           if (datePickerField === "loanDate") setLoanDate(date);
           if (datePickerField === "dueDate") setDueDate(date);
@@ -655,36 +658,36 @@ const styles = StyleSheet.create({
   stepper: { flexDirection: "row", alignItems: "center", marginBottom: 18 },
   stepItem: { alignItems: "center", width: 76 },
   stepCircle: { width: 34, height: 34, borderRadius: 17, borderWidth: 1, alignItems: "center", justifyContent: "center" },
-  stepLabel: { fontSize: 9.5, fontWeight: "700", marginTop: 4, textAlign: "center" },
+  stepLabel: { fontSize: 10.5, fontWeight: "600", fontFamily: BMN_FONT_FAMILY, marginTop: 4, textAlign: "center" },
   stepLine: { flex: 1, height: 2, marginHorizontal: 4, marginBottom: 16 },
-  card: { borderRadius: 18, borderWidth: 1, padding: 16, marginBottom: 14 },
-  sectionTitle: { fontSize: 17, fontWeight: "800", marginBottom: 4 },
-  helper: { fontSize: 12, marginBottom: 12 },
-  input: { minHeight: 46, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, marginBottom: 10 },
-  dateField: { minHeight: 46, borderRadius: 10, borderWidth: 1, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
-  dateFieldText: { fontSize: 14 },
+  card: { borderRadius: 16, borderWidth: 1, padding: 14, marginBottom: 14 },
+  sectionTitle: { fontSize: 15, fontWeight: "600", fontFamily: BMN_FONT_FAMILY, marginBottom: 4 },
+  helper: { fontSize: 12, fontFamily: BMN_FONT_FAMILY, marginBottom: 12 },
+  input: { minHeight: 46, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, paddingVertical: 10, fontSize: 14, fontFamily: BMN_FONT_FAMILY, marginBottom: 10 },
+  dateField: { minHeight: 46, borderRadius: 12, borderWidth: 1, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", justifyContent: "space-between", marginBottom: 10 },
+  dateFieldText: { fontSize: 14, fontFamily: BMN_FONT_FAMILY },
   textarea: { minHeight: 100, textAlignVertical: "top" },
   assetRow: { minHeight: 58, flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9, marginBottom: 8 },
-  assetName: { fontSize: 14, fontWeight: "700" },
-  assetMeta: { fontSize: 11, marginTop: 3 },
-  assetDetail: { fontSize: 11, marginTop: 3 },
+  assetName: { fontSize: 14, fontWeight: "600", fontFamily: BMN_FONT_FAMILY },
+  assetMeta: { fontSize: 12, fontFamily: BMN_FONT_FAMILY, fontVariant: ["tabular-nums"], marginTop: 3 },
+  assetDetail: { fontSize: 12, fontFamily: BMN_FONT_FAMILY, marginTop: 3 },
   assetInfoRow: { flexDirection: "row", alignItems: "center", gap: 6, marginTop: 3 },
   searchHint: { minHeight: 84, alignItems: "center", justifyContent: "center", paddingHorizontal: 16, gap: 6 },
-  searchHintText: { fontSize: 12, textAlign: "center", lineHeight: 18 },
-  selectedCount: { fontSize: 12, fontWeight: "800", textAlign: "right", marginTop: 4 },
+  searchHintText: { fontSize: 12, fontFamily: BMN_FONT_FAMILY, textAlign: "center", lineHeight: 18 },
+  selectedCount: { fontSize: 12, fontWeight: "600", fontFamily: BMN_FONT_FAMILY, textAlign: "right", marginTop: 4 },
   selectedAssetsBox: { borderWidth: 1, borderRadius: 12, padding: 10, marginTop: 10 },
-  selectedAssetsTitle: { fontSize: 12, fontWeight: "800", marginBottom: 4 },
+  selectedAssetsTitle: { fontSize: 12, fontWeight: "600", fontFamily: BMN_FONT_FAMILY, marginBottom: 4 },
   selectedAssetRow: { minHeight: 48, flexDirection: "row", alignItems: "center", borderBottomWidth: 1, paddingVertical: 7 },
   removeAssetButton: { minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center", marginLeft: 6 },
   selectedEmployee: { minHeight: 58, flexDirection: "row", alignItems: "center", borderWidth: 1, borderRadius: 12, paddingHorizontal: 12, paddingVertical: 9 },
-  fieldLabel: { fontSize: 12, fontWeight: "700", marginTop: 8, marginBottom: 5 },
-  duration: { fontSize: 12, fontWeight: "800", marginBottom: 4 },
-  summaryLabel: { fontSize: 11, fontWeight: "700", marginTop: 14, marginBottom: 4 },
-  summaryValue: { fontSize: 14, lineHeight: 21 },
+  fieldLabel: { fontSize: 13, fontWeight: "500", fontFamily: BMN_FONT_FAMILY, marginTop: 8, marginBottom: 5 },
+  duration: { fontSize: 12, fontWeight: "600", fontFamily: BMN_FONT_FAMILY, marginBottom: 4 },
+  summaryLabel: { fontSize: 12, fontWeight: "500", fontFamily: BMN_FONT_FAMILY, marginTop: 14, marginBottom: 4 },
+  summaryValue: { fontSize: 14, lineHeight: 21, fontFamily: BMN_FONT_FAMILY },
   confirmAssetCard: { borderWidth: 1, borderRadius: 12, padding: 10, marginBottom: 8 },
-  confirmAssetName: { fontSize: 14, fontWeight: "800" },
+  confirmAssetName: { fontSize: 14, fontWeight: "600", fontFamily: BMN_FONT_FAMILY },
   actions: { flexDirection: "row", justifyContent: "flex-end", gap: 10, marginTop: 2 },
   secondaryButton: { minHeight: 46, borderWidth: 1, borderRadius: 12, paddingHorizontal: 18, alignItems: "center", justifyContent: "center" },
   primaryButton: { minHeight: 46, borderRadius: 12, paddingHorizontal: 18, flexDirection: "row", gap: 8, alignItems: "center", justifyContent: "center" },
-  primaryButtonText: { fontWeight: "800" },
+  primaryButtonText: { fontSize: 14, fontWeight: "600", fontFamily: BMN_FONT_FAMILY },
 });

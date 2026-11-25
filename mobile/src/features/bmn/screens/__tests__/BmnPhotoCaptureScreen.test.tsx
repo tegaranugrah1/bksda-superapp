@@ -1,6 +1,7 @@
 import React from 'react';
 import renderer, { act } from 'react-test-renderer';
 import BmnPhotoCaptureScreen from '../BmnPhotoCaptureScreen';
+import { BMN_SURFACES } from '../../BmnShell';
 import { useCameraPermissions } from 'expo-camera';
 import { getCurrentLocation } from '@/lib/devicePermissions';
 import { apiClient } from '@/lib/api/client';
@@ -111,7 +112,7 @@ describe('BmnPhotoCaptureScreen', () => {
     });
 
     const root = tree.root;
-    expect(root.findByProps({ color: '#16a34a' })).toBeTruthy(); // ActivityIndicator
+    expect(root.findByProps({ color: BMN_SURFACES.light.accentFg })).toBeTruthy(); // ActivityIndicator
 
     act(() => {
       tree.unmount();

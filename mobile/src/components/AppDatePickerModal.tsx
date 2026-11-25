@@ -11,12 +11,14 @@ import { Ionicons } from '@expo/vector-icons';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { useTheme } from '@/theme/ThemeContext';
 import { PORTAL_SOFT_FOREST_COLORS } from '@/features/dashboard/portalHelpers';
+import type { ThemeColors } from '@/theme/ThemeContext';
 
 export interface AppDatePickerModalProps {
   visible: boolean;
   value?: string | null; // Format: YYYY-MM-DD
   title?: string;
   softForest?: boolean;
+  customColors?: ThemeColors;
   onConfirm: (formattedDate: string) => void;
   onClose: () => void;
 }
@@ -43,28 +45,30 @@ export function AppDatePickerModal({
   value,
   title = 'Pilih Tanggal',
   softForest = false,
+  customColors,
   onConfirm,
   onClose,
 }: AppDatePickerModalProps) {
   const { colors } = useAppTheme();
   const { isDark: themeIsDark } = useTheme();
-  const sf = PORTAL_SOFT_FOREST_COLORS[themeIsDark ? 'dark' : 'light'];
-  const cardBg = softForest ? sf.cardBg : colors.card;
-  const borderCol = softForest ? sf.glassBorder : colors.border;
-  const fgCol = softForest ? sf.textDark : colors.foreground;
-  const accentPrimary = softForest ? sf.accentSolid : '#059669';
-  const accentFgCol = softForest ? sf.accentFg : '#059669';
-  const onAccentCol = softForest ? sf.accentOnSolid : '#ffffff';
-  const mutedFgCol = softForest ? sf.textMuted : '#94a3b8';
-  const headingMutedCol = softForest ? sf.textSecondary : '#64748b';
-  const navBarBg = softForest ? sf.accentSoft : 'rgba(5, 150, 105, 0.08)';
-  const badgeBg = softForest ? sf.softAccent : '#ecfdf5';
-  const badgeBorder = softForest ? sf.accentSoftBorder : '#a7f3d0';
-  const cancelBg = softForest ? sf.surfaceMuted : '#f1f5f9';
-  const cancelFg = softForest ? sf.textSecondary : '#64748b';
-  const yearUnselectedBg = softForest ? sf.surfaceMuted : '#f1f5f9';
-  const yearUnselectedFg = softForest ? sf.textDark : '#334155';
-  const overlayBg = softForest ? 'rgba(15, 23, 20, 0.45)' : 'rgba(15, 23, 42, 0.65)';
+  const sf = customColors ?? PORTAL_SOFT_FOREST_COLORS[themeIsDark ? 'dark' : 'light'];
+  const useThemed = Boolean(softForest || customColors);
+  const cardBg = useThemed ? sf.cardBg : colors.card;
+  const borderCol = useThemed ? sf.glassBorder : colors.border;
+  const fgCol = useThemed ? sf.textDark : colors.foreground;
+  const accentPrimary = useThemed ? sf.accentSolid : '#059669';
+  const accentFgCol = useThemed ? sf.accentFg : '#059669';
+  const onAccentCol = useThemed ? sf.accentOnSolid : '#ffffff';
+  const mutedFgCol = useThemed ? sf.textMuted : '#94a3b8';
+  const headingMutedCol = useThemed ? sf.textSecondary : '#64748b';
+  const navBarBg = useThemed ? sf.accentSoft : 'rgba(5, 150, 105, 0.08)';
+  const badgeBg = useThemed ? sf.accentSoft : '#ecfdf5';
+  const badgeBorder = useThemed ? sf.accentSoftBorder : '#a7f3d0';
+  const cancelBg = useThemed ? sf.surfaceMuted : '#f1f5f9';
+  const cancelFg = useThemed ? sf.textSecondary : '#64748b';
+  const yearUnselectedBg = useThemed ? sf.surfaceMuted : '#f1f5f9';
+  const yearUnselectedFg = useThemed ? sf.textDark : '#334155';
+  const overlayBg = useThemed ? 'rgba(15, 23, 20, 0.45)' : 'rgba(15, 23, 42, 0.65)';
 
   const resolveInitialParts = (raw?: string | null) => {
     if (raw && /^\d{4}-\d{2}-\d{2}$/.test(raw.trim())) {

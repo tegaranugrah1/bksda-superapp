@@ -2,7 +2,7 @@ import React from "react";
 import { Alert, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 import { NavigationContext } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { BmnShell, useBmnTheme } from "../BmnShell";
+import { BMN_FONT_FAMILY, BmnShell, useBmnTheme } from "../BmnShell";
 
 const FALLBACK_NAV_CONTEXT = React.createContext<any>(null);
 
@@ -68,36 +68,8 @@ export default function BmnMoreScreen({ navigation }: { navigation?: any }) {
     },
   ];
 
-  const floatingTitleCard = (
-    <View
-      testID="bmn-more-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
-      <View style={styles.titleTextWrap}>
-        <Text style={[styles.titleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
-          Lainnya
-        </Text>
-        <Text style={[styles.subtitleText, { color: colors.textMuted }]} numberOfLines={1}>
-          Pemeliharaan, dokumen, lelang &amp; arsip BMN
-        </Text>
-      </View>
-      <View
-        style={[
-          styles.headerIconBox,
-          { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
-        ]}
-      >
-        <Ionicons name="grid-outline" size={20} color={colors.accentFg} />
-      </View>
-    </View>
-  );
-
   return (
-    <BmnShell floatingHeader={floatingTitleCard}>
+    <BmnShell title="Lainnya" subtitle="Pemeliharaan, dokumen, lelang & arsip BMN">
       <ScrollView
         showsVerticalScrollIndicator={false}
         contentContainerStyle={[
@@ -110,75 +82,99 @@ export default function BmnMoreScreen({ navigation }: { navigation?: any }) {
           },
         ]}
       >
-        <View style={styles.cardStack}>
-          {menuItems.map((item) => (
-            <TouchableOpacity
-              key={item.key}
-              testID={item.testID}
-              style={[
-                styles.menuCard,
-                {
-                  backgroundColor: colors.cardBg,
-                  borderColor: item.active ? colors.accentSoftBorder : colors.glassBorder,
-                },
-                shadowXs,
-              ]}
-              onPress={item.onPress}
-              activeOpacity={0.82}
-              accessibilityRole="button"
-              accessibilityLabel={item.title}
-            >
-              <View
-                style={[
-                  styles.menuIconBox,
-                  {
-                    backgroundColor: item.active ? colors.accentSoft : colors.surfaceMuted,
-                    borderColor: item.active ? colors.accentSoftBorder : colors.glassBorder,
-                  },
-                ]}
-              >
-                <Ionicons
-                  name={item.icon}
-                  size={22}
-                  color={item.active ? colors.accentFg : colors.textMuted}
-                />
-              </View>
+        <Text
+          style={[
+            styles.sectionHeading,
+            { color: colors.headingText, fontFamily: BMN_FONT_FAMILY },
+          ]}
+        >
+          Layanan &amp; arsip BMN
+        </Text>
 
-              <View style={styles.menuBody}>
-                <View style={styles.menuTitleRow}>
-                  <Text style={[styles.menuTitle, { color: colors.textDark }]} numberOfLines={1}>
-                    {item.title}
-                  </Text>
-                  <View
-                    style={[
-                      styles.statusBadge,
-                      item.active
-                        ? { backgroundColor: colors.successBg, borderColor: colors.successBorder }
-                        : { backgroundColor: colors.neutralBg, borderColor: colors.neutralBorder },
-                    ]}
-                  >
-                    <Text
-                      style={[
-                        styles.statusBadgeText,
-                        { color: item.active ? colors.successFg : colors.neutralFg },
-                      ]}
-                    >
-                      {item.active ? "Aktif" : "Tersedia di Web"}
-                    </Text>
-                  </View>
+        <View
+          style={[
+            styles.groupedCard,
+            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+            shadowXs,
+          ]}
+        >
+          {menuItems.map((item, idx) => (
+            <React.Fragment key={item.key}>
+              {idx > 0 ? (
+                <View style={[styles.divider, { backgroundColor: colors.divider }]} />
+              ) : null}
+              <TouchableOpacity
+                testID={item.testID}
+                style={styles.menuRow}
+                onPress={item.onPress}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel={item.title}
+              >
+                <View
+                  style={[
+                    styles.menuIconBox,
+                    {
+                      backgroundColor: item.active ? colors.activeSurface : colors.neutralBg,
+                    },
+                  ]}
+                >
+                  <Ionicons
+                    name={item.icon}
+                    size={20}
+                    color={item.active ? colors.accentFg : colors.neutralFg}
+                  />
                 </View>
 
-                <Text style={[styles.menuDesc, { color: colors.textMuted }]}>
-                  {item.description}
-                </Text>
-              </View>
+                <View style={styles.menuBody}>
+                  <View style={styles.menuTitleRow}>
+                    <Text
+                      style={[
+                        styles.menuTitle,
+                        { color: colors.headingText, fontFamily: BMN_FONT_FAMILY },
+                      ]}
+                    >
+                      {item.title}
+                    </Text>
+                    <View
+                      style={[
+                        styles.statusBadge,
+                        item.active
+                          ? { backgroundColor: colors.successBg }
+                          : { backgroundColor: colors.neutralBg },
+                      ]}
+                    >
+                      <Text
+                        style={[
+                          styles.statusBadgeText,
+                          {
+                            color: item.active ? colors.successFg : colors.neutralFg,
+                            fontFamily: BMN_FONT_FAMILY,
+                          },
+                        ]}
+                      >
+                        {item.active ? "Aktif" : "Tersedia di Web"}
+                      </Text>
+                    </View>
+                  </View>
 
-              <Ionicons
-                name={item.active ? "chevron-forward" : "information-circle-outline"}
-                size={18}
-                color={item.active ? colors.accentFg : colors.textMuted}
-              />
-            </TouchableOpacity>
+                  <Text
+                    style={[
+                      styles.menuDesc,
+                      { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY },
+                    ]}
+                  >
+                    {item.description}
+                  </Text>
+                </View>
+
+                <Ionicons
+                  name={item.active ? "chevron-forward" : "information-circle-outline"}
+                  size={18}
+                  color={item.active ? colors.accentFg : colors.textSecondary}
+                />
+              </TouchableOpacity>
+            </React.Fragment>
           ))}
         </View>
       </ScrollView>
@@ -187,59 +183,39 @@ export default function BmnMoreScreen({ navigation }: { navigation?: any }) {
 }
 
 const styles = StyleSheet.create({
-  titleCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 12,
-  },
-  titleTextWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
-  titleText: {
-    fontWeight: "700",
-    letterSpacing: -0.3,
-  },
-  subtitleText: {
-    fontSize: 12.5,
-    fontWeight: "500",
-    marginTop: 2,
-  },
-  headerIconBox: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 12,
+    paddingTop: 16,
+    gap: 10,
   },
-  cardStack: {
-    gap: 12,
+  sectionHeading: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "600",
   },
-  menuCard: {
+  groupedCard: {
+    borderRadius: 16,
+    borderWidth: 1,
+    padding: 14,
+  },
+  divider: {
+    height: 1,
+    marginVertical: 10,
+  },
+  menuRow: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
-    borderRadius: 18,
-    borderWidth: 1,
-    padding: 15,
     gap: 12,
+    paddingVertical: 4,
   },
   menuIconBox: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
-    borderWidth: 1,
+    width: 40,
+    height: 40,
+    borderRadius: 10,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
   menuBody: {
     flex: 1,
@@ -250,25 +226,29 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    gap: 8,
+    flexWrap: "wrap",
+    gap: 6,
   },
   menuTitle: {
     flex: 1,
-    fontSize: 14.5,
-    fontWeight: "700",
+    minWidth: 0,
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "600",
   },
   statusBadge: {
     borderRadius: 999,
-    borderWidth: 1,
     paddingHorizontal: 8,
     paddingVertical: 3,
   },
   statusBadgeText: {
-    fontSize: 10.5,
-    fontWeight: "700",
+    fontSize: 11,
+    lineHeight: 14,
+    fontWeight: "500",
   },
   menuDesc: {
     fontSize: 12,
     lineHeight: 17,
+    fontWeight: "400",
   },
 });

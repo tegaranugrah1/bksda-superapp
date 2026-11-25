@@ -11,11 +11,11 @@ import BmnFormScreen from "../features/bmn/screens/BmnFormScreen";
 import BmnPhotoCaptureScreen from "../features/bmn/screens/BmnPhotoCaptureScreen";
 import BmnLoanScreen from "../features/bmn/screens/BmnLoanScreen";
 import BmnLoanCreateScreen from "../features/bmn/screens/BmnLoanCreateScreen";
-import BmnLoansScreen from "../features/bmn/screens/BmnLoansScreen";
+import BmnLoansScreen, { type LoanFilterKey } from "../features/bmn/screens/BmnLoansScreen";
 import BmnMoreScreen from "../features/bmn/screens/BmnMoreScreen";
 import BmnMaintenanceScreen from "../features/bmn/screens/BmnMaintenanceScreen";
 import {
-  BMN_FOREST_BACKING,
+  BMN_FONT_FAMILY,
   BmnTransitionView,
   useBmnTheme,
   type BmnMotionVariant,
@@ -24,14 +24,14 @@ import { usePermissions } from "../lib/permissions";
 
 export type BmnTabParamList = {
   Beranda: undefined;
-  Aset: undefined;
+  Aset: { initialKondisi?: string; filterNonce?: number } | undefined;
   AksiCepat_Placeholder: undefined;
-  Peminjaman: undefined;
+  Peminjaman: { initialFilter?: LoanFilterKey; filterNonce?: number } | undefined;
   Lainnya: undefined;
   BmnDetail: { id: string | number };
   BmnForm: { id?: string | number };
   BmnPhotoCapture: { assetId: string | number; type: string; initialUri?: string };
-  BmnLoans: undefined;
+  BmnLoans: { initialFilter?: LoanFilterKey; filterNonce?: number } | undefined;
   BmnLoanCreate: undefined;
   BmnLoan: { assetId: string | number };
   BmnMaintenance: undefined;
@@ -76,7 +76,7 @@ function resolveActiveTab(currentRoute?: string): string {
 }
 
 function BmnBottomNav({ state, navigation }: { state: any; navigation: any }) {
-  const { colors, r, shadowLg } = useBmnTheme();
+  const { colors, r, navBottomOffset } = useBmnTheme();
   const currentRoute = state?.routes?.[state.index]?.name;
 
   if (DETAIL_FORM_ROUTES.has(currentRoute)) {
@@ -87,7 +87,7 @@ function BmnBottomNav({ state, navigation }: { state: any; navigation: any }) {
 
   const renderTab = (tab: (typeof LEFT_TABS)[number] | (typeof RIGHT_TABS)[number]) => {
     const isFocused = activeTab === tab.name;
-    const tint = isFocused ? colors.accentFg : colors.textMuted;
+    const tint = isFocused ? colors.accentFg : colors.textSecondary;
     return (
       <TouchableOpacity
         key={tab.name}
@@ -97,22 +97,29 @@ function BmnBottomNav({ state, navigation }: { state: any; navigation: any }) {
         accessibilityRole="tab"
         accessibilityState={{ selected: isFocused }}
         accessibilityLabel={tab.label}
-        activeOpacity={0.75}
+        activeOpacity={0.8}
       >
-        <Ionicons
-          name={(isFocused ? tab.activeIcon : tab.icon) as any}
-          size={r.size.iconLg}
-          color={tint}
-        />
+        <View
+          style={[
+            styles.navIconPill,
+            isFocused && { backgroundColor: colors.activeSurface },
+          ]}
+        >
+          <Ionicons
+            name={(isFocused ? tab.activeIcon : tab.icon) as any}
+            size={20}
+            color={tint}
+          />
+        </View>
         <Text
           numberOfLines={1}
           style={[
             styles.navText,
             {
               color: tint,
-              fontSize: r.type.xs,
-              marginTop: r.space.x1,
-              fontWeight: isFocused ? "700" : "500",
+              fontSize: 11,
+              fontWeight: isFocused ? "600" : "500",
+              fontFamily: BMN_FONT_FAMILY,
             },
           ]}
         >
@@ -124,48 +131,47 @@ function BmnBottomNav({ state, navigation }: { state: any; navigation: any }) {
 
   return (
     <View
-      testID="bmn-bottom-nav"
-      style={[
-        styles.bottomNavContainer,
-        {
-          bottom: r.size.bottomNavBottom,
-          left: r.space.x4,
-          right: r.space.x4,
-          height: r.size.bottomNavHeight,
-          borderRadius: r.radius.pill,
-          paddingHorizontal: r.space.x2,
-          backgroundColor: colors.cardBg,
-          borderColor: colors.glassBorder,
-        },
-        shadowLg,
-      ]}
+      testID="bmn-bottom-nav-wrap"
+      pointerEvents="box-none"
+      style={[styles.bottomNavWrap, { bottom: navBottomOffset }]}
     >
-      {LEFT_TABS.map(renderTab)}
+      <View
+        testID="bmn-bottom-nav"
+        accessibilityRole="tablist"
+        style={[
+          styles.bottomNavCapsule,
+          {
+            backgroundColor: colors.cardBg,
+            borderColor: colors.glassBorder,
+          },
+        ]}
+      >
+        {LEFT_TABS.map(renderTab)}
 
-      <View style={styles.fabWrapper}>
-        <TouchableOpacity
-          testID="bmn-fab-btn"
-          style={[
-            styles.fabButton,
-            {
-              width: r.size.fab,
-              height: r.size.fab,
-              borderRadius: r.radius.pill,
-              backgroundColor: colors.accentSolid,
-              borderColor: colors.cardBg,
-            },
-            shadowLg,
-          ]}
-          onPress={() => navigation.navigate("BmnLoanCreate")}
-          accessibilityRole="button"
-          accessibilityLabel="Buat peminjaman aset BMN"
-          activeOpacity={0.9}
-        >
-          <Ionicons name="add" size={r.size.iconXl} color={colors.accentOnSolid} />
-        </TouchableOpacity>
+        <View style={styles.fabWrapper}>
+          <TouchableOpacity
+            testID="bmn-fab-btn"
+            style={[
+              styles.fabButton,
+              {
+                width: r.size.fab,
+                height: r.size.fab,
+                borderRadius: r.radius.pill,
+                backgroundColor: colors.accentSolid,
+                borderColor: colors.cardBg,
+              },
+            ]}
+            onPress={() => navigation.navigate("BmnLoanCreate")}
+            accessibilityRole="button"
+            accessibilityLabel="Buat peminjaman aset BMN"
+            activeOpacity={0.85}
+          >
+            <Ionicons name="add" size={r.size.iconXl} color={colors.accentOnSolid} />
+          </TouchableOpacity>
+        </View>
+
+        {RIGHT_TABS.map(renderTab)}
       </View>
-
-      {RIGHT_TABS.map(renderTab)}
     </View>
   );
 }
@@ -200,14 +206,16 @@ function BmnRouteMotion({
 function BmnDashboardTab({ navigation }: any) {
   return (
     <BmnDashboardScreen
+      navigation={navigation}
       showFab={false}
-      onNavigateToCatalog={() => navigation.navigate("Aset")}
-      onNavigateToLoans={() => navigation.navigate("Peminjaman")}
+      onNavigateToCatalog={(params) => navigation.navigate("Aset", params)}
+      onNavigateToLoans={(params) => navigation.navigate("Peminjaman", params)}
     />
   );
 }
 
 export default function BmnTabs({ navigation }: any) {
+  const { colors } = useBmnTheme();
   const { hasModule } = usePermissions();
   const canAccessBmn = hasModule("bmn");
 
@@ -222,7 +230,7 @@ export default function BmnTabs({ navigation }: any) {
   if (!canAccessBmn) return null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: BMN_FOREST_BACKING }}>
+    <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
       <Tab.Navigator
         screenLayout={({ route, children }) => (
           <BmnRouteMotion variant={DETAIL_FORM_ROUTES.has(route.name) ? "open" : "tab"}>
@@ -235,7 +243,7 @@ export default function BmnTabs({ navigation }: any) {
         )}
         screenOptions={{
           headerShown: false,
-          sceneStyle: { backgroundColor: BMN_FOREST_BACKING },
+          sceneStyle: { backgroundColor: colors.bgDark },
         }}
       >
         <Tab.Screen name="Beranda" component={BmnDashboardTab} />
@@ -256,20 +264,47 @@ export default function BmnTabs({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  bottomNavContainer: {
+  bottomNavWrap: {
     position: "absolute",
+    left: 14,
+    right: 14,
+    alignItems: "center",
+  },
+  bottomNavCapsule: {
+    width: "100%",
+    maxWidth: 640,
+    borderRadius: 9999,
+    borderWidth: 1,
+    overflow: "visible",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderWidth: 1,
+    shadowColor: "#141F1B",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
   navItem: {
+    flex: 1,
+    minWidth: 44,
+    minHeight: 46,
     alignItems: "center",
     justifyContent: "center",
-    height: "100%",
-    flex: 1,
+    gap: 2,
+    paddingVertical: 2,
+  },
+  navIconPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+    borderRadius: 9999,
+    alignItems: "center",
+    justifyContent: "center",
   },
   navText: {
+    lineHeight: 14,
     textAlign: "center",
   },
   fabWrapper: {
@@ -280,7 +315,12 @@ const styles = StyleSheet.create({
   fabButton: {
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -28,
+    marginTop: -26,
     borderWidth: 4,
+    shadowColor: "#141F1B",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 4,
   },
 });

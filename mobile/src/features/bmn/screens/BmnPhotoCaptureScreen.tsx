@@ -6,14 +6,14 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import * as Location from 'expo-location';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { AppButton } from '@/components/AppButton';
-import { BmnShell, useBmnTheme } from '../BmnShell';
+import { BMN_FONT_FAMILY, BmnShell, useBmnTheme } from '../BmnShell';
 import { getCurrentLocation } from '@/lib/devicePermissions';
 import { apiClient } from '@/lib/api/client';
 import { normalizeError } from '@/lib/api/errors';
 import { NotificationModal } from '@/components/ui/NotificationModal';
 
 export default function BmnPhotoCaptureScreen() {
-  const { colors, spacing, radius, typography } = useAppTheme();
+  const { spacing, radius, typography } = useAppTheme();
   const { colors: bmnColors } = useBmnTheme();
   const navigation = useNavigation();
   const route = useRoute<any>();
@@ -126,9 +126,9 @@ export default function BmnPhotoCaptureScreen() {
 
   if (!permission && !photoUri) {
     return (
-      <View style={[styles.centered, { backgroundColor: colors.background }]}>
-        <ActivityIndicator size="large" color={colors.primary} />
-        <Text style={{ marginTop: spacing.md, color: colors.foreground }}>Checking permissions...</Text>
+      <View style={[styles.centered, { backgroundColor: bmnColors.bgDark }]}>
+        <ActivityIndicator size="large" color={bmnColors.accentFg} />
+        <Text style={{ marginTop: spacing.md, color: bmnColors.textDark, fontFamily: BMN_FONT_FAMILY }}>Checking permissions...</Text>
       </View>
     );
   }
@@ -141,15 +141,15 @@ export default function BmnPhotoCaptureScreen() {
         backAccessibilityLabel="Kembali"
       >
         <View style={[styles.centered, { padding: spacing.lg }]}>
-          <Text style={[styles.title, { color: bmnColors.textDark, fontSize: typography.fontSizes.lg, marginBottom: spacing.md }]}>
+          <Text style={[styles.title, { color: bmnColors.textDark, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.lg, marginBottom: spacing.md }]}>
             Akses Kamera Diperlukan
           </Text>
-          <Text style={[styles.subtitle, { color: bmnColors.textMuted, textAlign: 'center', marginBottom: spacing.lg }]}>
+          <Text style={[styles.subtitle, { color: bmnColors.textMuted, fontFamily: BMN_FONT_FAMILY, textAlign: 'center', marginBottom: spacing.lg }]}>
             Aplikasi memerlukan izin akses kamera untuk mengambil foto fisik aset BMN.
           </Text>
-          <AppButton title="Beri Izin Kamera" onPress={requestPermission} />
+          <AppButton title="Beri Izin Kamera" onPress={requestPermission} customColors={bmnColors} />
           <View style={{ marginTop: spacing.md, width: '100%' }}>
-            <AppButton title="Kembali" variant="ghost" onPress={handleNavigateBackToDetail} />
+            <AppButton title="Kembali" variant="ghost" onPress={handleNavigateBackToDetail} customColors={bmnColors} />
           </View>
         </View>
       </BmnShell>
@@ -325,8 +325,8 @@ export default function BmnPhotoCaptureScreen() {
           )}
 
           <View style={{ marginTop: spacing.lg, gap: spacing.md }}>
-            <AppButton title="Simpan & Upload" onPress={handleUpload} loading={isUploading} disabled={isUploading} />
-            <AppButton title="Ambil Ulang" variant="secondary" onPress={() => setPhotoUri(null)} disabled={isUploading} />
+            <AppButton title="Simpan & Upload" onPress={handleUpload} loading={isUploading} disabled={isUploading} customColors={bmnColors} />
+            <AppButton title="Ambil Ulang" variant="secondary" onPress={() => setPhotoUri(null)} disabled={isUploading} customColors={bmnColors} />
           </View>
         </ScrollView>
 
@@ -337,6 +337,7 @@ export default function BmnPhotoCaptureScreen() {
           variant={notificationState.variant}
           iconName={notificationState.iconName}
           buttonText="OK"
+          customColors={bmnColors}
           onClose={() => {
             setNotificationState((prev) => ({ ...prev, visible: false }));
             if (notificationState.variant === 'success') {
@@ -388,6 +389,7 @@ export default function BmnPhotoCaptureScreen() {
         variant={notificationState.variant}
         iconName={notificationState.iconName}
         buttonText="OK"
+        customColors={bmnColors}
         onClose={() => {
           setNotificationState((prev) => ({ ...prev, visible: false }));
           if (notificationState.variant === 'success') {

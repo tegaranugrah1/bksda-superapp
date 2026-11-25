@@ -7,6 +7,7 @@ import {
   View,
 } from 'react-native';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import type { ThemeColors } from '@/theme/ThemeContext';
 
 export type AppButtonProps = {
   title: string;
@@ -16,6 +17,7 @@ export type AppButtonProps = {
   loading?: boolean;
   leftIcon?: React.ReactNode;
   accessibilityLabel?: string;
+  customColors?: ThemeColors;
 };
 
 export function AppButton({
@@ -26,6 +28,7 @@ export function AppButton({
   loading = false,
   leftIcon,
   accessibilityLabel,
+  customColors,
 }: AppButtonProps) {
   const { colors, spacing, radius, typography } = useAppTheme();
 
@@ -40,15 +43,15 @@ export function AppButton({
     switch (variant) {
       case 'secondary':
         return {
-          backgroundColor: colors.secondary,
-          borderColor: 'transparent',
-          borderWidth: 0,
+          backgroundColor: customColors?.surfaceMuted ?? colors.secondary,
+          borderColor: customColors?.glassBorder ?? 'transparent',
+          borderWidth: customColors ? 1 : 0,
         };
       case 'danger':
         return {
-          backgroundColor: colors.danger,
-          borderColor: 'transparent',
-          borderWidth: 0,
+          backgroundColor: customColors?.dangerBg ?? colors.danger,
+          borderColor: customColors?.dangerBorder ?? 'transparent',
+          borderWidth: customColors ? 1 : 0,
         };
       case 'ghost':
         return {
@@ -59,7 +62,7 @@ export function AppButton({
       case 'primary':
       default:
         return {
-          backgroundColor: colors.primary,
+          backgroundColor: customColors?.accentSolid ?? colors.primary,
           borderColor: 'transparent',
           borderWidth: 0,
         };
@@ -71,20 +74,20 @@ export function AppButton({
     switch (variant) {
       case 'secondary':
         return {
-          color: colors.secondaryForeground,
+          color: customColors?.textDark ?? colors.secondaryForeground,
         };
       case 'danger':
         return {
-          color: colors.dangerForeground,
+          color: customColors?.dangerFg ?? colors.dangerForeground,
         };
       case 'ghost':
         return {
-          color: colors.primary,
+          color: customColors?.accentFg ?? colors.primary,
         };
       case 'primary':
       default:
         return {
-          color: colors.primaryForeground,
+          color: customColors?.accentOnSolid ?? colors.primaryForeground,
         };
     }
   };

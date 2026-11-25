@@ -8,7 +8,7 @@ import { AppDatePickerModal } from '@/components/AppDatePickerModal';
 import { useAppTheme } from '@/hooks/useAppTheme';
 import { assetFormSchema, AssetFormData, kondisiEnum } from '../assetFormSchema';
 import { useAssetDetail } from '../useAssetDetail';
-import { BmnShell, useBmnTheme } from '../BmnShell';
+import { BMN_FONT_FAMILY, BmnShell, useBmnTheme } from '../BmnShell';
 import { BmnStackParamList } from '../types';
 import { AppTextInput } from '@/components/AppTextInput';
 import { AppButton } from '@/components/AppButton';
@@ -60,7 +60,7 @@ function parseThousandInput(val?: string | number | null): number | null {
 }
 
 export default function BmnFormScreen() {
-  const { colors, spacing, typography, radius } = useAppTheme();
+  const { spacing, typography, radius } = useAppTheme();
   const { colors: bmnColors } = useBmnTheme();
   const navigation = useNavigation();
   const route = useRoute<RouteProp<BmnStackParamList, 'BmnForm'>>();
@@ -352,7 +352,7 @@ export default function BmnFormScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {/* Section 1: Informasi Dasar */}
-        <SectionCard title="Informasi Dasar BMN">
+        <SectionCard title="Informasi Dasar BMN" customColors={bmnColors}>
           <Controller
             control={control}
             name="nama_barang"
@@ -363,6 +363,7 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan nama barang..."
                 error={errors.nama_barang?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -377,6 +378,7 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan kode barang (e.g. BMN-01)..."
                 error={errors.kode_barang?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -392,20 +394,22 @@ export default function BmnFormScreen() {
                 placeholder="Masukkan NUP..."
                 keyboardType="number-pad"
                 error={errors.nup?.message}
+                customColors={bmnColors}
               />
             )}
           />
         </SectionCard>
 
         {/* Section 2: Kondisi & Spesifikasi */}
-        <SectionCard title="Spesifikasi & Kondisi">
+        <SectionCard title="Spesifikasi & Kondisi" customColors={bmnColors}>
           {/* Custom Selector for Kondisi */}
           <View style={styles.inputContainer}>
             <Text
               style={[
                 styles.label,
                 {
-                  color: errors.kondisi ? colors.danger : colors.foreground,
+                  color: errors.kondisi ? bmnColors.dangerFg : bmnColors.textDark,
+                  fontFamily: BMN_FONT_FAMILY,
                   fontSize: typography.fontSizes.sm,
                   fontWeight: typography.fontWeights.medium,
                   marginBottom: spacing.sm,
@@ -432,15 +436,16 @@ export default function BmnFormScreen() {
                             borderRadius: radius.md,
                             paddingVertical: spacing.sm,
                             paddingHorizontal: spacing.md,
-                            backgroundColor: isSelected ? colors.primary : colors.muted,
-                            borderColor: isSelected ? colors.primary : colors.border,
+                            backgroundColor: isSelected ? bmnColors.accentSolid : bmnColors.surfaceMuted,
+                            borderColor: isSelected ? bmnColors.accentSolid : bmnColors.glassBorder,
                             borderWidth: 1,
                           },
                         ]}
                       >
                         <Text
                           style={{
-                            color: isSelected ? colors.primaryForeground : colors.foreground,
+                            color: isSelected ? bmnColors.accentOnSolid : bmnColors.textDark,
+                            fontFamily: BMN_FONT_FAMILY,
                             fontSize: typography.fontSizes.sm,
                             fontWeight: typography.fontWeights.semibold,
                           }}
@@ -454,7 +459,7 @@ export default function BmnFormScreen() {
               )}
             />
             {errors.kondisi && (
-              <Text style={[styles.errorText, { color: colors.danger, fontSize: typography.fontSizes.xs, marginTop: spacing.xs }]}>
+              <Text style={[styles.errorText, { color: bmnColors.dangerFg, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.xs, marginTop: spacing.xs }]}>
                 {errors.kondisi.message}
               </Text>
             )}
@@ -470,6 +475,7 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan jenis BMN (e.g. Peralatan & Mesin)..."
                 error={errors.jenis_bmn?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -484,6 +490,7 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan merk..."
                 error={errors.merk?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -498,13 +505,14 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan tipe..."
                 error={errors.tipe?.message}
+                customColors={bmnColors}
               />
             )}
           />
         </SectionCard>
 
         {/* Section 3: Identitas Teknis & Dokumen */}
-        <SectionCard title="Identitas & Dokumen Kendaraan / Aset">
+        <SectionCard title="Identitas & Dokumen Kendaraan / Aset" customColors={bmnColors}>
           <Controller
             control={control}
             name="no_polisi"
@@ -515,6 +523,7 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan nomor polisi (e.g. B 1234 SQA)..."
                 error={errors.no_polisi?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -529,6 +538,7 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan nomor STNK..."
                 error={errors.no_stnk?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -538,14 +548,14 @@ export default function BmnFormScreen() {
             name="tanggal_pajak_stnk"
             render={({ field: { value } }) => (
               <View style={styles.inputContainer}>
-                <Text style={[styles.label, { color: colors.foreground, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
+                <Text style={[styles.label, { color: bmnColors.textDark, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
                   Tanggal Pajak STNK
                 </Text>
                 <TouchableOpacity
-                  style={[styles.pickerBox, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  style={[styles.pickerBox, { backgroundColor: bmnColors.cardBg, borderColor: bmnColors.borderControl }]}
                   onPress={() => openDatePicker('tanggal_pajak_stnk', value, 'Pilih Tanggal Pajak STNK')}
                 >
-                  <Text style={[styles.pickerBoxText, { color: value ? colors.foreground : colors.mutedForeground }]}>
+                  <Text style={[styles.pickerBoxText, { color: value ? bmnColors.textDark : bmnColors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>
                     {value || 'Pilih Tanggal Pajak STNK...'}
                   </Text>
                   <Ionicons name="calendar-outline" size={18} color={bmnColors.accentFg} />
@@ -559,14 +569,14 @@ export default function BmnFormScreen() {
             name="tanggal_ganti_plat"
             render={({ field: { value } }) => (
               <View style={styles.inputContainer}>
-                <Text style={[styles.label, { color: colors.foreground, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
+                <Text style={[styles.label, { color: bmnColors.textDark, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
                   Tanggal Ganti Plat / Mati Plat
                 </Text>
                 <TouchableOpacity
-                  style={[styles.pickerBox, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  style={[styles.pickerBox, { backgroundColor: bmnColors.cardBg, borderColor: bmnColors.borderControl }]}
                   onPress={() => openDatePicker('tanggal_ganti_plat', value, 'Pilih Tanggal Ganti Plat')}
                 >
-                  <Text style={[styles.pickerBoxText, { color: value ? colors.foreground : colors.mutedForeground }]}>
+                  <Text style={[styles.pickerBoxText, { color: value ? bmnColors.textDark : bmnColors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>
                     {value || 'Pilih Tanggal Ganti Plat...'}
                   </Text>
                   <Ionicons name="calendar-outline" size={18} color={bmnColors.accentFg} />
@@ -585,6 +595,7 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan nomor BPKB..."
                 error={errors.no_bpkb?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -599,6 +610,7 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan nomor mesin..."
                 error={errors.no_mesin?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -613,13 +625,14 @@ export default function BmnFormScreen() {
                 onChangeText={onChange}
                 placeholder="Masukkan nomor rangka..."
                 error={errors.no_rangka?.message}
+                customColors={bmnColors}
               />
             )}
           />
         </SectionCard>
 
         {/* Section 4: Administrasi, Lokasi & Pengguna */}
-        <SectionCard title="Administrasi, Lokasi & Pengguna">
+        <SectionCard title="Administrasi, Lokasi & Pengguna" customColors={bmnColors}>
           {/* Nilai Perolehan (Formatted with Thousand Separators) */}
           <Controller
             control={control}
@@ -635,6 +648,7 @@ export default function BmnFormScreen() {
                 placeholder="Masukkan nilai perolehan (e.g. 770.700.000)..."
                 keyboardType="number-pad"
                 error={errors.nilai_perolehan?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -654,6 +668,7 @@ export default function BmnFormScreen() {
                 placeholder="Masukkan nilai penyusutan (e.g. 330.300.000)..."
                 keyboardType="number-pad"
                 error={errors.nilai_penyusutan?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -673,6 +688,7 @@ export default function BmnFormScreen() {
                 placeholder="Masukkan nilai buku (e.g. 440.400.000)..."
                 keyboardType="number-pad"
                 error={errors.nilai_buku?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -682,14 +698,14 @@ export default function BmnFormScreen() {
             name="tanggal_perolehan"
             render={({ field: { value } }) => (
               <View style={styles.inputContainer}>
-                <Text style={[styles.label, { color: colors.foreground, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
+                <Text style={[styles.label, { color: bmnColors.textDark, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
                   Tanggal Perolehan
                 </Text>
                 <TouchableOpacity
-                  style={[styles.pickerBox, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  style={[styles.pickerBox, { backgroundColor: bmnColors.cardBg, borderColor: bmnColors.borderControl }]}
                   onPress={() => openDatePicker('tanggal_perolehan', value, 'Pilih Tanggal Perolehan')}
                 >
-                  <Text style={[styles.pickerBoxText, { color: value ? colors.foreground : colors.mutedForeground }]}>
+                  <Text style={[styles.pickerBoxText, { color: value ? bmnColors.textDark : bmnColors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>
                     {value || 'Pilih Tanggal Perolehan...'}
                   </Text>
                   <Ionicons name="calendar-outline" size={18} color={bmnColors.accentFg} />
@@ -704,17 +720,17 @@ export default function BmnFormScreen() {
             name="lokasi_ruang"
             render={({ field: { onChange, value } }) => (
               <View style={styles.inputContainer}>
-                <Text style={[styles.label, { color: colors.foreground, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
+                <Text style={[styles.label, { color: bmnColors.textDark, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
                   Lokasi Ruangan BMN
                 </Text>
                 <TouchableOpacity
-                  style={[styles.pickerBox, { backgroundColor: colors.card, borderColor: colors.border }]}
+                  style={[styles.pickerBox, { backgroundColor: bmnColors.cardBg, borderColor: bmnColors.borderControl }]}
                   onPress={() => setIsLocationModalOpen(true)}
                 >
-                  <Text style={[styles.pickerBoxText, { color: value ? colors.foreground : colors.mutedForeground }]} numberOfLines={1}>
+                  <Text style={[styles.pickerBoxText, { color: value ? bmnColors.textDark : bmnColors.textMuted, fontFamily: BMN_FONT_FAMILY }]} numberOfLines={1}>
                     {value || 'Pilih Lokasi Ruang...'}
                   </Text>
-                  <Ionicons name="chevron-down" size={18} color="#94a3b8" />
+                  <Ionicons name="chevron-down" size={18} color={bmnColors.textMuted} />
                 </TouchableOpacity>
               </View>
             )}
@@ -722,19 +738,19 @@ export default function BmnFormScreen() {
 
           {/* Pengguna / Penanggung Jawab Kepegawaian Selector */}
           <View style={styles.inputContainer}>
-            <Text style={[styles.label, { color: colors.foreground, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
+            <Text style={[styles.label, { color: bmnColors.textDark, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.sm, marginBottom: 6 }]}>
               Penanggung Jawab / Pengguna (Kepegawaian)
             </Text>
             <TouchableOpacity
-              style={[styles.pickerBox, { backgroundColor: colors.card, borderColor: colors.border }]}
+              style={[styles.pickerBox, { backgroundColor: bmnColors.cardBg, borderColor: bmnColors.borderControl }]}
               onPress={() => setIsEmployeeSheetOpen(true)}
             >
               <View style={{ flex: 1, paddingRight: 8 }}>
-                <Text style={[styles.pickerBoxText, { color: selectedEmployee ? colors.foreground : colors.mutedForeground }]} numberOfLines={1}>
+                <Text style={[styles.pickerBoxText, { color: selectedEmployee ? bmnColors.textDark : bmnColors.textMuted, fontFamily: BMN_FONT_FAMILY }]} numberOfLines={1}>
                   {selectedEmployee ? selectedEmployee.name : 'Pilih Pegawai Penanggung Jawab...'}
                 </Text>
                 {selectedEmployee?.jabatan ? (
-                  <Text style={{ fontSize: 11, color: '#64748b', marginTop: 1 }}>{selectedEmployee.jabatan}</Text>
+                  <Text style={{ fontSize: 11, color: bmnColors.textSecondary, fontFamily: BMN_FONT_FAMILY, marginTop: 1 }}>{selectedEmployee.jabatan}</Text>
                 ) : null}
               </View>
               <Ionicons name="person-circle-outline" size={20} color={bmnColors.accentFg} />
@@ -751,21 +767,22 @@ export default function BmnFormScreen() {
               onPress={handleSubmit(onSubmit)}
               loading={isSubmitting}
               accessibilityLabel={isEdit ? 'Simpan Perubahan Aset BMN' : 'Tambah Aset BMN'}
+              customColors={bmnColors}
             />
           ) : (
             <View
               style={{
                 flexDirection: 'row',
                 alignItems: 'center',
-                backgroundColor: 'rgba(239, 68, 68, 0.08)',
+                backgroundColor: bmnColors.dangerBg,
                 borderWidth: 1,
-                borderColor: 'rgba(239, 68, 68, 0.3)',
+                borderColor: bmnColors.dangerBorder,
                 borderRadius: 12,
                 padding: 14,
               }}
             >
-              <Ionicons name="lock-closed-outline" size={24} color="#ef4444" style={{ marginRight: 10 }} />
-              <Text style={{ flex: 1, fontSize: 13, color: '#ef4444', lineHeight: 18, fontWeight: '600' }}>
+              <Ionicons name="lock-closed-outline" size={24} color={bmnColors.dangerFg} style={{ marginRight: 10 }} />
+              <Text style={{ flex: 1, fontSize: 13, color: bmnColors.dangerFg, fontFamily: BMN_FONT_FAMILY, lineHeight: 18, fontWeight: '600' }}>
                 Mode Hanya Lihat (Read-Only). Akun Anda ({user?.role || 'user'}) tidak memiliki akses admin untuk menambah atau mengubah data aset BMN.
               </Text>
             </View>
@@ -775,12 +792,12 @@ export default function BmnFormScreen() {
 
       {/* Master Location Picker Modal (Matching Screenshot 3) */}
       <Modal visible={isLocationModalOpen} transparent animationType="fade" onRequestClose={() => setIsLocationModalOpen(false)}>
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: bmnColors.overlayBg }]}>
           <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setIsLocationModalOpen(false)} />
-          <View style={[styles.locationModalCard, { backgroundColor: bmnColors.cardBg, borderColor: bmnColors.glassBorder }]}>
+          <View style={[styles.locationModalCard, { backgroundColor: bmnColors.modalSurface, borderColor: bmnColors.glassBorder }]}>
             <View style={styles.modalHeaderRow}>
               <Ionicons name="location-outline" size={22} color={bmnColors.accentFg} style={{ marginRight: 6 }} />
-              <Text style={[styles.modalTitleText, { color: bmnColors.textDark }]}>Pilih Lokasi Ruangan</Text>
+              <Text style={[styles.modalTitleText, { color: bmnColors.headingText, fontFamily: BMN_FONT_FAMILY }]}>Pilih Lokasi Ruangan</Text>
             </View>
 
             <View style={{ marginBottom: 10 }}>
@@ -789,6 +806,7 @@ export default function BmnFormScreen() {
                 placeholder="Cari lokasi ruang / resor..."
                 value={locationSearch}
                 onChangeText={setLocationSearch}
+                customColors={bmnColors}
               />
             </View>
 
@@ -796,20 +814,20 @@ export default function BmnFormScreen() {
               {filteredLocations.map((loc) => (
                 <TouchableOpacity
                   key={loc}
-                  style={[styles.locationItemRow, { borderBottomColor: bmnColors.glassBorder }]}
+                  style={[styles.locationItemRow, { borderBottomColor: bmnColors.divider }]}
                   onPress={() => {
                     setValue('lokasi_ruang', loc);
                     setIsLocationModalOpen(false);
                   }}
                 >
                   <Ionicons name="business-outline" size={16} color={bmnColors.textMuted} style={{ marginRight: 8 }} />
-                  <Text style={[styles.locationItemText, { color: bmnColors.textDark }]}>{loc}</Text>
+                  <Text style={[styles.locationItemText, { color: bmnColors.textDark, fontFamily: BMN_FONT_FAMILY }]}>{loc}</Text>
                 </TouchableOpacity>
               ))}
             </ScrollView>
 
-            <TouchableOpacity style={[styles.closeModalBtn, { backgroundColor: bmnColors.surfaceMuted }]} onPress={() => setIsLocationModalOpen(false)}>
-              <Text style={[styles.closeModalBtnText, { color: bmnColors.textSecondary }]}>Tutup</Text>
+            <TouchableOpacity style={[styles.closeModalBtn, { backgroundColor: bmnColors.activeSurface }]} onPress={() => setIsLocationModalOpen(false)}>
+              <Text style={[styles.closeModalBtnText, { color: bmnColors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Tutup</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -827,6 +845,7 @@ export default function BmnFormScreen() {
         }}
         selectedEmployeeIds={selectedEmployee ? [selectedEmployee.id] : []}
         title="Pilih Penanggung Jawab BMN"
+        customColors={bmnColors}
       />
 
       {/* Notification Modal */}
@@ -836,6 +855,7 @@ export default function BmnFormScreen() {
         message={notificationState.message}
         variant={notificationState.variant}
         iconName={notificationState.iconName}
+        customColors={bmnColors}
         onClose={() => {
           setNotificationState((prev) => ({ ...prev, visible: false }));
           if (notificationState.variant === 'success') {
@@ -849,6 +869,7 @@ export default function BmnFormScreen() {
         visible={datePickerState.visible}
         title={datePickerState.title}
         value={datePickerState.value}
+        customColors={bmnColors}
         onConfirm={(formattedDate) => {
           if (datePickerState.field) {
             setValue(datePickerState.field, formattedDate);
@@ -902,7 +923,6 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
@@ -931,7 +951,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     paddingVertical: 12,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   locationItemText: {
     fontSize: 13,
@@ -940,13 +959,11 @@ const styles = StyleSheet.create({
   closeModalBtn: {
     marginTop: 12,
     paddingVertical: 10,
-    backgroundColor: '#f1f5f9',
     borderRadius: 12,
     alignItems: 'center',
   },
   closeModalBtnText: {
     fontSize: 13,
     fontWeight: '700',
-    color: '#475569',
   },
 });

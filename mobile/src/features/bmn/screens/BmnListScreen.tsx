@@ -1,42 +1,86 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from "react";
 import {
   ActivityIndicator,
   FlatList,
-  ScrollView,
   StyleSheet,
   Text,
+  TextInput,
   TouchableOpacity,
   View,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
-import { useNavigation } from '@react-navigation/native';
-import { NativeStackNavigationProp } from '@react-navigation/native-stack';
-import { useAppTheme } from '@/hooks/useAppTheme';
-import { useForegroundRefresh } from '@/hooks/useForegroundRefresh';
-import { LoadingSkeleton } from '@/components/LoadingSkeleton';
-import { ErrorState } from '@/components/ErrorState';
-import { EmptyState } from '@/components/EmptyState';
-import { SearchInput } from '@/components/SearchInput';
-import { IconButton } from '@/components/IconButton';
-import { useAssets } from '../useAssets';
-import AssetCard from '../components/AssetCard';
-import { BmnStackParamList, AssetListItem } from '../types';
-import AssetFilterSheet, { FilterState } from '../components/AssetFilterSheet';
-import { BmnShell, BmnTransitionView, useBmnTheme } from '../BmnShell';
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { useNavigation } from "@react-navigation/native";
+import { useForegroundRefresh } from "@/hooks/useForegroundRefresh";
+import { LoadingSkeleton } from "@/components/LoadingSkeleton";
+import { ErrorState } from "@/components/ErrorState";
+import { EmptyState } from "@/components/EmptyState";
+import { apiClient } from "@/lib/api/client";
+import { PortalSegmentedControl, type PortalSegmentItem } from "@/features/dashboard/PortalSegmentedControl";
+import { useAssets } from "../useAssets";
+import AssetCard from "../components/AssetCard";
+import { BmnStackParamList, AssetListItem } from "../types";
+import AssetFilterSheet, { FilterState } from "../components/AssetFilterSheet";
+import { BMN_FONT_FAMILY, BmnShell, BmnTransitionView, useBmnTheme } from "../BmnShell";
+import { computeAssetConditionSummary } from "../components/ConditionDistributionRing";
 
-type KondisiFilterKey = 'all' | 'baik' | 'rusak-ringan' | 'rusak-berat';
+type KondisiFilterKey = "all" | "baik" | "rusak-ringan" | "rusak-berat";
 
-export default function BmnListScreen() {
-  const { spacing } = useAppTheme();
+interface ConditionStatsCounts {
+  total: number;
+  baik: number;
+  rusakRingan: number;
+  rusakBerat: number;
+}
+
+async function fetchConditionStatsSummary(): Promise<ConditionStatsCounts | null> {
+  const getter = (apiClient as any)?.get;
+  if (typeof getter !== "function") return null;
+  try {
+    const response = await getter("/bmn/dashboard/stats");
+    const d = response?.data?.data ?? response?.data;
+    if (d && typeof d === "object") {
+      const summary = computeAssetConditionSummary(d.total_asset, d.asset_by_condition);
+      return {
+        total: summary.totalAssets,
+        baik: summary.baik,
+        rusakRingan: summary.rusakRingan,
+        rusakBerat: summary.rusakBerat,
+      };
+    }
+  } catch {
+    // Keep list functional if optional count summary fails.
+  }
+  return null;
+}
+
+export default function BmnListScreen({ navigation: propNavigation, route }: any = {}) {
   const { colors, r, shadowXs, bottomInset } = useBmnTheme();
-  const navigation = useNavigation<NativeStackNavigationProp<BmnStackParamList>>();
-  const [search, setSearch] = useState('');
-  const [debouncedSearch, setDebouncedSearch] = useState('');
-  const [filters, setFilters] = useState<FilterState>({});
-  const [filterVisible, setFilterVisible] = useState(false);
-  const [viewMode, setViewMode] = useState<'grid' | 'list'>('grid');
+  const fallbackNavigation = useNavigation<any>();
+  const navigation = propNavigation || fallbackNavigation;
 
-  React.useEffect(() => {
+  const incomingKondisi = route?.params?.initialKondisi as string | undefined;
+  const incomingNonce = route?.params?.filterNonce as number | undefined;
+
+  const [search, setSearch] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
+  const [filters, setFilters] = useState<FilterState>(() =>
+    incomingKondisi ? { kondisi: incomingKondisi } : {}
+  );
+  const [filterVisible, setFilterVisible] = useState(false);
+  const [viewMode, setViewMode] = useState<"grid" | "list">("grid");
+  const [conditionCounts, setConditionCounts] = useState<ConditionStatsCounts | null>(null);
+
+  const paramSyncKey =
+    incomingNonce !== undefined || incomingKondisi !== undefined
+      ? `${incomingKondisi ?? ""}:${incomingNonce ?? ""}`
+      : null;
+  const [lastSyncedParamKey, setLastSyncedParamKey] = useState<string | null>(paramSyncKey);
+  if (paramSyncKey !== null && paramSyncKey !== lastSyncedParamKey) {
+    setLastSyncedParamKey(paramSyncKey);
+    setFilters((prev) => ({ ...prev, kondisi: incomingKondisi }));
+  }
+
+  useEffect(() => {
     const handler = setTimeout(() => {
       setDebouncedSearch(search);
     }, 400);
@@ -45,6 +89,18 @@ export default function BmnListScreen() {
       clearTimeout(handler);
     };
   }, [search]);
+
+  useEffect(() => {
+    let active = true;
+    void fetchConditionStatsSummary().then((nextCounts) => {
+      if (active && nextCounts) {
+        setConditionCounts(nextCounts);
+      }
+    });
+    return () => {
+      active = false;
+    };
+  }, []);
 
   const {
     items,
@@ -65,29 +121,41 @@ export default function BmnListScreen() {
   });
   useForegroundRefresh(refetch, { enabled: items.length > 0, staleMs: 60_000 });
 
+  const handleRefreshAll = () => {
+    refetch();
+    void fetchConditionStatsSummary().then((nextCounts) => {
+      if (nextCounts) {
+        setConditionCounts(nextCounts);
+      }
+    });
+  };
+
   const handleApplyFilters = (newFilters: FilterState) => {
     setFilters(newFilters);
   };
 
-  const handleSelectKondisiTab = (kondisi?: FilterState['kondisi']) => {
+  const handleSelectKondisiTab = (kondisi?: FilterState["kondisi"]) => {
     setFilters((prev) => ({ ...prev, kondisi }));
   };
 
   const handleAssetPress = (asset: AssetListItem) => {
-    navigation.navigate('BmnDetail', { id: asset.id });
+    (navigation as { navigate: (name: keyof BmnStackParamList, params: { id: string | number }) => void }).navigate(
+      "BmnDetail",
+      { id: asset.id }
+    );
   };
 
-  const numColumns = viewMode === 'grid' ? r.grid.bmnCols : 1;
+  const numColumns = viewMode === "grid" ? r.grid.bmnCols : 1;
 
   const renderItem = ({ item }: { item: AssetListItem }) => {
-    if (viewMode === 'grid' && numColumns > 1) {
+    if (viewMode === "grid" && numColumns > 1) {
       return (
         <View style={[styles.gridCell, { width: `${100 / numColumns}%` }]}>
           <AssetCard asset={item} variant="grid" onPress={() => handleAssetPress(item)} />
         </View>
       );
     }
-    if (viewMode === 'grid') {
+    if (viewMode === "grid") {
       return (
         <View style={styles.singleGridCell}>
           <AssetCard asset={item} variant="grid" onPress={() => handleAssetPress(item)} />
@@ -98,141 +166,110 @@ export default function BmnListScreen() {
   };
 
   const renderFooter = () => (
-    <View style={[styles.pagination, { borderTopColor: colors.glassBorder }]}>
-      <IconButton
-        icon={<Text style={{ color: page > 1 ? colors.textDark : colors.textMuted }}>‹</Text>}
+    <View style={[styles.pagination, { borderTopColor: colors.divider }]}>
+      <TouchableOpacity
         onPress={() => goToPage(page - 1)}
         disabled={page <= 1 || isLoading || isFetchingNextPage}
+        accessibilityRole="button"
         accessibilityLabel="Halaman sebelumnya"
-      />
-      <Text style={[styles.paginationText, { color: colors.textMuted }]}>Halaman {page}</Text>
-      <IconButton
-        icon={
-          isFetchingNextPage ? (
-            <ActivityIndicator size="small" color={colors.accentFg} />
-          ) : (
-            <Text style={{ color: hasNextPage ? colors.textDark : colors.textMuted }}>›</Text>
-          )
-        }
+        style={[
+          styles.pageBtn,
+          {
+            backgroundColor: colors.cardBg,
+            borderColor: colors.glassBorder,
+            opacity: page <= 1 || isLoading || isFetchingNextPage ? 0.45 : 1,
+          },
+        ]}
+      >
+        <Text style={[styles.pageBtnArrow, { color: page > 1 ? colors.headingText : colors.textSecondary }]}>‹</Text>
+      </TouchableOpacity>
+      <Text style={[styles.paginationText, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>
+        {`Halaman ${page}`}
+      </Text>
+      <TouchableOpacity
         onPress={() => goToPage(page + 1)}
         disabled={!hasNextPage || isLoading || isFetchingNextPage}
+        accessibilityRole="button"
         accessibilityLabel="Halaman berikutnya"
-      />
+        style={[
+          styles.pageBtn,
+          {
+            backgroundColor: colors.cardBg,
+            borderColor: colors.glassBorder,
+            opacity: !hasNextPage || isLoading || isFetchingNextPage ? 0.45 : 1,
+          },
+        ]}
+      >
+        {isFetchingNextPage ? (
+          <ActivityIndicator size="small" color={colors.accentFg} />
+        ) : (
+          <Text style={[styles.pageBtnArrow, { color: hasNextPage ? colors.headingText : colors.textSecondary }]}>
+            ›
+          </Text>
+        )}
+      </TouchableOpacity>
     </View>
   );
 
-  const kondisiTabs: {
-    key: KondisiFilterKey;
-    label: string;
-    value?: FilterState['kondisi'];
-    accent: string;
-    activeBg: string;
-    activeBorder: string;
-    activeFg: string;
-  }[] = [
+  const hasExtraFilter = Boolean(filters.jenis_bmn || filters.lokasi_ruang);
+  const showConditionCounts = Boolean(conditionCounts && !debouncedSearch.trim() && !hasExtraFilter);
+
+  const activeSegmentKey: KondisiFilterKey =
+    filters.kondisi === "Baik"
+      ? "baik"
+      : filters.kondisi === "Rusak Ringan"
+      ? "rusak-ringan"
+      : filters.kondisi === "Rusak Berat"
+      ? "rusak-berat"
+      : "all";
+
+  const segmentValueByKey: Record<KondisiFilterKey, FilterState["kondisi"]> = {
+    all: undefined,
+    baik: "Baik",
+    "rusak-ringan": "Rusak Ringan",
+    "rusak-berat": "Rusak Berat",
+  };
+
+  const segmentItems: PortalSegmentItem[] = [
     {
-      key: 'all',
-      label: 'Semua',
-      value: undefined,
-      accent: colors.accentFg,
-      activeBg: colors.accentSoft,
-      activeBorder: colors.accentSoftBorder,
-      activeFg: colors.accentFg,
+      key: "all",
+      label: "Semua",
+      count: showConditionCounts ? conditionCounts!.total.toLocaleString("id-ID") : undefined,
+      tone: "primary",
+      testID: "bmn-asset-filter-all",
     },
     {
-      key: 'baik',
-      label: 'Baik',
-      value: 'Baik',
-      accent: colors.successFg,
-      activeBg: colors.successBg,
-      activeBorder: colors.successBorder,
-      activeFg: colors.successFg,
+      key: "baik",
+      label: "Baik",
+      count: showConditionCounts ? conditionCounts!.baik.toLocaleString("id-ID") : undefined,
+      tone: "success",
+      testID: "bmn-asset-filter-baik",
     },
     {
-      key: 'rusak-ringan',
-      label: 'Rusak Ringan',
-      value: 'Rusak Ringan',
-      accent: colors.warningFg,
-      activeBg: colors.warningBg,
-      activeBorder: colors.warningBorder,
-      activeFg: colors.warningFg,
+      key: "rusak-ringan",
+      label: "Rusak Ringan",
+      count: showConditionCounts ? conditionCounts!.rusakRingan.toLocaleString("id-ID") : undefined,
+      tone: "warning",
+      testID: "bmn-asset-filter-rusak-ringan",
     },
     {
-      key: 'rusak-berat',
-      label: 'Rusak Berat',
-      value: 'Rusak Berat',
-      accent: colors.dangerFg,
-      activeBg: colors.dangerBg,
-      activeBorder: colors.dangerBorder,
-      activeFg: colors.dangerFg,
+      key: "rusak-berat",
+      label: "Rusak Berat",
+      count: showConditionCounts ? conditionCounts!.rusakBerat.toLocaleString("id-ID") : undefined,
+      tone: "danger",
+      testID: "bmn-asset-filter-rusak-berat",
     },
   ];
 
-  const hasExtraFilter = Boolean(filters.jenis_bmn || filters.lokasi_ruang);
   const subtitleText =
-    typeof total === 'number'
-      ? `Total ${total.toLocaleString('id-ID')} Aset BMN`
-      : 'Katalog seluruh Barang Milik Negara.';
-
-  const floatingTitleCard = (
-    <View
-      testID="bmn-aset-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
-      <View style={styles.titleTextWrap}>
-        <Text style={[styles.titleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
-          Data Aset
-        </Text>
-        <Text style={[styles.subtitleText, { color: colors.textMuted }]} numberOfLines={1}>
-          {subtitleText}
-        </Text>
-      </View>
-      <View style={styles.titleActionsRow}>
-        <TouchableOpacity
-          testID="bmn-aset-filter-btn"
-          style={[
-            styles.titleIconBtn,
-            {
-              backgroundColor: hasExtraFilter ? colors.accentSoft : colors.surfaceMuted,
-              borderColor: hasExtraFilter ? colors.accentSoftBorder : colors.glassBorder,
-            },
-          ]}
-          onPress={() => setFilterVisible(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Filter BMN"
-          activeOpacity={0.8}
-        >
-          <Ionicons
-            name="options-outline"
-            size={18}
-            color={hasExtraFilter ? colors.accentFg : colors.textSecondary}
-          />
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="bmn-aset-refresh-btn"
-          style={[
-            styles.titleIconBtn,
-            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
-          ]}
-          onPress={refetch}
-          accessibilityRole="button"
-          accessibilityLabel="Muat ulang daftar aset"
-          activeOpacity={0.8}
-        >
-          <Ionicons name="refresh" size={18} color={colors.accentFg} />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
+    typeof total === "number"
+      ? `Total ${total.toLocaleString("id-ID")} Aset BMN`
+      : "Katalog seluruh Barang Milik Negara.";
 
   const renderContent = () => {
     if (isLoading && items.length === 0) {
       return (
-        <View style={{ flex: 1, paddingVertical: spacing.md }}>
+        <View style={{ flex: 1, paddingVertical: 12 }}>
           <LoadingSkeleton variant="card" count={3} />
         </View>
       );
@@ -240,11 +277,11 @@ export default function BmnListScreen() {
 
     if (error && items.length === 0) {
       return (
-        <View style={{ flex: 1, justifyContent: 'center' }}>
+        <View style={{ flex: 1, justifyContent: "center" }}>
           <ErrorState
             title="Gagal Memuat Data"
-            message={error.message || 'Terjadi kesalahan saat mengambil daftar aset. Silakan coba lagi.'}
-            onRetry={refetch}
+            message={error.message || "Terjadi kesalahan saat mengambil daftar aset. Silakan coba lagi."}
+            onRetry={handleRefreshAll}
           />
         </View>
       );
@@ -252,7 +289,7 @@ export default function BmnListScreen() {
 
     if (items.length === 0) {
       return (
-        <View style={{ flex: 1, justifyContent: 'center' }}>
+        <View style={{ flex: 1, justifyContent: "center" }}>
           <EmptyState
             title="Tidak Ada Aset"
             message="Aset BMN tidak ditemukan. Coba hapus filter atau cari dengan kata kunci lain."
@@ -274,7 +311,7 @@ export default function BmnListScreen() {
           marginHorizontal: numColumns > 1 ? -5 : 0,
         }}
         showsVerticalScrollIndicator={false}
-        onRefresh={refetch}
+        onRefresh={handleRefreshAll}
         refreshing={isRefreshing}
         onEndReached={undefined}
         ListFooterComponent={renderFooter}
@@ -283,21 +320,41 @@ export default function BmnListScreen() {
   };
 
   return (
-    <BmnShell floatingHeader={floatingTitleCard}>
+    <BmnShell title="Data Aset" subtitle={subtitleText}>
       <View
         style={[
           styles.container,
-          { maxWidth: r.size.maxContentWidth, width: '100%', alignSelf: 'center' },
+          { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center" },
         ]}
       >
+        {/* Single-row toolbar: Search + View toggle + Filter + Refresh */}
         <View style={styles.searchToolbarRow}>
-          <View style={styles.searchInputWrap}>
-            <SearchInput
+          <View
+            style={[
+              styles.searchBox,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            <Ionicons name="search-outline" size={17} color={colors.textSecondary} />
+            <TextInput
               value={search}
               onChangeText={setSearch}
               placeholder="Cari nama, kode, atau merk aset..."
-              onClear={() => setSearch('')}
+              placeholderTextColor={colors.textSecondary}
+              accessibilityLabel="Cari aset BMN"
+              style={[styles.searchInput, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}
             />
+            {search.length > 0 ? (
+              <TouchableOpacity
+                onPress={() => setSearch("")}
+                accessibilityRole="button"
+                accessibilityLabel="Bersihkan pencarian"
+                style={styles.searchClearBtn}
+              >
+                <Ionicons name="close-circle" size={17} color={colors.textSecondary} />
+              </TouchableOpacity>
+            ) : null}
           </View>
 
           <View
@@ -312,93 +369,92 @@ export default function BmnListScreen() {
               testID="bmn-view-grid"
               style={[
                 styles.viewToggleBtn,
-                viewMode === 'grid' && { backgroundColor: colors.accentSolid },
+                viewMode === "grid" && { backgroundColor: colors.accentSolid },
               ]}
-              onPress={() => setViewMode('grid')}
+              onPress={() => setViewMode("grid")}
               accessibilityRole="button"
               accessibilityLabel="Tampilan Grid"
-              accessibilityState={{ selected: viewMode === 'grid' }}
+              accessibilityState={{ selected: viewMode === "grid" }}
               activeOpacity={0.8}
             >
               <Ionicons
                 name="grid-outline"
-                size={18}
-                color={viewMode === 'grid' ? colors.accentOnSolid : colors.textMuted}
+                size={17}
+                color={viewMode === "grid" ? colors.accentOnSolid : colors.textSecondary}
               />
             </TouchableOpacity>
             <TouchableOpacity
               testID="bmn-view-list"
               style={[
                 styles.viewToggleBtn,
-                viewMode === 'list' && { backgroundColor: colors.accentSolid },
+                viewMode === "list" && { backgroundColor: colors.accentSolid },
               ]}
-              onPress={() => setViewMode('list')}
+              onPress={() => setViewMode("list")}
               accessibilityRole="button"
               accessibilityLabel="Tampilan List"
-              accessibilityState={{ selected: viewMode === 'list' }}
+              accessibilityState={{ selected: viewMode === "list" }}
               activeOpacity={0.8}
             >
               <Ionicons
                 name="list-outline"
-                size={18}
-                color={viewMode === 'list' ? colors.accentOnSolid : colors.textMuted}
+                size={17}
+                color={viewMode === "list" ? colors.accentOnSolid : colors.textSecondary}
               />
             </TouchableOpacity>
           </View>
+
+          <TouchableOpacity
+            testID="bmn-aset-filter-btn"
+            style={[
+              styles.toolIconBtn,
+              {
+                backgroundColor: hasExtraFilter ? colors.activeSurface : colors.cardBg,
+                borderColor: hasExtraFilter ? colors.accentSolid : colors.glassBorder,
+              },
+              shadowXs,
+            ]}
+            onPress={() => setFilterVisible(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Filter BMN"
+            activeOpacity={0.8}
+          >
+            <Ionicons
+              name="options-outline"
+              size={18}
+              color={hasExtraFilter ? colors.accentFg : colors.textSecondary}
+            />
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            testID="bmn-aset-refresh-btn"
+            style={[
+              styles.toolIconBtn,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+            onPress={handleRefreshAll}
+            accessibilityRole="button"
+            accessibilityLabel="Muat ulang daftar aset"
+            activeOpacity={0.8}
+          >
+            <Ionicons name="refresh" size={18} color={colors.accentFg} />
+          </TouchableOpacity>
         </View>
 
-        <ScrollView
+        <PortalSegmentedControl
           testID="bmn-asset-filter-strip"
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterStripScroll}
-          contentContainerStyle={styles.filterRow}
-        >
-          {kondisiTabs.map((tab) => {
-            const active = filters.kondisi === tab.value;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                testID={`bmn-asset-filter-${tab.key}`}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? tab.activeBg : colors.cardBg,
-                    borderColor: active ? tab.activeBorder : colors.glassBorder,
-                  },
-                ]}
-                onPress={() => handleSelectKondisiTab(tab.value)}
-                activeOpacity={0.8}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    { color: active ? tab.activeFg : colors.textMuted },
-                    active && styles.filterChipTextActive,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tab.label}
-                </Text>
-                <Text
-                  style={[
-                    styles.filterChipDot,
-                    { color: active ? tab.activeFg : tab.accent },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {active ? '●' : '○'}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+          items={segmentItems}
+          value={activeSegmentKey}
+          onChange={(key) => handleSelectKondisiTab(segmentValueByKey[key as KondisiFilterKey])}
+          colors={colors}
+          variant="primary"
+          fontFamily={BMN_FONT_FAMILY}
+          style={styles.segmentStrip}
+        />
 
         <BmnTransitionView
           testID="bmn-asset-list-transition"
-          transitionKey={`${viewMode}:${filters.kondisi || 'all'}:${page || 1}`}
+          transitionKey={`${viewMode}:${filters.kondisi || "all"}:${page || 1}`}
           variant="tab"
           style={styles.listMotionWrap}
         >
@@ -407,7 +463,7 @@ export default function BmnListScreen() {
       </View>
 
       <AssetFilterSheet
-        key={filterVisible ? 'visible' : 'hidden'}
+        key={filterVisible ? "visible" : "hidden"}
         visible={filterVisible}
         onClose={() => setFilterVisible(false)}
         filters={filters}
@@ -418,74 +474,71 @@ export default function BmnListScreen() {
 }
 
 const styles = StyleSheet.create({
-  titleCard: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'space-between',
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 12,
-  },
-  titleTextWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
-  titleText: {
-    fontWeight: '700',
-    letterSpacing: -0.3,
-  },
-  subtitleText: {
-    fontSize: 12.5,
-    fontWeight: '500',
-    marginTop: 2,
-  },
-  titleActionsRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
-  },
-  titleIconBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: 'center',
-    justifyContent: 'center',
-  },
   container: {
     flex: 1,
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 14,
   },
   searchToolbarRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 8,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
     marginBottom: 10,
   },
-  searchInputWrap: {
+  searchBox: {
     flex: 1,
+    minWidth: 0,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 10,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+  },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    paddingVertical: 8,
+  },
+  searchClearBtn: {
+    width: 32,
+    height: 32,
+    alignItems: "center",
+    justifyContent: "center",
   },
   viewToggleBox: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    height: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     padding: 3,
     gap: 2,
+    flexShrink: 0,
   },
   viewToggleBtn: {
-    width: 38,
-    height: '100%',
+    width: 34,
+    height: "100%",
     borderRadius: 9,
-    alignItems: 'center',
-    justifyContent: 'center',
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  toolIconBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  segmentStrip: {
+    marginBottom: 10,
   },
   gridRow: {
-    alignItems: 'stretch',
+    alignItems: "stretch",
   },
   gridCell: {
     paddingHorizontal: 5,
@@ -493,34 +546,6 @@ const styles = StyleSheet.create({
   },
   singleGridCell: {
     marginBottom: 10,
-  },
-  filterStripScroll: {
-    flexGrow: 0,
-    marginBottom: 10,
-  },
-  filterRow: {
-    gap: 8,
-    paddingRight: 16,
-  },
-  filterChip: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: '600',
-  },
-  filterChipTextActive: {
-    fontWeight: '700',
-  },
-  filterChipDot: {
-    fontSize: 11,
-    fontWeight: '800',
   },
   listMotionWrap: {
     flex: 1,
@@ -530,13 +555,27 @@ const styles = StyleSheet.create({
     minHeight: 58,
     borderTopWidth: 1,
     marginTop: 8,
-    flexDirection: 'row',
-    justifyContent: 'center',
-    alignItems: 'center',
+    flexDirection: "row",
+    justifyContent: "center",
+    alignItems: "center",
     gap: 12,
+  },
+  pageBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  pageBtnArrow: {
+    fontSize: 18,
+    fontWeight: "600",
+    lineHeight: 20,
   },
   paginationText: {
     fontSize: 12,
-    fontWeight: '700',
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
   },
 });

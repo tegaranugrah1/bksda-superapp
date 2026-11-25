@@ -19,7 +19,7 @@ import * as DocumentPicker from 'expo-document-picker';
 import { GlassCard } from '../../../components/ui/GlassCard';
 import { EmeraldButton } from '../../../components/ui/EmeraldButton';
 import { useAssetDetail } from '../useAssetDetail';
-import { BmnShell, BmnTransitionView, useBmnTheme } from '../BmnShell';
+import { BMN_FONT_FAMILY, BmnShell, BmnTransitionView, useBmnTheme } from '../BmnShell';
 import { apiClient } from '../../../lib/api/client';
 import { normalizeError } from '../../../lib/api/errors';
 import { ConfirmModal } from '../../../components/ui/ConfirmModal';
@@ -485,12 +485,14 @@ export default function BmnDetailScreen() {
       headerRightExtra={
         <TouchableOpacity
           onPress={handleRefresh}
-          style={styles.refreshIconBtn}
+          style={styles.headerActionHit}
           accessibilityRole="button"
           accessibilityLabel="Muat ulang detail aset"
           activeOpacity={0.75}
         >
-          <Ionicons name="refresh-outline" size={18} color="#ffffff" />
+          <View style={[styles.refreshIconBtn, { backgroundColor: colors.headerControlBg, borderColor: colors.glassBorder }]}>
+            <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
+          </View>
         </TouchableOpacity>
       }
     >
@@ -514,28 +516,28 @@ export default function BmnDetailScreen() {
           ) : (
             <View style={[styles.featuredPhotoEmpty, { backgroundColor: colors.surfaceMuted }]}>
               <Ionicons name="images-outline" size={34} color={colors.textMuted} />
-              <Text style={[styles.featuredPhotoEmptyText, { color: colors.textMuted }]}>Belum ada foto aset</Text>
+              <Text style={[styles.featuredPhotoEmptyText, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Belum ada foto aset</Text>
             </View>
           )}
           {featuredPhoto?.url && (
             <View style={styles.featuredPhotoLabel}>
               <Ionicons name={featuredPhoto.key === 'geotag' ? 'location' : 'camera'} size={13} color="#ffffff" />
-              <Text style={styles.featuredPhotoLabelText}>{featuredPhoto.label}</Text>
+              <Text style={[styles.featuredPhotoLabelText, { fontFamily: BMN_FONT_FAMILY }]}>{featuredPhoto.label}</Text>
             </View>
           )}
         </TouchableOpacity>
 
         {/* Glass Hero Card */}
-        <GlassCard style={[styles.heroCard, { backgroundColor: colors.cardBg }]} highlighted>
+        <GlassCard style={[styles.heroCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]} highlighted>
           <View style={styles.heroTopRow}>
             <View style={[styles.heroIconBg, { backgroundColor: colors.accentSoft, borderWidth: 1, borderColor: colors.accentSoftBorder }]}>
               <Ionicons name={isVehicle ? 'car-sport' : 'cube'} size={28} color={colors.accentFg} />
             </View>
             <View style={{ flex: 1, marginLeft: 12 }}>
-              <Text style={[styles.heroTitle, { color: colors.textDark }]}>
+              <Text style={[styles.heroTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>
                 {asset.nama_barang || asset.nama || 'Aset BMN'}
               </Text>
-              <Text style={[styles.heroMerk, { color: colors.textMuted }]}>
+              <Text style={[styles.heroMerk, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>
                 Merk/Tipe: {asset.merk_tipe || asset.merk || asset.tipe || '-'}
               </Text>
             </View>
@@ -544,20 +546,20 @@ export default function BmnDetailScreen() {
           {/* Badges Flow (Lega / Roomy) */}
           <View style={styles.heroBadgeRow}>
             <View style={[styles.pillBadge, { backgroundColor: colors.surfaceMuted }]}>
-              <Text style={[styles.pillBadgeText, { color: colors.textSecondary }]}>
+              <Text style={[styles.pillBadgeText, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>
                 📅 {asset.tahun_perolehan || (asset.tanggal_perolehan ? new Date(asset.tanggal_perolehan).getFullYear() : '2023')}
               </Text>
             </View>
 
             <View style={[styles.pillBadge, { backgroundColor: kondisiBg }]}>
-              <Text style={[styles.pillBadgeText, { color: kondisiColor }]}>
+              <Text style={[styles.pillBadgeText, { color: kondisiColor, fontFamily: BMN_FONT_FAMILY }]}>
                 {asset.kondisi || 'Baik'}
               </Text>
             </View>
 
             {showPlatBadge && (
               <View style={[styles.pillBadge, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder, borderWidth: 1 }]}>
-                <Text style={[styles.pillBadgeText, { color: colors.accentFg, fontWeight: '800' }]}>
+                <Text style={[styles.pillBadgeText, { color: colors.accentFg, fontWeight: '800', fontFamily: BMN_FONT_FAMILY }]}>
                   🚘 {asset.no_polisi}
                 </Text>
               </View>
@@ -566,24 +568,24 @@ export default function BmnDetailScreen() {
             {isVerified ? (
               <View style={[styles.pillBadge, { backgroundColor: colors.accentSoft }]}>
                 <Ionicons name="shield-checkmark" size={12} color={colors.accentFg} style={{ marginRight: 4 }} />
-                <Text style={[styles.pillBadgeText, { color: colors.accentFg }]}>Terverifikasi BMN</Text>
+                <Text style={[styles.pillBadgeText, { color: colors.accentFg, fontFamily: BMN_FONT_FAMILY }]}>Terverifikasi BMN</Text>
               </View>
             ) : (
               <View style={[styles.pillBadge, { backgroundColor: colors.surfaceMuted }]}>
                 <Ionicons name="shield-outline" size={12} color={colors.textMuted} style={{ marginRight: 4 }} />
-                <Text style={[styles.pillBadgeText, { color: colors.textMuted }]}>Belum Verifikasi</Text>
+                <Text style={[styles.pillBadgeText, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Belum Verifikasi</Text>
               </View>
             )}
 
             {asset.active_loan ? (
               <View style={[styles.pillBadge, { backgroundColor: colors.infoBg }]}>
-                <Text style={[styles.pillBadgeText, { color: colors.infoFg }]}>
+                <Text style={[styles.pillBadgeText, { color: colors.infoFg, fontFamily: BMN_FONT_FAMILY }]}>
                   Dipinjam ({asset.active_loan.borrower_name || 'Pegawai'})
                 </Text>
               </View>
             ) : (
               <View style={[styles.pillBadge, { backgroundColor: colors.successBg }]}>
-                <Text style={[styles.pillBadgeText, { color: colors.successFg }]}>Tersedia</Text>
+                <Text style={[styles.pillBadgeText, { color: colors.successFg, fontFamily: BMN_FONT_FAMILY }]}>Tersedia</Text>
               </View>
             )}
           </View>
@@ -592,14 +594,14 @@ export default function BmnDetailScreen() {
           <View style={[styles.nilaiConsolidatedCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder, marginBottom: 12 }]}>
             <View style={styles.nilaiRowItem}>
               <Ionicons name="person-circle-outline" size={20} color={colors.accentFg} style={{ marginRight: 6 }} />
-              <Text style={[styles.quickStatValueLarge, { color: colors.textDark, fontSize: 13, flex: 1, textAlign: 'right' }]} numberOfLines={1}>
+              <Text style={[styles.quickStatValueLarge, { color: colors.textDark, fontSize: 13, flex: 1, textAlign: 'right', fontFamily: BMN_FONT_FAMILY }]} numberOfLines={1}>
                 {asset.nama_pengguna || asset.pengguna || asset.penanggung_jawab?.nama_lengkap || (asset.penanggung_jawab as any)?.nama || '-'}
               </Text>
             </View>
-            <View style={[styles.nilaiRowDivider, { backgroundColor: colors.glassBorder }]} />
+            <View style={[styles.nilaiRowDivider, { backgroundColor: colors.divider }]} />
             <View style={styles.nilaiRowItem}>
               <Ionicons name="location-outline" size={20} color={colors.infoFg} style={{ marginRight: 6 }} />
-              <Text style={[styles.quickStatValueLarge, { color: colors.textDark, fontSize: 13, flex: 1, textAlign: 'right' }]} numberOfLines={1}>
+              <Text style={[styles.quickStatValueLarge, { color: colors.textDark, fontSize: 13, flex: 1, textAlign: 'right', fontFamily: BMN_FONT_FAMILY }]} numberOfLines={1}>
                 {asset.lokasi_ruang || '-'}
               </Text>
             </View>
@@ -608,22 +610,22 @@ export default function BmnDetailScreen() {
           {/* Consolidated Nilai Card (1 Kolom 3 Baris: Perolehan, Penyusutan, Buku) */}
           <View style={[styles.nilaiConsolidatedCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
             <View style={styles.nilaiRowItem}>
-              <Text style={[styles.quickStatLabel, { color: colors.textMuted }]}>Nilai Perolehan</Text>
-              <Text style={[styles.quickStatValueLarge, { color: colors.accentFg }]}>
+              <Text style={[styles.quickStatLabel, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Nilai Perolehan</Text>
+              <Text style={[styles.quickStatValueLarge, { color: colors.accentFg, fontFamily: BMN_FONT_FAMILY }]}>
                 {formatCurrency(asset.nilai_perolehan || asset.nilai_perolehan_pertama)}
               </Text>
             </View>
-            <View style={[styles.nilaiRowDivider, { backgroundColor: colors.glassBorder }]} />
+            <View style={[styles.nilaiRowDivider, { backgroundColor: colors.divider }]} />
             <View style={styles.nilaiRowItem}>
-              <Text style={[styles.quickStatLabel, { color: colors.textMuted }]}>Nilai Penyusutan</Text>
-              <Text style={[styles.quickStatValueLarge, { color: colors.warningFg }]}>
+              <Text style={[styles.quickStatLabel, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Nilai Penyusutan</Text>
+              <Text style={[styles.quickStatValueLarge, { color: colors.warningFg, fontFamily: BMN_FONT_FAMILY }]}>
                 {formatCurrency(asset.nilai_penyusutan)}
               </Text>
             </View>
-            <View style={[styles.nilaiRowDivider, { backgroundColor: colors.glassBorder }]} />
+            <View style={[styles.nilaiRowDivider, { backgroundColor: colors.divider }]} />
             <View style={styles.nilaiRowItem}>
-              <Text style={[styles.quickStatLabel, { color: colors.textMuted }]}>Nilai Buku</Text>
-              <Text style={[styles.quickStatValueLarge, { color: colors.textDark }]}>
+              <Text style={[styles.quickStatLabel, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Nilai Buku</Text>
+              <Text style={[styles.quickStatValueLarge, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>
                 {formatCurrency(asset.nilai_buku)}
               </Text>
             </View>
@@ -634,14 +636,14 @@ export default function BmnDetailScreen() {
         {!isVerified && (
           <View style={[styles.verifyBanner, { backgroundColor: colors.warningBg, borderColor: colors.warningBorder }]}>
             <View style={{ flex: 1 }}>
-              <Text style={[styles.verifyBannerTitle, { color: colors.warningFg }]}>Aset Belum Diverifikasi</Text>
-              <Text style={[styles.verifyBannerSub, { color: colors.warningFg }]}>Verifikasi BMN mencatat tanggal & penanggung jawab verifikasi.</Text>
+              <Text style={[styles.verifyBannerTitle, { color: colors.warningFg, fontFamily: BMN_FONT_FAMILY }]}>Aset Belum Diverifikasi</Text>
+              <Text style={[styles.verifyBannerSub, { color: colors.warningFg, fontFamily: BMN_FONT_FAMILY }]}>Verifikasi BMN mencatat tanggal & penanggung jawab verifikasi.</Text>
             </View>
-            <TouchableOpacity style={styles.verifyBtn} onPress={handleVerify} disabled={isVerifying}>
+            <TouchableOpacity style={[styles.verifyBtn, { backgroundColor: colors.warningFg }]} onPress={handleVerify} disabled={isVerifying}>
               {isVerifying ? (
-                <ActivityIndicator size="small" color="#ffffff" />
+                <ActivityIndicator size="small" color={colors.bgDark} />
               ) : (
-                <Text style={styles.verifyBtnText}>Verifikasi Now</Text>
+                <Text style={[styles.verifyBtnText, { color: colors.bgDark, fontFamily: BMN_FONT_FAMILY }]}>Verifikasi Now</Text>
               )}
             </TouchableOpacity>
           </View>
@@ -680,7 +682,7 @@ export default function BmnDetailScreen() {
                 <Text
                   style={[
                     styles.tabPillText,
-                    { color: isActive ? colors.accentOnSolid : colors.textMuted },
+                    { color: isActive ? colors.accentOnSolid : colors.textMuted, fontFamily: BMN_FONT_FAMILY },
                     isActive && { fontWeight: '700' },
                   ]}
                 >
@@ -695,8 +697,8 @@ export default function BmnDetailScreen() {
           {/* Tab 1: Identitas */}
           {activeTab === 'identitas' && (
             <View style={{ gap: 14 }}>
-              <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg }]}>
-                <Text style={[styles.sectionTitle, { color: colors.textDark }]}>Identitas Barang</Text>
+              <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+                <Text style={[styles.sectionTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>Identitas Barang</Text>
 
                 <DetailFieldRow label="Kode Barang" value={asset.kode_barang} colors={colors} highlight />
                 <DetailFieldRow label="NUP / NUP Lama" value={`${asset.nup} / ${asset.nup_lama || '-'}`} colors={colors} />
@@ -709,8 +711,8 @@ export default function BmnDetailScreen() {
               </GlassCard>
 
               {isVehicle && (
-                <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg }]}>
-                  <Text style={[styles.sectionTitle, { color: colors.textDark }]}>Dokumen Kendaraan</Text>
+                <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+                  <Text style={[styles.sectionTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>Dokumen Kendaraan</Text>
 
                   <DetailFieldRow label="No Polisi (Plat)" value={asset.no_polisi} colors={colors} highlight />
                   <DetailFieldRow label="No BPKB" value={asset.no_bpkp} colors={colors} />
@@ -726,8 +728,8 @@ export default function BmnDetailScreen() {
 
           {/* Tab 2: Finansial */}
           {activeTab === 'finansial' && (
-            <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg }]}>
-              <Text style={[styles.sectionTitle, { color: colors.textDark }]}>Nilai & Finansial BMN</Text>
+            <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+              <Text style={[styles.sectionTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>Nilai & Finansial BMN</Text>
 
               <DetailFieldRow label="Nilai Perolehan Pertama" value={formatCurrency(asset.nilai_perolehan_pertama)} colors={colors} />
               <DetailFieldRow label="Nilai Mutasi" value={formatCurrency(asset.nilai_mutasi)} colors={colors} />
@@ -744,17 +746,17 @@ export default function BmnDetailScreen() {
             <View style={{ gap: 14 }}>
               {/* Section Dokumen STNK & BPKB Kendaraan (Khusus Kendaraan) */}
               {isVehicle && (
-                <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg }]}>
-                  <Text style={[styles.sectionTitle, { color: colors.textDark }]}>Dokumen STNK & BPKB Kendaraan (PDF / Scan)</Text>
+                <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+                  <Text style={[styles.sectionTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>Dokumen STNK & BPKB Kendaraan (PDF / Scan)</Text>
 
                   <View style={styles.docBoxRow}>
                     {/* STNK Card */}
                     <View style={[styles.docCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
                         <Ionicons name="document-text-outline" size={20} color={colors.accentFg} style={{ marginRight: 6 }} />
-                        <Text style={[styles.docCardTitle, { color: colors.textDark }]}>Dokumen STNK</Text>
+                        <Text style={[styles.docCardTitle, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Dokumen STNK</Text>
                       </View>
-                      <Text style={[styles.docStatusText, { color: colors.textMuted }]} numberOfLines={1}>
+                      <Text style={[styles.docStatusText, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]} numberOfLines={1}>
                         {asset.stnk_document?.original_name
                           ? `📄 ${asset.stnk_document.original_name}`
                           : asset.no_stnk
@@ -769,7 +771,7 @@ export default function BmnDetailScreen() {
                             onPress={handleViewStnk}
                           >
                             <Ionicons name="eye-outline" size={12} color={colors.accentFg} style={{ marginRight: 4 }} />
-                            <Text style={[styles.docUploadBtnText, { color: colors.accentFg }]}>Lihat STNK</Text>
+                            <Text style={[styles.docUploadBtnText, { color: colors.accentFg, fontFamily: BMN_FONT_FAMILY }]}>Lihat STNK</Text>
                           </TouchableOpacity>
                         )}
                         <TouchableOpacity
@@ -782,7 +784,7 @@ export default function BmnDetailScreen() {
                           ) : (
                             <>
                               <Ionicons name="document-attach-outline" size={12} color={colors.accentOnSolid} style={{ marginRight: 4 }} />
-                              <Text style={[styles.docUploadBtnText, { color: colors.accentOnSolid }]}>
+                              <Text style={[styles.docUploadBtnText, { color: colors.accentOnSolid, fontFamily: BMN_FONT_FAMILY }]}>
                                 {asset.stnk_document?.url || asset.foto_stnk_1_url ? 'Ganti STNK (PDF)' : 'Upload STNK (PDF)'}
                               </Text>
                             </>
@@ -795,9 +797,9 @@ export default function BmnDetailScreen() {
                     <View style={[styles.docCard, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
                       <View style={{ flexDirection: 'row', alignItems: 'center', marginBottom: 6 }}>
                         <Ionicons name="document-text-outline" size={20} color={colors.accentFg} style={{ marginRight: 6 }} />
-                        <Text style={[styles.docCardTitle, { color: colors.textDark }]}>Dokumen BPKB</Text>
+                        <Text style={[styles.docCardTitle, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Dokumen BPKB</Text>
                       </View>
-                      <Text style={[styles.docStatusText, { color: colors.textMuted }]} numberOfLines={1}>
+                      <Text style={[styles.docStatusText, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]} numberOfLines={1}>
                         {asset.bpkb_document?.original_name
                           ? `📄 ${asset.bpkb_document.original_name}`
                           : asset.no_bpkp
@@ -812,7 +814,7 @@ export default function BmnDetailScreen() {
                             onPress={handleViewBpkb}
                           >
                             <Ionicons name="eye-outline" size={12} color={colors.accentFg} style={{ marginRight: 4 }} />
-                            <Text style={[styles.docUploadBtnText, { color: colors.accentFg }]}>Lihat BPKB</Text>
+                            <Text style={[styles.docUploadBtnText, { color: colors.accentFg, fontFamily: BMN_FONT_FAMILY }]}>Lihat BPKB</Text>
                           </TouchableOpacity>
                         )}
                         <TouchableOpacity
@@ -825,7 +827,7 @@ export default function BmnDetailScreen() {
                           ) : (
                             <>
                               <Ionicons name="document-attach-outline" size={12} color={colors.accentOnSolid} style={{ marginRight: 4 }} />
-                              <Text style={[styles.docUploadBtnText, { color: colors.accentOnSolid }]}>
+                              <Text style={[styles.docUploadBtnText, { color: colors.accentOnSolid, fontFamily: BMN_FONT_FAMILY }]}>
                                 {asset.bpkb_document?.url ? 'Ganti BPKB (PDF)' : 'Upload BPKB (PDF)'}
                               </Text>
                             </>
@@ -838,9 +840,9 @@ export default function BmnDetailScreen() {
               )}
 
               {/* Section Foto Fisik BMN */}
-              <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg }]}>
+              <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
                 <View style={{ marginBottom: 14 }}>
-                  <Text style={[styles.sectionTitle, { color: colors.textDark, marginBottom: 0 }]}>Foto Fisik BMN</Text>
+                  <Text style={[styles.sectionTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY, marginBottom: 0 }]}>Foto Fisik BMN</Text>
                 </View>
 
                 <View style={styles.photoGrid}>
@@ -856,11 +858,11 @@ export default function BmnDetailScreen() {
                         ) : (
                           <View style={[styles.photoPlaceholder, { backgroundColor: colors.cardBg, borderColor: colors.borderControl }]}>
                             <Ionicons name="camera-outline" size={28} color={colors.textMuted} />
-                            <Text style={[styles.photoPlaceholderText, { color: colors.textMuted }]}>Belum ada</Text>
+                            <Text style={[styles.photoPlaceholderText, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Belum ada</Text>
                           </View>
                         )}
                         
-                        <Text style={[styles.photoSlotLabel, { color: colors.textSecondary }]}>{slot.label}</Text>
+                        <Text style={[styles.photoSlotLabel, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>{slot.label}</Text>
 
                         {/* Location Note Pill matching Screenshot 2 (Rendered ONLY on Tampak Depan slot) */}
                         {slot.key === 'depan' && (
@@ -876,7 +878,7 @@ export default function BmnDetailScreen() {
                             <Text
                               style={[
                                 styles.locationPillText,
-                                { color: asset.foto_geotag_location_note ? colors.successFg : colors.textMuted },
+                                { color: asset.foto_geotag_location_note ? colors.successFg : colors.textMuted, fontFamily: BMN_FONT_FAMILY },
                               ]}
                               numberOfLines={1}
                             >
@@ -897,7 +899,7 @@ export default function BmnDetailScreen() {
                             })}
                           >
                             <Ionicons name={isGeotag ? "link-outline" : "camera-outline"} size={12} color={colors.accentFg} />
-                            <Text style={[styles.photoActionBtnText, { color: colors.accentFg }]}>{hasUrl ? (isGeotag ? 'Ganti Link' : 'Ganti') : 'Ambil'}</Text>
+                            <Text style={[styles.photoActionBtnText, { color: colors.accentFg, fontFamily: BMN_FONT_FAMILY }]}>{hasUrl ? (isGeotag ? 'Ganti Link' : 'Ganti') : 'Ambil'}</Text>
                           </TouchableOpacity>
                           {hasUrl && (
                             <TouchableOpacity
@@ -906,7 +908,7 @@ export default function BmnDetailScreen() {
                               disabled={isDeletingPhoto === slot.key}
                             >
                               <Ionicons name="trash-outline" size={12} color={colors.dangerFg} />
-                              <Text style={[styles.photoActionBtnText, { color: colors.dangerFg }]}>Hapus</Text>
+                              <Text style={[styles.photoActionBtnText, { color: colors.dangerFg, fontFamily: BMN_FONT_FAMILY }]}>Hapus</Text>
                             </TouchableOpacity>
                           )}
                         </View>
@@ -920,8 +922,8 @@ export default function BmnDetailScreen() {
 
           {/* Tab 4: Lokasi & Penanggung Jawab */}
           {activeTab === 'lokasi' && (
-            <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg }]}>
-              <Text style={[styles.sectionTitle, { color: colors.textDark }]}>Lokasi & Penanggung Jawab</Text>
+            <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+              <Text style={[styles.sectionTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>Lokasi & Penanggung Jawab</Text>
 
               <DetailFieldRow label="Penanggung Jawab / Pengguna" value={asset.nama_pengguna || asset.pengguna} colors={colors} highlight />
               <DetailFieldRow label="Lokasi Ruang / Resor" value={asset.lokasi_ruang} colors={colors} highlight />
@@ -931,22 +933,22 @@ export default function BmnDetailScreen() {
 
           {/* Tab 5: Riwayat */}
           {activeTab === 'riwayat' && (
-            <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg }]}>
-              <Text style={[styles.sectionTitle, { color: colors.textDark }]}>Riwayat Peminjaman & Pemeliharaan</Text>
+            <GlassCard style={[styles.sectionCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+              <Text style={[styles.sectionTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>Riwayat Peminjaman & Pemeliharaan</Text>
 
               {asset.active_loan ? (
                 <View style={[styles.loanActiveBox, { backgroundColor: colors.infoBg, borderColor: colors.infoBorder }]}>
                   <Ionicons name="swap-horizontal" size={20} color={colors.infoFg} style={{ marginRight: 8 }} />
                   <View style={{ flex: 1 }}>
-                    <Text style={[styles.loanActiveTitle, { color: colors.infoFg }]}>Sedang Dipinjam</Text>
-                    <Text style={[styles.loanActiveSub, { color: colors.textDark }]}>Peminjam: {asset.active_loan.borrower_name}</Text>
-                    <Text style={[styles.loanActiveMeta, { color: colors.textMuted }]}>Keperluan: {asset.active_loan.purpose || '-'}</Text>
+                    <Text style={[styles.loanActiveTitle, { color: colors.infoFg, fontFamily: BMN_FONT_FAMILY }]}>Sedang Dipinjam</Text>
+                    <Text style={[styles.loanActiveSub, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Peminjam: {asset.active_loan.borrower_name}</Text>
+                    <Text style={[styles.loanActiveMeta, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>Keperluan: {asset.active_loan.purpose || '-'}</Text>
                   </View>
                 </View>
               ) : (
                 <View style={{ paddingVertical: 14, alignItems: 'center' }}>
                   <Ionicons name="checkmark-circle-outline" size={32} color={colors.successFg} />
-                  <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 4 }}>
+                  <Text style={{ color: colors.textMuted, fontSize: 12, marginTop: 4, fontFamily: BMN_FONT_FAMILY }}>
                     Tidak ada peminjaman aktif saat ini (Status: Tersedia)
                   </Text>
                 </View>
@@ -965,7 +967,7 @@ export default function BmnDetailScreen() {
             accessibilityLabel="Verifikasi Aset BMN"
           >
             <Ionicons name="checkmark-circle-outline" size={16} color={colors.accentFg} style={{ marginRight: 4 }} />
-            <Text style={[styles.actionBtnSecondaryText, { color: colors.accentFg }]}>Verifikasi</Text>
+            <Text style={[styles.actionBtnSecondaryText, { color: colors.accentFg, fontFamily: BMN_FONT_FAMILY }]}>Verifikasi</Text>
           </TouchableOpacity>
         )}
 
@@ -976,7 +978,7 @@ export default function BmnDetailScreen() {
             accessibilityLabel="Ubah Data Aset BMN"
           >
             <Ionicons name="create-outline" size={16} color={colors.textDark} style={{ marginRight: 4 }} />
-            <Text style={[styles.actionBtnSecondaryText, { color: colors.textDark }]}>Edit</Text>
+            <Text style={[styles.actionBtnSecondaryText, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Edit</Text>
           </TouchableOpacity>
         )}
 
@@ -985,14 +987,16 @@ export default function BmnDetailScreen() {
             title="KEMBALIKAN ASET"
             onPress={handleReturn}
             loading={isReturning}
-            style={{ flex: 1 }}
+            style={{ flex: 1, backgroundColor: colors.accentSolid, borderRadius: 16 }}
+            textStyle={{ color: colors.accentOnSolid, fontFamily: BMN_FONT_FAMILY }}
             accessibilityLabel="Kembalikan Aset BMN"
           />
         ) : (
           <EmeraldButton
             title="+ PINJAM BMN"
             onPress={handleLoan}
-            style={{ flex: 1 }}
+            style={{ flex: 1, backgroundColor: colors.accentSolid, borderRadius: 16 }}
+            textStyle={{ color: colors.accentOnSolid, fontFamily: BMN_FONT_FAMILY }}
             accessibilityLabel="Ajukan Peminjaman Aset BMN"
           />
         )}
@@ -1071,6 +1075,7 @@ export default function BmnDetailScreen() {
         cancelText="Batal"
         iconName="trash-outline"
         variant="danger"
+        customColors={colors}
         onConfirm={() => {
           const typeToDelete = deleteConfirmState.type;
           setDeleteConfirmState({ visible: false, type: '', label: '' });
@@ -1089,6 +1094,7 @@ export default function BmnDetailScreen() {
         variant={notificationState.variant}
         iconName={notificationState.iconName}
         buttonText="OK"
+        customColors={colors}
         onClose={() => {
           setNotificationState((prev) => ({ ...prev, visible: false }));
         }}
@@ -1096,13 +1102,13 @@ export default function BmnDetailScreen() {
 
       {/* Modern Source Picker Modal (Camera vs Gallery vs Link) */}
       <Modal visible={sourcePickerState.visible} transparent animationType="fade" onRequestClose={() => setSourcePickerState({ visible: false, type: '', label: '' })}>
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: colors.overlayBg }]}>
           <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setSourcePickerState({ visible: false, type: '', label: '' })} />
-          <View style={[styles.sourcePickerCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+          <View style={[styles.sourcePickerCard, { backgroundColor: colors.modalSurface, borderColor: colors.glassBorder }]}>
             <View style={styles.sourcePickerHeader}>
               <Ionicons name={sourcePickerState.isGeotag ? "location-outline" : "camera-outline"} size={26} color={colors.accentFg} />
-              <Text style={[styles.sourcePickerTitle, { color: colors.textDark }]}>{sourcePickerState.label}</Text>
-              <Text style={[styles.sourcePickerSub, { color: colors.textMuted }]}>Pilih metode pengunggahan foto aset BMN</Text>
+              <Text style={[styles.sourcePickerTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>{sourcePickerState.label}</Text>
+              <Text style={[styles.sourcePickerSub, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Pilih metode pengunggahan foto aset BMN</Text>
             </View>
 
             <TouchableOpacity
@@ -1117,8 +1123,8 @@ export default function BmnDetailScreen() {
                 <Ionicons name="camera" size={22} color={colors.accentFg} />
               </View>
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.sourceOptionTitle, { color: colors.textDark }]}>Kamera (Ambil Langsung)</Text>
-                <Text style={[styles.sourceOptionSub, { color: colors.textMuted }]}>Ambil foto fisik baru menggunakan kamera HP</Text>
+                <Text style={[styles.sourceOptionTitle, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Kamera (Ambil Langsung)</Text>
+                <Text style={[styles.sourceOptionSub, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Ambil foto fisik baru menggunakan kamera HP</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
             </TouchableOpacity>
@@ -1150,8 +1156,8 @@ export default function BmnDetailScreen() {
                 <Ionicons name="images" size={22} color={colors.infoFg} />
               </View>
               <View style={{ flex: 1, marginLeft: 12 }}>
-                <Text style={[styles.sourceOptionTitle, { color: colors.textDark }]}>Pilih dari Galeri</Text>
-                <Text style={[styles.sourceOptionSub, { color: colors.textMuted }]}>Pilih file gambar foto dari galeri HP</Text>
+                <Text style={[styles.sourceOptionTitle, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Pilih dari Galeri</Text>
+                <Text style={[styles.sourceOptionSub, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Pilih file gambar foto dari galeri HP</Text>
               </View>
               <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
             </TouchableOpacity>
@@ -1169,18 +1175,18 @@ export default function BmnDetailScreen() {
                   <Ionicons name="link" size={22} color={colors.warningFg} />
                 </View>
                 <View style={{ flex: 1, marginLeft: 12 }}>
-                  <Text style={[styles.sourceOptionTitle, { color: colors.textDark }]}>Input / Edit Link Geotag</Text>
-                  <Text style={[styles.sourceOptionSub, { color: colors.textMuted }]}>Gunakan tautan Google Drive / Web seperti di localhost</Text>
+                  <Text style={[styles.sourceOptionTitle, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Input / Edit Link Geotag</Text>
+                  <Text style={[styles.sourceOptionSub, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>Gunakan tautan Google Drive / Web seperti di localhost</Text>
                 </View>
                 <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
               </TouchableOpacity>
             )}
 
             <TouchableOpacity
-              style={[styles.sourcePickerCancelBtn, { backgroundColor: colors.surfaceMuted }]}
+              style={[styles.sourcePickerCancelBtn, { backgroundColor: colors.activeSurface }]}
               onPress={() => setSourcePickerState({ visible: false, type: '', label: '' })}
             >
-              <Text style={[styles.sourcePickerCancelText, { color: colors.textSecondary }]}>Batal</Text>
+              <Text style={[styles.sourcePickerCancelText, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Batal</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -1188,13 +1194,13 @@ export default function BmnDetailScreen() {
 
       {/* Geotag Drive Link Modal */}
       <Modal visible={geotagLinkModalState.visible} transparent animationType="fade" onRequestClose={() => setGeotagLinkModalState({ visible: false, url: '' })}>
-        <View style={styles.modalOverlay}>
+        <View style={[styles.modalOverlay, { backgroundColor: colors.overlayBg }]}>
           <TouchableOpacity style={styles.modalBackdrop} activeOpacity={1} onPress={() => setGeotagLinkModalState({ visible: false, url: '' })} />
-          <View style={[styles.sourcePickerCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
-            <Text style={[styles.sourcePickerTitle, { color: colors.textDark, textAlign: 'left', marginBottom: 4 }]}>
+          <View style={[styles.sourcePickerCard, { backgroundColor: colors.modalSurface, borderColor: colors.glassBorder }]}>
+            <Text style={[styles.sourcePickerTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY, textAlign: 'left', marginBottom: 4 }]}>
               📍 Tautan Foto Geotag (Google Drive)
             </Text>
-            <Text style={{ fontSize: 12, color: colors.textMuted, marginBottom: 12 }}>
+            <Text style={{ fontSize: 12, color: colors.textMuted, fontFamily: BMN_FONT_FAMILY, marginBottom: 12 }}>
               Masukkan URL publik Google Drive atau link web foto lokasi aset.
             </Text>
 
@@ -1203,17 +1209,17 @@ export default function BmnDetailScreen() {
               placeholderTextColor={colors.textMuted}
               value={geotagLinkModalState.url}
               onChangeText={(text) => setGeotagLinkModalState((prev) => ({ ...prev, url: text }))}
-              style={[styles.linkInput, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.borderControl }]}
+              style={[styles.linkInput, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.borderControl, fontFamily: BMN_FONT_FAMILY }]}
               autoCapitalize="none"
               autoCorrect={false}
             />
 
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
               <TouchableOpacity
-                style={[styles.sourcePickerCancelBtn, { flex: 1, marginTop: 0, backgroundColor: colors.surfaceMuted }]}
+                style={[styles.sourcePickerCancelBtn, { flex: 1, marginTop: 0, backgroundColor: colors.activeSurface }]}
                 onPress={() => setGeotagLinkModalState({ visible: false, url: '' })}
               >
-                <Text style={[styles.sourcePickerCancelText, { color: colors.textSecondary }]}>Batal</Text>
+                <Text style={[styles.sourcePickerCancelText, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}>Batal</Text>
               </TouchableOpacity>
 
               <TouchableOpacity
@@ -1224,7 +1230,7 @@ export default function BmnDetailScreen() {
                 {isSubmittingGeotagLink ? (
                   <ActivityIndicator size="small" color={colors.accentOnSolid} />
                 ) : (
-                  <Text style={[styles.linkSaveBtnText, { color: colors.accentOnSolid }]}>Simpan Link</Text>
+                  <Text style={[styles.linkSaveBtnText, { color: colors.accentOnSolid, fontFamily: BMN_FONT_FAMILY }]}>Simpan Link</Text>
                 )}
               </TouchableOpacity>
             </View>
@@ -1247,9 +1253,9 @@ function DetailFieldRow({
   highlight?: boolean;
 }) {
   return (
-    <View style={[styles.fieldRow, { borderBottomColor: colors.glassBorder }]}>
-      <Text style={[styles.fieldLabel, { color: colors.textMuted }]}>{label}</Text>
-      <Text style={[styles.fieldValue, { color: highlight ? colors.accentFg : colors.textDark, fontWeight: highlight ? '700' : '500' }]}>
+    <View style={[styles.fieldRow, { borderBottomColor: colors.divider }]}>
+      <Text style={[styles.fieldLabel, { color: colors.textMuted, fontFamily: BMN_FONT_FAMILY }]}>{label}</Text>
+      <Text style={[styles.fieldValue, { color: highlight ? colors.accentFg : colors.textDark, fontWeight: highlight ? '700' : '500', fontFamily: BMN_FONT_FAMILY }]}>
         {value || '-'}
       </Text>
     </View>
@@ -1257,13 +1263,17 @@ function DetailFieldRow({
 }
 
 const styles = StyleSheet.create({
+  headerActionHit: {
+    width: 44,
+    height: 44,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   refreshIconBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 18,
-    backgroundColor: 'rgba(255,255,255,0.16)',
+    width: 40,
+    height: 40,
+    borderRadius: 20,
     borderWidth: 1,
-    borderColor: 'rgba(255,255,255,0.28)',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1289,13 +1299,11 @@ const styles = StyleSheet.create({
     marginBottom: 16,
   },
   retryBtn: {
-    backgroundColor: '#1e5433',
     paddingHorizontal: 18,
     paddingVertical: 8,
     borderRadius: 20,
   },
   retryBtnText: {
-    color: '#ffffff',
     fontWeight: '700',
     fontSize: 12,
   },
@@ -1310,7 +1318,6 @@ const styles = StyleSheet.create({
     marginBottom: 12,
     overflow: 'hidden',
     borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.9)',
   },
   featuredPhoto: {
     width: '100%',
@@ -1320,11 +1327,9 @@ const styles = StyleSheet.create({
     flex: 1,
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#f1f5f9',
     gap: 6,
   },
   featuredPhotoEmptyText: {
-    color: '#64748b',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -1358,7 +1363,6 @@ const styles = StyleSheet.create({
     width: 52,
     height: 52,
     borderRadius: 16,
-    backgroundColor: '#ecfdf5',
     alignItems: 'center',
     justifyContent: 'center',
   },
@@ -1368,7 +1372,6 @@ const styles = StyleSheet.create({
     letterSpacing: -0.3,
   },
   heroMerk: {
-    color: '#64748b',
     fontSize: 12,
     marginTop: 2,
   },
@@ -1396,7 +1399,6 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: 'rgba(226, 232, 240, 0.8)',
   },
   nilaiRowItem: {
     flexDirection: 'row',
@@ -1406,11 +1408,9 @@ const styles = StyleSheet.create({
   },
   nilaiRowDivider: {
     height: 1,
-    backgroundColor: '#e2e8f0',
     marginVertical: 6,
   },
   quickStatLabel: {
-    color: '#64748b',
     fontSize: 12,
     fontWeight: '600',
   },
@@ -1428,35 +1428,28 @@ const styles = StyleSheet.create({
     borderRadius: 12,
     padding: 10,
     borderWidth: 1,
-    borderColor: '#e2e8f0',
   },
   docCardTitle: {
     fontSize: 12,
     fontWeight: '700',
-    color: '#1e293b',
   },
   docStatusText: {
     fontSize: 10.5,
-    color: '#64748b',
     marginBottom: 8,
   },
   docUploadBtn: {
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#2563eb',
     paddingVertical: 5,
     borderRadius: 8,
   },
   docUploadBtnText: {
-    color: '#ffffff',
     fontSize: 10.5,
     fontWeight: '700',
   },
   verifyBanner: {
-    backgroundColor: '#fffbe8',
     borderWidth: 1,
-    borderColor: '#fde68a',
     borderRadius: 14,
     padding: 12,
     marginBottom: 12,
@@ -1464,24 +1457,20 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
   verifyBannerTitle: {
-    color: '#b45309',
     fontWeight: '700',
     fontSize: 12.5,
   },
   verifyBannerSub: {
-    color: '#d97706',
     fontSize: 11,
     marginTop: 1,
   },
   verifyBtn: {
-    backgroundColor: '#d97706',
     paddingHorizontal: 12,
     paddingVertical: 6,
     borderRadius: 16,
     marginLeft: 8,
   },
   verifyBtnText: {
-    color: '#ffffff',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -1491,22 +1480,17 @@ const styles = StyleSheet.create({
   tabPill: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
     paddingHorizontal: 14,
     paddingVertical: 8,
     borderRadius: 20,
     marginRight: 8,
   },
-  tabPillActive: {
-    backgroundColor: '#059669',
-  },
+  tabPillActive: {},
   tabPillText: {
-    color: '#64748b',
     fontSize: 12,
     fontWeight: '600',
   },
   tabPillTextActive: {
-    color: '#ffffff',
     fontWeight: '700',
   },
   sectionCard: {
@@ -1524,10 +1508,8 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingVertical: 8,
     borderBottomWidth: 1,
-    borderBottomColor: '#f1f5f9',
   },
   fieldLabel: {
-    color: '#64748b',
     fontSize: 12,
     flex: 1,
   },
@@ -1539,13 +1521,11 @@ const styles = StyleSheet.create({
   addPhotoTopBtn: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#059669',
     paddingHorizontal: 10,
     paddingVertical: 5,
     borderRadius: 14,
   },
   addPhotoTopBtnText: {
-    color: '#ffffff',
     fontSize: 11,
     fontWeight: '700',
   },
@@ -1562,7 +1542,6 @@ const styles = StyleSheet.create({
   photoSlotLabel: {
     fontSize: 11,
     fontWeight: '700',
-    color: '#475569',
     marginBottom: 6,
     textAlign: 'center',
   },
@@ -1576,15 +1555,12 @@ const styles = StyleSheet.create({
     height: 100,
     borderRadius: 8,
     borderWidth: 1,
-    borderColor: '#cbd5e1',
     borderStyle: 'dashed',
     alignItems: 'center',
     justifyContent: 'center',
-    backgroundColor: '#ffffff',
   },
   photoPlaceholderText: {
     fontSize: 10,
-    color: '#94a3b8',
     marginTop: 4,
   },
   photoBtnRow: {
@@ -1600,15 +1576,12 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
     borderWidth: 1,
-    borderColor: '#a7f3d0',
     borderRadius: 10,
     paddingVertical: 4,
-    backgroundColor: '#ffffff',
   },
   photoActionBtnText: {
     fontSize: 10,
     fontWeight: '700',
-    color: '#059669',
     marginLeft: 2,
   },
   heroMetaBox: {
@@ -1635,7 +1608,6 @@ const styles = StyleSheet.create({
   heroMetaLabel: {
     fontSize: 9.5,
     fontWeight: '700',
-    color: '#64748b',
     textTransform: 'uppercase',
     letterSpacing: 0.3,
   },
@@ -1662,24 +1634,19 @@ const styles = StyleSheet.create({
   loanActiveBox: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#eff6ff',
     borderRadius: 12,
     padding: 12,
     borderWidth: 1,
-    borderColor: '#bfdbfe',
   },
   loanActiveTitle: {
-    color: '#1d4ed8',
     fontWeight: '800',
     fontSize: 13,
   },
   loanActiveSub: {
-    color: '#1e40af',
     fontSize: 11.5,
     marginTop: 2,
   },
   loanActiveMeta: {
-    color: '#3b82f6',
     fontSize: 11,
     marginTop: 1,
   },
@@ -1698,9 +1665,7 @@ const styles = StyleSheet.create({
   actionBtnSecondary: {
     flexDirection: 'row',
     alignItems: 'center',
-    backgroundColor: '#f1f5f9',
     borderWidth: 1,
-    borderColor: '#cbd5e1',
     borderRadius: 20,
     paddingHorizontal: 14,
     paddingVertical: 10,
@@ -1770,7 +1735,7 @@ const styles = StyleSheet.create({
   },
   lightboxDotActive: {
     width: 24,
-    backgroundColor: '#1e5433',
+    backgroundColor: '#ffffff',
   },
   lightboxDotInactive: {
     width: 8,
@@ -1778,7 +1743,6 @@ const styles = StyleSheet.create({
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.65)',
     justifyContent: 'center',
     alignItems: 'center',
     paddingHorizontal: 20,
@@ -1808,7 +1772,6 @@ const styles = StyleSheet.create({
   },
   sourcePickerSub: {
     fontSize: 12,
-    color: '#64748b',
     marginTop: 2,
   },
   sourceOptionBtn: {
@@ -1831,19 +1794,16 @@ const styles = StyleSheet.create({
   },
   sourceOptionSub: {
     fontSize: 11,
-    color: '#64748b',
     marginTop: 1,
   },
   sourcePickerCancelBtn: {
     marginTop: 14,
     paddingVertical: 12,
     borderRadius: 14,
-    backgroundColor: '#f1f5f9',
     alignItems: 'center',
     justifyContent: 'center',
   },
   sourcePickerCancelText: {
-    color: '#475569',
     fontSize: 13,
     fontWeight: '700',
   },
@@ -1855,14 +1815,12 @@ const styles = StyleSheet.create({
     fontSize: 13,
   },
   linkSaveBtn: {
-    backgroundColor: '#1e5433',
     paddingVertical: 12,
     borderRadius: 14,
     alignItems: 'center',
     justifyContent: 'center',
   },
   linkSaveBtnText: {
-    color: '#ffffff',
     fontSize: 13,
     fontWeight: '700',
   },

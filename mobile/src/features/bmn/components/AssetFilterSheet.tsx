@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState } from "react";
 import {
   Modal,
   StyleSheet,
@@ -7,9 +7,9 @@ import {
   TouchableOpacity,
   TouchableWithoutFeedback,
   ScrollView,
-} from 'react-native';
-import { useAppTheme } from '@/hooks/useAppTheme';
-import { AppButton } from '@/components/AppButton';
+} from "react-native";
+import { Ionicons } from "@expo/vector-icons";
+import { BMN_FONT_FAMILY, useBmnTheme } from "../BmnShell";
 
 export interface FilterState {
   kondisi?: string;
@@ -24,23 +24,23 @@ interface AssetFilterSheetProps {
   onApply: (newFilters: FilterState) => void;
 }
 
-const KONDISI_OPTIONS = ['Baik', 'Rusak Ringan', 'Rusak Berat'];
+const KONDISI_OPTIONS = ["Baik", "Rusak Ringan", "Rusak Berat"];
 const JENIS_BMN_OPTIONS = [
-  'ALAT ANGKUTAN BERMOTOR',
-  'ALAT BESAR',
-  'ALAT PERSENJATAAN',
-  'BANGUNAN AIR',
-  'BANGUNAN DAN GEDUNG',
-  'MESIN PERALATAN KHUSUS TIK',
-  'MESIN PERALATAN NON TIK',
-  'RUMAH NEGARA',
-  'TANAH',
+  "ALAT ANGKUTAN BERMOTOR",
+  "ALAT BESAR",
+  "ALAT PERSENJATAAN",
+  "BANGUNAN AIR",
+  "BANGUNAN DAN GEDUNG",
+  "MESIN PERALATAN KHUSUS TIK",
+  "MESIN PERALATAN NON TIK",
+  "RUMAH NEGARA",
+  "TANAH",
 ];
 const LOKASI_OPTIONS = [
-  'Kantor Balai KSDA Kalimantan Timur',
-  'Seksi KSDA Wilayah I (Berau)',
-  'Seksi KSDA Wilayah II (Tenggarong)',
-  'Seksi KSDA Wilayah III (Balikpapan)',
+  "Kantor Balai KSDA Kalimantan Timur",
+  "Seksi KSDA Wilayah I (Berau)",
+  "Seksi KSDA Wilayah II (Tenggarong)",
+  "Seksi KSDA Wilayah III (Balikpapan)",
 ];
 
 export default function AssetFilterSheet({
@@ -49,9 +49,8 @@ export default function AssetFilterSheet({
   filters,
   onApply,
 }: AssetFilterSheetProps) {
-  const { colors, spacing, radius, typography } = useAppTheme();
-  
-  // Local state for editing filters
+  const { colors, insets } = useBmnTheme();
+
   const [localKondisi, setLocalKondisi] = useState<string | undefined>(filters.kondisi);
   const [localJenisBmn, setLocalJenisBmn] = useState<string | undefined>(filters.jenis_bmn);
   const [localLokasi, setLocalLokasi] = useState<string | undefined>(filters.lokasi_ruang);
@@ -81,17 +80,14 @@ export default function AssetFilterSheet({
       <TouchableOpacity
         key={value}
         onPress={() => onSelect(isSelected ? undefined : value)}
+        activeOpacity={0.8}
+        accessibilityRole="button"
+        accessibilityState={{ selected: isSelected }}
         style={[
           styles.chip,
           {
-            borderRadius: radius.full,
-            paddingHorizontal: spacing.md,
-            paddingVertical: spacing.xs * 1.5,
-            marginRight: spacing.xs * 1.5,
-            marginBottom: spacing.xs * 1.5,
-            backgroundColor: isSelected ? colors.primary : colors.muted,
-            borderWidth: 1,
-            borderColor: isSelected ? colors.primary : colors.border,
+            backgroundColor: isSelected ? colors.accentSolid : colors.activeSurface,
+            borderColor: isSelected ? colors.accentSolid : colors.glassBorder,
           },
         ]}
       >
@@ -99,10 +95,9 @@ export default function AssetFilterSheet({
           style={[
             styles.chipText,
             {
-              color: isSelected ? colors.primaryForeground : colors.foreground,
-              fontFamily: typography.fontFamilies.sans,
-              fontWeight: isSelected ? typography.fontWeights.semibold : typography.fontWeights.medium,
-              fontSize: typography.fontSizes.sm,
+              color: isSelected ? colors.accentOnSolid : colors.textDark,
+              fontFamily: BMN_FONT_FAMILY,
+              fontWeight: isSelected ? "600" : "500",
             },
           ]}
         >
@@ -113,53 +108,41 @@ export default function AssetFilterSheet({
   };
 
   return (
-    <Modal
-      visible={visible}
-      transparent
-      animationType="slide"
-      onRequestClose={onClose}
-    >
+    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
       <TouchableWithoutFeedback onPress={onClose}>
-        <View style={styles.backdrop}>
+        <View style={[styles.backdrop, { backgroundColor: colors.overlayBg }]}>
           <TouchableWithoutFeedback>
             <View
               style={[
                 styles.sheetContainer,
                 {
-                  backgroundColor: colors.card,
-                  borderTopLeftRadius: radius.xl * 1.5,
-                  borderTopRightRadius: radius.xl * 1.5,
-                  padding: spacing.lg,
+                  backgroundColor: colors.modalSurface,
+                  borderTopColor: colors.glassBorder,
+                  paddingBottom: Math.max(16, insets.bottom + 12),
                 },
               ]}
             >
-              {/* Drag indicator bar */}
-              <View style={[styles.indicator, { backgroundColor: colors.border }]} />
+              <View style={[styles.indicator, { backgroundColor: colors.divider }]} />
 
               <View style={styles.header}>
                 <Text
                   style={[
                     styles.title,
-                    {
-                      color: colors.foreground,
-                      fontFamily: typography.fontFamilies.sans,
-                      fontWeight: typography.fontWeights.bold,
-                      fontSize: typography.fontSizes.lg,
-                    },
+                    { color: colors.headingText, fontFamily: BMN_FONT_FAMILY },
                   ]}
                 >
                   Filter Aset BMN
                 </Text>
-                <TouchableOpacity onPress={onClose}>
-                  <Text
-                    style={{
-                      color: colors.mutedForeground,
-                      fontSize: typography.fontSizes.md,
-                      fontWeight: typography.fontWeights.semibold,
-                    }}
-                  >
-                    Tutup
-                  </Text>
+                <TouchableOpacity
+                  onPress={onClose}
+                  style={[
+                    styles.closeBtn,
+                    { backgroundColor: colors.activeSurface, borderColor: colors.glassBorder },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup filter aset"
+                >
+                  <Ionicons name="close" size={18} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
 
@@ -168,18 +151,11 @@ export default function AssetFilterSheet({
                 contentContainerStyle={styles.scrollContent}
                 showsVerticalScrollIndicator={false}
               >
-                {/* Kondisi Filter */}
                 <View style={styles.section}>
                   <Text
                     style={[
                       styles.sectionLabel,
-                      {
-                        color: colors.foreground,
-                        fontFamily: typography.fontFamilies.sans,
-                        fontWeight: typography.fontWeights.bold,
-                        fontSize: typography.fontSizes.sm,
-                        marginBottom: spacing.sm,
-                      },
+                      { color: colors.headingText, fontFamily: BMN_FONT_FAMILY },
                     ]}
                   >
                     Kondisi Barang
@@ -189,39 +165,27 @@ export default function AssetFilterSheet({
                   </View>
                 </View>
 
-                {/* Jenis BMN Filter */}
                 <View style={styles.section}>
                   <Text
                     style={[
                       styles.sectionLabel,
-                      {
-                        color: colors.foreground,
-                        fontFamily: typography.fontFamilies.sans,
-                        fontWeight: typography.fontWeights.bold,
-                        fontSize: typography.fontSizes.sm,
-                        marginBottom: spacing.sm,
-                      },
+                      { color: colors.headingText, fontFamily: BMN_FONT_FAMILY },
                     ]}
                   >
                     Jenis Barang (BMN)
                   </Text>
                   <View style={styles.chipRow}>
-                    {JENIS_BMN_OPTIONS.map((opt) => renderChip(opt, localJenisBmn, setLocalJenisBmn))}
+                    {JENIS_BMN_OPTIONS.map((opt) =>
+                      renderChip(opt, localJenisBmn, setLocalJenisBmn)
+                    )}
                   </View>
                 </View>
 
-                {/* Lokasi Filter */}
                 <View style={styles.section}>
                   <Text
                     style={[
                       styles.sectionLabel,
-                      {
-                        color: colors.foreground,
-                        fontFamily: typography.fontFamilies.sans,
-                        fontWeight: typography.fontWeights.bold,
-                        fontSize: typography.fontSizes.sm,
-                        marginBottom: spacing.sm,
-                      },
+                      { color: colors.headingText, fontFamily: BMN_FONT_FAMILY },
                     ]}
                   >
                     Lokasi Wilayah/Ruang
@@ -232,24 +196,42 @@ export default function AssetFilterSheet({
                 </View>
               </ScrollView>
 
-              {/* Action Buttons */}
-              <View style={[styles.actionRow, { marginTop: spacing.md, paddingTop: spacing.sm, backgroundColor: colors.card }]}>
-                <View style={styles.buttonWrapper}>
-                  <AppButton
-                    title="Hapus Semua"
-                    variant="ghost"
-                    onPress={handleClearAll}
-                  />
-                </View>
-                <View style={[styles.buttonWrapper, { marginLeft: spacing.sm }]}>
-                  <AppButton
-                    title="Terapkan"
-                    variant="primary"
-                    onPress={handleApply}
-                  />
-                </View>
-              </View>
+              <View style={[styles.actionRow, { borderTopColor: colors.divider }]}>
+                <TouchableOpacity
+                  testID="btn-hapus-semua"
+                  onPress={handleClearAll}
+                  accessibilityRole="button"
+                  style={[
+                    styles.secondaryBtn,
+                    { backgroundColor: colors.activeSurface, borderColor: colors.glassBorder },
+                  ]}
+                >
+                  <Text
+                    style={[
+                      styles.btnText,
+                      { color: colors.textDark, fontFamily: BMN_FONT_FAMILY },
+                    ]}
+                  >
+                    Hapus Semua
+                  </Text>
+                </TouchableOpacity>
 
+                <TouchableOpacity
+                  testID="btn-terapkan"
+                  onPress={handleApply}
+                  accessibilityRole="button"
+                  style={[styles.primaryBtn, { backgroundColor: colors.accentSolid }]}
+                >
+                  <Text
+                    style={[
+                      styles.btnText,
+                      { color: colors.accentOnSolid, fontFamily: BMN_FONT_FAMILY },
+                    ]}
+                  >
+                    Terapkan
+                  </Text>
+                </TouchableOpacity>
+              </View>
             </View>
           </TouchableWithoutFeedback>
         </View>
@@ -261,59 +243,100 @@ export default function AssetFilterSheet({
 const styles = StyleSheet.create({
   backdrop: {
     flex: 1,
-    backgroundColor: 'rgba(0, 0, 0, 0.4)',
-    justifyContent: 'flex-end',
+    justifyContent: "flex-end",
   },
   sheetContainer: {
-    maxHeight: '80%',
-    width: '100%',
+    maxHeight: "82%",
+    width: "100%",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderTopWidth: 1,
+    paddingHorizontal: 16,
+    paddingTop: 10,
   },
   indicator: {
-    width: 40,
+    width: 36,
     height: 4,
     borderRadius: 2,
-    alignSelf: 'center',
+    alignSelf: "center",
     marginBottom: 12,
   },
   header: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 16,
+    flexDirection: "row",
+    justifyContent: "space-between",
+    alignItems: "center",
+    marginBottom: 12,
+    gap: 8,
   },
   title: {
+    fontSize: 17,
+    lineHeight: 22,
+    fontWeight: "600",
     letterSpacing: -0.25,
   },
+  closeBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
   scrollArea: {
-    marginVertical: 8,
+    marginVertical: 4,
   },
   scrollContent: {
-    paddingBottom: 28,
+    paddingBottom: 16,
   },
   section: {
-    marginBottom: 20,
+    marginBottom: 18,
   },
   sectionLabel: {
-    textTransform: 'uppercase',
-    letterSpacing: 0.5,
+    fontSize: 13,
+    fontWeight: "600",
+    marginBottom: 8,
   },
   chipRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
+    flexDirection: "row",
+    flexWrap: "wrap",
+    gap: 8,
   },
   chip: {
-    alignItems: 'center',
-    justifyContent: 'center',
+    minHeight: 40,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    alignItems: "center",
+    justifyContent: "center",
   },
   chipText: {
-    textAlign: 'center',
+    fontSize: 12.5,
+    textAlign: "center",
   },
   actionRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    width: '100%',
+    flexDirection: "row",
+    gap: 10,
+    paddingTop: 12,
+    borderTopWidth: 1,
   },
-  buttonWrapper: {
+  secondaryBtn: {
     flex: 1,
+    minHeight: 46,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  primaryBtn: {
+    flex: 1,
+    minHeight: 46,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  btnText: {
+    fontSize: 13.5,
+    fontWeight: "600",
   },
 });

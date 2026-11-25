@@ -1,6 +1,5 @@
 import React from "react";
 import {
-  Image,
   Platform,
   StyleSheet,
   Text,
@@ -10,9 +9,11 @@ import {
 import { NavigationContext } from "@react-navigation/native";
 import { StatusBar } from "expo-status-bar";
 import { Ionicons } from "@expo/vector-icons";
+import { SafeAreaInsetsContext } from "react-native-safe-area-context";
 import * as ThemeContextModule from "../../theme/ThemeContext";
 import type { ResponsivePortalMetrics, ThemeColors } from "../../theme/ThemeContext";
 import {
+  KEPEGAWAIAN_FONT_FAMILY,
   KepegawaianTransitionView,
   type KepegawaianMotionVariant,
 } from "../kepegawaian/KepegawaianShell";
@@ -20,125 +21,193 @@ import {
 export const BmnTransitionView = KepegawaianTransitionView;
 export type BmnMotionVariant = KepegawaianMotionVariant;
 
-/** Official BKSDA Portal Forest Green palette applied to BMN Mobile (DESIGN.md, 21 Nov 2026). */
-export const BMN_FOREST_BACKING = "#1e5433";
+export const BMN_FONT_FAMILY = KEPEGAWAIAN_FONT_FAMILY;
 
-const FALLBACK_LIGHT_BASE: ThemeColors = {
-  bgDark: "#f1f6f0",
-  bgSurface: "#ffffff",
-  textDark: "#0f172a",
-  textSecondary: "#334155",
-  textMuted: "#475569",
-  glassBorder: "#d4e2d3",
-  borderControl: "#71836f",
-  cardBg: "#ffffff",
-  surfaceRaised: "#ffffff",
-  surfaceMuted: "#eaf1e8",
-  headerBg: BMN_FOREST_BACKING,
-  headerBorder: "#164227",
-  emeraldPrimary: "#1e5433",
-  accentSolid: "#1e5433",
-  accentHover: "#164227",
-  accentFg: "#1e5433",
-  accentOnSolid: "#ffffff",
-  accentSoft: "#edf3ee",
-  accentSoftBorder: "#dce8dd",
-  successBg: "#ecfdf5",
-  successFg: "#047857",
-  successBorder: "#a7f3d0",
-  warningBg: "#fffbeb",
-  warningFg: "#92400e",
-  warningBorder: "#fde68a",
-  dangerSolid: "#be123c",
-  dangerBg: "#fff1f2",
-  dangerFg: "#be123c",
-  dangerBorder: "#fecdd3",
-  infoBg: "#eff6ff",
-  infoFg: "#1d4ed8",
-  infoBorder: "#bfdbfe",
-  neutralBg: "#f1f5f9",
-  neutralFg: "#475569",
-  neutralBorder: "#e2e8f0",
-};
+/** Soft Forest — Refined Eucalyptus Workspace header token (BMN Mobile). */
+export const BMN_EUCALYPTUS_HEADER = "#ADCBBE";
+/** Backward-compatible symbol alias retained for any external test/helper imports. */
+export const BMN_FOREST_BACKING = BMN_EUCALYPTUS_HEADER;
 
-const FALLBACK_DARK_BASE: ThemeColors = {
-  bgDark: "#101813",
-  bgSurface: "#1b2820",
-  textDark: "#f8fafc",
-  textSecondary: "#d4d4d8",
-  textMuted: "#a1a1aa",
-  glassBorder: "#3b5242",
-  borderControl: "#849387",
-  cardBg: "#1b2820",
-  surfaceRaised: "#25362b",
-  surfaceMuted: "#25362b",
-  headerBg: BMN_FOREST_BACKING,
-  headerBorder: "#164227",
-  emeraldPrimary: "#86efac",
-  accentSolid: "#86efac",
-  accentHover: "#bbf7d0",
-  accentFg: "#86efac",
-  accentOnSolid: "#0f172a",
-  accentSoft: "#0d281a",
-  accentSoftBorder: "#24583a",
-  successBg: "#022c22",
-  successFg: "#6ee7b7",
-  successBorder: "#065f46",
-  warningBg: "#451a03",
-  warningFg: "#fcd34d",
-  warningBorder: "#92400e",
-  dangerSolid: "#fb7185",
-  dangerBg: "#4c0519",
-  dangerFg: "#fda4af",
-  dangerBorder: "#9f1239",
-  infoBg: "#172554",
-  infoFg: "#93c5fd",
-  infoBorder: "#1e40af",
-  neutralBg: "#27272a",
-  neutralFg: "#d4d4d8",
-  neutralBorder: "#52525b",
-};
+export interface BmnThemeColors extends ThemeColors {
+  heroSurface: string;
+  heroDivider: string;
+  heroSecondaryText: string;
+  chartTrack: string;
+  headingText: string;
+  headerText: string;
+  headerSubText: string;
+  headerControlBg: string;
+  activeSurface: string;
+  softAccent: string;
+  divider: string;
+  modalSurface: string;
+  focusRing: string;
+  disabledBg: string;
+  disabledFg: string;
+  overlayBg: string;
+  condBaik: string;
+  condRusakRingan: string;
+  condRusakBerat: string;
+}
 
-const BMN_PORTAL_SURFACES: Record<"light" | "dark", Partial<ThemeColors>> = {
+export const BMN_SURFACES: Record<"light" | "dark", BmnThemeColors> = {
   light: {
-    bgDark: "#f1f6f0",
-    cardBg: "#ffffff",
-    bgSurface: "#ffffff",
-    surfaceRaised: "#ffffff",
-    surfaceMuted: "#eaf1e8",
-    glassBorder: "#d4e2d3",
-    borderControl: "#71836f",
-    headerBg: BMN_FOREST_BACKING,
-    headerBorder: "#164227",
-    emeraldPrimary: "#1e5433",
-    accentSolid: "#1e5433",
-    accentHover: "#164227",
-    accentFg: "#1e5433",
-    accentOnSolid: "#ffffff",
-    accentSoft: "#edf3ee",
-    accentSoftBorder: "#dce8dd",
+    headerBg: "#ADCBBE",
+    headerBorder: "#D5E2DA",
+    heroSurface: "#E3EEE8",
+    heroDivider: "#CBDDD2",
+    heroSecondaryText: "#536B5E",
+    chartTrack: "#CBDDD2",
+    bgDark: "#EDF3EF",
+    bgSurface: "#FFFFFF",
+    cardBg: "#FFFFFF",
+    surfaceRaised: "#FFFFFF",
+    surfaceMuted: "#E5EEE7",
+    modalSurface: "#FFFFFF",
+    activeSurface: "#E5EEE7",
+    softAccent: "#E5EEE7",
+    accentSoft: "#E5EEE7",
+    accentSoftBorder: "#C4D9CC",
+    emeraldPrimary: "#36745B",
+    accentSolid: "#36745B",
+    accentHover: "#285842",
+    accentFg: "#36745B",
+    accentOnSolid: "#FFFFFF",
+    headingText: "#244B3D",
+    headerText: "#244B3D",
+    headerSubText: "#335446", // AA >= 4.83:1 on #ADCBBE
+    headerControlBg: "#FFFFFF",
+    textDark: "#202923",
+    textSecondary: "#536B5E",
+    textMuted: "#536B5E",
+    glassBorder: "#D5E2DA",
+    divider: "#D5E2DA",
+    borderControl: "#8EA699",
+    focusRing: "#36745B",
+    disabledBg: "#DCE6E0",
+    disabledFg: "#7A8E83",
+    overlayBg: "rgba(20, 31, 27, 0.48)",
+    condBaik: "#36745B",
+    condRusakRingan: "#B07917", // AA >= 3.16:1 graphical on #E3EEE8
+    condRusakBerat: "#C8505B",
+    successBg: "#E8F3EA",
+    successFg: "#287A50",
+    successBorder: "#C5E2CD",
+    warningBg: "#FCF4E3",
+    warningFg: "#8C5810", // AA >= 5.01:1 on #E3EEE8 and 5.45:1 on #FCF4E3
+    warningBorder: "#E8D5AE",
+    dangerSolid: "#B83E49",
+    dangerBg: "#FBEEEF",
+    dangerFg: "#B83E49",
+    dangerBorder: "#ECC8CC",
+    infoBg: "#EDF3FB",
+    infoFg: "#315E9A",
+    infoBorder: "#C8DCF2",
+    neutralBg: "#E8EDF2",
+    neutralFg: "#536779",
+    neutralBorder: "#D5E2DA",
   },
   dark: {
-    bgDark: "#101813",
-    cardBg: "#1b2820",
-    bgSurface: "#1b2820",
-    surfaceRaised: "#25362b",
-    surfaceMuted: "#25362b",
-    glassBorder: "#3b5242",
-    borderControl: "#849387",
-    headerBg: BMN_FOREST_BACKING,
-    headerBorder: "#164227",
-    emeraldPrimary: "#86efac",
-    accentSolid: "#86efac",
-    accentHover: "#bbf7d0",
-    accentFg: "#86efac",
-    accentOnSolid: "#0f172a",
-    accentSoft: "#0d281a",
-    accentSoftBorder: "#24583a",
+    headerBg: "#24483D",
+    headerBorder: "#354A40",
+    heroSurface: "#345448",
+    heroDivider: "#527063",
+    heroSecondaryText: "#BDD0C4", // AA >= 5.18:1 on #345448
+    chartTrack: "#527063",
+    bgDark: "#141F1B",
+    bgSurface: "#202E27",
+    cardBg: "#202E27",
+    surfaceRaised: "#26362E",
+    surfaceMuted: "#294639",
+    modalSurface: "#202E27",
+    activeSurface: "#294639",
+    softAccent: "#294639",
+    accentSoft: "#294639",
+    accentSoftBorder: "#3F6353",
+    emeraldPrimary: "#9CCDB3",
+    accentSolid: "#9CCDB3",
+    accentHover: "#B2DAC4",
+    accentFg: "#9CCDB3",
+    accentOnSolid: "#183E2C",
+    headingText: "#E3EFE7",
+    headerText: "#E3EFE7",
+    headerSubText: "#ADC0B4", // AA >= 5.30:1 on #24483D
+    headerControlBg: "#202E27",
+    textDark: "#E3EFE7",
+    textSecondary: "#ADC0B4",
+    textMuted: "#ADC0B4",
+    glassBorder: "#354A40",
+    divider: "#354A40",
+    borderControl: "#527063",
+    focusRing: "#9CCDB3",
+    disabledBg: "#1A2822",
+    disabledFg: "#708479",
+    overlayBg: "rgba(9, 15, 13, 0.65)",
+    condBaik: "#9CCDB3",
+    condRusakRingan: "#DFC28E", // AA >= 4.88:1 on #345448
+    condRusakBerat: "#F6B2B8", // AA >= 4.78:1 on #345448
+    successBg: "#284636",
+    successFg: "#9AD6AF",
+    successBorder: "#3A634C",
+    warningBg: "#443A29",
+    warningFg: "#DFC28E",
+    warningBorder: "#5E5038",
+    dangerSolid: "#F6B2B8",
+    dangerBg: "#422D31",
+    dangerFg: "#F6B2B8",
+    dangerBorder: "#634147",
+    infoBg: "#293C52",
+    infoFg: "#A3BDE3",
+    infoBorder: "#3C5573",
+    neutralBg: "#303D49",
+    neutralFg: "#ACBCCD",
+    neutralBorder: "#455666",
   },
 };
 
+export interface BmnPermissionUser {
+  role?: string | null;
+  is_active?: boolean | null;
+  module_roles?: Record<string, string> | null;
+  permissions?: string[] | null;
+}
+
+/**
+ * Checks whether the current user is authorized to review severe-damage / disposal candidates.
+ * Matches backend BMN disposal & auction middleware when granular permissions are present,
+ * and falls back cleanly for partial legacy session objects.
+ */
+export function resolveCanManageBmnDisposal(perms: {
+  isSuperAdmin?: () => boolean;
+  isModuleAdmin?: (module: string) => boolean;
+  can?: (permission: string) => boolean;
+  user?: BmnPermissionUser | null;
+}): boolean {
+  const u = perms?.user;
+  if (u?.is_active === false) return false;
+  if (perms?.isSuperAdmin?.() || u?.role === "superadmin" || u?.role === "super_admin") {
+    return true;
+  }
+  if (perms?.can?.("bmn.auction.view") || perms?.can?.("bmn.asset.dispose")) {
+    return true;
+  }
+  if (Array.isArray(u?.permissions)) {
+    return (
+      u.permissions.includes("bmn.auction.view") ||
+      u.permissions.includes("bmn.asset.dispose")
+    );
+  }
+  if (u?.module_roles && typeof u.module_roles === "object" && "bmn" in u.module_roles) {
+    return u.module_roles.bmn === "admin";
+  }
+  if (typeof perms?.isModuleAdmin === "function") {
+    return perms.isModuleAdmin("bmn");
+  }
+  return u?.role === "admin";
+}
+
 const FALLBACK_NAV_CONTEXT = React.createContext<any>(null);
+const FALLBACK_SAFE_AREA_CONTEXT = React.createContext({ top: 0, bottom: 0, left: 0, right: 0 });
 const STATIC_FALLBACK_METRICS: ResponsivePortalMetrics = {
   width: 390,
   height: 844,
@@ -195,42 +264,61 @@ export function useBmnTheme() {
   const theme = useThemeSafe();
   const isDark = Boolean(theme?.isDark);
   const toggleTheme = theme?.toggleTheme ?? (() => {});
-  const themeColors = theme?.colors;
   const r = usePortalResponsiveSafe();
-
-  const colors = React.useMemo<ThemeColors>(() => {
-    const base = isDark ? FALLBACK_DARK_BASE : FALLBACK_LIGHT_BASE;
-    return {
-      ...base,
-      ...(themeColors || {}),
-      ...BMN_PORTAL_SURFACES[isDark ? "dark" : "light"],
+  const insets =
+    React.useContext(SafeAreaInsetsContext ?? FALLBACK_SAFE_AREA_CONTEXT) ?? {
+      top: 0,
+      bottom: 0,
+      left: 0,
+      right: 0,
     };
-  }, [isDark, themeColors]);
+
+  const colors = React.useMemo<BmnThemeColors>(
+    () => BMN_SURFACES[isDark ? "dark" : "light"],
+    [isDark]
+  );
 
   const tokens = ThemeContextModule.PORTAL_5_TOKENS;
   const shadowXs =
     typeof tokens?.shadow?.xs === "function"
       ? tokens.shadow.xs(isDark)
-      : { shadowColor: "#0f172a", shadowOffset: { width: 0, height: 1 }, shadowOpacity: 0.05, shadowRadius: 2, elevation: 1 };
+      : {
+          shadowColor: "#141F1B",
+          shadowOffset: { width: 0, height: 1 },
+          shadowOpacity: 0.04,
+          shadowRadius: 2,
+          elevation: 1,
+        };
   const shadowLg =
     typeof tokens?.shadow?.lg === "function"
       ? tokens.shadow.lg(isDark)
-      : { shadowColor: "#0f172a", shadowOffset: { width: 0, height: 6 }, shadowOpacity: 0.14, shadowRadius: 16, elevation: 8 };
+      : {
+          shadowColor: "#141F1B",
+          shadowOffset: { width: 0, height: 4 },
+          shadowOpacity: 0.1,
+          shadowRadius: 10,
+          elevation: 4,
+        };
+
+  const navBottomOffset = Math.max(r.size.bottomNavBottom, insets.bottom + 8);
 
   return {
     isDark,
     toggleTheme,
     colors,
     r,
+    insets,
+    navBottomOffset,
     shadowXs,
     shadowLg,
-    bottomInset: r.size.bottomNavHeight + r.size.bottomNavBottom + r.space.x6,
+    bottomInset: r.size.bottomNavHeight + navBottomOffset + r.space.x6,
   };
 }
 
 interface BmnShellProps {
   title?: string;
   subtitle?: string;
+  heroContent?: React.ReactNode;
   onBackPress?: () => void;
   backAccessibilityLabel?: string;
   onNavigatePortal?: () => void;
@@ -239,10 +327,11 @@ interface BmnShellProps {
   children: React.ReactNode;
 }
 
-/** Shared Kemenhut-branded BMN app bar and curved Portal Forest Green canvas modeled on KepegawaianShell. */
+/** Shared Soft Forest — Asset Health Bento Workspace header (#ADCBBE / #24483D) and 28px rounded canvas (#EDF3EF / #141F1B). */
 export function BmnShell({
-  title,
-  subtitle = "BMN • BKSDA Kaltim",
+  title = "BMN & Aset",
+  subtitle = "Pengelolaan barang milik negara",
+  heroContent,
   onBackPress,
   backAccessibilityLabel = "Kembali",
   onNavigatePortal,
@@ -250,11 +339,31 @@ export function BmnShell({
   floatingHeader,
   children,
 }: BmnShellProps) {
-  const { isDark, toggleTheme, colors, r } = useBmnTheme();
+  const { isDark, toggleTheme, colors, r, insets } = useBmnTheme();
   const nav = React.useContext(NavigationContext ?? FALLBACK_NAV_CONTEXT);
   const [isFocused, setIsFocused] = React.useState(() =>
     typeof nav?.isFocused === "function" ? nav.isFocused() : true
   );
+
+  React.useEffect(() => {
+    if (
+      Platform.OS !== "web" ||
+      typeof document === "undefined" ||
+      typeof document.getElementById !== "function" ||
+      typeof document.createElement !== "function" ||
+      !document.head
+    ) {
+      return;
+    }
+    if (!document.getElementById("bmn-jakarta-font")) {
+      const link = document.createElement("link");
+      link.id = "bmn-jakarta-font";
+      link.rel = "stylesheet";
+      link.href =
+        "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap";
+      document.head.appendChild(link);
+    }
+  }, []);
 
   React.useEffect(() => {
     if (!nav?.addListener) return;
@@ -279,119 +388,122 @@ export function BmnShell({
     }
   };
 
-  const R = r.radius;
   const S = r.space;
-  const hasFloatingHeader = Boolean(floatingHeader);
+  const topPadding = Platform.OS === "web" ? S.x3 : Math.max(S.x4, insets.top + 8);
+  const hasExtendedHeader = Boolean(heroContent || floatingHeader);
 
   return (
     <View
       testID="bmn-surface"
       style={[
         styles.container,
-        { backgroundColor: hasFloatingHeader ? colors.bgDark : BMN_FOREST_BACKING },
+        { backgroundColor: colors.headerBg },
       ]}
     >
-      {isFocused && <StatusBar style="light" />}
+      {isFocused && <StatusBar style={isDark ? "light" : "dark"} />}
       <View
         testID="bmn-header"
         style={[
           styles.header,
           {
-            backgroundColor: BMN_FOREST_BACKING,
-            paddingTop: Platform.OS === "web" ? S.x3 : S.x12,
-            paddingBottom: hasFloatingHeader ? S.x8 : S.x3,
-            borderBottomLeftRadius: hasFloatingHeader ? R.card + S.x2 : 0,
-            borderBottomRightRadius: hasFloatingHeader ? R.card + S.x2 : 0,
+            backgroundColor: colors.headerBg,
+            paddingTop: topPadding,
+            paddingBottom: hasExtendedHeader ? 16 : 14,
           },
-          hasFloatingHeader && styles.floatingHeaderBase,
         ]}
       >
-        <View style={[styles.headerInner, { maxWidth: r.size.maxContentWidth, gap: 8 }]}>
-          <View style={styles.headerLeft}>
-            {onBackPress ? (
-              <TouchableOpacity
-                testID="bmn-back-btn"
-                onPress={onBackPress}
-                style={[styles.headerCircleBtn, styles.backControlBtn]}
-                hitSlop={4}
-                accessibilityRole="button"
-                accessibilityLabel={backAccessibilityLabel}
-                activeOpacity={0.75}
-              >
-                <Ionicons name="arrow-back" size={r.size.iconMd} color="#ffffff" />
-              </TouchableOpacity>
-            ) : null}
+        <View style={[styles.headerInner, { maxWidth: r.size.maxContentWidth }]}>
+          <View style={styles.headerTopRow}>
+            <View style={styles.headerLeft}>
+              {onBackPress ? (
+                <TouchableOpacity
+                  testID="bmn-back-btn"
+                  onPress={onBackPress}
+                  style={styles.headerCircleHit}
+                  accessibilityRole="button"
+                  accessibilityLabel={backAccessibilityLabel}
+                  activeOpacity={0.75}
+                >
+                  <View style={[styles.headerCircleVisual, { backgroundColor: colors.headerControlBg }]}>
+                    <Ionicons name="arrow-back" size={18} color={colors.accentFg} />
+                  </View>
+                </TouchableOpacity>
+              ) : null}
 
-            <View style={[styles.logoBadge, { borderRadius: R.inner }]}>
-              <Image
-                source={require("../../../assets/kemenhutlogo.png")}
-                style={onBackPress ? styles.logoImageCompact : styles.logoImage}
-                resizeMode="contain"
-                accessibilityLabel="Logo Kementerian Kehutanan"
-              />
+              <View style={styles.titleTextWrap}>
+                <Text
+                  style={[
+                    styles.pageTitle,
+                    { color: colors.headerText, fontFamily: BMN_FONT_FAMILY },
+                  ]}
+                >
+                  {title}
+                </Text>
+                {subtitle ? (
+                  <Text
+                    style={[
+                      styles.pageSub,
+                      { color: colors.headerSubText, fontFamily: BMN_FONT_FAMILY },
+                    ]}
+                  >
+                    {subtitle}
+                  </Text>
+                ) : null}
+              </View>
             </View>
 
-            <View style={styles.brandTextWrap}>
-              <Text style={styles.brandTitle} numberOfLines={1}>
-                {onBackPress && title && !hasFloatingHeader ? title : "Kementerian Kehutanan"}
-              </Text>
-              <Text style={styles.brandSub} numberOfLines={1}>
-                {subtitle}
-              </Text>
+            <View style={styles.headerRight}>
+              {headerRightExtra}
+
+              <TouchableOpacity
+                testID="bmn-theme-btn"
+                onPress={toggleTheme}
+                style={styles.headerCircleHit}
+                accessibilityRole="button"
+                accessibilityLabel={isDark ? "Aktifkan tema terang" : "Aktifkan tema gelap"}
+                activeOpacity={0.75}
+              >
+                <View style={[styles.headerCircleVisual, { backgroundColor: colors.headerControlBg }]}>
+                  <Ionicons
+                    name={isDark ? "sunny-outline" : "moon-outline"}
+                    size={18}
+                    color={colors.accentFg}
+                  />
+                </View>
+              </TouchableOpacity>
+
+              {!onBackPress ? (
+                <TouchableOpacity
+                  testID="bmn-portal-btn"
+                  onPress={handleGoPortal}
+                  style={styles.headerCircleHit}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kembali ke Portal Utama"
+                  activeOpacity={0.75}
+                >
+                  <View style={[styles.headerCircleVisual, { backgroundColor: colors.headerControlBg }]}>
+                    <Ionicons name="grid-outline" size={18} color={colors.accentFg} />
+                  </View>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
 
-          <View style={styles.headerRight}>
-            {headerRightExtra}
-            <TouchableOpacity
-              testID="bmn-theme-btn"
-              onPress={toggleTheme}
-              style={styles.headerCircleBtn}
-              hitSlop={4}
-              accessibilityRole="button"
-              accessibilityLabel={isDark ? "Aktifkan tema terang" : "Aktifkan tema gelap"}
-              activeOpacity={0.75}
-            >
-              <Ionicons name={isDark ? "sunny-outline" : "moon-outline"} size={r.size.iconMd} color="#ffffff" />
-            </TouchableOpacity>
-
-            {!onBackPress ? (
-              <TouchableOpacity
-                testID="bmn-portal-btn"
-                onPress={handleGoPortal}
-                style={styles.headerCircleBtn}
-                hitSlop={4}
-                accessibilityRole="button"
-                accessibilityLabel="Kembali ke Portal Utama"
-                activeOpacity={0.75}
-              >
-                <Ionicons name="apps" size={r.size.iconMd} color="#ffffff" />
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          {heroContent ? (
+            <View style={styles.heroSlot}>{heroContent}</View>
+          ) : floatingHeader ? (
+            <View testID="bmn-floating-header" style={styles.heroSlot}>
+              {floatingHeader}
+            </View>
+          ) : null}
         </View>
       </View>
-
-      {floatingHeader ? (
-        <View
-          testID="bmn-floating-header"
-          style={[styles.floatingHeaderWrap, { maxWidth: r.size.maxContentWidth }]}
-        >
-          {floatingHeader}
-        </View>
-      ) : null}
 
       <View
         testID="bmn-body"
         style={[
           styles.bodySheet,
-          {
-            backgroundColor: colors.bgDark,
-            borderTopLeftRadius: hasFloatingHeader ? 0 : R.card + S.x2,
-            borderTopRightRadius: hasFloatingHeader ? 0 : R.card + S.x2,
-            marginTop: !hasFloatingHeader && Platform.OS === "web" ? -1 : 0,
-            paddingTop: !hasFloatingHeader && Platform.OS === "web" ? 1 : 0,
-          },
+          { backgroundColor: colors.bgDark },
         ]}
       >
         {children}
@@ -405,86 +517,68 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    paddingHorizontal: 14,
-  },
-  floatingHeaderBase: {
-    zIndex: 1,
-  },
-  floatingHeaderWrap: {
-    width: "100%",
-    alignSelf: "center",
     paddingHorizontal: 16,
-    marginTop: -22,
-    marginBottom: 4,
-    zIndex: 2,
   },
   headerInner: {
     width: "100%",
     alignSelf: "center",
+  },
+  headerTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
   headerLeft: {
     flex: 1,
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
   },
-  logoBadge: {
-    backgroundColor: "rgba(255,255,255,0.94)",
-    borderWidth: 1,
-    borderColor: "rgba(255,255,255,0.32)",
-    padding: 4,
-  },
-  logoImage: {
-    width: 38,
-    height: 38,
-  },
-  logoImageCompact: {
-    width: 32,
-    height: 32,
-  },
-  brandTextWrap: {
+  titleTextWrap: {
     flex: 1,
     minWidth: 0,
-    gap: 2,
   },
-  brandTitle: {
-    fontSize: 14,
-    lineHeight: 18,
-    fontWeight: "700",
-    color: "#ffffff",
+  pageTitle: {
+    fontSize: 20,
+    lineHeight: 26,
+    fontWeight: "600",
+    letterSpacing: -0.3,
   },
-  brandSub: {
+  pageSub: {
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: "500",
-    color: "#dcfce7",
+    fontWeight: "400",
+    marginTop: 2,
   },
   headerRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 4,
+    flexShrink: 0,
   },
-  headerCircleBtn: {
-    width: 40,
-    height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderColor: "rgba(255,255,255,0.22)",
+  headerCircleHit: {
+    minWidth: 44,
+    minHeight: 44,
     alignItems: "center",
     justifyContent: "center",
   },
-  backControlBtn: {
-    width: 38,
-    height: 38,
+  headerCircleVisual: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroSlot: {
+    marginTop: 14,
   },
   bodySheet: {
     flex: 1,
     minHeight: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     overflow: "hidden",
   },
 });

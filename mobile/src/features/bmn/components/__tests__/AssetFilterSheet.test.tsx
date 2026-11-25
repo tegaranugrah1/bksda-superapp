@@ -124,16 +124,14 @@ describe('AssetFilterSheet', () => {
     const touchables = root.findAllByType(TouchableOpacity);
 
     // Let's find chip for 'Baik' (which is one of KONDISI_OPTIONS)
-    const baikChip = touchables.find((t: any) => {
-      const textNode = t.findByType('Text');
-      return textNode.props.children === 'Baik';
-    });
+    const baikChip = touchables.find((t: any) =>
+      t.findAllByType('Text').some((n: any) => n.props.children === 'Baik')
+    );
 
     // Let's find chip for 'ALAT ANGKUTAN BERMOTOR' (which is one of JENIS_BMN_OPTIONS)
-    const kendaraanChip = touchables.find((t: any) => {
-      const textNode = t.findByType('Text');
-      return textNode.props.children === 'ALAT ANGKUTAN BERMOTOR';
-    });
+    const kendaraanChip = touchables.find((t: any) =>
+      t.findAllByType('Text').some((n: any) => n.props.children === 'ALAT ANGKUTAN BERMOTOR')
+    );
 
     expect(baikChip).toBeTruthy();
     expect(kendaraanChip).toBeTruthy();

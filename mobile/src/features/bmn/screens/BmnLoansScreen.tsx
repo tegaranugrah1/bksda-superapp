@@ -17,7 +17,11 @@ import { normalizeError } from "../../../lib/api/errors";
 import { getSessionVersion } from "../../../lib/auth/tokenStorage";
 import { ConfirmModal } from "../../../components/ui/ConfirmModal";
 import { useForegroundRefresh } from "../../../hooks/useForegroundRefresh";
-import { BmnShell, BmnTransitionView, useBmnTheme } from "../BmnShell";
+import {
+  PortalSegmentedControl,
+  type PortalSegmentItem,
+} from "../../dashboard/PortalSegmentedControl";
+import { BMN_FONT_FAMILY, BmnShell, BmnTransitionView, useBmnTheme } from "../BmnShell";
 
 interface LoanRecord {
   id: string;
@@ -38,7 +42,7 @@ interface LoanRecord {
   borrower?: { name?: string | null; nip?: string | null };
 }
 
-type LoanFilterKey = "all" | "dipinjam" | "terlambat" | "dikembalikan";
+export type LoanFilterKey = "all" | "dipinjam" | "terlambat" | "dikembalikan";
 
 const STATUS_LABEL: Record<string, string> = {
   dipinjam: "Dipinjam",
@@ -53,18 +57,29 @@ const formatDate = (value?: string | null) => {
   return day && month && year ? `${day}/${month}/${year}` : value;
 };
 
-export default function BmnLoansScreen({ navigation }: any) {
+export default function BmnLoansScreen({ navigation, route }: any = {}) {
   const { colors, r, shadowXs, bottomInset } = useBmnTheme();
   const fallbackNavigation = useNavigation<any>();
   const navigator = navigation || fallbackNavigation;
+
+  const incomingFilter = route?.params?.initialFilter as LoanFilterKey | undefined;
+  const incomingNonce = route?.params?.filterNonce as number | undefined;
+
   const [records, setRecords] = useState<LoanRecord[]>([]);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedFilter, setSelectedFilter] = useState<LoanFilterKey>("all");
+  const [selectedFilter, setSelectedFilter] = useState<LoanFilterKey>(incomingFilter || "all");
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [deletingLoan, setDeletingLoan] = useState<LoanRecord | null>(null);
   const fetchSeqRef = useRef(0);
+
+  const filterSyncKey = incomingFilter ? `${incomingFilter}:${incomingNonce ?? ""}` : null;
+  const [lastSyncedFilterKey, setLastSyncedFilterKey] = useState<string | null>(filterSyncKey);
+  if (filterSyncKey !== null && filterSyncKey !== lastSyncedFilterKey && incomingFilter) {
+    setLastSyncedFilterKey(filterSyncKey);
+    setSelectedFilter(incomingFilter);
+  }
 
   const fetchLoans = useCallback(async (pullRefresh = false) => {
     const seq = ++fetchSeqRef.current;
@@ -145,101 +160,15 @@ export default function BmnLoansScreen({ navigation }: any) {
     });
   }, [records, searchQuery, selectedFilter]);
 
-  const filterTabs: {
-    key: LoanFilterKey;
-    label: string;
-    count: number;
-    accent: string;
-    activeBg: string;
-    activeBorder: string;
-    activeFg: string;
-  }[] = [
-    {
-      key: "all",
-      label: "Semua",
-      count: counts.all,
-      accent: colors.accentFg,
-      activeBg: colors.accentSoft,
-      activeBorder: colors.accentSoftBorder,
-      activeFg: colors.accentFg,
-    },
-    {
-      key: "dipinjam",
-      label: "Dipinjam",
-      count: counts.dipinjam,
-      accent: colors.infoFg,
-      activeBg: colors.infoBg,
-      activeBorder: colors.infoBorder,
-      activeFg: colors.infoFg,
-    },
-    {
-      key: "terlambat",
-      label: "Terlambat",
-      count: counts.terlambat,
-      accent: colors.dangerFg,
-      activeBg: colors.dangerBg,
-      activeBorder: colors.dangerBorder,
-      activeFg: colors.dangerFg,
-    },
-    {
-      key: "dikembalikan",
-      label: "Dikembalikan",
-      count: counts.dikembalikan,
-      accent: colors.successFg,
-      activeBg: colors.successBg,
-      activeBorder: colors.successBorder,
-      activeFg: colors.successFg,
-    },
+  const filterSegments: PortalSegmentItem[] = [
+    { key: "all", label: "Semua", count: counts.all, tone: "primary", testID: "bmn-loan-filter-all" },
+    { key: "dipinjam", label: "Dipinjam", count: counts.dipinjam, tone: "info", testID: "bmn-loan-filter-dipinjam" },
+    { key: "terlambat", label: "Terlambat", count: counts.terlambat, tone: "danger", testID: "bmn-loan-filter-terlambat" },
+    { key: "dikembalikan", label: "Dikembalikan", count: counts.dikembalikan, tone: "success", testID: "bmn-loan-filter-dikembalikan" },
   ];
 
-  const floatingTitleCard = (
-    <View
-      testID="bmn-loans-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
-      <View style={styles.titleTextWrap}>
-        <Text style={[styles.titleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
-          Peminjaman BMN
-        </Text>
-        <Text style={[styles.subtitleText, { color: colors.textMuted }]} numberOfLines={1}>
-          Total {counts.all} Peminjaman Aset
-        </Text>
-      </View>
-      <View style={styles.titleActionsRow}>
-        <TouchableOpacity
-          testID="bmn-loans-create-btn"
-          style={[styles.createButton, { backgroundColor: colors.accentSolid }]}
-          onPress={openCreate}
-          accessibilityRole="button"
-          accessibilityLabel="Pinjam aset"
-          activeOpacity={0.85}
-        >
-          <Ionicons name="add" size={16} color={colors.accentOnSolid} />
-          <Text style={[styles.createButtonText, { color: colors.accentOnSolid }]}>Pinjam</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="bmn-loans-refresh-btn"
-          style={[
-            styles.refreshBtn,
-            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
-          ]}
-          onPress={() => void fetchLoans(true)}
-          accessibilityRole="button"
-          accessibilityLabel="Muat ulang peminjaman BMN"
-          activeOpacity={0.8}
-        >
-          <Ionicons name="refresh" size={18} color={colors.accentFg} />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
   return (
-    <BmnShell floatingHeader={floatingTitleCard}>
+    <BmnShell title="Peminjaman BMN" subtitle={`Total ${counts.all} Peminjaman Aset`}>
       <ScrollView
         showsVerticalScrollIndicator={false}
         refreshControl={
@@ -255,82 +184,75 @@ export default function BmnLoansScreen({ navigation }: any) {
           { maxWidth: r.size.maxContentWidth, width: "100%", alignSelf: "center", paddingBottom: bottomInset },
         ]}
       >
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-            shadowXs,
-          ]}
-        >
-          <Ionicons name="search-outline" size={17} color={colors.textMuted} style={{ marginRight: 8 }} />
-          <TextInput
-            testID="bmn-loans-search-input"
-            style={[styles.searchInput, { color: colors.textDark }]}
-            placeholder="Cari aset, kode barang, atau peminjam..."
-            placeholderTextColor={colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery.length > 0 ? (
-            <TouchableOpacity
-              testID="bmn-loans-search-clear"
-              onPress={() => setSearchQuery("")}
-              accessibilityRole="button"
-              accessibilityLabel="Bersihkan pencarian"
-            >
-              <Ionicons name="close-circle" size={17} color={colors.textMuted} />
-            </TouchableOpacity>
-          ) : null}
+        <View style={styles.toolbarRow}>
+          <View
+            style={[
+              styles.searchBox,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            <Ionicons name="search-outline" size={17} color={colors.textSecondary} />
+            <TextInput
+              testID="bmn-loans-search-input"
+              style={[styles.searchInput, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}
+              placeholder="Cari aset, kode barang, atau peminjam..."
+              placeholderTextColor={colors.textSecondary}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+            />
+            {searchQuery.length > 0 ? (
+              <TouchableOpacity
+                testID="bmn-loans-search-clear"
+                onPress={() => setSearchQuery("")}
+                accessibilityRole="button"
+                accessibilityLabel="Bersihkan pencarian"
+              >
+                <Ionicons name="close-circle" size={17} color={colors.textSecondary} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          <TouchableOpacity
+            testID="bmn-loans-create-btn"
+            style={[styles.createButton, { backgroundColor: colors.accentSolid }]}
+            onPress={openCreate}
+            accessibilityRole="button"
+            accessibilityLabel="Pinjam aset"
+            activeOpacity={0.85}
+          >
+            <Ionicons name="add" size={16} color={colors.accentOnSolid} />
+            <Text style={[styles.createButtonText, { color: colors.accentOnSolid, fontFamily: BMN_FONT_FAMILY }]}>
+              Pinjam
+            </Text>
+          </TouchableOpacity>
+
+          <TouchableOpacity
+            testID="bmn-loans-refresh-btn"
+            style={[
+              styles.refreshBtn,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+            onPress={() => void fetchLoans(true)}
+            accessibilityRole="button"
+            accessibilityLabel="Muat ulang peminjaman BMN"
+            activeOpacity={0.8}
+          >
+            <Ionicons name="refresh" size={18} color={colors.accentFg} />
+          </TouchableOpacity>
         </View>
 
-        <ScrollView
+        <PortalSegmentedControl
           testID="bmn-loan-filter-strip"
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterStripScroll}
-          contentContainerStyle={styles.filterRow}
-        >
-          {filterTabs.map((tab) => {
-            const active = selectedFilter === tab.key;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                testID={`bmn-loan-filter-${tab.key}`}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? tab.activeBg : colors.cardBg,
-                    borderColor: active ? tab.activeBorder : colors.glassBorder,
-                  },
-                ]}
-                onPress={() => setSelectedFilter(tab.key)}
-                activeOpacity={0.8}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    { color: active ? tab.activeFg : colors.textMuted },
-                    active && styles.filterChipTextActive,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tab.label}
-                </Text>
-                <Text
-                  style={[
-                    styles.filterChipCount,
-                    { color: active ? tab.activeFg : tab.accent },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tab.count}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+          items={filterSegments}
+          value={selectedFilter}
+          onChange={(key) => setSelectedFilter(key as LoanFilterKey)}
+          colors={colors}
+          variant="primary"
+          fontFamily={BMN_FONT_FAMILY}
+          style={styles.segmentStrip}
+        />
 
         <BmnTransitionView
           testID="bmn-loans-list-transition"
@@ -340,7 +262,9 @@ export default function BmnLoansScreen({ navigation }: any) {
           {loading && records.length === 0 ? (
             <View style={styles.center}>
               <ActivityIndicator size="large" color={colors.accentFg} />
-              <Text style={[styles.helper, { color: colors.textMuted }]}>Memuat daftar peminjaman...</Text>
+              <Text style={[styles.helper, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>
+                Memuat daftar peminjaman...
+              </Text>
             </View>
           ) : error ? (
             <View
@@ -351,13 +275,19 @@ export default function BmnLoansScreen({ navigation }: any) {
               ]}
             >
               <Ionicons name="alert-circle-outline" size={34} color={colors.dangerFg} />
-              <Text style={[styles.emptyTitle, { color: colors.textDark }]}>Gagal Memuat Data</Text>
-              <Text style={[styles.helper, { color: colors.textMuted }]}>{error}</Text>
+              <Text style={[styles.emptyTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>
+                Gagal Memuat Data
+              </Text>
+              <Text style={[styles.helper, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>
+                {error}
+              </Text>
               <TouchableOpacity
                 onPress={() => void fetchLoans()}
                 style={[styles.retryButton, { backgroundColor: colors.accentSolid }]}
               >
-                <Text style={[styles.createButtonText, { color: colors.accentOnSolid }]}>Coba Lagi</Text>
+                <Text style={[styles.createButtonText, { color: colors.accentOnSolid, fontFamily: BMN_FONT_FAMILY }]}>
+                  Coba Lagi
+                </Text>
               </TouchableOpacity>
             </View>
           ) : filteredRecords.length === 0 ? (
@@ -368,9 +298,11 @@ export default function BmnLoansScreen({ navigation }: any) {
                 shadowXs,
               ]}
             >
-              <Ionicons name="file-tray-outline" size={42} color={colors.textMuted} />
-              <Text style={[styles.emptyTitle, { color: colors.textDark }]}>Belum Ada Peminjaman</Text>
-              <Text style={[styles.helper, { color: colors.textMuted }]}>
+              <Ionicons name="file-tray-outline" size={40} color={colors.textSecondary} />
+              <Text style={[styles.emptyTitle, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>
+                Belum Ada Peminjaman
+              </Text>
+              <Text style={[styles.helper, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>
                 {searchQuery.trim() || selectedFilter !== "all"
                   ? "Tidak ada data peminjaman yang cocok dengan filter saat ini."
                   : "Ajukan peminjaman aset BMN melalui tombol di atas."}
@@ -379,7 +311,9 @@ export default function BmnLoansScreen({ navigation }: any) {
                 onPress={openCreate}
                 style={[styles.retryButton, { backgroundColor: colors.accentSolid }]}
               >
-                <Text style={[styles.createButtonText, { color: colors.accentOnSolid }]}>Pinjam Aset</Text>
+                <Text style={[styles.createButtonText, { color: colors.accentOnSolid, fontFamily: BMN_FONT_FAMILY }]}>
+                  Pinjam Aset
+                </Text>
               </TouchableOpacity>
             </View>
           ) : (
@@ -403,11 +337,11 @@ export default function BmnLoansScreen({ navigation }: any) {
                   ]}
                 >
                   <View style={styles.loanHeader}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.assetName, { color: colors.textDark }]}>
+                    <View style={{ flex: 1, minWidth: 0 }}>
+                      <Text style={[styles.assetName, { color: colors.headingText, fontFamily: BMN_FONT_FAMILY }]}>
                         {asset?.nama_barang || "Aset BMN"}
                       </Text>
-                      <Text style={[styles.assetMeta, { color: colors.textMuted }]}>
+                      <Text style={[styles.assetMeta, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>
                         {asset?.kode_barang || "-"} • NUP {asset?.nup || "-"}
                       </Text>
                     </View>
@@ -418,7 +352,7 @@ export default function BmnLoansScreen({ navigation }: any) {
                           { backgroundColor: badgeColors.bg, borderColor: badgeColors.border, borderWidth: 1 },
                         ]}
                       >
-                        <Text style={[styles.statusText, { color: badgeColors.fg }]}>
+                        <Text style={[styles.statusText, { color: badgeColors.fg, fontFamily: BMN_FONT_FAMILY }]}>
                           {STATUS_LABEL[status] || status}
                         </Text>
                       </View>
@@ -437,39 +371,55 @@ export default function BmnLoansScreen({ navigation }: any) {
                   </View>
 
                   {!!asset?.merk_tipe && (
-                    <Text style={[styles.detailText, { color: colors.textMuted }]}>{asset.merk_tipe}</Text>
+                    <Text style={[styles.detailText, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>
+                      {asset.merk_tipe}
+                    </Text>
                   )}
                   {!!asset?.no_polisi && asset.no_polisi !== "-" && (
                     <View style={styles.infoRow}>
                       <Ionicons name="car-outline" size={14} color={colors.accentFg} />
-                      <Text style={[styles.detailText, { color: colors.accentFg, fontWeight: "700" }]}>
+                      <Text style={[styles.detailText, { color: colors.accentFg, fontWeight: "600", fontFamily: BMN_FONT_FAMILY }]}>
                         {asset.no_polisi}
                       </Text>
                     </View>
                   )}
                   {!!asset?.lokasi_ruang && (
                     <View style={styles.infoRow}>
-                      <Ionicons name="location-outline" size={14} color={colors.textMuted} />
-                      <Text style={[styles.detailText, { color: colors.textMuted }]}>{asset.lokasi_ruang}</Text>
+                      <Ionicons name="location-outline" size={14} color={colors.textSecondary} />
+                      <Text style={[styles.detailText, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>
+                        {asset.lokasi_ruang}
+                      </Text>
                     </View>
                   )}
-                  <View style={[styles.divider, { backgroundColor: colors.glassBorder }]} />
+                  <View style={[styles.divider, { backgroundColor: colors.divider }]} />
                   <View style={styles.infoRow}>
-                    <Ionicons name="person-outline" size={14} color={colors.textMuted} />
-                    <Text style={[styles.detailText, { color: colors.textSecondary, fontWeight: "600" }]}>
+                    <Ionicons name="person-outline" size={14} color={colors.textSecondary} />
+                    <Text style={[styles.detailText, { color: colors.textDark, fontWeight: "500", fontFamily: BMN_FONT_FAMILY }]}>
                       {loan.borrower?.name || "Peminjam belum tersedia"}
                     </Text>
                   </View>
                   <View style={styles.dateRow}>
-                    <Text style={[styles.detailText, { color: colors.textMuted }]}>
-                      Pinjam {formatDate(loan.loan_date)}
+                    <Text style={[styles.detailText, { color: colors.textSecondary, fontFamily: BMN_FONT_FAMILY }]}>
+                      {`Pinjam ${formatDate(loan.loan_date)}`}
                     </Text>
-                    <Text style={[styles.detailText, { color: colors.textMuted }]}>
-                      Jatuh tempo {formatDate(loan.due_date)}
+                    <Text
+                      style={[
+                        styles.detailText,
+                        {
+                          color: status === "terlambat" ? colors.dangerFg : colors.textSecondary,
+                          fontFamily: BMN_FONT_FAMILY,
+                          fontWeight: status === "terlambat" ? "600" : "400",
+                        },
+                      ]}
+                    >
+                      {`Jatuh tempo ${formatDate(loan.due_date)}`}
                     </Text>
                   </View>
                   {!!loan.purpose && (
-                    <Text style={[styles.purpose, { color: colors.textDark }]} numberOfLines={2}>
+                    <Text
+                      style={[styles.purpose, { color: colors.textDark, fontFamily: BMN_FONT_FAMILY }]}
+                      numberOfLines={2}
+                    >
                       {loan.purpose}
                     </Text>
                   )}
@@ -488,6 +438,7 @@ export default function BmnLoansScreen({ navigation }: any) {
         variant="danger"
         confirmText="Ya, Hapus"
         cancelText="Batal"
+        customColors={colors}
         onConfirm={confirmDelete}
         onCancel={() => setDeletingLoan(null)}
       />
@@ -496,102 +447,60 @@ export default function BmnLoansScreen({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  titleCard: {
+  content: {
+    paddingHorizontal: 16,
+    paddingTop: 14,
+  },
+  toolbarRow: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 16,
-    paddingVertical: 14,
-    gap: 12,
+    gap: 8,
+    marginBottom: 10,
   },
-  titleTextWrap: {
+  searchBox: {
     flex: 1,
     minWidth: 0,
-  },
-  titleText: {
-    fontWeight: "700",
-    letterSpacing: -0.3,
-  },
-  subtitleText: {
-    fontSize: 12.5,
-    fontWeight: "500",
-    marginTop: 2,
-  },
-  titleActionsRow: {
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
   },
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    paddingVertical: 8,
+  },
   createButton: {
-    height: 40,
+    minHeight: 44,
     borderRadius: 12,
     paddingHorizontal: 12,
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
+    flexShrink: 0,
   },
   createButtonText: {
-    fontSize: 12.5,
-    fontWeight: "700",
+    fontSize: 13,
+    fontWeight: "600",
   },
   refreshBtn: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
   },
-  content: {
-    paddingHorizontal: 16,
-    paddingTop: 10,
-  },
-  searchBox: {
-    minHeight: 46,
-    borderRadius: 14,
-    borderWidth: 1,
-    paddingHorizontal: 12,
-    flexDirection: "row",
-    alignItems: "center",
-    marginBottom: 10,
-  },
-  searchInput: {
-    flex: 1,
-    fontSize: 13.5,
-    paddingVertical: 8,
-  },
-  filterStripScroll: {
-    flexGrow: 0,
+  segmentStrip: {
     marginBottom: 12,
   },
-  filterRow: {
-    gap: 8,
-    paddingRight: 16,
-  },
-  filterChip: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 6,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: "600",
-  },
-  filterChipTextActive: {
-    fontWeight: "700",
-  },
-  filterChipCount: {
-    fontSize: 11.5,
-    fontWeight: "800",
-  },
   loanCard: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 14,
     marginBottom: 10,
@@ -607,24 +516,27 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   deleteButton: {
-    width: 40,
-    height: 40,
+    width: 44,
+    height: 44,
     borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
   },
   assetName: {
-    fontSize: 14.5,
-    fontWeight: "800",
+    fontSize: 14,
+    fontWeight: "600",
+    lineHeight: 19,
   },
   assetMeta: {
-    fontSize: 11.5,
-    marginTop: 3,
+    fontSize: 12,
+    fontVariant: ["tabular-nums"],
+    marginTop: 2,
   },
   detailText: {
-    fontSize: 11.5,
+    fontSize: 12,
     lineHeight: 17,
+    fontVariant: ["tabular-nums"],
   },
   infoRow: {
     flexDirection: "row",
@@ -634,12 +546,12 @@ const styles = StyleSheet.create({
   },
   statusPill: {
     borderRadius: 999,
-    paddingHorizontal: 9,
+    paddingHorizontal: 10,
     paddingVertical: 4,
   },
   statusText: {
-    fontSize: 10.5,
-    fontWeight: "800",
+    fontSize: 11.5,
+    fontWeight: "500",
   },
   divider: {
     height: 1,
@@ -649,13 +561,14 @@ const styles = StyleSheet.create({
   dateRow: {
     flexDirection: "row",
     justifyContent: "space-between",
+    flexWrap: "wrap",
     gap: 8,
     marginTop: 5,
   },
   purpose: {
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 18,
-    marginTop: 9,
+    marginTop: 8,
   },
   center: {
     alignItems: "center",
@@ -663,20 +576,20 @@ const styles = StyleSheet.create({
     paddingVertical: 60,
   },
   helper: {
-    fontSize: 12,
+    fontSize: 12.5,
     lineHeight: 18,
     textAlign: "center",
     marginTop: 8,
   },
   emptyCard: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 24,
     alignItems: "center",
   },
   emptyTitle: {
-    fontSize: 16,
-    fontWeight: "800",
+    fontSize: 15,
+    fontWeight: "600",
     marginTop: 10,
   },
   retryButton: {

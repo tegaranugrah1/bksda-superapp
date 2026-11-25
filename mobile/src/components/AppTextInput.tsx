@@ -6,6 +6,7 @@ import {
   StyleSheet,
 } from 'react-native';
 import { useAppTheme } from '@/hooks/useAppTheme';
+import type { ThemeColors } from '@/theme/ThemeContext';
 
 export type AppTextInputProps = {
   label: string;
@@ -18,6 +19,7 @@ export type AppTextInputProps = {
   keyboardType?: 'default' | 'number-pad' | 'email-address';
   multiline?: boolean;
   disabled?: boolean;
+  customColors?: ThemeColors;
 };
 
 export function AppTextInput({
@@ -31,18 +33,28 @@ export function AppTextInput({
   keyboardType = 'default',
   multiline = false,
   disabled = false,
+  customColors,
 }: AppTextInputProps) {
   const { colors, spacing, radius, typography } = useAppTheme();
   const [isFocused, setIsFocused] = useState(false);
 
+  const dangerColor = customColors?.dangerFg ?? customColors?.dangerSolid ?? colors.danger;
+  const focusColor = customColors?.accentSolid ?? colors.primary;
+  const idleBorderColor = customColors?.borderControl ?? customColors?.glassBorder ?? colors.border;
+  const labelColor = customColors?.textDark ?? colors.foreground;
+  const mutedColor = customColors?.textSecondary ?? customColors?.textMuted ?? colors.mutedForeground;
+  const inputBg = disabled
+    ? customColors?.surfaceMuted ?? colors.muted
+    : customColors?.bgSurface ?? 'transparent';
+
   const getBorderColor = () => {
     if (error) {
-      return colors.danger;
+      return dangerColor;
     }
     if (isFocused) {
-      return colors.primary;
+      return focusColor;
     }
-    return colors.border;
+    return idleBorderColor;
   };
 
   return (
@@ -52,7 +64,7 @@ export function AppTextInput({
         style={[
           styles.label,
           {
-            color: error ? colors.danger : colors.foreground,
+            color: error ? dangerColor : labelColor,
             fontSize: typography.fontSizes.sm,
             fontWeight: typography.fontWeights.medium,
             marginBottom: spacing.xs,
@@ -66,7 +78,7 @@ export function AppTextInput({
         value={value}
         onChangeText={onChangeText}
         placeholder={placeholder}
-        placeholderTextColor={colors.mutedForeground}
+        placeholderTextColor={mutedColor}
         secureTextEntry={secureTextEntry}
         keyboardType={keyboardType}
         multiline={multiline}
@@ -83,12 +95,12 @@ export function AppTextInput({
         style={[
           styles.input,
           {
-            color: colors.foreground,
+            color: labelColor,
             borderColor: getBorderColor(),
             borderRadius: radius.md,
             padding: spacing.md,
             fontSize: typography.fontSizes.md,
-            backgroundColor: disabled ? colors.muted : 'transparent',
+            backgroundColor: inputBg,
             minHeight: multiline ? 100 : 48,
           },
         ]}
@@ -101,7 +113,7 @@ export function AppTextInput({
           style={[
             styles.errorText,
             {
-              color: colors.danger,
+              color: dangerColor,
               fontSize: typography.fontSizes.xs,
               marginTop: spacing.xs,
             },
@@ -114,7 +126,7 @@ export function AppTextInput({
           style={[
             styles.helperText,
             {
-              color: colors.mutedForeground,
+              color: mutedColor,
               fontSize: typography.fontSizes.xs,
               marginTop: spacing.xs,
             },

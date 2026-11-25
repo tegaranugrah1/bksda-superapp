@@ -15,7 +15,7 @@ import { apiClient } from "../../../lib/api/client";
 import { normalizeError } from "../../../lib/api/errors";
 import { getSessionVersion } from "../../../lib/auth/tokenStorage";
 import { useForegroundRefresh } from "../../../hooks/useForegroundRefresh";
-import { BmnShell, useBmnTheme } from "../BmnShell";
+import { BMN_FONT_FAMILY, BmnShell, useBmnTheme } from "../BmnShell";
 
 export interface MaintenanceRecord {
   id: number | string;
@@ -130,19 +130,21 @@ export default function BmnMaintenanceScreen({ navigation }: { navigation?: any 
   return (
     <BmnShell
       title="Pemeliharaan BMN"
+      subtitle="Riwayat servis & perawatan aset"
       onBackPress={handleBack}
       backAccessibilityLabel="Kembali"
       headerRightExtra={
         <TouchableOpacity
           testID="bmn-maintenance-refresh-btn"
           onPress={() => void fetchMaintenances(true)}
-          style={styles.headerRefreshBtn}
-          hitSlop={4}
+          style={styles.headerRefreshHit}
           accessibilityRole="button"
           accessibilityLabel="Muat ulang riwayat pemeliharaan"
           activeOpacity={0.75}
         >
-          <Ionicons name="refresh-outline" size={r.size.iconMd} color="#ffffff" />
+          <View style={[styles.headerRefreshVisual, { backgroundColor: colors.headerControlBg }]}>
+            <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
+          </View>
         </TouchableOpacity>
       }
     >
@@ -320,13 +322,16 @@ export default function BmnMaintenanceScreen({ navigation }: { navigation?: any 
 }
 
 const styles = StyleSheet.create({
-  headerRefreshBtn: {
+  headerRefreshHit: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  headerRefreshVisual: {
     width: 40,
     height: 40,
-    borderRadius: 12,
-    borderWidth: 1,
-    backgroundColor: "rgba(255,255,255,0.12)",
-    borderColor: "rgba(255,255,255,0.22)",
+    borderRadius: 20,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -336,7 +341,7 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   summaryCard: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 14,
     flexDirection: "row",
@@ -344,9 +349,9 @@ const styles = StyleSheet.create({
     gap: 12,
   },
   summaryIcon: {
-    width: 44,
-    height: 44,
-    borderRadius: 14,
+    width: 42,
+    height: 42,
+    borderRadius: 12,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
@@ -359,22 +364,27 @@ const styles = StyleSheet.create({
     alignItems: "flex-end",
   },
   summaryLabel: {
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 12,
+    fontWeight: "500",
+    fontFamily: BMN_FONT_FAMILY,
   },
   summaryValue: {
     fontSize: 18,
-    fontWeight: "800",
+    fontWeight: "600",
+    fontFamily: BMN_FONT_FAMILY,
+    fontVariant: ["tabular-nums"],
     marginTop: 2,
   },
   summaryCost: {
     fontSize: 14,
-    fontWeight: "800",
+    fontWeight: "600",
+    fontFamily: BMN_FONT_FAMILY,
+    fontVariant: ["tabular-nums"],
     marginTop: 2,
   },
   searchBox: {
     minHeight: 46,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 12,
     flexDirection: "row",
@@ -383,7 +393,8 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 13.5,
+    fontSize: 14,
+    fontFamily: BMN_FONT_FAMILY,
     paddingVertical: 8,
   },
   centerState: {
@@ -394,18 +405,20 @@ const styles = StyleSheet.create({
   stateText: {
     fontSize: 12.5,
     lineHeight: 18,
+    fontFamily: BMN_FONT_FAMILY,
     textAlign: "center",
   },
   emptyCard: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 24,
     alignItems: "center",
     gap: 8,
   },
   emptyTitle: {
-    fontSize: 15.5,
-    fontWeight: "800",
+    fontSize: 15,
+    fontWeight: "600",
+    fontFamily: BMN_FONT_FAMILY,
     marginTop: 4,
   },
   retryBtn: {
@@ -417,14 +430,15 @@ const styles = StyleSheet.create({
     justifyContent: "center",
   },
   retryBtnText: {
-    fontSize: 13,
-    fontWeight: "700",
+    fontSize: 13.5,
+    fontWeight: "600",
+    fontFamily: BMN_FONT_FAMILY,
   },
   listStack: {
     gap: 10,
   },
   recordCard: {
-    borderRadius: 18,
+    borderRadius: 16,
     borderWidth: 1,
     padding: 14,
     gap: 10,
@@ -440,12 +454,15 @@ const styles = StyleSheet.create({
     minWidth: 0,
   },
   assetName: {
-    fontSize: 14.5,
-    fontWeight: "700",
+    fontSize: 14,
+    fontWeight: "600",
+    fontFamily: BMN_FONT_FAMILY,
   },
   assetCode: {
-    fontSize: 11.5,
-    fontWeight: "700",
+    fontSize: 12,
+    fontWeight: "500",
+    fontFamily: BMN_FONT_FAMILY,
+    fontVariant: ["tabular-nums"],
     marginTop: 2,
   },
   costPill: {
@@ -455,12 +472,15 @@ const styles = StyleSheet.create({
     paddingVertical: 4,
   },
   costPillText: {
-    fontSize: 11.5,
-    fontWeight: "800",
+    fontSize: 12,
+    fontWeight: "600",
+    fontFamily: BMN_FONT_FAMILY,
+    fontVariant: ["tabular-nums"],
   },
   descText: {
     fontSize: 12.5,
     lineHeight: 18,
+    fontFamily: BMN_FONT_FAMILY,
   },
   recordFooter: {
     borderTopWidth: 1,
@@ -475,8 +495,10 @@ const styles = StyleSheet.create({
     gap: 5,
   },
   dateText: {
-    fontSize: 11.5,
-    fontWeight: "600",
+    fontSize: 12,
+    fontWeight: "500",
+    fontFamily: BMN_FONT_FAMILY,
+    fontVariant: ["tabular-nums"],
   },
   detailCue: {
     flexDirection: "row",
@@ -485,6 +507,7 @@ const styles = StyleSheet.create({
   },
   detailCueText: {
     fontSize: 12,
-    fontWeight: "700",
+    fontWeight: "600",
+    fontFamily: BMN_FONT_FAMILY,
   },
 });

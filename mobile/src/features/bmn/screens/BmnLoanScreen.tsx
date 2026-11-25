@@ -8,7 +8,7 @@ import { useAppTheme } from '@/hooks/useAppTheme';
 import { AppTextInput } from '@/components/AppTextInput';
 import { AppButton } from '@/components/AppButton';
 import { SectionCard } from '@/components/SectionCard';
-import { BmnShell } from '../BmnShell';
+import { BMN_FONT_FAMILY, BmnShell, useBmnTheme } from '../BmnShell';
 import { apiClient } from '@/lib/api/client';
 import { normalizeError } from '@/lib/api/errors';
 import { BmnStackParamList } from '../types';
@@ -30,7 +30,8 @@ const getTodayString = () => {
 };
 
 export default function BmnLoanScreen() {
-  const { colors, spacing, typography, radius } = useAppTheme();
+  const { spacing, typography, radius } = useAppTheme();
+  const { colors: bmnColors } = useBmnTheme();
   const navigation = useNavigation<any>();
   const route = useRoute<RouteProp<BmnStackParamList, 'BmnLoan'>>();
   const { assetId } = route.params;
@@ -121,6 +122,7 @@ export default function BmnLoanScreen() {
   return (
     <BmnShell
       title="Form Peminjaman BMN"
+      subtitle="Pencatatan peminjam & tanggal transaksi"
       onBackPress={() => navigation.goBack()}
       backAccessibilityLabel="Kembali"
     >
@@ -133,7 +135,7 @@ export default function BmnLoanScreen() {
         keyboardShouldPersistTaps="handled"
       >
         {/* Section 1: Pegawai Peminjam */}
-        <SectionCard title="Pegawai Peminjam">
+        <SectionCard title="Pegawai Peminjam" customColors={bmnColors}>
           {!selectedEmployee ? (
             <View style={{ marginBottom: spacing.md }}>
               <AppTextInput
@@ -147,30 +149,31 @@ export default function BmnLoanScreen() {
                 }}
                 placeholder="Ketik nama atau NIP pegawai..."
                 error={errors.employee_id?.message}
+                customColors={bmnColors}
               />
               
               {isSearching && (
                 <View style={[styles.loadingContainer, { marginTop: spacing.sm }]}>
-                  <ActivityIndicator size="small" color={colors.primary} />
-                  <Text style={{ marginLeft: spacing.sm, color: colors.mutedForeground, fontSize: typography.fontSizes.sm }}>
+                  <ActivityIndicator size="small" color={bmnColors.accentFg} />
+                  <Text style={{ marginLeft: spacing.sm, color: bmnColors.textSecondary, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.sm }}>
                     Mencari pegawai...
                   </Text>
                 </View>
               )}
 
               {employees.length > 0 && (
-                <View style={[styles.suggestionsContainer, { borderColor: colors.border, borderRadius: radius.md, backgroundColor: colors.card, marginTop: spacing.xs }]}>
+                <View style={[styles.suggestionsContainer, { borderColor: bmnColors.glassBorder, borderRadius: radius.md, backgroundColor: bmnColors.cardBg, marginTop: spacing.xs }]}>
                   {employees.map((emp) => (
                     <TouchableOpacity
                       key={emp.id}
-                      style={[styles.suggestionItem, { borderBottomColor: colors.border }]}
+                      style={[styles.suggestionItem, { borderBottomColor: bmnColors.divider }]}
                       onPress={() => handleSelectEmployee(emp)}
                       accessibilityLabel={`Pilih ${emp.name}`}
                     >
-                      <Text style={{ color: colors.foreground, fontWeight: typography.fontWeights.semibold, fontSize: typography.fontSizes.sm }}>
+                      <Text style={{ color: bmnColors.headingText, fontFamily: BMN_FONT_FAMILY, fontWeight: '600', fontSize: typography.fontSizes.sm }}>
                         {emp.name}
                       </Text>
-                      <Text style={{ color: colors.mutedForeground, fontSize: typography.fontSizes.xs, marginTop: 2 }}>
+                      <Text style={{ color: bmnColors.textSecondary, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.xs, marginTop: 2 }}>
                         NIP. {emp.nip || '-'} • {emp.position || '-'}
                       </Text>
                     </TouchableOpacity>
@@ -179,30 +182,30 @@ export default function BmnLoanScreen() {
               )}
 
               {!isSearching && searchQuery.trim().length > 0 && employees.length === 0 && (
-                <Text style={{ color: colors.mutedForeground, fontSize: typography.fontSizes.xs, marginTop: spacing.xs, fontStyle: 'italic' }}>
+                <Text style={{ color: bmnColors.textSecondary, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.xs, marginTop: spacing.xs, fontStyle: 'italic' }}>
                   Tidak ada pegawai yang cocok dengan kata kunci "{searchQuery}".
                 </Text>
               )}
             </View>
           ) : (
-            <View style={[styles.selectedCard, { borderColor: colors.primary, borderRadius: radius.md, backgroundColor: colors.muted, padding: spacing.md, marginBottom: spacing.md }]}>
+            <View style={[styles.selectedCard, { borderColor: bmnColors.accentSoftBorder, borderRadius: radius.md, backgroundColor: bmnColors.activeSurface, padding: spacing.md, marginBottom: spacing.md }]}>
               <View style={{ flex: 1 }}>
-                <Text style={{ color: colors.foreground, fontWeight: typography.fontWeights.bold, fontSize: typography.fontSizes.md }}>
+                <Text style={{ color: bmnColors.headingText, fontFamily: BMN_FONT_FAMILY, fontWeight: '600', fontSize: typography.fontSizes.md }}>
                   {selectedEmployee.name}
                 </Text>
-                <Text style={{ color: colors.mutedForeground, fontSize: typography.fontSizes.sm, marginTop: 4 }}>
+                <Text style={{ color: bmnColors.textSecondary, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.sm, marginTop: 4 }}>
                   NIP: {selectedEmployee.nip || '-'}
                 </Text>
-                <Text style={{ color: colors.mutedForeground, fontSize: typography.fontSizes.xs, marginTop: 2 }}>
+                <Text style={{ color: bmnColors.textSecondary, fontFamily: BMN_FONT_FAMILY, fontSize: typography.fontSizes.xs, marginTop: 2 }}>
                   Satuan Kerja: {selectedEmployee.department || '-'}
                 </Text>
               </View>
               <TouchableOpacity
                 onPress={handleClearEmployee}
-                style={[styles.clearButton, { backgroundColor: colors.danger, borderRadius: radius.sm }]}
+                style={[styles.clearButton, { backgroundColor: bmnColors.dangerBg, borderColor: bmnColors.dangerBorder, borderWidth: 1, borderRadius: radius.sm }]}
                 accessibilityLabel="Ubah Pegawai"
               >
-                <Text style={{ color: '#ffffff', fontWeight: typography.fontWeights.semibold, fontSize: typography.fontSizes.xs }}>
+                <Text style={{ color: bmnColors.dangerFg, fontFamily: BMN_FONT_FAMILY, fontWeight: '600', fontSize: typography.fontSizes.xs }}>
                   Ganti
                 </Text>
               </TouchableOpacity>
@@ -211,7 +214,7 @@ export default function BmnLoanScreen() {
         </SectionCard>
 
         {/* Section 2: Detail Peminjaman */}
-        <SectionCard title="Detail Peminjaman">
+        <SectionCard title="Detail Peminjaman" customColors={bmnColors}>
           <Controller
             control={control}
             name="tanggal_pinjam"
@@ -222,6 +225,7 @@ export default function BmnLoanScreen() {
                 onChangeText={onChange}
                 placeholder="e.g. 2026-06-19"
                 error={errors.tanggal_pinjam?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -237,6 +241,7 @@ export default function BmnLoanScreen() {
                 placeholder="Ketik tujuan peminjaman atau catatan tambahan..."
                 multiline
                 error={errors.keterangan?.message}
+                customColors={bmnColors}
               />
             )}
           />
@@ -250,6 +255,7 @@ export default function BmnLoanScreen() {
             onPress={handleSubmit(onSubmit)}
             loading={isSubmitting}
             accessibilityLabel="Submit Peminjaman BMN"
+            customColors={bmnColors}
           />
         </View>
       </ScrollView>
