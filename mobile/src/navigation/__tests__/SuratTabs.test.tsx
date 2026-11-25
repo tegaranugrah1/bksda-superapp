@@ -1131,7 +1131,7 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     const card1528Text = flattenText(card1528);
     expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-agenda-1528" }))).toBe("Agenda #1528");
     expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-nosurat-1528" }))).toBe(
-      "No. surat: B-305/SDA.SETDAKAB/500.18.6.3/10/2026"
+      "B-305/SDA.SETDAKAB/500.18.6.3/10/2026"
     );
     expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-asal-1528" }))).toBe("Dari: SEKDA KUKAR");
     expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-lampiran-1528" }))).toBe("1 lembar");

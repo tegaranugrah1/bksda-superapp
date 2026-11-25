@@ -1043,14 +1043,13 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
                         { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
                       ]}
                     >
-                      {`No. surat: ${item.no_surat?.trim() || "-"}`}
+                      {item.no_surat?.trim() || "-"}
                     </Text>
                   </View>
 
                   {/* 3. Pengirim dan Lampiran */}
                   <View style={styles.senderAttachmentRow}>
                     <View style={styles.senderItem}>
-                      <Ionicons name="business-outline" size={14} color={colors.textSecondary} />
                       <Text
                         testID={`surat-masuk-asal-${item.id}`}
                         style={[
