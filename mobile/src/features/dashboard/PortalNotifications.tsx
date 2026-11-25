@@ -3,6 +3,7 @@ import { ActivityIndicator, Text, TouchableOpacity } from 'react-native';
 import { apiClient } from '@/lib/api/client';
 import { useReverbRefresh } from '@/hooks/useReverbRefresh';
 import { useTheme } from '@/theme/ThemeContext';
+import { PORTAL_SOFT_FOREST_COLORS } from './portalHelpers';
 import { ProfileSheet, profileStyles as s } from '@/features/profile/ProfileSheet';
 import type { ApiError } from '@/types/api';
 
@@ -55,16 +56,17 @@ export function usePortalNotifications() {
 export function PortalNotifications({ visible, onClose, model, onSelect }: {
   visible: boolean; onClose: () => void; model: ReturnType<typeof usePortalNotifications>; onSelect: (type: string) => void;
 }) {
-  const { colors: c } = useTheme();
-  return <ProfileSheet visible={visible} title="Notifikasi" busy={false} onClose={onClose}>
-    {model.loading && <ActivityIndicator color={c.accentSolid} />}
+  const { isDark } = useTheme();
+  const c = PORTAL_SOFT_FOREST_COLORS[isDark ? 'dark' : 'light'];
+  return <ProfileSheet softForest visible={visible} title="Notifikasi" busy={false} onClose={onClose}>
+    {model.loading && <ActivityIndicator color={c.accentFg} />}
     {!!model.error && <Text accessibilityRole="alert" style={[s.text,{color:c.dangerFg}]}>{model.error}</Text>}
-    {!model.loading && !model.error && !model.items.length && <Text style={[s.text,{color:c.textMuted}]}>Belum ada notifikasi.</Text>}
+    {!model.loading && !model.error && !model.items.length && <Text style={[s.text,{color:c.textSecondary}]}>Belum ada notifikasi.</Text>}
     {model.items.map(item => <TouchableOpacity accessibilityRole="button" accessibilityLabel={item.title} key={item.id}
-      style={{paddingVertical:12,borderBottomWidth:1,borderBottomColor:c.glassBorder,minHeight:48}}
+      style={{paddingVertical:12,borderBottomWidth:1,borderBottomColor:c.divider,minHeight:48}}
       onPress={() => {void model.markRead(item).then(ok => {if(ok){onClose();onSelect(item.type);}});}}>
       <Text style={[s.label,{color:c.textDark,fontWeight:item.read_at?'500':'700'}]}>{item.title}</Text>
-      {!!(item.message || item.body) && <Text style={[s.text,{color:c.textMuted}]}>{item.message || item.body}</Text>}
+      {!!(item.message || item.body) && <Text style={[s.text,{color:c.textSecondary}]}>{item.message || item.body}</Text>}
     </TouchableOpacity>)}
     <TouchableOpacity accessibilityRole="button" accessibilityLabel="Perbarui notifikasi" onPress={() => {void model.refresh();}} style={s.button}>
       <Text style={[s.buttonText,{color:c.accentFg}]}>Perbarui notifikasi</Text>

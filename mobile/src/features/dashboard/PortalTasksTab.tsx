@@ -1,10 +1,11 @@
 import React from "react";
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator, type ViewStyle } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator, type ViewStyle } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassCard } from "@/components/ui/GlassCard";
 import type { PratinjauSuratTugasItem } from "@/components/PratinjauSuratTugasModal";
 import type { ThemeColors, ResponsivePortalMetrics } from "@/theme/ThemeContext";
 import type { createPortalStyles } from "./portalStyles";
+import { PortalSegmentedControl } from "./PortalSegmentedControl";
 import type { PortalLoadStatus } from "./usePortalData";
 import {
   extractSuratTugasDalamRangka,
@@ -63,7 +64,6 @@ export function PortalTasksTab({
   handleOpenStPreview,
 }: PortalTasksTabProps) {
   const dividerColor = "divider" in colors ? (colors as any).divider : colors.glassBorder;
-  const inactiveSegText = "headerSubText" in colors ? (colors as any).headerSubText : colors.textSecondary;
   const softAccentBg = "softAccent" in colors ? (colors as any).softAccent : colors.accentSoft;
 
   const pendingStCount = displayStList.filter(isPendingSt).length;
@@ -77,45 +77,7 @@ export function PortalTasksTab({
     return true;
   });
 
-  const filters: { key: PortalTaskFilter; label: string }[] = [
-    { key: "all", label: `Semua (${displayStList.length})` },
-    { key: "pending", label: `Pengajuan (${pendingStCount})` },
-    { key: "running", label: `Berjalan (${runningStCount})` },
-    { key: "completed", label: `Selesai (${completedStCount})` },
-  ];
-
-  const useHorizontalSegments = r.width < 440;
   const emptyCopy = EMPTY_TASK_COPY[stFilter];
-
-  const renderFilterSegments = () =>
-    filters.map((seg) => {
-      const isActive = stFilter === seg.key;
-      return (
-        <TouchableOpacity
-          key={seg.key}
-          testID={`portal-st-filter-${seg.key}`}
-          style={[
-            useHorizontalSegments ? styles.sfSegmentBtnScroll : styles.sfSegmentBtn,
-            isActive && { backgroundColor: colors.accentSolid },
-          ]}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityState={{ selected: isActive }}
-          onPress={() => setStFilter(seg.key)}
-        >
-          <Text
-            style={[
-              styles.sfSegmentText,
-              { color: isActive ? colors.accentOnSolid : inactiveSegText },
-              isActive && styles.sfSegmentTextActive,
-            ]}
-            numberOfLines={1}
-          >
-            {seg.label}
-          </Text>
-        </TouchableOpacity>
-      );
-    });
 
   return (
     <>
@@ -128,23 +90,19 @@ export function PortalTasksTab({
         </View>
       )}
 
-      {/* Soft Sage Segmented Filter Control with solid Forest Green active tab */}
-      <View
+      {/* Soft Sage Two-Line Segmented Filter Control with solid Forest Green active tab */}
+      <PortalSegmentedControl
         testID="portal-st-segments"
-        style={[styles.sfSegmentContainer, { backgroundColor: colors.accentSoft }]}
-      >
-        {useHorizontalSegments ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={styles.sfSegmentScrollContent}
-          >
-            {renderFilterSegments()}
-          </ScrollView>
-        ) : (
-          renderFilterSegments()
-        )}
-      </View>
+        value={stFilter}
+        onChange={(nextKey) => setStFilter(nextKey as PortalTaskFilter)}
+        colors={colors}
+        items={[
+          { key: "all", label: "Semua", count: displayStList.length, testID: "portal-st-filter-all" },
+          { key: "pending", label: "Pengajuan", count: pendingStCount, testID: "portal-st-filter-pending" },
+          { key: "running", label: "Berjalan", count: runningStCount, testID: "portal-st-filter-running" },
+          { key: "completed", label: "Selesai", count: completedStCount, testID: "portal-st-filter-completed" },
+        ]}
+      />
 
       {/* List of Surat Tugas Document Cards */}
       <View style={styles.sfListGap12}>

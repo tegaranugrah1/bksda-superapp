@@ -29,7 +29,7 @@ export function PortalBottomNav({
 }: PortalBottomNavProps) {
   const insets = React.useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
   const bottomOffset = Math.max(12, insets.bottom + 8);
-  const compactLabel = r.width < 340 ? 10.5 : 11.5;
+  const compactLabel = 11;
 
   const renderTab = ({
     keyName,

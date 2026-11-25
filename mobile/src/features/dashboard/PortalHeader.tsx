@@ -8,6 +8,7 @@ import { getPortalInitials } from "./portalHelpers";
 
 export const BKSDA_FOREST = "#214F38";
 export const PORTAL_SOFT_SAGE = "#DCE9DF";
+export const PORTAL_REFINED_SAGE = "#B4CDBE";
 
 interface PortalHeaderProps extends Pick<PortalViewProps, "styles" | "colors" | "r"> {
   isDark: boolean;
@@ -23,12 +24,14 @@ interface PortalHeaderProps extends Pick<PortalViewProps, "styles" | "colors" | 
   title?: string;
   subtitle?: string;
   onBack?: () => void;
+  onPressProfile?: () => void;
   profileName?: string;
   profilePhotoUrl?: string | null;
   photoFailed?: boolean;
   onPhotoError?: () => void;
   canEditPhoto?: boolean;
   onEditPhoto?: () => void;
+  identifierLabel?: string;
   identifierText?: string;
   unitText?: string;
   statusLabel?: string;
@@ -52,41 +55,51 @@ export function PortalHeader({
   title = "",
   subtitle = "",
   onBack,
+  onPressProfile,
   profileName = "",
   profilePhotoUrl = null,
   photoFailed = false,
   onPhotoError,
   canEditPhoto = false,
   onEditPhoto,
+  identifierLabel = "NIP / Username",
   identifierText = "",
   unitText = "",
   statusLabel = "",
   statusActive,
 }: PortalHeaderProps) {
   const insets = React.useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
-  const topPad = Platform.OS === "web" ? 16 : Math.max(16, insets.top + 8);
+  const topPad = Platform.OS === "web" ? 12 : Math.max(12, insets.top + 6);
   const headerText = "headerText" in colors ? colors.headerText : colors.textDark;
   const headerSubText = "headerSubText" in colors ? colors.headerSubText : colors.textSecondary;
   const headerMutedText = "headerMutedText" in colors ? colors.headerMutedText : colors.textMuted;
   const controlBg = "headerControlBg" in colors ? colors.headerControlBg : colors.cardBg;
   const controlBorder = "headerControlBorder" in colors ? colors.headerControlBorder : colors.glassBorder;
+  const identityBg = "identityBg" in colors ? (colors as any).identityBg : colors.accentSoft;
+  const identityDivider = "identityDivider" in colors ? (colors as any).identityDivider : colors.glassBorder;
+  const identityIconBg = "identityIconBg" in colors ? (colors as any).identityIconBg : colors.accentSoft;
+  const avatarBg = "avatarBg" in colors ? (colors as any).avatarBg : colors.accentSolid;
+  const avatarBorder = "avatarBorder" in colors ? (colors as any).avatarBorder : colors.cardBg;
+  const avatarFg = "avatarFg" in colors ? (colors as any).avatarFg : colors.accentOnSolid;
 
   const controls = (
     <View style={styles.sfHeaderControls}>
       <TouchableOpacity
         testID="portal-theme-toggle"
-        style={[styles.sfHeaderIconBtn, { backgroundColor: controlBg, borderColor: controlBorder }]}
+        style={styles.sfHeaderIconBtn}
         accessibilityRole="button"
         accessibilityLabel={isDark ? "Aktifkan tema terang" : "Aktifkan tema gelap"}
         activeOpacity={0.75}
         onPress={toggleTheme}
       >
-        <Ionicons name={isDark ? "sunny-outline" : "moon-outline"} size={20} color={colors.textDark} />
+        <View style={[styles.sfHeaderIconCircle, { backgroundColor: controlBg, borderColor: controlBorder }]}>
+          <Ionicons name={isDark ? "sunny-outline" : "moon-outline"} size={19} color={colors.accentFg} />
+        </View>
       </TouchableOpacity>
 
       <TouchableOpacity
         testID="portal-notifications-btn"
-        style={[styles.sfHeaderIconBtn, { backgroundColor: controlBg, borderColor: controlBorder }]}
+        style={styles.sfHeaderIconBtn}
         accessibilityRole="button"
         accessibilityLabel="Buka notifikasi"
         activeOpacity={0.75}
@@ -95,18 +108,20 @@ export function PortalHeader({
           void notifications.refresh();
         }}
       >
-        <Ionicons name="notifications-outline" size={20} color={colors.textDark} />
-        {notifications.unread > 0 && (
-          <View testID="portal-unread-dot" style={[styles.sfNotifDot, { backgroundColor: colors.dangerSolid }]} />
-        )}
+        <View style={[styles.sfHeaderIconCircle, { backgroundColor: controlBg, borderColor: controlBorder }]}>
+          <Ionicons name="notifications-outline" size={19} color={colors.accentFg} />
+          {notifications.unread > 0 && (
+            <View testID="portal-unread-dot" style={[styles.sfNotifDot, { backgroundColor: colors.dangerSolid }]} />
+          )}
+        </View>
       </TouchableOpacity>
     </View>
   );
 
   if (variant === "contextual") {
-    const stackTitleBelowBack = Boolean(onBack) && (title.length > 14 || r.width < 360);
-    const titleSize = r.isCompact ? 22 : 24;
-    const titleLineHeight = r.isCompact ? 28 : 30;
+    const stackTitleBelowBack = Boolean(onBack) && title.length > 18 && r.width < 340;
+    const titleSize = 20;
+    const titleLineHeight = 27;
     return (
       <View
         testID="portal-header"
@@ -118,13 +133,15 @@ export function PortalHeader({
               {onBack && (
                 <TouchableOpacity
                   testID="portal-header-back"
-                  style={[styles.sfHeaderIconBtn, { backgroundColor: controlBg, borderColor: controlBorder }]}
+                  style={styles.sfHeaderIconBtn}
                   accessibilityRole="button"
                   accessibilityLabel="Kembali"
                   activeOpacity={0.75}
                   onPress={onBack}
                 >
-                  <Ionicons name="arrow-back" size={20} color={colors.textDark} />
+                  <View style={[styles.sfHeaderIconCircle, { backgroundColor: controlBg, borderColor: controlBorder }]}>
+                    <Ionicons name="arrow-back" size={19} color={colors.accentFg} />
+                  </View>
                 </TouchableOpacity>
               )}
               {!stackTitleBelowBack && (
@@ -163,7 +180,7 @@ export function PortalHeader({
   }
 
   if (variant === "profile") {
-    const avatarSize = r.width < 350 ? 62 : 72;
+    const avatarSize = r.width < 350 ? 72 : 74;
     const resolvedProfileName = profileName || displayName || "Pengguna BKSDA";
     const showRealPhoto = Boolean(profilePhotoUrl) && !photoFailed;
     const dotColor = statusActive ? colors.successFg : colors.neutralFg;
@@ -180,11 +197,7 @@ export function PortalHeader({
               accessibilityRole="header"
               style={[
                 styles.sfProfilePageTitle,
-                {
-                  color: headerText,
-                  fontSize: r.isCompact ? 22 : 24,
-                  lineHeight: r.isCompact ? 28 : 30,
-                },
+                { color: headerText },
               ]}
             >
               {title || "Profil Saya"}
@@ -196,7 +209,7 @@ export function PortalHeader({
             testID="portal-profile-identity"
             style={[styles.sfProfileIdentityRow, { gap: r.width < 350 ? 12 : 14 }]}
           >
-            <View style={styles.sfProfileAvatarCol}>
+            <View style={styles.sfProfileAvatarWrap}>
               <TouchableOpacity
                 testID="portal-profile-avatar-btn"
                 activeOpacity={0.8}
@@ -211,7 +224,9 @@ export function PortalHeader({
                   {
                     width: avatarSize,
                     height: avatarSize,
-                    backgroundColor: colors.accentSolid,
+                    backgroundColor: avatarBg,
+                    borderWidth: 1.5,
+                    borderColor: avatarBorder,
                   },
                 ]}
               >
@@ -228,8 +243,8 @@ export function PortalHeader({
                     style={[
                       styles.sfProfileAvatarText,
                       {
-                        color: colors.accentOnSolid,
-                        fontSize: r.width < 350 ? 22 : 25,
+                        color: avatarFg,
+                        fontSize: 24,
                       },
                     ]}
                   >
@@ -241,17 +256,17 @@ export function PortalHeader({
               {canEditPhoto && (
                 <TouchableOpacity
                   testID="portal-profile-change-photo"
-                  activeOpacity={0.75}
+                  activeOpacity={0.8}
                   accessibilityRole="button"
-                  accessibilityLabel="Ubah foto"
+                  accessibilityLabel="Ubah foto profil"
                   onPress={onEditPhoto}
-                  hitSlop={{ top: 6, bottom: 6, left: 8, right: 8 }}
-                  style={styles.sfProfileChangePhotoBtn}
+                  hitSlop={{ top: 10, bottom: 10, left: 10, right: 10 }}
+                  style={[
+                    styles.sfProfileCameraBadge,
+                    { backgroundColor: controlBg, borderColor: controlBorder },
+                  ]}
                 >
-                  <Ionicons name="camera-outline" size={13} color={colors.accentFg} />
-                  <Text style={[styles.sfProfileChangePhotoText, { color: colors.accentFg }]}>
-                    Ubah foto
-                  </Text>
+                  <Ionicons name="camera-outline" size={14} color={colors.accentFg} />
                 </TouchableOpacity>
               )}
             </View>
@@ -262,8 +277,8 @@ export function PortalHeader({
                   styles.sfProfileName,
                   {
                     color: headerText,
-                    fontSize: r.width < 350 ? 18 : 19.5,
-                    lineHeight: r.width < 350 ? 24 : 26,
+                    fontSize: r.width < 350 ? 17 : 18,
+                    lineHeight: r.width < 350 ? 23 : 24,
                   },
                 ]}
               >
@@ -277,16 +292,6 @@ export function PortalHeader({
               {Boolean(positionText) && (
                 <Text style={[styles.sfProfileRole, { color: colors.accentFg }]}>
                   {positionText}
-                </Text>
-              )}
-              {Boolean(rankText) && (
-                <Text style={[styles.sfProfileSub, { color: headerMutedText }]}>
-                  {rankText}
-                </Text>
-              )}
-              {Boolean(unitText) && (
-                <Text style={[styles.sfProfileSub, { color: headerMutedText }]}>
-                  {unitText}
                 </Text>
               )}
               {Boolean(statusLabel) && (
@@ -304,6 +309,71 @@ export function PortalHeader({
     );
   }
 
+  const resolvedHomeName = displayName || "Pengguna BKSDA";
+  const showHomePhoto = Boolean(profilePhotoUrl) && !photoFailed;
+  const hasTopIdentityRow = Boolean(identifierText);
+  const hasBottomIdentityRow = Boolean(positionText || rankText);
+  const showIdentityCard = hasTopIdentityRow || hasBottomIdentityRow;
+
+  const homeAvatarInner = showHomePhoto ? (
+    <Image
+      testID="portal-home-avatar-img"
+      source={{ uri: profilePhotoUrl! }}
+      style={styles.sfProfilePhotoImg}
+      resizeMode="cover"
+      accessibilityLabel={`Foto ${resolvedHomeName}`}
+      onError={onPhotoError}
+    />
+  ) : (
+    <Text style={[styles.sfHomeAvatarText, { color: avatarFg }]}>
+      {getPortalInitials(resolvedHomeName)}
+    </Text>
+  );
+
+  const identityCardContent = (
+    <>
+      {hasTopIdentityRow && (
+        <View style={styles.sfHomeIdentityTopRow}>
+          <View style={styles.sfHomeIdentityTopCol}>
+            <Text style={[styles.sfHomeIdentityLabel, { color: colors.textSecondary }]}>
+              {identifierLabel}
+            </Text>
+            <Text selectable style={[styles.sfHomeIdentityValue, { color: headerText }]}>
+              {identifierText}
+            </Text>
+          </View>
+          <View style={[styles.sfHomeIdentityIconBox, { backgroundColor: identityIconBg }]}>
+            <Ionicons testID="portal-identity-profile-icon" name="person-outline" size={18} color={colors.accentFg} />
+          </View>
+        </View>
+      )}
+
+      {hasTopIdentityRow && hasBottomIdentityRow && (
+        <View style={[styles.sfHomeIdentityDivider, { backgroundColor: identityDivider }]} />
+      )}
+
+      {hasBottomIdentityRow && (
+        <View style={styles.sfHomeIdentityBottomRow}>
+          <View style={styles.sfHomeIdentityBottomCol}>
+            {Boolean(positionText) && (
+              <Text style={[styles.sfHomeIdentityRole, { color: headerText }]}>
+                {positionText}
+              </Text>
+            )}
+            {Boolean(rankText) && (
+              <Text style={[styles.sfHomeIdentityRank, { color: colors.textSecondary }]}>
+                {rankText}
+              </Text>
+            )}
+          </View>
+          {Boolean(onPressProfile) && (
+            <Ionicons name="chevron-forward" size={16} color={colors.accentFg} />
+          )}
+        </View>
+      )}
+    </>
+  );
+
   return (
     <View
       testID="portal-header"
@@ -315,35 +385,70 @@ export function PortalHeader({
           {controls}
         </View>
 
-        <View testID="portal-welcome" style={styles.sfHomeIdentity}>
-          {Boolean(greetingText) && (
-            <Text style={[styles.sfHomeGreeting, { color: headerSubText }]}>
-              {`${greetingText},`}
-            </Text>
+        <View testID="portal-welcome" style={styles.sfHomePersonalRow}>
+          {onPressProfile ? (
+            <TouchableOpacity
+              testID="portal-home-avatar"
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel={`Buka Profil Saya untuk ${resolvedHomeName}`}
+              onPress={onPressProfile}
+              style={[
+                styles.sfHomeAvatar,
+                { backgroundColor: avatarBg, borderColor: avatarBorder },
+              ]}
+            >
+              {homeAvatarInner}
+            </TouchableOpacity>
+          ) : (
+            <View
+              testID="portal-home-avatar"
+              style={[
+                styles.sfHomeAvatar,
+                { backgroundColor: avatarBg, borderColor: avatarBorder },
+              ]}
+            >
+              {homeAvatarInner}
+            </View>
           )}
-          <Text
-            style={[
-              styles.sfHomeName,
-              {
-                color: headerText,
-                fontSize: r.width < 350 ? 22 : 25,
-                lineHeight: r.width < 350 ? 28 : 31,
-              },
-            ]}
-          >
-            {displayName ? `${displayName}!` : "Pengguna BKSDA!"}
-          </Text>
-          {Boolean(positionText) && (
-            <Text style={[styles.sfHomeRole, { color: headerSubText }]}>
-              {positionText}
+
+          <View style={styles.sfHomePersonalText}>
+            {Boolean(greetingText) && (
+              <Text style={[styles.sfHomeGreeting, { color: headerSubText }]}>
+                {`${greetingText},`}
+              </Text>
+            )}
+            <Text
+              style={[
+                styles.sfHomeName,
+                { color: headerText },
+              ]}
+            >
+              {resolvedHomeName}
             </Text>
-          )}
-          {Boolean(rankText) && (
-            <Text style={[styles.sfHomeRank, { color: headerMutedText }]}>
-              {rankText}
-            </Text>
-          )}
+          </View>
         </View>
+
+        {showIdentityCard &&
+          (onPressProfile ? (
+            <TouchableOpacity
+              testID="portal-identity-card"
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Buka detail identitas di Profil Saya"
+              onPress={onPressProfile}
+              style={[styles.sfHomeIdentityCard, { backgroundColor: identityBg }]}
+            >
+              {identityCardContent}
+            </TouchableOpacity>
+          ) : (
+            <View
+              testID="portal-identity-card"
+              style={[styles.sfHomeIdentityCard, { backgroundColor: identityBg }]}
+            >
+              {identityCardContent}
+            </View>
+          ))}
       </View>
     </View>
   );

@@ -28,6 +28,7 @@ export function ProfileSheet({
   children,
   closable = true,
   variant = 'dialog',
+  softForest = false,
 }: {
   visible: boolean;
   title: string;
@@ -35,11 +36,13 @@ export function ProfileSheet({
   busy: boolean;
   closable?: boolean;
   variant?: 'dialog' | 'bottom-sheet';
+  softForest?: boolean;
   onClose: () => void;
   children: React.ReactNode;
 }) {
   const { colors: c, isDark } = useTheme();
   const insets = React.useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
+  const activeColors = softForest ? PORTAL_SOFT_FOREST_COLORS[isDark ? 'dark' : 'light'] : c;
 
   if (variant === 'bottom-sheet') {
     const sf = PORTAL_SOFT_FOREST_COLORS[isDark ? 'dark' : 'light'];
@@ -123,12 +126,27 @@ export function ProfileSheet({
       }}
     >
       <KeyboardAvoidingView
-        style={profileStyles.overlay}
+        style={[
+          profileStyles.overlay,
+          softForest && { backgroundColor: 'rgba(15, 23, 20, 0.45)' },
+        ]}
         behavior={Platform.OS === 'ios' ? 'padding' : undefined}
       >
-        <View style={[profileStyles.sheet, { backgroundColor: c.cardBg, borderColor: c.glassBorder }]}>
+        <View
+          style={[
+            profileStyles.sheet,
+            { backgroundColor: activeColors.cardBg, borderColor: activeColors.glassBorder },
+          ]}
+        >
           <View style={profileStyles.heading}>
-            <Text accessibilityRole="header" style={[profileStyles.title, { color: c.textDark }]}>
+            <Text
+              accessibilityRole="header"
+              style={[
+                profileStyles.title,
+                { color: activeColors.textDark },
+                softForest && { fontFamily: PORTAL_FONT_FAMILY, fontSize: 19, fontWeight: '600' },
+              ]}
+            >
               {title}
             </Text>
             {closable && (
@@ -139,7 +157,7 @@ export function ProfileSheet({
                 onPress={onClose}
                 style={profileStyles.iconButton}
               >
-                <Ionicons name="close" size={22} color={c.textMuted} />
+                <Ionicons name="close" size={22} color={activeColors.textMuted} />
               </TouchableOpacity>
             )}
           </View>
@@ -294,7 +312,7 @@ export const profileStyles = StyleSheet.create({
   },
   bottomSheetSubtitle: {
     fontFamily: PORTAL_FONT_FAMILY,
-    fontSize: 13,
+    fontSize: 12,
     lineHeight: 18,
     fontWeight: '400',
   },
@@ -312,13 +330,13 @@ export const profileStyles = StyleSheet.create({
   },
   sfLabel: {
     fontFamily: PORTAL_FONT_FAMILY,
-    fontSize: 13.5,
+    fontSize: 13,
     lineHeight: 18,
-    fontWeight: '600',
+    fontWeight: '500',
   },
   sfHintText: {
     fontFamily: PORTAL_FONT_FAMILY,
-    fontSize: 12.5,
+    fontSize: 12,
     lineHeight: 18,
     fontWeight: '400',
   },
@@ -334,7 +352,7 @@ export const profileStyles = StyleSheet.create({
     flex: 1,
     minWidth: 0,
     fontFamily: PORTAL_FONT_FAMILY,
-    fontSize: 14,
+    fontSize: Platform.OS === 'web' ? 16 : 14,
     lineHeight: 20,
     paddingVertical: 10,
     fontVariant: ['tabular-nums'],

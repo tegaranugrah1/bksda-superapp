@@ -655,6 +655,7 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
       </Modal>
 
       <AppDatePickerModal
+        softForest
         visible={Boolean(activeDateField)}
         value={activeDateField === "selesai" ? tanggalSelesai : tanggalMulai}
         title={activeDateField === "selesai" ? "Pilih Tanggal Selesai" : "Pilih Tanggal Mulai"}
@@ -714,13 +715,15 @@ function createLeaveStyles(r: ResponsivePortalMetrics) {
     },
     headerTitle: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xl ?? 18,
+      fontSize: 19,
+      lineHeight: 25,
       fontWeight: "600",
       letterSpacing: -0.2,
     },
     headerSubtitle: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs ?? 12,
+      fontSize: 12,
+      lineHeight: 18,
       marginTop: 2,
     },
     closeBtn: {
@@ -764,7 +767,8 @@ function createLeaveStyles(r: ResponsivePortalMetrics) {
     },
     infoBannerValue: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xl ?? 18,
+      fontSize: 20,
+      lineHeight: 26,
       fontWeight: "600",
       fontVariant: ["tabular-nums"],
     },
@@ -813,8 +817,9 @@ function createLeaveStyles(r: ResponsivePortalMetrics) {
     },
     label: {
       fontFamily: FONT_FAMILY,
-      fontSize: T.xs ?? 12,
-      fontWeight: "600",
+      fontSize: 13,
+      lineHeight: 18,
+      fontWeight: "500",
       marginTop: S.x3 ?? 12,
       marginBottom: S.x2 ?? 8,
     },
@@ -906,7 +911,7 @@ function createLeaveStyles(r: ResponsivePortalMetrics) {
       borderRadius: 10,
       paddingHorizontal: S.x3 ?? 12,
       paddingVertical: S.x3 ?? 12,
-      fontSize: T.sm ?? 14,
+      fontSize: Platform.OS === "web" ? 16 : 14,
     },
     multilineInput: {
       textAlignVertical: "top",

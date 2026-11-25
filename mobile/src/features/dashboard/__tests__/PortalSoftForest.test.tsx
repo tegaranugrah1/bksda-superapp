@@ -161,16 +161,30 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     const tree = renderPortal();
     const header = tree.root.findByProps({ testID: "portal-header" });
     const headerFlat = StyleSheet.flatten(header.props.style);
-    expect(headerFlat.backgroundColor).toBe("#DCE9DF");
+    expect(headerFlat.backgroundColor).toBe("#B4CDBE");
     expect(headerFlat.borderRadius).toBe(0);
     expect(header.findAllByType(Image)).toHaveLength(0);
 
+    // Compact Personal Header + Integrated Identity Card inside Beranda header
+    const welcomeRow = header.findByProps({ testID: "portal-welcome" });
+    expect(header.findByProps({ testID: "portal-home-avatar" })).toBeTruthy();
+    const identityCard = header.findByProps({ testID: "portal-identity-card" });
+    expect(StyleSheet.flatten(identityCard.props.style).backgroundColor).toBe("#EFF5EF");
+
+    const welcomeText = collectText(welcomeRow.children);
+    expect(welcomeText).toContain("Dr. Ir. Tegar Anugrah Pratama, S.Kom., M.Si.");
+    expect(welcomeText).not.toContain("Dr. Ir. Tegar Anugrah Pratama, S.Kom., M.Si.!");
+    expect(welcomeText).not.toContain("Pranata Komputer Terampil Subbagian Tata Usaha");
+
+    const identityText = collectText(identityCard.children);
+    expect(identityCard.findByProps({ testID: "portal-identity-profile-icon" })).toBeTruthy();
+    expect(identityText).toContain("NIP / Username");
+    expect(identityText).toContain("199508172020121001");
+    expect(identityText).toContain("Pranata Komputer Terampil Subbagian Tata Usaha");
+    expect(identityText).toContain("Pengatur · II/c");
+
     const fullText = collectText(tree.toJSON());
 
-    expect(fullText).toContain("Dr. Ir. Tegar Anugrah Pratama, S.Kom., M.Si.!");
-    expect(fullText).toContain("Pranata Komputer Terampil Subbagian Tata Usaha");
-    expect(fullText).toContain("Pengatur · II/c");
-    expect(fullText).not.toContain("199508172020121001");
     expect(fullText).not.toContain("Kementerian Kehutanan");
     expect(fullText).not.toContain("Portal Pegawai");
     expect(fullText).not.toContain("Kalkulator Dinas");
@@ -178,7 +192,7 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
 
     const body = tree.root.findByProps({ testID: "portal-body" });
     const bodyFlat = StyleSheet.flatten(body.props.style);
-    expect(bodyFlat.backgroundColor).toBe("#F5F7F4");
+    expect(bodyFlat.backgroundColor).toBe("#EDF3EF");
     expect(bodyFlat.borderTopLeftRadius).toBe(28);
     expect(bodyFlat.borderTopRightRadius).toBe(28);
 
@@ -202,7 +216,7 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     expect(fullText).toContain("ST.245/K.18/TU/KSA.01.01/B/11/2026");
 
     const loanCard = tree.root.findByProps({ testID: "portal-active-loan-card" });
-    expect(StyleSheet.flatten(loanCard.props.style).borderColor).toBe("#E0E6DE");
+    expect(StyleSheet.flatten(loanCard.props.style).borderColor).toBe("#D8E3DA");
 
     const overdueAlert = tree.root.findByProps({ testID: "portal-loan-overdue-alert" });
     const overdueFlat = StyleSheet.flatten(overdueAlert.props.style);
@@ -210,17 +224,51 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     expect(fullText).toContain("Pengembalian terlambat");
     expect(fullText).toContain("Segera lakukan pengembalian barang.");
 
-    // Dark mode toggle updates header & body semantic tokens cleanly
+    // Dark mode toggle updates header, identity card, avatar, FAB, and body to Deep Forest Identity
     act(() => {
       tree.root.findByProps({ testID: "portal-theme-toggle" }).props.onPress();
     });
-    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-header" }).props.style).backgroundColor).toBe("#182920");
-    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-body" }).props.style).backgroundColor).toBe("#0F1512");
+    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-header" }).props.style).backgroundColor).toBe("#233F34");
+    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-identity-card" }).props.style).backgroundColor).toBe("#304D40");
+    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-home-avatar" }).props.style).backgroundColor).toBe("#52755E");
+    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-body" }).props.style).backgroundColor).toBe("#141F19");
+    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-nav-fab" }).props.style).backgroundColor).toBe("#A5CFB4");
+
+    // Tapping Beranda Identity Card navigates cleanly to Profil Saya
+    act(() => {
+      tree.root.findByProps({ testID: "portal-identity-card" }).props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: "portal-profile-identity" })).toBeTruthy();
 
     act(() => tree.unmount());
+
+    // Valid employee photo renders avatar image inside Beranda header without inline upload button and falls back cleanly on error
+    const empWithPhoto = { ...employee, photo: "https://dummy.example.test/avatar/tegar.jpg" };
+    (useAuth as jest.Mock).mockReturnValue({
+      user: {
+        id: 1,
+        name: empWithPhoto.name,
+        username: empWithPhoto.nip,
+        role: "user",
+        access_modules: ["kepegawaian", "bmn"],
+        employee: empWithPhoto,
+      },
+      employee: empWithPhoto,
+      logout: jest.fn(),
+      refreshUser: jest.fn().mockResolvedValue(undefined),
+    });
+    const photoTree = renderPortal();
+    const homeHeader = photoTree.root.findByProps({ testID: "portal-header" });
+    expect(homeHeader.findByProps({ testID: "portal-home-avatar-img" })).toBeTruthy();
+    expect(homeHeader.findAllByProps({ testID: "portal-profile-change-photo" })).toHaveLength(0);
+    act(() => {
+      homeHeader.findByProps({ testID: "portal-home-avatar-img" }).props.onError();
+    });
+    expect(collectText(photoTree.root.findByProps({ testID: "portal-home-avatar" }).children)).toContain("TA");
+    act(() => photoTree.unmount());
   });
 
-  it("renders Super Admin 8 modules as 2-column soft tiles with descriptions without fabricated metrics or activity", () => {
+  it("renders Super Admin 8 modules as 2-column soft tiles with compact account identity card and without fabricated metrics", () => {
     (useAuth as jest.Mock).mockReturnValue({
       user: {
         id: 2,
@@ -254,9 +302,18 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     });
 
     const tree = renderPortal();
+    const header = tree.root.findByProps({ testID: "portal-header" });
+    const identityCard = header.findByProps({ testID: "portal-identity-card" });
+    const cardText = collectText(identityCard.children);
+    expect(cardText).toContain("Username");
+    expect(cardText).toContain("superadmin");
+    expect(cardText).toContain("Super Admin");
+    expect(cardText).not.toContain("NIP / Username");
+
     const text = collectText(tree.toJSON());
 
-    expect(text).toContain("Administrator Utama!");
+    expect(text).toContain("Administrator Utama");
+    expect(text).not.toContain("Administrator Utama!");
     expect(text).toContain("Super Admin");
     expect(text).toContain("8 tersedia");
     expect(tree.root.findByProps({ testID: "portal-admin-module-grid" })).toBeTruthy();
@@ -379,7 +436,7 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     act(() => loanOnlyTree.unmount());
   });
 
-  it("applies Soft Sage Rounded Workspace to Tugas/Layanan/Aset/Cuti including Horizontal Compact Profile on Profil Saya", () => {
+  it("applies Soft Sage Rounded Workspace to Tugas/Layanan/Aset/Cuti including Two-Line Segments and Split Identity Profile", () => {
     const employee = {
       id: 11,
       nip: "199001012015031002",
@@ -478,15 +535,22 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
 
     const tree = renderPortal();
 
-    // 1. Surat Tugas Saya: contextual soft sage header + 28px rounded body + solid green segment
+    // 1. Surat Tugas Saya: Refined Sage header + 28px rounded body + two-line segmented control
     act(() => {
       tree.root.findByProps({ testID: "portal-nav-surattugas" }).props.onPress();
     });
-    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-header" }).props.style).backgroundColor).toBe("#DCE9DF");
+    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-header" }).props.style).backgroundColor).toBe("#B4CDBE");
     expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-body" }).props.style).borderTopLeftRadius).toBe(28);
     expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-st-filter-all" }).props.style).backgroundColor).toBe("#214F38");
+    const stSegments = tree.root.findByProps({ testID: "portal-st-segments", accessibilityRole: "tablist" });
+    expect(stSegments).toBeTruthy();
     const tugasText = collectText(tree.toJSON());
     expect(tugasText).toContain("Surat Tugas Saya");
+    expect(tugasText).toContain("Semua");
+    expect(tugasText).toContain("Pengajuan");
+    expect(tugasText).toContain("Berjalan");
+    expect(tugasText).toContain("Selesai");
+    expect(tugasText).not.toContain("Semua (1)");
     expect(tugasText).not.toContain("Kementerian Kehutanan Republik Indonesia");
 
     // Completed empty state shows filter-specific text
@@ -499,8 +563,9 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     act(() => {
       tree.root.findByProps({ testID: "portal-nav-layanan" }).props.onPress();
     });
-    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-header" }).props.style).backgroundColor).toBe("#DCE9DF");
+    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-header" }).props.style).backgroundColor).toBe("#B4CDBE");
     expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-body" }).props.style).borderTopLeftRadius).toBe(28);
+    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-services-helpdesk" }).props.style).backgroundColor).toBe("#DCE9DF");
     expect(tree.root.findByProps({ testID: "portal-services-assets-group" })).toBeTruthy();
     expect(tree.root.findByProps({ testID: "portal-services-admin-group" })).toBeTruthy();
     const layananText = collectText(tree.toJSON());
@@ -512,11 +577,14 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     expect(layananText).not.toContain("Hitung Estimasi (Modal)");
     expect(layananText).not.toContain("Buka Arsip Pertahun");
 
-    // 3. Aset Saya: List View default, toggle Grid works, empty loan message works
+    // 3. Aset Saya: Two-line segmented control, List View default, toggle Grid works, empty loan message works
     act(() => {
       tree.root.findByProps({ testID: "portal-service-aset" }).props.onPress();
     });
     expect(tree.root.findByProps({ testID: "portal-header-back" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "bmn-segmented-tabs", accessibilityRole: "tablist" })).toBeTruthy();
+    expect(collectText(tree.root.findByProps({ testID: "bmn-segmented-tabs" }).children)).toContain("Aset Tetap");
+    expect(collectText(tree.root.findByProps({ testID: "bmn-segmented-tabs" }).children)).toContain("Pinjaman Berjalan");
     expect(tree.root.findByProps({ testID: "bmn-list-container" })).toBeTruthy();
     expect(collectText(tree.toJSON())).toContain("Sepeda Motor");
     act(() => {
@@ -542,19 +610,31 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     const approvedBadge = tree.root.findByProps({ testID: "leave-status-badge-2" });
     expect(StyleSheet.flatten(approvedBadge.props.style).backgroundColor).toBe("#E8F3EA");
 
-    // 4. Profil Saya uses Unified Rounded Workspace with Horizontal Compact Profile (Alternative A)
+    // 4. Profil Saya uses Unified Rounded Workspace with Split Identity Profile (Alternative C)
     act(() => {
       tree.root.findByProps({ testID: "portal-nav-profile" }).props.onPress();
     });
     const profileHeader = tree.root.findByProps({ testID: "portal-header" });
-    expect(StyleSheet.flatten(profileHeader.props.style).backgroundColor).toBe("#DCE9DF");
+    expect(StyleSheet.flatten(profileHeader.props.style).backgroundColor).toBe("#B4CDBE");
     expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-body" }).props.style).borderTopLeftRadius).toBe(28);
     expect(profileHeader.findByProps({ testID: "portal-profile-identity" })).toBeTruthy();
     expect(profileHeader.findByProps({ testID: "portal-profile-change-photo" })).toBeTruthy();
     expect(profileHeader.findByProps({ testID: "portal-profile-status" })).toBeTruthy();
-    expect(tree.root.findByProps({ testID: "portal-profile-summary" })).toBeTruthy();
+    const profileHeaderText = collectText(profileHeader.children);
+    expect(profileHeaderText).toContain("Profil Saya");
+    expect(profileHeaderText).toContain("Siti Rahma");
+    expect(profileHeaderText).toContain("NIP 199001012015031002");
+    expect(profileHeaderText).toContain("Pegawai aktif");
+    expect(profileHeaderText).not.toContain("Ubah foto");
+    expect(profileHeaderText).not.toContain("Polisi Kehutanan");
+    expect(profileHeaderText).not.toContain("Penata Muda");
+    expect(profileHeaderText).not.toContain("Seksi Konservasi Wilayah I");
+
+    expect(tree.root.findAllByProps({ testID: "portal-profile-summary" })).toHaveLength(0);
+    expect(tree.root.findByProps({ testID: "portal-profile-employment-card" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "portal-profile-menu-employment" })).toBeTruthy();
     expect(tree.root.findByProps({ testID: "portal-profile-contact" })).toBeTruthy();
-    expect(tree.root.findByProps({ testID: "portal-profile-employment-group" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "portal-profile-history-group" })).toBeTruthy();
     expect(tree.root.findByProps({ testID: "portal-profile-settings-group" })).toBeTruthy();
     expect(tree.root.findByProps({ testID: "portal-profile-logout" })).toBeTruthy();
     expect(tree.root.findByProps({ testID: "portal-profile-institution" })).toBeTruthy();
@@ -563,18 +643,22 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     const profileText = collectText(tree.toJSON());
     expect(profileText).toContain("Profil Saya");
     expect(profileText).toContain("SR");
-    expect(profileText).toContain("Ubah foto");
-    expect(profileText).toContain("NIP 199001012015031002");
-    expect(profileText).toContain("Pegawai aktif");
-    expect(profileText).toContain("Sisa cuti tahunan");
-    expect(profileText).toContain("8 hari");
-    expect(profileText).toContain("Aset & pinjaman");
-    expect(profileText).toContain("1 aset · 0 pinjaman");
+    expect(profileText).toContain("Identitas kepegawaian");
+    expect(profileText).toContain("Jabatan");
+    expect(profileText).toContain("Polisi Kehutanan");
+    expect(profileText).toContain("Pangkat / Golongan");
+    expect(profileText).toContain("Penata Muda · III/a");
+    expect(profileText).toContain("Unit kerja");
+    expect(profileText).toContain("Seksi Konservasi Wilayah I");
+    expect(profileText).toContain("Lihat detail kepegawaian");
+    expect(profileText).not.toContain("Ubah foto");
+    expect(profileText).not.toContain("Sisa cuti tahunan");
+    expect(profileText).not.toContain("Aset & pinjaman");
     expect(profileText).toContain("Informasi kontak");
-    expect(profileText).toContain("Data kepegawaian");
-    expect(profileText).toContain("Pangkat, Jabatan & Unit Kerja");
+    expect(profileText).toContain("Riwayat administrasi");
     expect(profileText).toContain("Riwayat Surat Tugas & SPPD");
-    expect(profileText).toContain("Riwayat Pengajuan Cuti");
+    expect(profileText).toContain("Riwayat Pengajuan Cuti Online");
+    expect(profileText).not.toContain("Data kepegawaian");
     expect(profileText).toContain("Pengaturan akun");
     expect(profileText).toContain("Keamanan Akun & Ubah Kata Sandi");
     expect(profileText).toContain("Perbarui Data Profil");
@@ -582,7 +666,7 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     expect(profileText).toContain("Balai Konservasi Sumber Daya Alam Kalimantan Timur");
     expect(profileText).toContain("Kementerian Kehutanan Republik Indonesia");
 
-    // Navigation shortcuts from Data kepegawaian & Summary work cleanly
+    // Navigation shortcuts from Riwayat administrasi & Detail kepegawaian work cleanly
     act(() => {
       tree.root.findByProps({ testID: "portal-profile-menu-cuti" }).props.onPress();
     });
@@ -591,10 +675,9 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
       tree.root.findByProps({ testID: "portal-nav-profile" }).props.onPress();
     });
     act(() => {
-      tree.root.findByProps({ testID: "portal-profile-summary-aset" }).props.onPress();
+      tree.root.findByProps({ testID: "portal-profile-menu-surattugas" }).props.onPress();
     });
-    expect(tree.root.findByProps({ testID: "bmn-grid-container" })).toBeTruthy();
-    expect(collectText(tree.toJSON())).toContain("Sepeda Motor");
+    expect(tree.root.findByProps({ testID: "portal-st-segments" })).toBeTruthy();
 
     act(() => tree.unmount());
 
@@ -630,7 +713,7 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     act(() => emptyLeaveTree.unmount());
   });
 
-  it("renders role-aware Super Admin Horizontal Compact Profile without fictitious employee metrics or personnel groups", () => {
+  it("renders role-aware Super Admin Split Identity Profile without fictitious employee metrics or personnel groups", () => {
     (useAuth as jest.Mock).mockReturnValue({
       user: {
         id: 99,
@@ -671,11 +754,12 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     });
 
     const header = tree.root.findByProps({ testID: "portal-header" });
-    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#DCE9DF");
+    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#B4CDBE");
     expect(header.findByProps({ testID: "portal-profile-identity" })).toBeTruthy();
     expect(tree.root.findAllByProps({ testID: "portal-profile-change-photo" })).toHaveLength(0);
     expect(tree.root.findAllByProps({ testID: "portal-profile-summary" })).toHaveLength(0);
-    expect(tree.root.findAllByProps({ testID: "portal-profile-employment-group" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "portal-profile-employment-card" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "portal-profile-history-group" })).toHaveLength(0);
     expect(tree.root.findByProps({ testID: "portal-profile-contact" })).toBeTruthy();
     expect(tree.root.findByProps({ testID: "portal-profile-settings-group" })).toBeTruthy();
     expect(tree.root.findByProps({ testID: "portal-profile-email-unverified" })).toBeTruthy();
@@ -686,6 +770,8 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     expect(text).toContain("Super Admin");
     expect(text).toContain("Akun aktif");
     expect(text).toContain("Informasi akun");
+    expect(text).not.toContain("Identitas kepegawaian");
+    expect(text).not.toContain("Riwayat administrasi");
     expect(text).not.toContain("Data kepegawaian");
     expect(text).not.toContain("Sisa cuti tahunan");
     expect(text).not.toContain("Aset & pinjaman");
@@ -772,6 +858,26 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
         StyleSheet.flatten(tree.root.findByProps({ testID: "portal-fab-action-cuti" }).props.style)
           .backgroundColor
       ).toBe("#F3ECDF");
+
+      // Dark mode switches FAB bottom sheet & action cards to Deep Forest Identity tokens
+      act(() => {
+        tree.root.findByProps({ testID: "portal-theme-toggle" }).props.onPress();
+      });
+      expect(
+        StyleSheet.flatten(tree.root.findByProps({ testID: "portal-fab-sheet" }).props.style)
+          .backgroundColor
+      ).toBe("#202D25");
+      expect(
+        StyleSheet.flatten(tree.root.findByProps({ testID: "portal-fab-action-spt" }).props.style)
+          .backgroundColor
+      ).toBe("#294639");
+      expect(
+        StyleSheet.flatten(tree.root.findByProps({ testID: "portal-fab-action-cuti" }).props.style)
+          .backgroundColor
+      ).toBe("#443A29");
+      act(() => {
+        tree.root.findByProps({ testID: "portal-theme-toggle" }).props.onPress();
+      });
 
       const sheetText = collectText(tree.toJSON());
       expect(sheetText).toContain("Buat Pengajuan Baru");

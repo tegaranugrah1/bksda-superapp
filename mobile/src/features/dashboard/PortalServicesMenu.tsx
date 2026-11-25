@@ -31,7 +31,15 @@ export function PortalServicesMenu({
   setSbmModalVisible,
 }: PortalServicesMenuProps) {
   const dividerColor = "divider" in colors ? (colors as any).divider : colors.glassBorder;
-  const headerCircleBg = "headerControlBg" in colors ? (colors as any).headerControlBg : colors.cardBg;
+  const helpdeskBg = "helpdeskBg" in colors ? (colors as any).helpdeskBg : colors.accentSoft;
+  const helpdeskCircleBg =
+    "helpdeskIconBg" in colors
+      ? (colors as any).helpdeskIconBg
+      : "headerControlBg" in colors
+      ? (colors as any).headerControlBg
+      : colors.cardBg;
+  const helpdeskDivider =
+    "identityDivider" in colors ? (colors as any).identityDivider : colors.accentSoftBorder;
 
   const resolvedPendingCount =
     pendingLeaveCount ??
@@ -73,7 +81,7 @@ export function PortalServicesMenu({
             }}
           >
             <View style={[styles.sfServiceGroupIcon, { backgroundColor: colors.accentSoft }]}>
-              <Ionicons name="briefcase-outline" size={22} color={colors.accentFg} />
+              <Ionicons name="briefcase-outline" size={20} color={colors.accentFg} />
             </View>
             <View style={styles.sfServiceGroupMain}>
               <Text style={[styles.sfServiceGroupTitle, { color: colors.textDark }]}>Aset Saya</Text>
@@ -100,7 +108,7 @@ export function PortalServicesMenu({
             }}
           >
             <View style={[styles.sfServiceGroupIcon, { backgroundColor: colors.infoBg }]}>
-              <Ionicons name="swap-horizontal-outline" size={22} color={colors.infoFg} />
+              <Ionicons name="swap-horizontal-outline" size={20} color={colors.infoFg} />
             </View>
             <View style={styles.sfServiceGroupMain}>
               <Text style={[styles.sfServiceGroupTitle, { color: colors.textDark }]}>
@@ -138,7 +146,7 @@ export function PortalServicesMenu({
             onPress={() => setLayananSubScreen("cuti")}
           >
             <View style={[styles.sfServiceGroupIcon, { backgroundColor: colors.warningBg }]}>
-              <Ionicons name="calendar-outline" size={22} color={colors.warningFg} />
+              <Ionicons name="calendar-outline" size={20} color={colors.warningFg} />
             </View>
             <View style={styles.sfServiceGroupMain}>
               <Text style={[styles.sfServiceGroupTitle, { color: colors.textDark }]}>
@@ -169,7 +177,7 @@ export function PortalServicesMenu({
             onPress={() => setSbmModalVisible(true)}
           >
             <View style={[styles.sfServiceGroupIcon, { backgroundColor: colors.accentSoft }]}>
-              <Ionicons name="calculator-outline" size={22} color={colors.accentFg} />
+              <Ionicons name="calculator-outline" size={20} color={colors.accentFg} />
             </View>
             <View style={styles.sfServiceGroupMain}>
               <Text style={[styles.sfServiceGroupTitle, { color: colors.textDark }]}>
@@ -184,13 +192,13 @@ export function PortalServicesMenu({
         </View>
       </View>
 
-      {/* C. Soft Sage Helpdesk Panel */}
+      {/* C. Soft Sage / Deep Forest Helpdesk Panel */}
       <View
         testID="portal-services-helpdesk"
-        style={[styles.sfHelpdeskCard, { backgroundColor: colors.accentSoft }]}
+        style={[styles.sfHelpdeskCard, { backgroundColor: helpdeskBg }]}
       >
         <View style={styles.sfHelpdeskTop}>
-          <View style={[styles.sfHelpdeskCircle, { backgroundColor: headerCircleBg }]}>
+          <View style={[styles.sfHelpdeskCircle, { backgroundColor: helpdeskCircleBg }]}>
             <Ionicons name="shield-checkmark-outline" size={20} color={colors.accentFg} />
           </View>
           <View style={{ flex: 1, minWidth: 0 }}>
@@ -203,7 +211,7 @@ export function PortalServicesMenu({
           </View>
         </View>
 
-        <View style={[styles.sfHelpdeskDivider, { backgroundColor: colors.accentSoftBorder }]} />
+        <View style={[styles.sfHelpdeskDivider, { backgroundColor: helpdeskDivider }]} />
 
         <TouchableOpacity
           style={styles.sfHelpdeskEmailRow}

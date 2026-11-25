@@ -3,6 +3,8 @@ import { View, Text, StyleSheet, Modal, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS, SHADOWS } from "../../theme";
 import { useTheme } from "../../theme/ThemeContext";
+import { PORTAL_SOFT_FOREST_COLORS } from "../../features/dashboard/portalHelpers";
+import { PORTAL_FONT_FAMILY } from "../../features/dashboard/portalStyles";
 
 interface ConfirmModalProps {
   visible: boolean;
@@ -12,6 +14,7 @@ interface ConfirmModalProps {
   cancelText?: string;
   iconName?: keyof typeof Ionicons.glyphMap;
   variant?: "danger" | "warning" | "info";
+  softForest?: boolean;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -24,15 +27,34 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   cancelText = "Batal",
   iconName = "log-out-outline",
   variant = "danger",
+  softForest = false,
   onConfirm,
   onCancel,
 }) => {
-  const { isDark, colors } = useTheme();
+  const { isDark, colors: themeColors } = useTheme();
+  const colors = softForest ? PORTAL_SOFT_FOREST_COLORS[isDark ? "dark" : "light"] : themeColors;
 
   const isDanger = variant === "danger";
   const isWarning = variant === "warning";
-  const accentColor = isDanger ? colors.dangerSolid : isWarning ? "#d97706" : "#059669";
-  const badgeBg = isDanger ? colors.dangerBg : isWarning ? "#fffbe8" : "#ecfdf5";
+  const accentColor = isDanger
+    ? colors.dangerSolid
+    : isWarning
+    ? softForest
+      ? colors.warningFg
+      : "#d97706"
+    : softForest
+    ? colors.accentSolid
+    : "#059669";
+  const badgeBg = isDanger
+    ? colors.dangerBg
+    : isWarning
+    ? softForest
+      ? colors.warningBg
+      : "#fffbe8"
+    : softForest
+    ? colors.accentSoft
+    : "#ecfdf5";
+  const confirmFg = softForest && isDark ? colors.accentOnSolid : isDanger && isDark ? colors.bgDark : "#ffffff";
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onCancel}>
@@ -55,19 +77,53 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
           </View>
 
           {/* Title & Message */}
-          <Text style={[styles.title, { color: colors.textDark }]}>{title}</Text>
-          <Text style={[styles.message, { color: colors.textMuted }]}>{message}</Text>
+          <Text
+            style={[
+              styles.title,
+              { color: colors.textDark },
+              softForest && { fontFamily: PORTAL_FONT_FAMILY, fontSize: 18, lineHeight: 24, fontWeight: "600" },
+            ]}
+          >
+            {title}
+          </Text>
+          <Text
+            style={[
+              styles.message,
+              { color: colors.textMuted },
+              softForest && { fontFamily: PORTAL_FONT_FAMILY, fontSize: 13, lineHeight: 19 },
+            ]}
+          >
+            {message}
+          </Text>
 
           {/* Buttons Row */}
           <View style={styles.btnRow}>
             <TouchableOpacity
-              style={[styles.cancelBtn, { borderColor: isDark ? "rgba(255,255,255,0.15)" : "#cbd5e1" }]}
+              style={[
+                styles.cancelBtn,
+                {
+                  borderColor: softForest
+                    ? colors.glassBorder
+                    : isDark
+                    ? "rgba(255,255,255,0.15)"
+                    : "#cbd5e1",
+                  backgroundColor: softForest ? colors.surfaceMuted : "transparent",
+                },
+              ]}
               accessibilityRole="button"
               accessibilityLabel={cancelText}
               onPress={onCancel}
               activeOpacity={0.7}
             >
-              <Text style={[styles.cancelText, { color: colors.textDark }]}>{cancelText}</Text>
+              <Text
+                style={[
+                  styles.cancelText,
+                  { color: softForest ? colors.textSecondary : colors.textDark },
+                  softForest && { fontFamily: PORTAL_FONT_FAMILY, fontWeight: "600" },
+                ]}
+              >
+                {cancelText}
+              </Text>
             </TouchableOpacity>
 
             <TouchableOpacity
@@ -77,7 +133,15 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
               onPress={onConfirm}
               activeOpacity={0.8}
             >
-              <Text style={[styles.confirmText, { color: isDanger && isDark ? colors.bgDark : "#ffffff" }]}>{confirmText}</Text>
+              <Text
+                style={[
+                  styles.confirmText,
+                  { color: confirmFg },
+                  softForest && { fontFamily: PORTAL_FONT_FAMILY, fontWeight: "600" },
+                ]}
+              >
+                {confirmText}
+              </Text>
             </TouchableOpacity>
           </View>
         </View>

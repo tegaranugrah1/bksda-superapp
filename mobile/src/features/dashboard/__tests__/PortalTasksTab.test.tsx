@@ -50,10 +50,13 @@ describe("PortalTasksTab status pengajuan and full sumber dana", () => {
     });
 
     const allText = flattenText(tree.toJSON());
-    expect(allText).toContain("Semua (3)");
-    expect(allText).toContain("Pengajuan (1)");
-    expect(allText).toContain("Berjalan (1)");
-    expect(allText).toContain("Selesai (1)");
+    expect(allText).toContain("3");
+    expect(allText).toContain("Semua");
+    expect(allText).toContain("1");
+    expect(allText).toContain("Pengajuan");
+    expect(allText).toContain("Berjalan");
+    expect(allText).toContain("Selesai");
+    expect(allText).not.toContain("Semua (3)");
     expect(allText).toContain("PENGAJUAN");
     expect(allText).toContain("Menunggu Persetujuan");
     expect(allText).toContain("Dana Hibah FOLU Net Sink 2030 (NC 2&3)");

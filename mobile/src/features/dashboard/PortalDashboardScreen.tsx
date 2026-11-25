@@ -233,22 +233,28 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
     linkedEmployee?.position ||
     (user as any)?.position ||
     formatPortalRoleLabel(user?.role);
-  const resolvedPangkat = formatPortalRankDisplay(
-    linkedEmployee?.rank || (user as any)?.rank
-  );
+  const resolvedPangkat = linkedEmployee
+    ? formatPortalRankDisplay(linkedEmployee?.rank || (user as any)?.rank)
+    : "";
+  const homeIdentifierLabel = linkedEmployee?.nip ? "NIP / Username" : "Username";
+  const homeIdentifierValue = linkedEmployee?.nip || user?.username || "";
   const todayIndo = formatTodayIndo();
   const greetingText = getLiveGreeting();
 
   const profileDisplayName =
     linkedEmployee?.name || user?.name || resolvedName;
-  const profilePhotoUrl = resolveMobilePhotoUrl(linkedEmployee?.photo);
+  const profilePhotoUrl = resolveMobilePhotoUrl(
+    linkedEmployee?.photo ?? userProfile?.avatarUrl ?? null
+  );
+  const profilePhotoFailed = Boolean(profilePhotoUrl && failedProfilePhoto === profilePhotoUrl);
+  const handleProfilePhotoError = () => {
+    if (profilePhotoUrl) setFailedProfilePhoto(profilePhotoUrl);
+  };
   const profileIdentifier = linkedEmployee?.nip
     ? `NIP ${linkedEmployee.nip}`
     : user?.username
     ? `Username: ${user.username}`
     : "";
-  const profileUnit = linkedEmployee?.department || "";
-  const profileRank = formatPortalRankDisplay(linkedEmployee?.rank);
   const profileStatusActive = linkedEmployee
     ? typeof linkedEmployee.is_active === "boolean"
       ? linkedEmployee.is_active
@@ -353,8 +359,14 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
             todayText={todayIndo}
             greetingText={greetingText}
             displayName={resolvedName}
+            profilePhotoUrl={profilePhotoUrl}
+            photoFailed={profilePhotoFailed}
+            onPhotoError={handleProfilePhotoError}
+            identifierLabel={homeIdentifierLabel}
+            identifierText={homeIdentifierValue}
             positionText={resolvedJabatan}
             rankText={resolvedPangkat}
+            onPressProfile={() => setActiveTab("profile")}
           />
         ) : isProfile ? (
           <PortalHeader
@@ -379,9 +391,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
               setProfileSetting("photo");
             }}
             identifierText={profileIdentifier}
-            positionText={resolvedJabatan}
-            rankText={profileRank}
-            unitText={profileUnit}
+            positionText={linkedEmployee ? "" : resolvedJabatan}
             statusLabel={profileStatusLabel}
             statusActive={profileStatusActive}
           />
@@ -539,10 +549,6 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
                 shadowXs={shadowXs}
                 user={user}
                 employee={employee}
-                leaveBalance={leaveBalance}
-                canFetchLeaveBalance={canFetchLeaveBalance}
-                myAssetsList={myAssetsList}
-                activeLoansList={activeLoansList}
                 failedProfilePhoto={failedProfilePhoto}
                 setFailedProfilePhoto={setFailedProfilePhoto}
                 profileNotice={profileNotice}
@@ -550,7 +556,6 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
                 setProfileSetting={setProfileSetting}
                 setActiveTab={setActiveTab}
                 setLayananSubScreen={setLayananSubScreen}
-                setBmnActiveTab={setBmnActiveTab}
                 setProfilePasswordVisible={setProfilePasswordVisible}
                 refreshUser={refreshUser}
                 refreshAllPortalData={refreshAllPortalData}
@@ -588,6 +593,7 @@ export const PortalDashboardScreen: React.FC<PortalDashboardScreenProps> = ({
         }}
       />
       <ConfirmModal
+        softForest
         visible={logoutModalVisible}
         title="Konfirmasi Logout"
         message="Apakah Anda yakin ingin keluar dari SuperApp BKSDA Kaltim?"

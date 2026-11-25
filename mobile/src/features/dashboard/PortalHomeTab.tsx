@@ -495,7 +495,7 @@ export function PortalHomeTab({
                         styles.sfMetricValue,
                         {
                           color: colors.accentFg,
-                          fontSize: r.width < 360 ? 22 : 24,
+                          fontSize: 22,
                         },
                       ]}
                     >

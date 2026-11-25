@@ -4,6 +4,7 @@ import { View, Text, TouchableOpacity, ScrollView, TextInput, ActivityIndicator 
 import { Ionicons } from "@expo/vector-icons";
 import { GlassCard } from "@/components/ui/GlassCard";
 import type { PortalViewProps, PortalServiceScreen } from "./portalViewTypes";
+import { PortalSegmentedControl } from "./PortalSegmentedControl";
 import type { PortalLoadStatus } from "./usePortalData";
 import { getTonePalette, formatDateIndo } from "./portalHelpers";
 import { getPrimaryAssetPhoto, formatAssetCondition, formatAssetMerkTipe, matchesAssetCategory } from "./portalAssetHelpers";
@@ -43,7 +44,6 @@ export function PortalAssetsView({
   setBmnCategoryFilter, setBmnViewMode, setFailedBmnThumbs,
 }: PortalAssetsViewProps) {
   const dividerColor = (colors as any).divider || colors.glassBorder;
-  const inactiveSegText = (colors as any).headerSubText || colors.textSecondary;
 
   const failedPhotoUrls = Object.keys(failedBmnThumbs).filter(url => failedBmnThumbs[url]);
   const query = bmnSearchQuery.toLowerCase().trim();
@@ -132,49 +132,17 @@ export function PortalAssetsView({
       )}
 
       {/* Segmented Switcher [ Aset Tetap | Pinjaman Berjalan ] on Soft Sage surface */}
-      <View
+      <PortalSegmentedControl
         testID="bmn-segmented-tabs"
-        style={[styles.sfSegmentContainer, { backgroundColor: colors.accentSoft, marginBottom: 12 }]}
-      >
-        <TouchableOpacity
-          testID="bmn-tab-aset"
-          style={[styles.sfSegmentBtn, bmnActiveTab === "aset" && { backgroundColor: colors.accentSolid }]}
-          onPress={() => setBmnActiveTab("aset")}
-          accessibilityRole="button"
-          accessibilityState={{ selected: bmnActiveTab === "aset" }}
-          activeOpacity={0.8}
-        >
-          <Text
-            style={[
-              styles.sfSegmentText,
-              { color: bmnActiveTab === "aset" ? colors.accentOnSolid : inactiveSegText },
-              bmnActiveTab === "aset" && styles.sfSegmentTextActive,
-            ]}
-            numberOfLines={1}
-          >
-            {`Aset Tetap (${myAssetsList.length})`}
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="bmn-tab-pinjaman"
-          style={[styles.sfSegmentBtn, bmnActiveTab === "pinjaman" && { backgroundColor: colors.accentSolid }]}
-          onPress={() => setBmnActiveTab("pinjaman")}
-          accessibilityRole="button"
-          accessibilityState={{ selected: bmnActiveTab === "pinjaman" }}
-          activeOpacity={0.8}
-        >
-          <Text
-            style={[
-              styles.sfSegmentText,
-              { color: bmnActiveTab === "pinjaman" ? colors.accentOnSolid : inactiveSegText },
-              bmnActiveTab === "pinjaman" && styles.sfSegmentTextActive,
-            ]}
-            numberOfLines={1}
-          >
-            {`Pinjaman Berjalan (${activeLoansList.length})`}
-          </Text>
-        </TouchableOpacity>
-      </View>
+        value={bmnActiveTab}
+        onChange={(nextTab) => setBmnActiveTab(nextTab as "aset" | "pinjaman")}
+        colors={colors}
+        style={{ marginBottom: 12 }}
+        items={[
+          { key: "aset", label: "Aset Tetap", count: myAssetsList.length, testID: "bmn-tab-aset" },
+          { key: "pinjaman", label: "Pinjaman Berjalan", count: activeLoansList.length, testID: "bmn-tab-pinjaman" },
+        ]}
+      />
 
       {/* Search Bar Input */}
       <View style={[styles.sfSearchInputRow, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
@@ -243,7 +211,7 @@ export function PortalAssetsView({
 
       {/* View Switcher Toolbar */}
       <View style={styles.bmnViewToolbar}>
-        <Text style={[styles.sfSectionHeading, { color: colors.textDark, fontSize: 15.5, flex: 1 }]}>
+        <Text style={[styles.sfSectionHeading, { color: colors.textDark, flex: 1 }]}>
           {bmnActiveTab === "aset" ? "Daftar aset tetap" : "Daftar pinjaman aktif"}
           <Text style={{ color: colors.textMuted, fontWeight: "500" }}>
             {`  (${activeBmnItems.length})`}
