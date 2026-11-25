@@ -1,7 +1,10 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
+  Modal,
+  Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -12,12 +15,18 @@ import {
 } from "react-native";
 import { NavigationContext, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { SuratShell, useSuratTheme } from "./SuratShell";
+import {
+  SURAT_FONT_FAMILY,
+  SuratShell,
+  resolveSuratCapabilities,
+  useSuratTheme,
+  type SuratThemeColors,
+} from "./SuratShell";
+import { formatDateIndo } from "../dashboard/portalHelpers";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import {
   SURAT_DITERUSKAN_DEFAULTS,
-  SURAT_SIFAT_OPTIONS,
   SuratDisposisiPrintPreviewModal,
   type SuratDisposisiItem,
 } from "./SuratDisposisiPrintPreviewModal";
@@ -48,7 +57,7 @@ export interface SuratMasukRecord {
   asal_surat?: string | null;
   isi_ringkas?: string | null;
   lampiran?: string | null;
-  sifat_json?: string[] | null;
+  sifat_json?: string[] | string | null;
   sifat?: string | null;
   catatan?: string | null;
   disposisi?: SuratDisposisiRecord | null;
@@ -60,28 +69,166 @@ interface SuratMasukHistoryScreenProps {
   onNavigateToCreate?: () => void;
 }
 
-const FALLBACK_NAV_CONTEXT = React.createContext<any>(null);
-const SIFAT_FILTERS = ["Semua", ...SURAT_SIFAT_OPTIONS] as const;
+interface RecipientLocationOption {
+  id: string | number;
+  name: string;
+  unit_kerja?: string | null;
+}
 
-function normalizeSifatList(item: SuratMasukRecord): string[] {
-  if (Array.isArray(item.sifat_json) && item.sifat_json.length > 0) {
-    return item.sifat_json.map(String);
+interface RecipientEmployeeOption {
+  id: number | string;
+  nama_lengkap: string;
+  jabatan?: string | null;
+  satuan_kerja?: string | null;
+}
+
+const FALLBACK_NAV_CONTEXT = React.createContext<any>(null);
+
+export const SURAT_MASUK_SIFAT_FILTERS = [
+  "Semua",
+  "Biasa",
+  "Penting",
+  "Sangat Penting",
+  "Rahasia",
+] as const;
+
+type SifatFilterKey = (typeof SURAT_MASUK_SIFAT_FILTERS)[number];
+
+const DEFAULT_BALAI_ROOMS: RecipientLocationOption[] = [
+  { id: "def-1", name: "Ka Sub Bag TU", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+  { id: "def-2", name: "Urusan Umum dan Perlengkapan", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+  { id: "def-3", name: "Urusan Kepegawaian", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+  { id: "def-4", name: "Urusan Program dan Perencanaan", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+  { id: "def-5", name: "Urusan Keuangan", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+  { id: "def-6", name: "Urusan Evlab dan Humas", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+  { id: "def-7", name: "Urusan Teknis", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+  { id: "def-8", name: "Urusan Perlindungan", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+  { id: "def-9", name: "Urusan IKN", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+  { id: "def-10", name: "PPK FOLU NC 2030", unit_kerja: "Kantor Balai KSDA Kalimantan Timur" },
+];
+
+/**
+ * Normalizes `sifat_json` (array or JSON string) / `sifat` without overwriting
+ * valid unrecognized values (e.g. "Segera", "Kilat") with "Biasa".
+ * Falls back to ["Biasa"] only when both fields are absent/empty.
+ */
+export function normalizeSifatList(item: SuratMasukRecord): string[] {
+  let rawList: unknown[] = [];
+
+  if (Array.isArray(item.sifat_json)) {
+    rawList = item.sifat_json;
+  } else if (typeof item.sifat_json === "string" && item.sifat_json.trim()) {
+    const raw = item.sifat_json.trim();
+    if (raw.startsWith("[")) {
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed)) rawList = parsed;
+      } catch {
+        rawList = [raw];
+      }
+    } else {
+      rawList = [raw];
+    }
   }
+
+  const normalized = rawList
+    .map((entry) => String(entry ?? "").trim())
+    .filter(Boolean);
+  if (normalized.length > 0) {
+    return normalized;
+  }
+
   if (typeof item.sifat === "string" && item.sifat.trim()) {
     return [item.sifat.trim()];
   }
+
   return ["Biasa"];
 }
 
-function resolveSifatStyle(sifat: string, colors: ReturnType<typeof useSuratTheme>["colors"]) {
-  const lower = sifat.toLowerCase();
-  if (lower.includes("sangat penting") || lower.includes("rahasia") || lower.includes("kilat")) {
+export function resolveSifatBadgeTokens(sifat: string, colors: SuratThemeColors) {
+  const lower = sifat.trim().toLowerCase();
+  if (lower.includes("sangat penting") || lower.includes("kilat")) {
     return { bg: colors.dangerBg, fg: colors.dangerFg, border: colors.dangerBorder };
+  }
+  if (lower.includes("rahasia")) {
+    return { bg: colors.infoBg, fg: colors.infoFg, border: colors.infoBorder };
   }
   if (lower.includes("penting") || lower.includes("segera")) {
     return { bg: colors.warningBg, fg: colors.warningFg, border: colors.warningBorder };
   }
-  return { bg: colors.accentSoft, fg: colors.accentFg, border: colors.accentSoftBorder };
+  return { bg: colors.softAccent, fg: colors.accentFg, border: colors.accentSoftBorder };
+}
+
+function getFilterInactiveFg(filter: SifatFilterKey, colors: SuratThemeColors): string {
+  switch (filter) {
+    case "Biasa":
+      return colors.accentFg;
+    case "Penting":
+      return colors.warningFg;
+    case "Sangat Penting":
+      return colors.dangerFg;
+    case "Rahasia":
+      return colors.infoFg;
+    default:
+      return colors.headingText;
+  }
+}
+
+/** Extracts selected disposition forwarding recipients (ignoring numbered print-template rows). */
+export function extractForwardingRecipients(list?: string[] | null): string[] {
+  if (!Array.isArray(list)) return [];
+  return list
+    .map((row) => String(row ?? "").trim())
+    .filter((row) => row.length > 0 && !/^\d+\.\s+/.test(row));
+}
+
+function normalizeIsoDateForPatch(value?: string | null): string | null {
+  if (!value) return null;
+  const trimmed = String(value).trim();
+  if (!trimmed) return null;
+  return trimmed.includes("T") ? trimmed.split("T")[0] : trimmed.split(" ")[0];
+}
+
+/**
+ * Builds PUT /surat-masuk/{id} payload matching Desktop quick-patch and `SuratMasukRequest`,
+ * preserving existing letter fields and leaving `sifat_json` untouched when not explicitly modified.
+ */
+export function buildSuratMasukQuickPatchPayload(
+  item: SuratMasukRecord,
+  selectedRecipients: string[]
+) {
+  const rawExisting = Array.isArray(item.disposisi?.diteruskan_json)
+    ? item.disposisi!.diteruskan_json!
+    : [];
+  const numberedTemplateRows = rawExisting
+    .map((row) => String(row ?? "").trim())
+    .filter((row) => /^\d+\.\s+/.test(row));
+
+  return {
+    no_agenda: String(item.no_agenda || item.id).trim(),
+    tanggal_agenda:
+      normalizeIsoDateForPatch(item.tanggal_agenda) ||
+      new Date().toISOString().split("T")[0],
+    no_surat: String(item.no_surat || "-").trim(),
+    tanggal_surat: normalizeIsoDateForPatch(item.tanggal_surat),
+    tanggal_penyelesaian: normalizeIsoDateForPatch(item.tanggal_penyelesaian),
+    indeks: item.indeks ?? null,
+    kode: item.kode ?? null,
+    referensi: item.referensi ?? null,
+    asal_surat: item.asal_surat ?? null,
+    isi_ringkas: item.isi_ringkas ?? null,
+    lampiran: item.lampiran ?? null,
+    catatan: item.catatan ?? null,
+    ...(Array.isArray(item.sifat_json) ? { sifat_json: item.sifat_json } : {}),
+    disposisi: {
+      ...(item.disposisi || {}),
+      diteruskan_json: [...numberedTemplateRows, ...selectedRecipients],
+      instruksi_json: item.disposisi?.instruksi_json || [],
+      catatan: item.disposisi?.catatan || "",
+      ka_subbag_tu_id: item.disposisi?.ka_subbag_tu_id ?? null,
+      kepala_balai_id: item.disposisi?.kepala_balai_id ?? null,
+    },
+  };
 }
 
 function toDisposisiPreviewItem(item: SuratMasukRecord): SuratDisposisiItem {
@@ -116,29 +263,60 @@ function toDisposisiPreviewItem(item: SuratMasukRecord): SuratDisposisiItem {
 export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = ({
   navigation,
   onBack,
-  onNavigateToCreate,
 }) => {
-  const { colors, r, shadowXs, bottomInset } = useSuratTheme();
+  const { colors, r, shadowXs, bottomInset, insets } = useSuratTheme();
   const contextNav = React.useContext(NavigationContext ?? FALLBACK_NAV_CONTEXT);
   const nav = navigation ?? contextNav;
-  const { isAdmin, isModuleAdmin } = usePermissions();
-  const canManageMasuk = isModuleAdmin ? isModuleAdmin("surat") : isAdmin();
+  const { isSuperAdmin, isAdmin, isModuleAdmin, can, user } = usePermissions();
+
+  const capabilities = useMemo(
+    () =>
+      resolveSuratCapabilities({
+        isSuperAdmin,
+        isAdmin,
+        isModuleAdmin,
+        can,
+        user,
+      }),
+    [isSuperAdmin, isAdmin, isModuleAdmin, can, user]
+  );
+  const { canViewSuratMasuk, canUpdateSuratMasuk, canDeleteSuratMasuk } = capabilities;
 
   const [records, setRecords] = useState<SuratMasukRecord[]>([]);
-  const [loading, setLoading] = useState(canManageMasuk);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [loading, setLoading] = useState(canViewSuratMasuk);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
-  const [selectedSifat, setSelectedSifat] = useState<(typeof SIFAT_FILTERS)[number]>("Semua");
+  const [selectedSifat, setSelectedSifat] = useState<SifatFilterKey>("Semua");
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
+
+  const [activeMenuItem, setActiveMenuItem] = useState<SuratMasukRecord | null>(null);
+  const [pendingMenuAction, setPendingMenuAction] = useState<{
+    type: "edit" | "delete";
+    item: SuratMasukRecord;
+  } | null>(null);
   const [deletingItem, setDeletingItem] = useState<SuratMasukRecord | null>(null);
+
+  const [penerusTarget, setPenerusTarget] = useState<SuratMasukRecord | null>(null);
+  const [penerusSelected, setPenerusSelected] = useState<string[]>([]);
+  const [penerusTab, setPenerusTab] = useState<"ruang" | "pegawai">("ruang");
+  const [penerusSearch, setPenerusSearch] = useState("");
+  const [penerusLocations, setPenerusLocations] = useState<RecipientLocationOption[]>([]);
+  const [penerusEmployees, setPenerusEmployees] = useState<RecipientEmployeeOption[]>([]);
+  const [penerusLoading, setPenerusLoading] = useState(false);
+  const [penerusSaving, setPenerusSaving] = useState(false);
+  const [penerusError, setPenerusError] = useState<string | null>(null);
+  const [masterLoaded, setMasterLoaded] = useState(false);
 
   const fetchSuratMasuk = useCallback(
     async (isRefresh = false) => {
-      if (!canManageMasuk) {
+      if (!canViewSuratMasuk) {
         setLoading(false);
         setRefreshing(false);
+        setHasLoadedOnce(true);
         return;
       }
       const version = getSessionVersion();
@@ -154,11 +332,15 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
         });
         if (isStale()) return;
         const rows = Array.isArray(res.data?.data)
-          ? res.data.data
+          ? (res.data.data as SuratMasukRecord[])
           : Array.isArray(res.data)
-          ? res.data
+          ? (res.data as SuratMasukRecord[])
           : [];
-        setRecords(rows as SuratMasukRecord[]);
+        const rawTotal = res.data?.meta?.total ?? res.data?.total ?? rows.length;
+        const numericTotal = Number(rawTotal);
+        setRecords(rows);
+        setTotalCount(Number.isFinite(numericTotal) ? numericTotal : rows.length);
+        setHasLoadedOnce(true);
       } catch (err) {
         if (isStale()) return;
         setError(normalizeError(err).message || "Gagal memuat agenda surat masuk.");
@@ -169,7 +351,7 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
         }
       }
     },
-    [canManageMasuk]
+    [canViewSuratMasuk]
   );
 
   useFocusEffect(
@@ -184,6 +366,23 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
     }, [fetchSuratMasuk])
   );
 
+  useEffect(() => {
+    if (Platform.OS !== "web" || activeMenuItem || !pendingMenuAction) return;
+    const action = pendingMenuAction;
+    const timer = setTimeout(() => {
+      setPendingMenuAction(null);
+      if (typeof document !== "undefined") {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      }
+      if (action.type === "edit") {
+        nav?.navigate?.("SuratMasukForm", { item: action.item });
+      } else {
+        setDeletingItem(action.item);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [activeMenuItem, pendingMenuAction, nav]);
+
   const filteredList = useMemo(() => {
     const q = searchQuery.trim().toLowerCase();
     return records.filter((item) => {
@@ -195,12 +394,15 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
         return false;
       }
       if (!q) return true;
+      const recipients = extractForwardingRecipients(item.disposisi?.diteruskan_json);
       const haystack = [
         item.no_agenda,
         item.no_surat,
         item.asal_surat,
         item.isi_ringkas,
         item.kode,
+        item.lampiran,
+        ...recipients,
       ]
         .filter(Boolean)
         .join(" ")
@@ -216,8 +418,17 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
     );
   };
 
+  const selectedVisibleCount = useMemo(
+    () =>
+      filteredList.filter((item) => selectedIds.includes(String(item.id))).length,
+    [filteredList, selectedIds]
+  );
+
   const allFilteredSelected =
-    filteredList.length > 0 && filteredList.every((item) => selectedIds.includes(String(item.id)));
+    filteredList.length > 0 && selectedVisibleCount === filteredList.length;
+
+  const isPartialSelection =
+    selectedVisibleCount > 0 && selectedVisibleCount < filteredList.length;
 
   const handleToggleSelectAll = () => {
     if (allFilteredSelected) {
@@ -238,20 +449,22 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
     [records, selectedIds]
   );
 
-  const handleOpenCreate = () => {
-    if (onNavigateToCreate) {
-      onNavigateToCreate();
+  const handleTriggerMenuAction = (type: "edit" | "delete", item: SuratMasukRecord) => {
+    if (Platform.OS === "web") {
+      setPendingMenuAction({ type, item });
+      setActiveMenuItem(null);
       return;
     }
-    nav?.navigate?.("SuratMasukForm");
-  };
-
-  const handleOpenEdit = (item: SuratMasukRecord) => {
-    nav?.navigate?.("SuratMasukForm", { item });
+    setActiveMenuItem(null);
+    if (type === "edit") {
+      nav?.navigate?.("SuratMasukForm", { item });
+    } else {
+      setDeletingItem(item);
+    }
   };
 
   const confirmDelete = async () => {
-    if (!deletingItem) return;
+    if (!deletingItem || !canDeleteSuratMasuk) return;
     const target = deletingItem;
     setDeletingItem(null);
     try {
@@ -265,62 +478,140 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
     }
   };
 
-  const floatingTitleCard = (
-    <View
-      testID="surat-masuk-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
-      <View style={styles.titleTextWrap}>
-        <Text style={[styles.titleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
-          Agenda Surat Masuk
-        </Text>
-        <Text style={[styles.subtitleText, { color: colors.textMuted }]} numberOfLines={1}>
-          {canManageMasuk ? `${filteredList.length} surat masuk • centang untuk cetak` : "Akses terbatas"}
-        </Text>
-      </View>
-      {canManageMasuk ? (
-        <View style={styles.headerActions}>
-          <TouchableOpacity
-            testID="surat-masuk-create-btn"
-            onPress={handleOpenCreate}
-            style={[styles.createBtn, { backgroundColor: colors.accentSolid }]}
-            accessibilityRole="button"
-            accessibilityLabel="Input Surat Masuk Baru"
-            activeOpacity={0.85}
-          >
-            <Ionicons name="add" size={16} color={colors.accentOnSolid} />
-            <Text style={[styles.createBtnText, { color: colors.accentOnSolid }]}>Input</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            testID="surat-masuk-refresh-btn"
-            onPress={() => void fetchSuratMasuk(true)}
-            style={[
-              styles.refreshBtn,
-              { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
-            ]}
-            accessibilityRole="button"
-            accessibilityLabel="Muat ulang agenda surat masuk"
-            activeOpacity={0.8}
-          >
-            <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
-          </TouchableOpacity>
-        </View>
-      ) : null}
-    </View>
-  );
+  const handleOpenPenerusModal = async (item: SuratMasukRecord) => {
+    if (!canUpdateSuratMasuk) return;
+    setPenerusTarget(item);
+    setPenerusSelected(extractForwardingRecipients(item.disposisi?.diteruskan_json));
+    setPenerusTab("ruang");
+    setPenerusSearch("");
+    setPenerusError(null);
 
-  if (!canManageMasuk) {
+    if (masterLoaded && penerusLocations.length > 0) return;
+
+    setPenerusLoading(true);
+    try {
+      const [locRes, empRes] = await Promise.all([
+        apiClient
+          .get<any>("/surat-masuk/locations")
+          .catch(() => ({ data: { data: DEFAULT_BALAI_ROOMS } })),
+        apiClient
+          .get<any>("/kepegawaian/employees/select", { params: { limit: 200 } })
+          .catch(() => ({ data: { data: [] } })),
+      ]);
+
+      const rawLocs = Array.isArray(locRes?.data?.data)
+        ? locRes.data.data
+        : Array.isArray(locRes?.data)
+        ? locRes.data
+        : [];
+      const locsSource: RecipientLocationOption[] =
+        rawLocs.length > 0 ? rawLocs : DEFAULT_BALAI_ROOMS;
+      const balaiLocs = locsSource.filter((loc) =>
+        (loc.unit_kerja || "").toLowerCase().includes("balai")
+      );
+      setPenerusLocations(balaiLocs.length > 0 ? balaiLocs : locsSource);
+
+      const rawEmps = Array.isArray(empRes?.data?.data)
+        ? (empRes.data.data as RecipientEmployeeOption[])
+        : Array.isArray(empRes?.data)
+        ? (empRes.data as RecipientEmployeeOption[])
+        : [];
+      const balaiEmps = rawEmps.filter((emp) =>
+        (emp.satuan_kerja || "").toLowerCase().includes("balai")
+      );
+      setPenerusEmployees(balaiEmps.length > 0 ? balaiEmps : rawEmps);
+      setMasterLoaded(true);
+    } catch (err) {
+      setPenerusError(normalizeError(err).message || "Gagal memuat daftar penerus.");
+      if (penerusLocations.length === 0) setPenerusLocations(DEFAULT_BALAI_ROOMS);
+    } finally {
+      setPenerusLoading(false);
+    }
+  };
+
+  const toggleRecipientOption = (name: string) => {
+    setPenerusSelected((prev) =>
+      prev.includes(name) ? prev.filter((item) => item !== name) : [...prev, name]
+    );
+  };
+
+  const handleSavePenerus = async () => {
+    if (!penerusTarget || !canUpdateSuratMasuk || penerusSaving) return;
+    setPenerusSaving(true);
+    setPenerusError(null);
+    const target = penerusTarget;
+    const payload = buildSuratMasukQuickPatchPayload(target, penerusSelected);
+
+    try {
+      const res = await apiClient.put<any>(
+        `/surat-masuk/${encodeURIComponent(String(target.id))}`,
+        payload
+      );
+      const serverUpdated = res?.data?.data as SuratMasukRecord | undefined;
+      const updatedItem: SuratMasukRecord = serverUpdated
+        ? {
+            ...serverUpdated,
+            disposisi: serverUpdated.disposisi ?? payload.disposisi,
+          }
+        : {
+            ...target,
+            disposisi: payload.disposisi,
+          };
+
+      setRecords((prev) =>
+        prev.map((row) => (String(row.id) === String(target.id) ? updatedItem : row))
+      );
+      setPenerusTarget(null);
+    } catch (err) {
+      setPenerusError(
+        normalizeError(err).message || "Gagal menyimpan penerus disposisi."
+      );
+    } finally {
+      setPenerusSaving(false);
+    }
+  };
+
+  const filteredModalLocations = useMemo(() => {
+    const q = penerusSearch.trim().toLowerCase();
+    if (!q) return penerusLocations;
+    return penerusLocations.filter((loc) =>
+      `${loc.name || ""} ${loc.unit_kerja || ""}`.toLowerCase().includes(q)
+    );
+  }, [penerusLocations, penerusSearch]);
+
+  const filteredModalEmployees = useMemo(() => {
+    const q = penerusSearch.trim().toLowerCase();
+    if (!q) return penerusEmployees;
+    return penerusEmployees.filter((emp) =>
+      `${emp.nama_lengkap || ""} ${emp.jabatan || ""}`.toLowerCase().includes(q)
+    );
+  }, [penerusEmployees, penerusSearch]);
+
+  const hasActiveFilter = Boolean(searchQuery.trim()) || selectedSifat !== "Semua";
+  const displayedHeaderCount = hasActiveFilter
+    ? filteredList.length
+    : totalCount ?? records.length;
+  const headerSubtitle = !canViewSuratMasuk
+    ? "Akses terbatas"
+    : loading && !hasLoadedOnce
+    ? "Memuat agenda..."
+    : `${displayedHeaderCount.toLocaleString("id-ID")} surat masuk`;
+
+  const canShowRowMenu = canUpdateSuratMasuk || canDeleteSuratMasuk;
+  const maxWidth = r.size.maxContentWidth;
+
+  if (!canViewSuratMasuk) {
     return (
-      <SuratShell title="Persuratan" subtitle="Agenda surat masuk & disposisi"
+      <SuratShell
+        title="Agenda Surat Masuk"
+        subtitle="Akses terbatas"
         onBackPress={onBack}
-        floatingHeader={floatingTitleCard}
       >
         <ScrollView
-          contentContainerStyle={[styles.scrollContent, { paddingBottom: bottomInset }]}
+          contentContainerStyle={[
+            styles.scrollContent,
+            { paddingBottom: bottomInset, maxWidth, alignSelf: "center", width: "100%" },
+          ]}
           showsVerticalScrollIndicator={false}
         >
           <GlassCard
@@ -334,15 +625,15 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
             <View
               style={[
                 styles.restrictedIconBox,
-                { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                { backgroundColor: colors.softAccent, borderColor: colors.accentSoftBorder },
               ]}
             >
               <Ionicons name="lock-closed-outline" size={26} color={colors.accentFg} />
             </View>
-            <Text style={[styles.restrictedTitle, { color: colors.textDark }]}>
+            <Text style={[styles.restrictedTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
               Akses Khusus Admin Persuratan
             </Text>
-            <Text style={[styles.restrictedDesc, { color: colors.textMuted }]}>
+            <Text style={[styles.restrictedDesc, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
               Agenda &amp; Disposisi Surat Masuk dikelola oleh Admin Persuratan / Tata Usaha. Anda
               tetap dapat mengelola Agenda Surat Keluar dan membuat Tata Naskah Dinas.
             </Text>
@@ -355,7 +646,7 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
               activeOpacity={0.85}
             >
               <Ionicons name="paper-plane-outline" size={16} color={colors.accentOnSolid} />
-              <Text style={[styles.restrictedCtaText, { color: colors.accentOnSolid }]}>
+              <Text style={[styles.restrictedCtaText, { color: colors.accentOnSolid, fontFamily: SURAT_FONT_FAMILY }]}>
                 Buka Agenda Surat Keluar
               </Text>
             </TouchableOpacity>
@@ -366,16 +657,19 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
   }
 
   return (
-    <SuratShell title="Persuratan" subtitle="Agenda surat masuk & disposisi"
+    <SuratShell
+      title="Agenda Surat Masuk"
+      subtitle={headerSubtitle}
       onBackPress={onBack}
-      floatingHeader={floatingTitleCard}
     >
       <ScrollView
+        testID="surat-masuk-scroll"
         contentContainerStyle={[
           styles.scrollContent,
-          { paddingBottom: bottomInset, maxWidth: r.size.maxContentWidth, alignSelf: "center", width: "100%" },
+          { paddingBottom: bottomInset, maxWidth, alignSelf: "center", width: "100%" },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -385,70 +679,98 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
           />
         }
       >
-        {/* Search Input */}
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-            shadowXs,
-          ]}
-        >
-          <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-          <TextInput
-            testID="surat-masuk-search-input"
-            style={[styles.searchInput, { color: colors.textDark }]}
-            placeholder="Cari No. Agenda, No. Surat, Asal, atau Perihal..."
-            placeholderTextColor={colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery ? (
-            <TouchableOpacity
-              onPress={() => setSearchQuery("")}
-              accessibilityLabel="Hapus pencarian"
-              hitSlop={6}
-            >
-              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          ) : null}
+        {/* 1. FAB-first Search & Refresh Toolbar */}
+        <View style={styles.toolbarRow}>
+          <View
+            style={[
+              styles.searchBox,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            <Ionicons name="search-outline" size={17} color={colors.textSecondary} />
+            <TextInput
+              testID="surat-masuk-search-input"
+              style={[styles.searchInput, { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY }]}
+              placeholder="Cari agenda atau surat..."
+              placeholderTextColor={colors.textSecondary}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              returnKeyType="search"
+              accessibilityLabel="Cari agenda atau surat"
+            />
+            {searchQuery ? (
+              <TouchableOpacity
+                testID="surat-masuk-search-clear-btn"
+                onPress={() => setSearchQuery("")}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Hapus pencarian"
+              >
+                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
+              </TouchableOpacity>
+            ) : null}
+          </View>
+
+          <TouchableOpacity
+            testID="surat-masuk-refresh-btn"
+            onPress={() => void fetchSuratMasuk(true)}
+            style={[
+              styles.refreshBtn,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Muat ulang agenda surat masuk"
+            activeOpacity={0.8}
+          >
+            <Ionicons name="refresh-outline" size={19} color={colors.accentFg} />
+          </TouchableOpacity>
         </View>
 
-        {/* Sifat Filter Chips */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          contentContainerStyle={styles.filterRow}
-        >
-          {SIFAT_FILTERS.map((sifat) => {
+        {/* 2. Responsive Filter Chips (5 kategori sifat surat, natural wrapping tanpa count) */}
+        <View testID="surat-masuk-filter-chips" style={styles.filterChipsWrap}>
+          {SURAT_MASUK_SIFAT_FILTERS.map((sifat) => {
             const active = selectedSifat === sifat;
+            const inactiveFg = getFilterInactiveFg(sifat, colors);
             return (
               <TouchableOpacity
                 key={sifat}
                 testID={`surat-masuk-filter-${sifat}`}
                 onPress={() => setSelectedSifat(sifat)}
-                style={[
-                  styles.filterPill,
-                  {
-                    backgroundColor: active ? colors.accentSolid : colors.cardBg,
-                    borderColor: active ? colors.accentSolid : colors.glassBorder,
-                  },
-                ]}
-                activeOpacity={0.8}
+                style={styles.filterChipHit}
+                accessibilityRole="button"
+                accessibilityState={{ selected: active }}
+                accessibilityLabel={`Filter sifat ${sifat}`}
+                activeOpacity={0.82}
               >
-                <Text
+                <View
                   style={[
-                    styles.filterPillText,
-                    { color: active ? colors.accentOnSolid : colors.textSecondary },
+                    styles.filterChipPill,
+                    {
+                      backgroundColor: active ? colors.accentSolid : colors.cardBg,
+                      borderColor: active ? colors.accentSolid : colors.glassBorder,
+                    },
                   ]}
                 >
-                  {sifat}
-                </Text>
+                  <Text
+                    style={[
+                      styles.filterChipText,
+                      {
+                        color: active ? colors.accentOnSolid : inactiveFg,
+                        fontFamily: SURAT_FONT_FAMILY,
+                      },
+                    ]}
+                  >
+                    {sifat}
+                  </Text>
+                </View>
               </TouchableOpacity>
             );
           })}
-        </ScrollView>
+        </View>
 
-        {/* Selection & Batch Print Toolbar */}
+        {/* 3. Compact Bulk Selection Toolbar */}
         {filteredList.length > 0 ? (
           <View
             testID="surat-masuk-selection-bar"
@@ -462,15 +784,39 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
               testID="surat-masuk-select-all-btn"
               onPress={handleToggleSelectAll}
               style={styles.selectAllBtn}
-              activeOpacity={0.75}
+              accessibilityRole="checkbox"
+              accessibilityState={{
+                checked: allFilteredSelected ? true : isPartialSelection ? "mixed" : false,
+              }}
+              accessibilityLabel={
+                allFilteredSelected ? "Batalkan pilihan semua surat" : "Pilih semua surat"
+              }
+              activeOpacity={0.78}
             >
               <Ionicons
-                name={allFilteredSelected ? "checkbox" : "square-outline"}
-                size={20}
-                color={allFilteredSelected ? colors.accentFg : colors.textMuted}
+                name={
+                  allFilteredSelected
+                    ? "checkmark-circle"
+                    : isPartialSelection
+                    ? "remove-circle-outline"
+                    : "ellipse-outline"
+                }
+                size={21}
+                color={
+                  allFilteredSelected || isPartialSelection
+                    ? colors.accentFg
+                    : colors.textSecondary
+                }
               />
-              <Text style={[styles.selectAllText, { color: colors.textDark }]}>
-                {allFilteredSelected ? "Batal Pilih" : "Pilih Semua"}
+              <Text
+                style={[
+                  styles.selectAllText,
+                  { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY },
+                ]}
+              >
+                {selectedSuratList.length > 0
+                  ? `${selectedSuratList.length} surat dipilih`
+                  : "Pilih semua"}
               </Text>
             </TouchableOpacity>
 
@@ -488,58 +834,110 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
                 },
               ]}
               accessibilityRole="button"
-              accessibilityLabel={`Cetak Disposisi ${selectedSuratList.length} surat`}
+              accessibilityLabel={`Cetak disposisi ${selectedSuratList.length} surat`}
               activeOpacity={0.85}
             >
               <Ionicons
                 name="print-outline"
-                size={16}
-                color={selectedSuratList.length > 0 ? colors.accentOnSolid : colors.textMuted}
+                size={15}
+                color={selectedSuratList.length > 0 ? colors.accentOnSolid : colors.textSecondary}
               />
               <Text
                 style={[
                   styles.batchPrintText,
                   {
-                    color: selectedSuratList.length > 0 ? colors.accentOnSolid : colors.textMuted,
+                    color: selectedSuratList.length > 0 ? colors.accentOnSolid : colors.textSecondary,
+                    fontFamily: SURAT_FONT_FAMILY,
                   },
                 ]}
               >
-                Cetak Disposisi ({selectedSuratList.length})
+                {`Cetak disposisi (${selectedSuratList.length})`}
               </Text>
             </TouchableOpacity>
           </View>
         ) : null}
 
+        {/* Error banner (preserving distinction from empty state) */}
         {error ? (
-          <GlassCard
+          <View
+            testID="surat-masuk-error"
             style={[
               styles.errorBanner,
               { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
             ]}
           >
             <Ionicons name="alert-circle-outline" size={18} color={colors.dangerFg} />
-            <Text style={[styles.errorText, { color: colors.dangerFg }]}>{error}</Text>
-          </GlassCard>
+            <Text style={[styles.errorText, { color: colors.dangerFg, fontFamily: SURAT_FONT_FAMILY }]}>
+              {error}
+            </Text>
+            <TouchableOpacity
+              testID="surat-masuk-retry-btn"
+              onPress={() => void fetchSuratMasuk(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Coba muat ulang agenda surat masuk"
+            >
+              <Text style={[styles.retryText, { color: colors.dangerFg, fontFamily: SURAT_FONT_FAMILY }]}>
+                Coba lagi
+              </Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
 
-        {loading && records.length === 0 ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color={colors.accentFg} />
-            <Text style={[styles.loadingText, { color: colors.textMuted }]}>
-              Memuat agenda surat masuk...
-            </Text>
+        {/* 4. List Content: Skeletons / Error / Contextual Empty / Compact Correspondence Cards */}
+        {loading && !hasLoadedOnce ? (
+          <View style={styles.cardList}>
+            {[0, 1, 2].map((idx) => (
+              <View
+                key={`masuk-skel-${idx}`}
+                testID="surat-masuk-skeleton"
+                style={[
+                  styles.itemCard,
+                  { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                ]}
+              >
+                <View style={styles.identityRow}>
+                  <View style={[styles.skelPill, { width: 112, height: 18, backgroundColor: colors.activeSurface }]} />
+                  <View style={[styles.skelPill, { width: 64, height: 22, backgroundColor: colors.activeSurface }]} />
+                </View>
+                <View style={[styles.skelPill, { width: "86%", height: 15, backgroundColor: colors.activeSurface }]} />
+                <View style={[styles.skelPill, { width: "62%", height: 12, backgroundColor: colors.activeSurface }]} />
+                <View style={[styles.skelPill, { width: "74%", height: 12, backgroundColor: colors.activeSurface }]} />
+                <View style={[styles.datePanel, { backgroundColor: colors.bgDark }]}>
+                  <View style={styles.dateCol}>
+                    <View style={[styles.skelPill, { width: "60%", height: 11, backgroundColor: colors.activeSurface }]} />
+                    <View style={[styles.skelPill, { width: "72%", height: 13, backgroundColor: colors.activeSurface }]} />
+                  </View>
+                  <View style={[styles.dateDivider, { backgroundColor: colors.divider }]} />
+                  <View style={styles.dateCol}>
+                    <View style={[styles.skelPill, { width: "60%", height: 11, backgroundColor: colors.activeSurface }]} />
+                    <View style={[styles.skelPill, { width: "72%", height: 13, backgroundColor: colors.activeSurface }]} />
+                  </View>
+                </View>
+                <View style={styles.footerRow}>
+                  <View style={[styles.skelPill, { width: "44%", height: 24, backgroundColor: colors.activeSurface }]} />
+                  <View style={[styles.skelPill, { width: 108, height: 34, backgroundColor: colors.activeSurface }]} />
+                </View>
+              </View>
+            ))}
           </View>
-        ) : filteredList.length === 0 ? (
+        ) : error && records.length === 0 ? null : filteredList.length === 0 ? (
           <GlassCard
             testID="surat-masuk-empty"
             style={[styles.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
           >
-            <Ionicons name="mail-open-outline" size={32} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.textDark }]}>Belum Ada Surat Masuk</Text>
-            <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-              {searchQuery || selectedSifat !== "Semua"
-                ? "Tidak ditemukan surat masuk yang sesuai dengan filter saat ini."
-                : "Tekan tombol Input atau ikon [+] di bawah untuk mencatat surat masuk baru."}
+            <Ionicons name="mail-open-outline" size={30} color={colors.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+              {searchQuery.trim()
+                ? "Tidak ada surat sesuai pencarian"
+                : selectedSifat !== "Semua"
+                ? `Tidak ada surat sifat ${selectedSifat}`
+                : "Belum ada surat masuk"}
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+              {hasActiveFilter
+                ? "Coba ubah kata kunci pencarian atau pilih kategori sifat surat lainnya."
+                : "Ketuk tombol (+) pada navigasi bawah untuk mencatat agenda surat masuk baru."}
             </Text>
           </GlassCard>
         ) : (
@@ -547,11 +945,14 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
             {filteredList.map((item) => {
               const sifatList = normalizeSifatList(item);
               const primarySifat = sifatList[0] || "Biasa";
-              const sifatStyle = resolveSifatStyle(primarySifat, colors);
+              const badgeTokens = resolveSifatBadgeTokens(primarySifat, colors);
               const isSelected = selectedIds.includes(String(item.id));
+              const recipients = extractForwardingRecipients(item.disposisi?.diteruskan_json);
+              const agendaText = `Agenda #${item.no_agenda || item.id}`;
+              const hasLampiran = Boolean(item.lampiran?.trim());
 
               return (
-                <GlassCard
+                <View
                   key={String(item.id)}
                   testID={`surat-masuk-card-${item.id}`}
                   style={[
@@ -559,113 +960,618 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
                     {
                       backgroundColor: colors.cardBg,
                       borderColor: isSelected ? colors.accentSolid : colors.glassBorder,
-                      borderWidth: isSelected ? 1.5 : 1,
                     },
                     shadowXs,
                   ]}
                 >
-                  <TouchableOpacity
-                    activeOpacity={0.8}
-                    onPress={() => toggleSelectId(item.id)}
-                    style={styles.cardMainPress}
-                  >
-                    <View style={styles.cardTopRow}>
-                      <View style={styles.checkAndAgenda}>
-                        <TouchableOpacity
-                          testID={`surat-masuk-check-${item.id}`}
-                          onPress={() => toggleSelectId(item.id)}
-                          accessibilityRole="checkbox"
-                          accessibilityState={{ checked: isSelected }}
-                          accessibilityLabel={`Pilih Agenda #${item.no_agenda || item.id}`}
-                          hitSlop={6}
-                        >
-                          <Ionicons
-                            name={isSelected ? "checkbox" : "square-outline"}
-                            size={22}
-                            color={isSelected ? colors.accentFg : colors.textMuted}
-                          />
-                        </TouchableOpacity>
-                        <View
-                          style={[
-                            styles.agendaBadge,
-                            { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
-                          ]}
-                        >
-                          <Text style={[styles.agendaBadgeText, { color: colors.accentFg }]}>
-                            Agenda #{item.no_agenda || item.id}
-                          </Text>
-                        </View>
-                      </View>
+                  {/* 1. Agenda identity row (NO tanggal agenda here!) */}
+                  <View style={styles.identityRow}>
+                    <TouchableOpacity
+                      testID={`surat-masuk-check-${item.id}`}
+                      onPress={() => toggleSelectId(item.id)}
+                      style={styles.checkHit}
+                      accessibilityRole="checkbox"
+                      accessibilityState={{ checked: isSelected }}
+                      accessibilityLabel={`Pilih ${agendaText}`}
+                      activeOpacity={0.75}
+                    >
+                      <Ionicons
+                        name={isSelected ? "checkmark-circle" : "ellipse-outline"}
+                        size={21}
+                        color={isSelected ? colors.accentFg : colors.textSecondary}
+                      />
+                    </TouchableOpacity>
+
+                    <Text
+                      testID={`surat-masuk-agenda-${item.id}`}
+                      style={[
+                        styles.agendaLabel,
+                        { color: colors.accentFg, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      {agendaText}
+                    </Text>
+
+                    <View style={styles.identityRight}>
                       <View
+                        testID={`surat-masuk-sifat-${item.id}`}
                         style={[
                           styles.sifatBadge,
-                          { backgroundColor: sifatStyle.bg, borderColor: sifatStyle.border },
+                          { backgroundColor: badgeTokens.bg },
                         ]}
                       >
-                        <Text style={[styles.sifatBadgeText, { color: sifatStyle.fg }]}>
-                          {primarySifat.toUpperCase()}
+                        <Text
+                          style={[
+                            styles.sifatBadgeText,
+                            { color: badgeTokens.fg, fontFamily: SURAT_FONT_FAMILY },
+                          ]}
+                        >
+                          {primarySifat}
                         </Text>
                       </View>
+
+                      {canShowRowMenu ? (
+                        <TouchableOpacity
+                          testID={`surat-masuk-menu-btn-${item.id}`}
+                          onPress={() => setActiveMenuItem(item)}
+                          style={styles.menuTrigger}
+                          accessibilityRole="button"
+                          accessibilityLabel="Menu tindakan surat masuk"
+                          activeOpacity={0.75}
+                        >
+                          <Ionicons name="ellipsis-vertical" size={18} color={colors.textSecondary} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+                  </View>
+
+                  {/* 2. Perihal & Nomor surat (terpisah penuh, natural wrap tanpa elipsis) */}
+                  <View style={styles.subjectBlock}>
+                    <Text
+                      testID={`surat-masuk-perihal-${item.id}`}
+                      style={[
+                        styles.perihalText,
+                        { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      {item.isi_ringkas?.trim() || "-"}
+                    </Text>
+                    <Text
+                      testID={`surat-masuk-nosurat-${item.id}`}
+                      style={[
+                        styles.noSuratText,
+                        { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      {`No. surat: ${item.no_surat?.trim() || "-"}`}
+                    </Text>
+                  </View>
+
+                  {/* 3. Pengirim dan Lampiran */}
+                  <View style={styles.senderAttachmentRow}>
+                    <View style={styles.senderItem}>
+                      <Ionicons name="business-outline" size={14} color={colors.textSecondary} />
+                      <Text
+                        testID={`surat-masuk-asal-${item.id}`}
+                        style={[
+                          styles.metaText,
+                          { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        {`Dari: ${item.asal_surat?.trim() || "—"}`}
+                      </Text>
                     </View>
 
-                    <Text style={[styles.noSuratText, { color: colors.textDark }]} numberOfLines={1}>
-                      {item.no_surat || "-"}
-                    </Text>
-                    <Text style={[styles.metaText, { color: colors.textMuted }]} numberOfLines={1}>
-                      Dari:{" "}
-                      <Text style={{ color: colors.textSecondary, fontWeight: "700" }}>
-                        {item.asal_surat || "-"}
+                    <View style={styles.attachmentItem}>
+                      <Ionicons name="attach-outline" size={14} color={colors.textSecondary} />
+                      <Text
+                        testID={`surat-masuk-lampiran-${item.id}`}
+                        style={[
+                          styles.metaText,
+                          { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        {hasLampiran ? item.lampiran!.trim() : "—"}
                       </Text>
-                      {item.tanggal_agenda ? ` • Tgl Agenda ${item.tanggal_agenda}` : ""}
-                    </Text>
-                    <Text style={[styles.perihalText, { color: colors.textSecondary }]} numberOfLines={3}>
-                      {item.isi_ringkas || "-"}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <View style={[styles.actionRow, { borderTopColor: colors.glassBorder }]}>
-                    <TouchableOpacity
-                      testID={`surat-masuk-edit-${item.id}`}
-                      onPress={() => handleOpenEdit(item)}
-                      style={[
-                        styles.secondaryActionBtn,
-                        { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Edit Surat Masuk"
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="create-outline" size={15} color={colors.textSecondary} />
-                      <Text style={[styles.secondaryActionText, { color: colors.textSecondary }]}>Edit</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      testID={`surat-masuk-delete-${item.id}`}
-                      onPress={() => setDeletingItem(item)}
-                      style={[
-                        styles.dangerActionBtn,
-                        { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Hapus Surat Masuk"
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="trash-outline" size={15} color={colors.dangerFg} />
-                      <Text style={[styles.dangerActionText, { color: colors.dangerFg }]}>Hapus</Text>
-                    </TouchableOpacity>
+                    </View>
                   </View>
-                </GlassCard>
+
+                  {/* 4. Grouped Date Panel (satu-satunya lokasi Tanggal surat & Tanggal agenda) */}
+                  <View
+                    testID={`surat-masuk-date-panel-${item.id}`}
+                    style={[styles.datePanel, { backgroundColor: colors.bgDark }]}
+                  >
+                    <View style={styles.dateCol}>
+                      <Text
+                        style={[
+                          styles.dateLabel,
+                          { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        Tanggal surat
+                      </Text>
+                      <Text
+                        testID={`surat-masuk-tgl-surat-${item.id}`}
+                        style={[
+                          styles.dateValue,
+                          { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        {formatDateIndo(item.tanggal_surat)}
+                      </Text>
+                    </View>
+
+                    <View style={[styles.dateDivider, { backgroundColor: colors.divider }]} />
+
+                    <View style={styles.dateCol}>
+                      <Text
+                        style={[
+                          styles.dateLabel,
+                          { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        Tanggal agenda
+                      </Text>
+                      <Text
+                        testID={`surat-masuk-tgl-agenda-${item.id}`}
+                        style={[
+                          styles.dateValue,
+                          { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        {formatDateIndo(item.tanggal_agenda)}
+                      </Text>
+                    </View>
+                  </View>
+
+                  {/* 5. Disposition Forwarding Footer */}
+                  <View style={styles.footerRow}>
+                    <View style={styles.footerLeft}>
+                      <Text
+                        style={[
+                          styles.footerLabel,
+                          { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        Diteruskan ke
+                      </Text>
+                      <Text
+                        testID={`surat-masuk-diteruskan-${item.id}`}
+                        style={[
+                          styles.footerValue,
+                          {
+                            color: recipients.length > 0 ? colors.headingText : colors.textSecondary,
+                            fontFamily: SURAT_FONT_FAMILY,
+                          },
+                        ]}
+                      >
+                        {recipients.length > 0 ? recipients.join(", ") : "Belum dipilih"}
+                      </Text>
+                    </View>
+
+                    {canUpdateSuratMasuk ? (
+                      <TouchableOpacity
+                        testID={`surat-masuk-penerus-btn-${item.id}`}
+                        onPress={() => void handleOpenPenerusModal(item)}
+                        style={styles.penerusBtnHit}
+                        accessibilityRole="button"
+                        accessibilityLabel={
+                          recipients.length > 0
+                            ? `Ubah penerus disposisi ${agendaText}`
+                            : `Pilih penerus disposisi ${agendaText}`
+                        }
+                        activeOpacity={0.82}
+                      >
+                        <View
+                          style={[
+                            styles.penerusBtnVisual,
+                            {
+                              backgroundColor: colors.softAccent,
+                              borderColor: colors.accentSoftBorder,
+                            },
+                          ]}
+                        >
+                          <Ionicons name="person-add-outline" size={14} color={colors.accentFg} />
+                          <Text
+                            style={[
+                              styles.penerusBtnText,
+                              { color: colors.accentFg, fontFamily: SURAT_FONT_FAMILY },
+                            ]}
+                          >
+                            {recipients.length > 0 ? "Ubah penerus" : "Pilih penerus"}
+                          </Text>
+                        </View>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
+                </View>
               );
             })}
           </View>
         )}
       </ScrollView>
 
+      {/* Print Preview Disposisi (untouched official 2-Up formatting) */}
       <SuratDisposisiPrintPreviewModal
         visible={previewModalVisible}
         onClose={() => setPreviewModalVisible(false)}
         suratList={selectedSuratList}
       />
+
+      {/* Contextual Action Menu Sheet (Edit & Hapus via Confirmation) */}
+      <Modal
+        visible={Boolean(activeMenuItem && canShowRowMenu)}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setActiveMenuItem(null)}
+      >
+        <View style={styles.sheetOverlay} accessibilityViewIsModal>
+          <Pressable
+            testID="surat-masuk-menu-backdrop"
+            style={[styles.sheetBackdrop, { backgroundColor: colors.fabBackdrop }]}
+            accessible={false}
+            onPress={() => setActiveMenuItem(null)}
+          />
+          {activeMenuItem ? (
+            <View
+              testID="surat-masuk-action-menu-modal"
+              style={[
+                styles.sheetSurface,
+                {
+                  backgroundColor: colors.cardBg,
+                  borderColor: colors.glassBorder,
+                  paddingBottom: Math.max(20, insets.bottom + 16),
+                },
+              ]}
+            >
+              <View style={[styles.sheetHandle, { backgroundColor: colors.fabHandle }]} />
+              <View style={styles.sheetHeaderRow}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.sheetTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+                    {`Agenda #${activeMenuItem.no_agenda || activeMenuItem.id}`}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[styles.sheetSub, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}
+                  >
+                    {activeMenuItem.no_surat?.trim() || activeMenuItem.isi_ringkas || "Surat masuk"}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  testID="surat-masuk-menu-close"
+                  onPress={() => setActiveMenuItem(null)}
+                  style={[styles.sheetCloseBtn, { backgroundColor: colors.bgDark, borderColor: colors.glassBorder }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup menu tindakan"
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="close" size={19} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.menuOptionsList}>
+                {canUpdateSuratMasuk ? (
+                  <TouchableOpacity
+                    testID="surat-masuk-menu-edit"
+                    onPress={() => handleTriggerMenuAction("edit", activeMenuItem)}
+                    style={[
+                      styles.menuOptionBtn,
+                      { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit surat"
+                    activeOpacity={0.82}
+                  >
+                    <Ionicons name="create-outline" size={18} color={colors.accentFg} />
+                    <Text style={[styles.menuOptionText, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+                      Edit surat
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                ) : null}
+
+                {canDeleteSuratMasuk ? (
+                  <TouchableOpacity
+                    testID="surat-masuk-menu-delete"
+                    onPress={() => handleTriggerMenuAction("delete", activeMenuItem)}
+                    style={[
+                      styles.menuOptionBtn,
+                      { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Hapus surat"
+                    activeOpacity={0.82}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={colors.dangerFg} />
+                    <Text style={[styles.menuOptionText, { color: colors.dangerFg, fontFamily: SURAT_FONT_FAMILY }]}>
+                      Hapus surat
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.dangerFg} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
+
+      {/* Pilih Penerus Disposisi Bottom Sheet (Desktop parity: Ruang Balai / Pegawai Balai) */}
+      <Modal
+        visible={Boolean(penerusTarget)}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setPenerusTarget(null)}
+      >
+        <View style={styles.sheetOverlay} accessibilityViewIsModal>
+          <Pressable
+            testID="surat-masuk-penerus-backdrop"
+            style={[styles.sheetBackdrop, { backgroundColor: colors.fabBackdrop }]}
+            accessible={false}
+            onPress={() => setPenerusTarget(null)}
+          />
+          {penerusTarget ? (
+            <View
+              testID="surat-masuk-penerus-modal"
+              style={[
+                styles.sheetSurface,
+                styles.penerusSheetMaxH,
+                {
+                  backgroundColor: colors.cardBg,
+                  borderColor: colors.glassBorder,
+                  paddingBottom: Math.max(20, insets.bottom + 14),
+                },
+              ]}
+            >
+              <View style={[styles.sheetHandle, { backgroundColor: colors.fabHandle }]} />
+              <View style={styles.sheetHeaderRow}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text style={[styles.sheetTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+                    Pilih Penerus Disposisi
+                  </Text>
+                  <Text style={[styles.sheetSub, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                    {`Agenda #${penerusTarget.no_agenda || penerusTarget.id} • ${penerusSelected.length} dipilih`}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  testID="surat-masuk-penerus-close"
+                  onPress={() => setPenerusTarget(null)}
+                  style={[styles.sheetCloseBtn, { backgroundColor: colors.bgDark, borderColor: colors.glassBorder }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup pemilih penerus disposisi"
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="close" size={19} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+
+              <View
+                style={[
+                  styles.modalSearchBox,
+                  { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
+                ]}
+              >
+                <Ionicons name="search-outline" size={16} color={colors.textSecondary} />
+                <TextInput
+                  testID="surat-masuk-penerus-search"
+                  style={[styles.searchInput, { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY }]}
+                  placeholder="Cari ruangan atau pegawai balai..."
+                  placeholderTextColor={colors.textSecondary}
+                  value={penerusSearch}
+                  onChangeText={setPenerusSearch}
+                />
+              </View>
+
+              <View style={[styles.penerusTabsRow, { backgroundColor: colors.bgDark }]}>
+                {(["ruang", "pegawai"] as const).map((tabKey) => {
+                  const active = penerusTab === tabKey;
+                  const count =
+                    tabKey === "ruang"
+                      ? filteredModalLocations.length
+                      : filteredModalEmployees.length;
+                  return (
+                    <TouchableOpacity
+                      key={tabKey}
+                      testID={`surat-masuk-penerus-tab-${tabKey}`}
+                      onPress={() => setPenerusTab(tabKey)}
+                      style={[
+                        styles.penerusTabBtn,
+                        active && { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, borderWidth: 1 },
+                      ]}
+                      accessibilityRole="tab"
+                      accessibilityState={{ selected: active }}
+                      activeOpacity={0.8}
+                    >
+                      <Text
+                        style={[
+                          styles.penerusTabText,
+                          {
+                            color: active ? colors.accentFg : colors.textSecondary,
+                            fontFamily: SURAT_FONT_FAMILY,
+                          },
+                        ]}
+                      >
+                        {`${tabKey === "ruang" ? "Ruangan Balai" : "Pegawai Balai"} (${count})`}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+
+              {penerusError ? (
+                <View
+                  style={[
+                    styles.errorBanner,
+                    { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                  ]}
+                >
+                  <Ionicons name="alert-circle-outline" size={16} color={colors.dangerFg} />
+                  <Text style={[styles.errorText, { color: colors.dangerFg, fontFamily: SURAT_FONT_FAMILY }]}>
+                    {penerusError}
+                  </Text>
+                </View>
+              ) : null}
+
+              {penerusLoading ? (
+                <View style={styles.penerusLoadingBox}>
+                  <ActivityIndicator size="small" color={colors.accentFg} />
+                  <Text style={[styles.metaText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                    Memuat data balai...
+                  </Text>
+                </View>
+              ) : (
+                <ScrollView
+                  style={styles.penerusScroll}
+                  contentContainerStyle={styles.penerusListContent}
+                  showsVerticalScrollIndicator={false}
+                  keyboardShouldPersistTaps="handled"
+                >
+                  {(penerusTab === "ruang" ? filteredModalLocations : filteredModalEmployees).length === 0 ? (
+                    <Text style={[styles.penerusEmptyText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                      Tidak ada opsi penerus yang cocok.
+                    </Text>
+                  ) : penerusTab === "ruang" ? (
+                    filteredModalLocations.map((loc) => {
+                      const checked = penerusSelected.includes(loc.name);
+                      return (
+                        <TouchableOpacity
+                          key={String(loc.id)}
+                          testID={`surat-masuk-penerus-option-loc-${loc.id}`}
+                          onPress={() => toggleRecipientOption(loc.name)}
+                          style={[
+                            styles.penerusOptionRow,
+                            {
+                              backgroundColor: checked ? colors.softAccent : colors.bgDark,
+                              borderColor: checked ? colors.accentSoftBorder : colors.glassBorder,
+                            },
+                          ]}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked }}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons
+                            name="business-outline"
+                            size={16}
+                            color={checked ? colors.accentFg : colors.textSecondary}
+                          />
+                          <Text
+                            style={[
+                              styles.penerusOptionTitle,
+                              {
+                                color: checked ? colors.headingText : colors.textDark,
+                                fontFamily: SURAT_FONT_FAMILY,
+                              },
+                            ]}
+                          >
+                            {loc.name}
+                          </Text>
+                          <Ionicons
+                            name={checked ? "checkmark-circle" : "ellipse-outline"}
+                            size={20}
+                            color={checked ? colors.accentFg : colors.textSecondary}
+                          />
+                        </TouchableOpacity>
+                      );
+                    })
+                  ) : (
+                    filteredModalEmployees.map((emp) => {
+                      const checked = penerusSelected.includes(emp.nama_lengkap);
+                      return (
+                        <TouchableOpacity
+                          key={String(emp.id)}
+                          testID={`surat-masuk-penerus-option-emp-${emp.id}`}
+                          onPress={() => toggleRecipientOption(emp.nama_lengkap)}
+                          style={[
+                            styles.penerusOptionRow,
+                            {
+                              backgroundColor: checked ? colors.softAccent : colors.bgDark,
+                              borderColor: checked ? colors.accentSoftBorder : colors.glassBorder,
+                            },
+                          ]}
+                          accessibilityRole="checkbox"
+                          accessibilityState={{ checked }}
+                          activeOpacity={0.8}
+                        >
+                          <Ionicons
+                            name="person-outline"
+                            size={16}
+                            color={checked ? colors.accentFg : colors.textSecondary}
+                          />
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text
+                              style={[
+                                styles.penerusOptionTitle,
+                                {
+                                  color: checked ? colors.headingText : colors.textDark,
+                                  fontFamily: SURAT_FONT_FAMILY,
+                                },
+                              ]}
+                            >
+                              {emp.nama_lengkap}
+                            </Text>
+                            {emp.jabatan ? (
+                              <Text
+                                style={[
+                                  styles.penerusOptionSub,
+                                  { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                                ]}
+                              >
+                                {emp.jabatan}
+                              </Text>
+                            ) : null}
+                          </View>
+                          <Ionicons
+                            name={checked ? "checkmark-circle" : "ellipse-outline"}
+                            size={20}
+                            color={checked ? colors.accentFg : colors.textSecondary}
+                          />
+                        </TouchableOpacity>
+                      );
+                    })
+                  )}
+                </ScrollView>
+              )}
+
+              <View style={styles.penerusFooterBtns}>
+                <TouchableOpacity
+                  testID="surat-masuk-penerus-cancel-btn"
+                  onPress={() => setPenerusTarget(null)}
+                  style={[
+                    styles.modalSecondaryBtn,
+                    { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Batal memilih penerus"
+                  activeOpacity={0.8}
+                >
+                  <Text style={[styles.modalBtnText, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+                    Batal
+                  </Text>
+                </TouchableOpacity>
+
+                <TouchableOpacity
+                  testID="surat-masuk-penerus-save-btn"
+                  onPress={() => void handleSavePenerus()}
+                  disabled={penerusSaving}
+                  style={[styles.modalPrimaryBtn, { backgroundColor: colors.accentSolid }]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Simpan penerus disposisi"
+                  activeOpacity={0.85}
+                >
+                  {penerusSaving ? (
+                    <ActivityIndicator size="small" color={colors.accentOnSolid} />
+                  ) : (
+                    <Text style={[styles.modalBtnText, { color: colors.accentOnSolid, fontFamily: SURAT_FONT_FAMILY }]}>
+                      Simpan
+                    </Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
 
       <ConfirmModal
         visible={Boolean(deletingItem)}
@@ -684,177 +1590,497 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
 };
 
 const styles = StyleSheet.create({
-  titleCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    borderRadius: 18,
-    borderWidth: 1,
-    paddingHorizontal: 14,
-    paddingVertical: 12,
+  scrollContent: {
+    padding: 16,
     gap: 10,
   },
-  titleTextWrap: { flex: 1, minWidth: 0, gap: 2 },
-  titleText: { fontWeight: "800" },
-  subtitleText: { fontSize: 12, fontWeight: "500" },
-  headerActions: { flexDirection: "row", alignItems: "center", gap: 8 },
-  createBtn: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 4,
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: 12,
-  },
-  createBtnText: { fontSize: 12.5, fontWeight: "700" },
-  refreshBtn: {
-    width: 36,
-    height: 36,
-    borderRadius: 12,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  scrollContent: { padding: 16, gap: 12 },
-  restrictedCard: {
-    padding: 24,
-    borderRadius: 20,
-    borderWidth: 1,
-    alignItems: "center",
-    gap: 10,
-    marginTop: 8,
-  },
-  restrictedIconBox: {
-    width: 56,
-    height: 56,
-    borderRadius: 18,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-    marginBottom: 4,
-  },
-  restrictedTitle: { fontSize: 17, fontWeight: "800", textAlign: "center" },
-  restrictedDesc: { fontSize: 13, lineHeight: 19, textAlign: "center" },
-  restrictedCta: {
-    marginTop: 8,
+  toolbarRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    paddingHorizontal: 18,
-    height: 44,
-    borderRadius: 12,
   },
-  restrictedCtaText: { fontSize: 13.5, fontWeight: "700" },
   searchBox: {
+    flex: 1,
+    minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    height: 44,
-    borderRadius: 14,
+    minHeight: 44,
+    borderRadius: 12,
     borderWidth: 1,
     paddingHorizontal: 12,
   },
-  searchInput: { flex: 1, fontSize: 13.5 },
-  filterRow: { gap: 8, paddingVertical: 2 },
-  filterPill: {
-    paddingHorizontal: 14,
-    paddingVertical: 7,
-    borderRadius: 999,
-    borderWidth: 1,
+  searchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    paddingVertical: 8,
   },
-  filterPillText: { fontSize: 12, fontWeight: "700" },
+  refreshBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  filterChipsWrap: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    columnGap: 6,
+    rowGap: 0,
+  },
+  filterChipHit: {
+    minHeight: 44,
+    justifyContent: "center",
+  },
+  filterChipPill: {
+    minHeight: 34,
+    paddingHorizontal: 11,
+    paddingVertical: 7,
+    borderRadius: 10,
+    borderWidth: 1,
+    justifyContent: "center",
+    alignItems: "center",
+  },
+  filterChipText: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
   selectionBar: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 12,
-    paddingVertical: 10,
-    borderRadius: 14,
+    paddingVertical: 6,
+    borderRadius: 12,
     borderWidth: 1,
-    gap: 10,
+    gap: 8,
   },
-  selectAllBtn: { flexDirection: "row", alignItems: "center", gap: 8 },
-  selectAllText: { fontSize: 12.5, fontWeight: "700" },
-  batchPrintBtn: {
+  selectAllBtn: {
+    minHeight: 44,
     flexDirection: "row",
     alignItems: "center",
+    gap: 8,
+    paddingRight: 8,
+    flexShrink: 1,
+  },
+  selectAllText: {
+    fontSize: 12,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
+  batchPrintBtn: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 6,
     paddingHorizontal: 12,
-    height: 36,
     borderRadius: 10,
     borderWidth: 1,
   },
-  batchPrintText: { fontSize: 12.5, fontWeight: "700" },
+  batchPrintText: {
+    fontSize: 12,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
   errorBanner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-    padding: 12,
-    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
     borderWidth: 1,
   },
-  errorText: { flex: 1, fontSize: 12.5, fontWeight: "600" },
-  loadingBox: { paddingVertical: 40, alignItems: "center", gap: 10 },
-  loadingText: { fontSize: 13, fontWeight: "500" },
-  emptyCard: {
-    padding: 28,
-    borderRadius: 18,
+  errorText: {
+    flex: 1,
+    fontSize: 12.5,
+    fontWeight: "500",
+  },
+  retryText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  cardList: {
+    gap: 11,
+  },
+  itemCard: {
+    borderRadius: 15,
     borderWidth: 1,
+    padding: 13,
+    gap: 9,
+  },
+  identityRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
-    gap: 8,
+    columnGap: 6,
+    rowGap: 4,
+    minHeight: 36,
   },
-  emptyTitle: { fontSize: 15, fontWeight: "700" },
-  emptySub: { fontSize: 12.5, textAlign: "center", lineHeight: 18 },
-  cardList: { gap: 12 },
-  itemCard: { padding: 14, borderRadius: 18, gap: 6 },
-  cardMainPress: { gap: 6 },
-  cardTopRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 8 },
-  checkAndAgenda: { flexDirection: "row", alignItems: "center", gap: 8 },
-  agendaBadge: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 10,
-    paddingVertical: 3,
+  checkHit: {
+    width: 44,
+    height: 44,
+    marginLeft: -10,
+    marginVertical: -6,
+    alignItems: "center",
+    justifyContent: "center",
   },
-  agendaBadgeText: { fontSize: 11, fontWeight: "800" },
-  sifatBadge: {
-    borderWidth: 1,
-    borderRadius: 999,
-    paddingHorizontal: 9,
-    paddingVertical: 3,
+  agendaLabel: {
+    flexGrow: 1,
+    flexShrink: 1,
+    minWidth: 0,
+    fontSize: 13.5,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
   },
-  sifatBadgeText: { fontSize: 10, fontWeight: "800" },
-  noSuratText: { fontSize: 15, fontWeight: "800", marginTop: 2 },
-  metaText: { fontSize: 12 },
-  perihalText: { fontSize: 13, lineHeight: 19, marginTop: 2 },
-  actionRow: {
+  identityRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
-    borderTopWidth: 1,
-    paddingTop: 10,
-    marginTop: 6,
+    marginLeft: "auto",
+    gap: 2,
+    flexShrink: 0,
   },
-  secondaryActionBtn: {
+  sifatBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
+  },
+  sifatBadgeText: {
+    fontSize: 11.5,
+    fontWeight: "500",
+  },
+  menuTrigger: {
+    width: 44,
+    height: 44,
+    marginRight: -10,
+    marginVertical: -6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  subjectBlock: {
+    gap: 3,
+  },
+  perihalText: {
+    fontSize: 14,
+    fontWeight: "600",
+    lineHeight: 20,
+  },
+  noSuratText: {
+    fontSize: 12,
+    fontWeight: "400",
+    lineHeight: 17,
+    fontVariant: ["tabular-nums"],
+  },
+  senderAttachmentRow: {
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    justifyContent: "space-between",
+    columnGap: 12,
+    rowGap: 4,
+  },
+  senderItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  attachmentItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 5,
+    flexShrink: 1,
+  },
+  metaText: {
+    fontSize: 12,
+    fontWeight: "400",
+    lineHeight: 17,
+    flexShrink: 1,
+  },
+  datePanel: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 10,
+  },
+  dateCol: {
     flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  dateDivider: {
+    width: 1,
+    alignSelf: "stretch",
+  },
+  dateLabel: {
+    fontSize: 11.5,
+    fontWeight: "400",
+  },
+  dateValue: {
+    fontSize: 12.5,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
+  footerRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+  },
+  footerLeft: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  footerLabel: {
+    fontSize: 11.5,
+    fontWeight: "400",
+  },
+  footerValue: {
+    fontSize: 12,
+    fontWeight: "500",
+    lineHeight: 17,
+  },
+  penerusBtnHit: {
+    minHeight: 44,
+    justifyContent: "center",
+  },
+  penerusBtnVisual: {
+    minHeight: 36,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
     gap: 6,
-    height: 36,
-    borderRadius: 10,
+    paddingHorizontal: 11,
+    borderRadius: 9,
     borderWidth: 1,
   },
-  secondaryActionText: { fontSize: 12.5, fontWeight: "700" },
-  dangerActionBtn: {
-    flexDirection: "row",
+  penerusBtnText: {
+    fontSize: 12,
+    fontWeight: "500",
+  },
+  skelPill: {
+    borderRadius: 6,
+  },
+  emptyCard: {
+    padding: 26,
+    borderRadius: 16,
+    borderWidth: 1,
+    alignItems: "center",
+    gap: 8,
+  },
+  emptyTitle: {
+    fontSize: 14.5,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  emptySub: {
+    fontSize: 12,
+    textAlign: "center",
+    lineHeight: 18,
+  },
+  restrictedCard: {
+    padding: 24,
+    borderRadius: 18,
+    borderWidth: 1,
+    alignItems: "center",
+    gap: 10,
+    marginTop: 6,
+  },
+  restrictedIconBox: {
+    width: 54,
+    height: 54,
+    borderRadius: 16,
+    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
-    gap: 5,
-    paddingHorizontal: 12,
-    height: 36,
-    borderRadius: 10,
+    marginBottom: 4,
+  },
+  restrictedTitle: {
+    fontSize: 16,
+    fontWeight: "600",
+    textAlign: "center",
+  },
+  restrictedDesc: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  restrictedCta: {
+    marginTop: 6,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 18,
+    minHeight: 44,
+    borderRadius: 12,
+  },
+  restrictedCtaText: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  sheetOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  sheetBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  sheetSurface: {
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    gap: 12,
+  },
+  penerusSheetMaxH: {
+    maxHeight: "82%",
+  },
+  sheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 999,
+    alignSelf: "center",
+    marginBottom: 2,
+  },
+  sheetHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  sheetTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  sheetSub: {
+    fontSize: 12,
+    fontWeight: "400",
+    marginTop: 2,
+  },
+  sheetCloseBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  menuOptionsList: {
+    gap: 8,
+  },
+  menuOptionBtn: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
     borderWidth: 1,
   },
-  dangerActionText: { fontSize: 12.5, fontWeight: "700" },
+  menuOptionText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "500",
+  },
+  modalSearchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+  },
+  penerusTabsRow: {
+    flexDirection: "row",
+    padding: 4,
+    borderRadius: 11,
+    gap: 4,
+  },
+  penerusTabBtn: {
+    flex: 1,
+    minHeight: 40,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    paddingHorizontal: 8,
+  },
+  penerusTabText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  penerusLoadingBox: {
+    paddingVertical: 28,
+    alignItems: "center",
+    gap: 8,
+  },
+  penerusScroll: {
+    maxHeight: 280,
+  },
+  penerusListContent: {
+    gap: 7,
+    paddingVertical: 2,
+  },
+  penerusEmptyText: {
+    textAlign: "center",
+    paddingVertical: 20,
+    fontSize: 12.5,
+  },
+  penerusOptionRow: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 9,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  penerusOptionTitle: {
+    flex: 1,
+    fontSize: 13,
+    fontWeight: "500",
+  },
+  penerusOptionSub: {
+    fontSize: 11.5,
+    fontWeight: "400",
+    marginTop: 1,
+  },
+  penerusFooterBtns: {
+    flexDirection: "row",
+    gap: 10,
+    paddingTop: 4,
+  },
+  modalSecondaryBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalPrimaryBtn: {
+    flex: 1,
+    minHeight: 44,
+    borderRadius: 12,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  modalBtnText: {
+    fontSize: 13.5,
+    fontWeight: "600",
+  },
 });

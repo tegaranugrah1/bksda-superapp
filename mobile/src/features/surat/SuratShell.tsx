@@ -204,6 +204,8 @@ export interface SuratCapabilities {
   isSuratAdmin: boolean;
   canViewSuratMasuk: boolean;
   canCreateSuratMasuk: boolean;
+  canUpdateSuratMasuk: boolean;
+  canDeleteSuratMasuk: boolean;
   canCreateSuratKeluar: boolean;
   canCreateNaskahDinas: boolean;
   canViewTemplates: boolean;
@@ -212,9 +214,9 @@ export interface SuratCapabilities {
 
 /**
  * Resolves Persuratan permissions matching backend `backend/app/Modules/Surat/Routes/api.php`:
- * - `/surat-masuk/*` requires `role:admin,super_admin` (`isModuleAdmin("surat")`) + `surat.view`/`surat.create`
+ * - `/surat-masuk/*` requires `role:admin,super_admin` (`isModuleAdmin("surat")`) + `surat.view`/`surat.create`/`surat.update`/`surat.delete`
  * - `/surat/surat-keluar` & `/surat/templates` require `surat.view` for read and `surat.create` for write
- * Fails closed for inactive users and explicit view-only permission lists.
+ * Fails closed for inactive users and explicit permission lists.
  */
 export function resolveSuratCapabilities(perms: {
   isSuperAdmin?: () => boolean;
@@ -230,6 +232,8 @@ export function resolveSuratCapabilities(perms: {
       isSuratAdmin: false,
       canViewSuratMasuk: false,
       canCreateSuratMasuk: false,
+      canUpdateSuratMasuk: false,
+      canDeleteSuratMasuk: false,
       canCreateSuratKeluar: false,
       canCreateNaskahDinas: false,
       canViewTemplates: false,
@@ -251,22 +255,22 @@ export function resolveSuratCapabilities(perms: {
   const hasPermsList = Array.isArray(u?.permissions);
   const hasViewerModuleRole = u?.module_roles?.surat === "viewer";
 
-  const canViewSurat =
+  const checkPerm = (perm: string, fallback: boolean): boolean =>
     isSuper ||
-    Boolean(perms?.can?.("surat.view")) ||
-    (hasPermsList ? u!.permissions!.includes("surat.view") : true);
+    Boolean(perms?.can?.(perm)) ||
+    (hasPermsList ? u!.permissions!.includes(perm) : fallback);
 
-  const canCreateSurat =
-    isSuper ||
-    Boolean(perms?.can?.("surat.create")) ||
-    (hasPermsList
-      ? u!.permissions!.includes("surat.create")
-      : isSuratAdmin || !hasViewerModuleRole);
+  const canViewSurat = checkPerm("surat.view", true);
+  const canCreateSurat = checkPerm("surat.create", isSuratAdmin || !hasViewerModuleRole);
+  const canUpdateSurat = checkPerm("surat.update", isSuratAdmin && !hasViewerModuleRole);
+  const canDeleteSurat = checkPerm("surat.delete", isSuratAdmin && !hasViewerModuleRole);
 
   return {
     isSuratAdmin,
     canViewSuratMasuk: isSuratAdmin && canViewSurat,
     canCreateSuratMasuk: isSuratAdmin && canCreateSurat,
+    canUpdateSuratMasuk: isSuratAdmin && canUpdateSurat,
+    canDeleteSuratMasuk: isSuratAdmin && canDeleteSurat,
     canCreateSuratKeluar: canCreateSurat,
     canCreateNaskahDinas: canCreateSurat,
     canViewTemplates: canViewSurat,

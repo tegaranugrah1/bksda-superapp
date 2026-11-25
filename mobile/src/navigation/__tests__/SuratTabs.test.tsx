@@ -2,7 +2,14 @@
 import React from "react";
 import renderer, { act } from "react-test-renderer";
 import SuratTabs from "../SuratTabs";
-import { SuratMasukHistoryScreen } from "@/features/surat/SuratMasukHistoryScreen";
+import {
+  SURAT_MASUK_SIFAT_FILTERS,
+  SuratMasukHistoryScreen,
+  buildSuratMasukQuickPatchPayload,
+  extractForwardingRecipients,
+  normalizeSifatList,
+  resolveSifatBadgeTokens,
+} from "@/features/surat/SuratMasukHistoryScreen";
 import { SuratMasukInputScreen } from "@/features/surat/SuratMasukInputScreen";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
@@ -385,6 +392,13 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     });
 
     expect(adminScreen.root.findByProps({ testID: "surat-masuk-card-12" })).toBeTruthy();
+    expect(adminScreen.root.findAllByProps({ testID: "surat-masuk-title-card" })).toHaveLength(0);
+    expect(adminScreen.root.findAllByProps({ testID: "surat-masuk-create-btn" })).toHaveLength(0);
+
+    // Single integrated header displays Agenda Surat Masuk and count
+    const header = adminScreen.root.findByProps({ testID: "surat-header" });
+    expect(flattenText(header)).toContain("Agenda Surat Masuk");
+    expect(flattenText(header)).toContain("1 surat masuk");
 
     // Before checking any letter, batch print button is disabled
     const batchBtnBefore = adminScreen.root.findByProps({ testID: "surat-masuk-batch-print-btn" });
@@ -396,7 +410,7 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     });
     const batchBtnAfter = adminScreen.root.findByProps({ testID: "surat-masuk-batch-print-btn" });
     expect(batchBtnAfter.props.disabled).toBe(false);
-    expect(flattenText(batchBtnAfter)).toMatch(/Cetak Disposisi \(\s*1\s*\)/);
+    expect(flattenText(batchBtnAfter)).toMatch(/Cetak disposisi \(\s*1\s*\)/i);
 
     act(() => {
       batchBtnAfter.props.onPress();
@@ -446,17 +460,23 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
       adminScreen.root.findByProps({ testID: "disposisi-preview-close-btn" }).props.onPress();
     });
 
-    // Edit
+    // Contextual Menu -> Edit surat
     act(() => {
-      adminScreen.root.findByProps({ testID: "surat-masuk-edit-12" }).props.onPress();
+      adminScreen.root.findByProps({ testID: "surat-masuk-menu-btn-12" }).props.onPress();
+    });
+    act(() => {
+      adminScreen.root.findByProps({ testID: "surat-masuk-menu-edit" }).props.onPress();
     });
     expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratMasukForm", {
       item: expect.objectContaining({ id: 12 }),
     });
 
-    // Delete via ConfirmModal
+    // Contextual Menu -> Hapus surat -> ConfirmModal
     act(() => {
-      adminScreen.root.findByProps({ testID: "surat-masuk-delete-12" }).props.onPress();
+      adminScreen.root.findByProps({ testID: "surat-masuk-menu-btn-12" }).props.onPress();
+    });
+    act(() => {
+      adminScreen.root.findByProps({ testID: "surat-masuk-menu-delete" }).props.onPress();
     });
     await act(async () => {
       adminScreen.root.findByProps({ accessibilityLabel: "Ya, Hapus" }).props.onPress();
@@ -807,6 +827,8 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
       isSuratAdmin: true,
       canViewSuratMasuk: true,
       canCreateSuratMasuk: true,
+      canUpdateSuratMasuk: true,
+      canDeleteSuratMasuk: true,
       canCreateSuratKeluar: true,
       canCreateNaskahDinas: true,
       canViewTemplates: true,
@@ -962,5 +984,215 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratLaporan");
 
     act(() => tree.unmount());
+  });
+
+  it("validates sifat_json mapping helpers, semantic badge colors, and quick-patch payload without overwriting null sifat", () => {
+    expect(SURAT_MASUK_SIFAT_FILTERS).toEqual([
+      "Semua",
+      "Biasa",
+      "Penting",
+      "Sangat Penting",
+      "Rahasia",
+    ]);
+
+    expect(
+      normalizeSifatList({ id: 1, no_agenda: "1", no_surat: "S.1", sifat_json: ["Penting"] })
+    ).toEqual(["Penting"]);
+    expect(
+      normalizeSifatList({ id: 2, no_agenda: "2", no_surat: "S.2", sifat_json: '["Rahasia"]' })
+    ).toEqual(["Rahasia"]);
+    expect(
+      normalizeSifatList({ id: 3, no_agenda: "3", no_surat: "S.3", sifat_json: ["Segera"] })
+    ).toEqual(["Segera"]);
+    expect(
+      normalizeSifatList({ id: 4, no_agenda: "4", no_surat: "S.4", sifat_json: null })
+    ).toEqual(["Biasa"]);
+
+    const light = SURAT_SURFACES.light;
+    expect(resolveSifatBadgeTokens("Biasa", light)).toMatchObject({ fg: light.accentFg, bg: light.softAccent });
+    expect(resolveSifatBadgeTokens("Penting", light)).toMatchObject({ fg: light.warningFg, bg: light.warningBg });
+    expect(resolveSifatBadgeTokens("Sangat Penting", light)).toMatchObject({ fg: light.dangerFg, bg: light.dangerBg });
+    expect(resolveSifatBadgeTokens("Rahasia", light)).toMatchObject({ fg: light.infoFg, bg: light.infoBg });
+
+    expect(
+      extractForwardingRecipients(["1. Ka Sub Bag TU", "2. Urusan Teknis", "Ka Sub Bag TU", "Tegar"])
+    ).toEqual(["Ka Sub Bag TU", "Tegar"]);
+
+    const patchWithoutSifat = buildSuratMasukQuickPatchPayload(
+      {
+        id: 1529,
+        no_agenda: "1529",
+        no_surat: "SP.1364/K.18/SKSDAWIII/11/2026",
+        tanggal_agenda: "2026-11-02",
+        tanggal_surat: "2026-10-29",
+        sifat_json: null,
+        disposisi: { diteruskan_json: ["1. Ka Sub Bag TU"] },
+      },
+      ["Urusan Teknis"]
+    );
+    expect(patchWithoutSifat).not.toHaveProperty("sifat_json");
+    expect(patchWithoutSifat.disposisi.diteruskan_json).toEqual(["1. Ka Sub Bag TU", "Urusan Teknis"]);
+  });
+
+  it("renders Compact Correspondence Card with single Grouped Date Panel, 5 sifat filters, Pilih penerus save, and read-only permission gating", async () => {
+    const mockPut = apiClient.put as jest.Mock;
+    mockPut.mockResolvedValueOnce({
+      data: {
+        data: {
+          id: 1528,
+          no_agenda: "1528",
+          no_surat: "B-305/SDA.SETDAKAB/500.18.6.3/10/2026",
+          tanggal_surat: "2026-10-29",
+          tanggal_agenda: "2026-11-02",
+          asal_surat: "SEKDA KUKAR",
+          lampiran: "1 lembar",
+          isi_ringkas: "Undangan Rapat",
+          sifat_json: ["Penting"],
+          disposisi: { diteruskan_json: ["1. Ka Sub Bag TU", "Urusan Teknis"] },
+        },
+      },
+    });
+
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "surat",
+      isSuperAdmin: () => false,
+      isAdmin: () => true,
+      isModuleAdmin: () => true,
+      can: (p: string) => ["surat.view", "surat.update", "surat.delete"].includes(p),
+      user: {
+        role: "admin",
+        is_active: true,
+        permissions: ["surat.view", "surat.update", "surat.delete"],
+      },
+    });
+
+    (apiClient.get as jest.Mock).mockImplementation((url: string) => {
+      if (url === "/surat-masuk") {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                id: 1528,
+                no_agenda: "1528",
+                no_surat: "B-305/SDA.SETDAKAB/500.18.6.3/10/2026",
+                tanggal_surat: "2026-10-29",
+                tanggal_agenda: "2026-11-02",
+                asal_surat: "SEKDA KUKAR",
+                lampiran: "1 lembar",
+                isi_ringkas: "Undangan Rapat",
+                sifat_json: ["Penting"],
+                disposisi: { diteruskan_json: ["1. Ka Sub Bag TU"] },
+              },
+              {
+                id: 1529,
+                no_agenda: "1529",
+                no_surat: "SP.1364/K.18/SKSDAWIII/11/2026",
+                tanggal_surat: "2026-11-02",
+                tanggal_agenda: "2026-11-02",
+                asal_surat: "SKW III BPP",
+                lampiran: "5 berkas",
+                isi_ringkas: "Surat Pengantar",
+                sifat_json: ["Biasa"],
+                disposisi: null,
+              },
+            ],
+            meta: { total: 50 },
+          },
+        });
+      }
+      if (url === "/surat-masuk/locations") {
+        return Promise.resolve({
+          data: {
+            data: [
+              { id: 1, name: "Ka Sub Bag TU", unit_kerja: "Balai KSDA Kaltim" },
+              { id: 2, name: "Urusan Teknis", unit_kerja: "Balai KSDA Kaltim" },
+            ],
+          },
+        });
+      }
+      if (url === "/kepegawaian/employees/select") {
+        return Promise.resolve({
+          data: { data: [{ id: 10, nama_lengkap: "Tegar Anugrah", jabatan: "Pranata Komputer", satuan_kerja: "Balai KSDA" }] },
+        });
+      }
+      return Promise.resolve({ data: { data: [] } });
+    });
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <SuratMasukHistoryScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    const card1528 = tree.root.findByProps({ testID: "surat-masuk-card-1528" });
+    const card1528Text = flattenText(card1528);
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-agenda-1528" }))).toBe("Agenda #1528");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-nosurat-1528" }))).toBe(
+      "No. surat: B-305/SDA.SETDAKAB/500.18.6.3/10/2026"
+    );
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-asal-1528" }))).toBe("Dari: SEKDA KUKAR");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-lampiran-1528" }))).toBe("1 lembar");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-tgl-surat-1528" }))).toBe("29 Okt 2026");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-tgl-agenda-1528" }))).toBe("2 Nov 2026");
+    // Tanggal agenda appears exactly once in the card (inside Grouped Date Panel)
+    expect(card1528Text.match(/2 Nov 2026/g)?.length ?? 0).toBe(1);
+
+    // Filter chips work accurately (Penting hides #1529 Biasa)
+    act(() => {
+      tree.root.findByProps({ testID: "surat-masuk-filter-Penting" }).props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: "surat-masuk-card-1528" })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: "surat-masuk-card-1529" })).toHaveLength(0);
+
+    // Open Pilih penerus -> select Urusan Teknis -> Simpan -> PUT /surat-masuk/1528
+    await act(async () => {
+      tree.root.findByProps({ testID: "surat-masuk-penerus-btn-1528" }).props.onPress();
+    });
+    act(() => {
+      tree.root.findByProps({ testID: "surat-masuk-penerus-option-loc-2" }).props.onPress();
+    });
+    await act(async () => {
+      tree.root.findByProps({ testID: "surat-masuk-penerus-save-btn" }).props.onPress();
+    });
+    expect(mockPut).toHaveBeenCalledWith(
+      "/surat-masuk/1528",
+      expect.objectContaining({
+        disposisi: expect.objectContaining({
+          diteruskan_json: ["1. Ka Sub Bag TU", "Urusan Teknis"],
+        }),
+      })
+    );
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-diteruskan-1528" }))).toBe("Urusan Teknis");
+    act(() => tree.unmount());
+
+    // Read-only admin (surat.view only): hides Pilih penerus & contextual 3-dot menu
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "surat",
+      isSuperAdmin: () => false,
+      isAdmin: () => true,
+      isModuleAdmin: () => true,
+      can: (p: string) => p === "surat.view",
+      user: {
+        role: "admin",
+        is_active: true,
+        permissions: ["surat.view"],
+      },
+    });
+    let viewerTree: any;
+    await act(async () => {
+      viewerTree = renderer.create(
+        <ThemeProvider>
+          <SuratMasukHistoryScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+    expect(viewerTree.root.findByProps({ testID: "surat-masuk-card-1528" })).toBeTruthy();
+    expect(viewerTree.root.findAllByProps({ testID: "surat-masuk-penerus-btn-1528" })).toHaveLength(0);
+    expect(viewerTree.root.findAllByProps({ testID: "surat-masuk-menu-btn-1528" })).toHaveLength(0);
+    expect(viewerTree.root.findByProps({ testID: "surat-masuk-batch-print-btn" })).toBeTruthy();
+    act(() => viewerTree.unmount());
   });
 });
