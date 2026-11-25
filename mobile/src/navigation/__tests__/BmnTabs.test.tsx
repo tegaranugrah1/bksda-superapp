@@ -3,7 +3,10 @@ import React from "react";
 import renderer, { act } from "react-test-renderer";
 import BmnTabs from "../BmnTabs";
 import { BmnDashboardScreen } from "@/features/bmn/screens/BmnDashboardScreen";
-import BmnLoansScreen from "@/features/bmn/screens/BmnLoansScreen";
+import BmnLoansScreen, {
+  resolveCanDeleteBmnLoan,
+  resolveLoanAssetCategoryIcon,
+} from "@/features/bmn/screens/BmnLoansScreen";
 import BmnMoreScreen from "@/features/bmn/screens/BmnMoreScreen";
 import BmnMaintenanceScreen from "@/features/bmn/screens/BmnMaintenanceScreen";
 import { BMN_SURFACES, resolveCanManageBmnDisposal } from "@/features/bmn/BmnShell";
@@ -23,6 +26,7 @@ jest.mock("@/lib/permissions", () => ({
 
 jest.mock("@/lib/api/client", () => ({
   apiClient: {
+    defaults: { baseURL: "https://dummy.example.test/api" },
     get: jest.fn(),
     post: jest.fn(),
     put: jest.fn(),
@@ -57,9 +61,21 @@ jest.mock("@/components/ui/FabMenu", () => ({
   FabMenu: () => null,
 }));
 
-jest.mock("@/components/ui/ConfirmModal", () => ({
-  ConfirmModal: () => null,
-}));
+jest.mock("@/components/ui/ConfirmModal", () => {
+  const React = require("react");
+  const { View } = require("react-native");
+  return {
+    ConfirmModal: (props: any) =>
+      props.visible
+        ? React.createElement(View, {
+            testID: "bmn-confirm-modal",
+            title: props.title,
+            onConfirm: props.onConfirm,
+            onCancel: props.onCancel,
+          })
+        : null,
+  };
+});
 
 jest.mock("@react-navigation/bottom-tabs", () => {
   const React = require("react");
@@ -600,42 +616,62 @@ describe("BmnTabs & BMN Mobile Asset Health Bento Workspace Redesign", () => {
     act(() => tree.unmount());
   });
 
-  it("renders Individual Metric Segments (PortalSegmentedControl) and search on BmnLoansScreen", async () => {
-    const nav = { navigate: jest.fn(), goBack: jest.fn() };
-    (apiClient.get as jest.Mock).mockResolvedValueOnce({
-      data: {
-        data: [
-          {
-            id: "loan-1",
-            status: "dipinjam",
-            loan_date: "2026-11-01",
-            due_date: "2026-11-10",
-            asset: { nama_barang: "Kamera Trap", kode_barang: "30601", nup: 1 },
-            borrower: { name: "Andi", nip: "1990" },
-          },
-          {
-            id: "loan-2",
-            status: "terlambat",
-            loan_date: "2026-10-01",
-            due_date: "2026-10-10",
-            late_days: 4,
-            asset: { nama_barang: "Drone Survey", kode_barang: "30602", nup: 2 },
-            borrower: { name: "Budi", nip: "1991" },
-          },
-          {
-            id: "loan-3",
-            status: "dikembalikan",
-            loan_date: "2026-09-01",
-            return_date: "2026-09-05",
-            asset: { nama_barang: "GPS Garmin", kode_barang: "30603", nup: 3 },
-            borrower: { name: "Citra", nip: "1992" },
-          },
-        ],
+  it("enforces Compact Asset Transactions, direct FAB-first toolbar, thumbnails, Indonesian date panel, and permission-gated contextual menu on BmnLoansScreen", async () => {
+    expect(resolveCanDeleteBmnLoan({ user: { role: "super_admin" } })).toBe(true);
+    expect(resolveCanDeleteBmnLoan({ can: (p) => p === "bmn.asset.update" })).toBe(true);
+    expect(
+      resolveCanDeleteBmnLoan({
+        user: { role: "user", module_roles: { bmn: "admin" } },
+        can: () => false,
+      })
+    ).toBe(true);
+    expect(
+      resolveCanDeleteBmnLoan({
+        user: { role: "user", permissions: ["bmn.view"] },
+        can: () => false,
+      })
+    ).toBe(false);
+    expect(
+      resolveCanDeleteBmnLoan({
+        user: { role: "super_admin", is_active: false },
+      })
+    ).toBe(false);
+
+    expect(resolveLoanAssetCategoryIcon({ nama_barang: "GPS Receiver Garmin 79S" })).toBe("location-outline");
+    expect(resolveLoanAssetCategoryIcon({ nama_barang: "Lap Top", merk_tipe: "Asus Zenbook" })).toBe("laptop-outline");
+    expect(resolveLoanAssetCategoryIcon({ nama_barang: "Mobil Dinas", no_polisi: "KT 8123 BZ" })).toBe("car-outline");
+    expect(resolveLoanAssetCategoryIcon({ nama_barang: "Camera Trap Bushnell" })).toBe("camera-outline");
+    expect(resolveLoanAssetCategoryIcon({ nama_barang: "Printer Laserjet" })).toBe("print-outline");
+    expect(resolveLoanAssetCategoryIcon({ nama_barang: "Genset Portable" })).toBe("construct-outline");
+    expect(resolveLoanAssetCategoryIcon({ nama_barang: "Lemari Arsip" })).toBe("cube-outline");
+
+    // 1. Admin with bmn.asset.update sees initial skeleton without fake zero counts
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "bmn",
+      isSuperAdmin: () => false,
+      isAdmin: () => false,
+      isModuleAdmin: (mod: string) => mod === "bmn",
+      can: (perm: string) => perm === "bmn.view" || perm === "bmn.asset.update",
+      user: {
+        id: 1,
+        role: "user",
+        access_modules: ["bmn"],
+        module_roles: { bmn: "admin" },
+        permissions: ["bmn.view", "bmn.asset.update"],
       },
     });
 
+    let resolveInitialFetch: ((val: any) => void) | null = null;
+    (apiClient.get as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveInitialFetch = resolve;
+        })
+    );
+
+    const nav = { navigate: jest.fn(), goBack: jest.fn() };
     let tree: any;
-    await act(async () => {
+    act(() => {
       tree = renderer.create(
         <ThemeProvider>
           <BmnLoansScreen navigation={nav} />
@@ -643,25 +679,197 @@ describe("BmnTabs & BMN Mobile Asset Health Bento Workspace Redesign", () => {
       );
     });
 
-    expect(tree.root.findByProps({ testID: "bmn-loan-filter-strip" })).toBeTruthy();
-    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-1" }).length).toBeGreaterThan(0);
-    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-2" }).length).toBeGreaterThan(0);
-    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-3" }).length).toBeGreaterThan(0);
+    expect(tree.root.findByProps({ testID: "bmn-loans-skeleton" })).toBeTruthy();
+    const loadingStripText = flattenText(tree.root.findByProps({ testID: "bmn-loan-filter-strip" }));
+    expect(loadingStripText).toContain("—");
+    expect(tree.root.findAllByProps({ testID: "bmn-loans-create-btn" })).toHaveLength(0);
 
+    // 2. Resolve loans payload with photo, category fallback, Indonesian dates, overdue & returned rows
+    await act(async () => {
+      resolveInitialFetch!({
+        data: {
+          data: [
+            {
+              id: "loan-1",
+              status: "terlambat",
+              loan_date: "2026-11-17",
+              due_date: "2026-11-24",
+              purpose: "Perjalanan Dinas",
+              asset: {
+                id: "asset-1",
+                nama_barang: "GPS Receiver",
+                merk_tipe: "Garmin 79S",
+                kode_barang: "3060105038",
+                nup: 2,
+                lokasi_ruang: "05 - Umum",
+                foto_depan_url: "/storage/bmn/gps-79s.jpg",
+              },
+              borrower: { name: "Bahari Tao Hutabarat, S.Hut.", nip: "1990" },
+            },
+            {
+              id: "loan-2",
+              status: "dipinjam",
+              loan_date: "2026-11-06",
+              due_date: "2026-11-18",
+              purpose: "Monitoring perangkat lapangan",
+              asset: {
+                id: "asset-2",
+                nama_barang: "Lap Top",
+                merk_tipe: "Asus Zenbook Flip 13 OLED",
+                kode_barang: "3100102002",
+                nup: 3,
+                lokasi_ruang: "01 - Kepala Balai",
+              },
+              borrower: { name: "Tegar Anugrah, A.Md.Kom.", nip: "1991" },
+            },
+            {
+              id: "loan-3",
+              status: "dikembalikan",
+              loan_date: "2026-10-10",
+              due_date: "2026-10-11",
+              return_date: "2026-10-12",
+              purpose: "Dukungan operasional seksi",
+              asset: {
+                id: "asset-3",
+                nama_barang: "Lap Top",
+                merk_tipe: "Asus Zenbook Flip 13 OLED",
+                kode_barang: "3100102002",
+                nup: 2,
+                lokasi_ruang: "02 - Kepala Sub Bagian Tata Usaha",
+              },
+              borrower: { name: "Taufik Rahman", nip: "1992" },
+            },
+          ],
+        },
+      });
+    });
+
+    const fullText = flattenText(tree.toJSON());
+    expect(fullText).toContain("Total 3 peminjaman aset");
+    expect(fullText).not.toContain("Foto tidak dapat dimuat");
+    expect(tree.root.findAllByProps({ testID: "bmn-loans-search-input" }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ testID: "bmn-loans-refresh-btn" }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ testID: "bmn-loans-create-btn" })).toHaveLength(0);
+
+    // Photo renders when URL present, falls back cleanly on onError without error box
+    expect(tree.root.findAllByProps({ testID: "bmn-loan-thumb-img-loan-1" }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ testID: "bmn-loan-thumb-fallback-loan-2" }).length).toBeGreaterThan(0);
+    await act(async () => {
+      tree.root.findAllByProps({ testID: "bmn-loan-thumb-img-loan-1" })[0].props.onError();
+    });
+    expect(tree.root.findAllByProps({ testID: "bmn-loan-thumb-fallback-loan-1" }).length).toBeGreaterThan(0);
+    expect(flattenText(tree.toJSON())).not.toContain("Foto tidak dapat dimuat");
+
+    // Two-column date panel formatting & overdue semantic error ONLY on terlambat (never on dikembalikan)
+    expect(
+      flattenText(tree.root.findAllByProps({ testID: "bmn-loan-pinjam-value-loan-1" })[0])
+    ).toContain("17 Nov 2026");
+    const dueLoan1 = tree.root.findAllByProps({ testID: "bmn-loan-due-value-loan-1" })[0];
+    expect(flattenText(dueLoan1)).toContain("24 Nov 2026");
+    expect(JSON.stringify(dueLoan1.props.style)).toContain(BMN_SURFACES.light.dangerFg);
+    expect(
+      flattenText(tree.root.findAllByProps({ testID: "bmn-loan-pinjam-value-loan-3" })[0])
+    ).toContain("10 Okt 2026");
+    const dueLoan3 = tree.root.findAllByProps({ testID: "bmn-loan-due-value-loan-3" })[0];
+    expect(flattenText(dueLoan3)).toContain("11 Okt 2026");
+    expect(JSON.stringify(dueLoan3.props.style)).not.toContain(BMN_SURFACES.light.dangerFg);
+
+    // Filter segments & search filtering
     act(() => {
       tree.root.findAllByProps({ testID: "bmn-loan-filter-terlambat" })[0].props.onPress();
     });
-    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-1" })).toHaveLength(0);
-    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-2" }).length).toBeGreaterThan(0);
-    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-3" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-1" }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-2" })).toHaveLength(0);
 
     act(() => {
       tree.root.findAllByProps({ testID: "bmn-loan-filter-all" })[0].props.onPress();
-      tree.root.findByProps({ testID: "bmn-loans-search-input" }).props.onChangeText("Garmin");
+      tree.root.findAllByProps({ testID: "bmn-loans-search-input" })[0].props.onChangeText("Zenbook");
     });
-    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-3" }).length).toBeGreaterThan(0);
     expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-1" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-2" }).length).toBeGreaterThan(0);
+
+    // Clear search and test contextual action menu -> ConfirmModal -> DELETE
+    act(() => {
+      tree.root.findAllByProps({ testID: "bmn-loans-search-clear" })[0].props.onPress();
+      tree.root.findAllByProps({ testID: "bmn-loan-menu-btn-loan-2" })[0].props.onPress();
+    });
+    expect(tree.root.findAllByProps({ testID: "bmn-loan-action-menu" }).length).toBeGreaterThan(0);
+    expect(apiClient.delete).not.toHaveBeenCalled();
+
+    act(() => {
+      tree.root.findAllByProps({ testID: "bmn-loan-menu-delete" })[0].props.onPress();
+    });
+    const confirmModal = tree.root.findByProps({ testID: "bmn-confirm-modal" });
+    expect(confirmModal).toBeTruthy();
+    expect(apiClient.delete).not.toHaveBeenCalled();
+
+    // Refresh error while records exist shows inline error without discarding existing cards
+    (apiClient.get as jest.Mock).mockRejectedValueOnce(new Error("refresh fail"));
+    await act(async () => {
+      await tree.root.findAllByProps({ testID: "bmn-loans-refresh-btn" })[0].props.onPress();
+    });
+    expect(tree.root.findAllByProps({ testID: "bmn-loans-inline-error" }).length).toBeGreaterThan(0);
+    expect(tree.root.findAllByProps({ testID: "bmn-loan-card-loan-1" }).length).toBeGreaterThan(0);
+
+    (apiClient.delete as jest.Mock).mockResolvedValueOnce({ data: { message: "deleted" } });
+    (apiClient.get as jest.Mock).mockResolvedValueOnce({ data: { data: [] } });
+    await act(async () => {
+      await confirmModal.props.onConfirm();
+    });
+    expect(apiClient.delete).toHaveBeenCalledWith("/bmn/loans/loan-2");
+
+    // Empty state on filter and no Pinjam Aset duplicate button
+    expect(flattenText(tree.root.findAllByProps({ testID: "bmn-loans-empty" })[0])).toContain(
+      "Belum ada data peminjaman"
+    );
+    expect(flattenText(tree.root.findAllByProps({ testID: "bmn-loans-empty" })[0])).not.toContain(
+      "Pinjam Aset"
+    );
+
+    // Error state retry when empty shows full error card
+    (apiClient.get as jest.Mock).mockRejectedValueOnce(new Error("network fail"));
+    await act(async () => {
+      await tree.root.findAllByProps({ testID: "bmn-loans-refresh-btn" })[0].props.onPress();
+    });
+    expect(tree.root.findAllByProps({ testID: "bmn-loans-error" }).length).toBeGreaterThan(0);
 
     act(() => tree.unmount());
+
+    // 3. Read-only bmn.view user hides contextual action menu trigger completely (no empty menu)
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "bmn",
+      isSuperAdmin: () => false,
+      isAdmin: () => false,
+      isModuleAdmin: () => false,
+      can: (perm: string) => perm === "bmn.view",
+      user: { id: 8, role: "user", access_modules: ["bmn"], permissions: ["bmn.view"] },
+    });
+    (apiClient.get as jest.Mock).mockResolvedValueOnce({
+      data: {
+        data: [
+          {
+            id: "loan-ro-1",
+            status: "dipinjam",
+            loan_date: "2026-11-17",
+            due_date: "2026-11-24",
+            asset: { nama_barang: "GPS Receiver", kode_barang: "3060105038", nup: 2 },
+            borrower: { name: "Tegar", nip: "1991" },
+          },
+        ],
+      },
+    });
+
+    let roTree: any;
+    await act(async () => {
+      roTree = renderer.create(
+        <ThemeProvider>
+          <BmnLoansScreen navigation={nav} />
+        </ThemeProvider>
+      );
+    });
+    expect(roTree.root.findAllByProps({ testID: "bmn-loan-card-loan-ro-1" }).length).toBeGreaterThan(0);
+    expect(roTree.root.findAllByProps({ testID: "bmn-loan-menu-btn-loan-ro-1" })).toHaveLength(0);
+
+    act(() => roTree.unmount());
   });
 });
