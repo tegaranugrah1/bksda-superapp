@@ -1254,25 +1254,37 @@ export function VisumSpdTab({
                 </div>
               </div>
 
-              {/* Scaled A4 Paper Frame (Single Unified Sheet, Zero Scrollbar) */}
-              <div className="w-full overflow-hidden rounded-xl border border-zinc-200 bg-zinc-100/80 p-2 sm:p-4 dark:border-zinc-800 dark:bg-zinc-950 flex justify-center">
+              {/* Scaled A4 Paper Frame (Centered on desktop, horizontally scrollable on narrow viewports) */}
+              <div
+                role="region"
+                aria-label="Pratinjau lembar Visum SPD"
+                tabIndex={0}
+                className="w-full overflow-x-auto rounded-xl border border-zinc-200 bg-zinc-100/80 p-2 sm:p-4 dark:border-zinc-800 dark:bg-zinc-950 focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)]"
+              >
                 <div
                   style={{
-                    transform: `scale(${previewZoom})`,
-                    transformOrigin: "top center",
-                    marginBottom: `${(previewZoom - 1) * 1140}px`,
-                    width: "210mm",
+                    width: `calc(210mm * ${previewZoom})`,
+                    marginInline: "auto",
                   }}
-                  className="transition-all duration-150 shrink-0"
                 >
-                  <div className="w-[210mm] min-h-[297mm] bg-white shadow-2xl ring-1 ring-zinc-900/10 px-[12mm] py-[8mm] mx-auto box-border">
-                    <VisumSpdDocument
-                      data={data}
-                      documentId="visum-spd-print-root"
-                      includeBalaiData={includeBalaiData}
-                      includeDestinationData={includeDestinationData}
-                      showTableBorder={showTableBorder}
-                    />
+                  <div
+                    style={{
+                      transform: `scale(${previewZoom})`,
+                      transformOrigin: "top left",
+                      marginBottom: `${(previewZoom - 1) * 1140}px`,
+                      width: "210mm",
+                    }}
+                    className="transition-all duration-150"
+                  >
+                    <div className="w-[210mm] min-h-[297mm] bg-white shadow-2xl ring-1 ring-zinc-900/10 px-[12mm] py-[8mm] box-border">
+                      <VisumSpdDocument
+                        data={data}
+                        documentId="visum-spd-print-root"
+                        includeBalaiData={includeBalaiData}
+                        includeDestinationData={includeDestinationData}
+                        showTableBorder={showTableBorder}
+                      />
+                    </div>
                   </div>
                 </div>
               </div>

@@ -128,14 +128,14 @@ function PortalSkeleton() {
   return (
     <MotionConfig reducedMotion="user">
       <div data-module="portal" className="portal-shell bg-[var(--color-background)]">
-        <header className="sticky top-0 z-50 h-16 bg-[var(--ds-surface)] border-b border-[var(--ds-border-subtle)]">
-          <div className="max-w-[1720px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-4">
-            <div className="flex items-center gap-2.5 min-w-0">
-              <Image src="/kemenhutlogo.png" alt="Logo Kementerian Kehutanan" width={36} height={36} className="w-9 h-9 object-contain shrink-0" />
+        <header className="sticky top-0 z-50 w-full h-16 bg-[var(--ds-surface)] border-b border-[var(--ds-border-subtle)] overflow-x-clip">
+          <div className="max-w-[1720px] mx-auto w-full px-2.5 sm:px-6 h-full flex items-center justify-between gap-1.5 sm:gap-4">
+            <div className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 overflow-hidden">
+              <Image src="/kemenhutlogo.png" alt="Logo Kementerian Kehutanan" width={36} height={36} className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0" />
               <Image src="/logo_bksda.png" alt="Logo BKSDA Kalimantan Timur" width={30} height={30} className="hidden sm:block w-[30px] h-[30px] object-contain shrink-0" />
-              <div className="min-w-0">
-                <span className="text-sm font-semibold text-[var(--ds-fg)] leading-tight block">BKSDA Kaltim</span>
-                <span className="text-xs text-[var(--ds-fg-muted)] leading-tight block">Portal Pegawai · Kementerian Kehutanan</span>
+              <div className="min-w-0 flex-1 w-0">
+                <span className="text-sm font-semibold text-[var(--ds-fg)] leading-tight block truncate">BKSDA Kaltim</span>
+                <span className="text-xs text-[var(--ds-fg-muted)] leading-tight block truncate">Portal Pegawai · Kementerian Kehutanan</span>
               </div>
             </div>
             <div className="flex items-center justify-end gap-2 shrink-0">
@@ -755,15 +755,15 @@ function PortalContent() {
   return (
     <MotionConfig reducedMotion="user">
       <div data-module="portal" className="portal-shell bg-[var(--color-background)] text-[var(--ds-fg)] print:block print:min-h-0 print:bg-transparent">
-        <header className="sticky top-0 z-50 h-16 bg-[var(--ds-surface)] border-b border-[var(--ds-border-subtle)] print:hidden">
-          <div className="max-w-[1720px] mx-auto px-4 sm:px-6 h-full flex items-center justify-between gap-3">
+        <header className="sticky top-0 z-50 w-full h-16 bg-[var(--ds-surface)] border-b border-[var(--ds-border-subtle)] overflow-x-clip print:hidden">
+          <div className="max-w-[1720px] mx-auto w-full px-2.5 sm:px-6 h-full flex items-center justify-between gap-1.5 sm:gap-3">
             <button
               type="button"
               onClick={() => {
                 setInlineFormType(null);
                 setActiveNavTab("dashboard");
               }}
-              className="flex items-center gap-2.5 min-w-0 text-left rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] cursor-pointer"
+              className="flex items-center gap-2 sm:gap-2.5 min-w-0 flex-1 overflow-hidden text-left rounded-[var(--radius-md)] focus-visible:outline-2 focus-visible:outline-[var(--ds-accent-fg)] cursor-pointer"
             >
               <div className="flex items-center gap-1.5 shrink-0">
                 <Image
@@ -771,7 +771,7 @@ function PortalContent() {
                   alt="Logo Kementerian Kehutanan"
                   width={36}
                   height={36}
-                  className="w-9 h-9 object-contain shrink-0"
+                  className="w-8 h-8 sm:w-9 sm:h-9 object-contain shrink-0"
                 />
                 <Image
                   src="/logo_bksda.png"
@@ -781,8 +781,8 @@ function PortalContent() {
                   className="hidden sm:block w-[30px] h-[30px] object-contain shrink-0"
                 />
               </div>
-              <div className="min-w-0">
-                <span className="text-sm font-semibold text-[var(--ds-fg)] leading-tight block truncate">
+              <div className="min-w-0 flex-1 w-0">
+                <span className="text-[13px] sm:text-sm font-semibold text-[var(--ds-fg)] leading-tight block truncate">
                   BKSDA Kaltim
                 </span>
                 <span className="text-xs text-[var(--ds-fg-muted)] leading-tight block truncate">
@@ -791,7 +791,7 @@ function PortalContent() {
               </div>
             </button>
 
-            <div className="flex items-center justify-end gap-1.5 sm:gap-2 shrink-0">
+            <div className="flex items-center justify-end gap-1 sm:gap-2 shrink-0">
               <Button
                 ref={mobileMenuBtnRef}
                 type="button"
@@ -813,7 +813,7 @@ function PortalContent() {
               <DropdownMenu>
                 <DropdownMenuTrigger
                   aria-label="Menu akun pengguna"
-                  className="min-h-11 inline-flex items-center gap-2.5 pl-1.5 pr-2 py-1 rounded-[var(--radius-md)] border border-transparent hover:border-[var(--ds-border-subtle)] hover:bg-[var(--color-sidebar)] transition-colors duration-150 cursor-pointer shrink-0"
+                  className="min-h-11 min-w-11 inline-flex items-center justify-center sm:justify-start gap-2.5 px-1 sm:pl-1.5 sm:pr-2 py-1 rounded-[var(--radius-md)] border border-transparent hover:border-[var(--ds-border-subtle)] hover:bg-[var(--color-sidebar)] transition-colors duration-150 cursor-pointer shrink-0"
                 >
                   <div className="w-8 h-8 rounded-full overflow-hidden bg-[var(--ds-accent-solid)] flex items-center justify-center text-[var(--ds-accent-on-solid)] font-semibold text-xs shrink-0">
                     {headerPhotoSrc ? (

@@ -467,7 +467,7 @@ export default function InboxSuratCutiPage() {
             />
           </div>
 
-          <div className="flex items-center gap-2 w-full sm:w-auto">
+          <div className="flex flex-wrap items-center gap-2 w-full sm:w-auto">
             {/* Filter Tahun */}
             <select
               value={selectedYear}

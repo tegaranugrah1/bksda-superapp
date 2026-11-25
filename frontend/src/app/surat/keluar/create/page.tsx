@@ -169,7 +169,7 @@ export default function CreateSuratKeluarPage() {
           </label>
           <label
             htmlFor="surat-keluar-file-upload"
-            className="kpg-upload flex items-center gap-3 p-4 border border-dashed border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface-muted)] cursor-pointer transition-colors"
+            className="kpg-upload flex items-center gap-3 min-w-0 max-w-full p-4 border border-dashed border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface-muted)] cursor-pointer transition-colors"
           >
             <Upload className="h-5 w-5 text-[var(--ds-fg-muted)] shrink-0" />
             <input
@@ -177,7 +177,7 @@ export default function CreateSuratKeluarPage() {
               type="file"
               accept=".pdf,.jpg,.jpeg,.png,.webp"
               onChange={(e) => setSelectedFile(e.target.files?.[0] || null)}
-              className="text-xs text-[var(--ds-fg-muted)] file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--ds-accent-soft)] file:text-[var(--ds-accent-fg)] hover:file:opacity-90"
+              className="w-full min-w-0 flex-1 text-xs text-[var(--ds-fg-muted)] file:mr-3 file:py-1 file:px-3 file:rounded-lg file:border-0 file:text-xs file:font-semibold file:bg-[var(--ds-accent-soft)] file:text-[var(--ds-accent-fg)] hover:file:opacity-90"
             />
           </label>
         </div>
