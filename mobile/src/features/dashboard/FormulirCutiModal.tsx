@@ -13,16 +13,28 @@ import {
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { apiClient } from "../../lib/api/client";
-import { PORTAL_5_TOKENS, useTheme, usePortalResponsive, type ResponsivePortalMetrics } from "../../theme/ThemeContext";
+import { PORTAL_5_TOKENS, useTheme, usePortalResponsive, type ResponsivePortalMetrics, type ThemeColors } from "../../theme/ThemeContext";
 import { AppDatePickerModal } from "../../components/AppDatePickerModal";
 import { PORTAL_SOFT_FOREST_COLORS } from "./portalHelpers";
 import type { ApiError, ApiSuccess } from "@/types/api";
+
+export interface FormulirCutiApplicantIdentity {
+  name: string;
+  nip?: string | null;
+  position?: string | null;
+  department?: string | null;
+}
 
 interface FormulirCutiModalProps {
   visible: boolean;
   sisaCuti?: number;
   balanceAvailable?: boolean;
+  balanceLoading?: boolean;
   pendingCutiHari?: number;
+  themeColors?: Partial<ThemeColors> & { divider?: string; softAccent?: string };
+  showApplicantIdentity?: boolean;
+  applicantIdentity?: FormulirCutiApplicantIdentity | null;
+  employeeMappingError?: string | null;
   onClose: () => void;
   onSuccess: () => void;
 }
@@ -94,12 +106,29 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
   visible,
   sisaCuti = 0,
   balanceAvailable = true,
+  balanceLoading = false,
   pendingCutiHari = 0,
+  themeColors,
+  showApplicantIdentity = false,
+  applicantIdentity = null,
+  employeeMappingError = null,
   onClose,
   onSuccess,
 }) => {
   const { isDark } = useTheme();
-  const colors = PORTAL_SOFT_FOREST_COLORS[isDark ? "dark" : "light"];
+  const baseColors = PORTAL_SOFT_FOREST_COLORS[isDark ? "dark" : "light"];
+  const colors = React.useMemo(
+    () =>
+      themeColors
+        ? {
+            ...baseColors,
+            ...themeColors,
+            softAccent: themeColors.softAccent ?? themeColors.accentSoft ?? baseColors.softAccent,
+            divider: themeColors.divider ?? baseColors.divider,
+          }
+        : baseColors,
+    [baseColors, themeColors]
+  );
   const r = usePortalResponsive();
   const styles = React.useMemo(() => createLeaveStyles(r), [r]);
   const shadowLg = PORTAL_5_TOKENS.shadow.lg(isDark);
@@ -125,7 +154,7 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
   const submitLock = React.useRef(false);
 
   React.useEffect(() => {
-    if (!visible) {
+    if (!visible || employeeMappingError) {
       loadedHolidayRangeRef.current = null;
       return;
     }
@@ -159,12 +188,12 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
       setTypesError(Object.values(failure.fieldErrors || {}).flat().join("\n") || failure.message || "Jenis cuti belum dapat dimuat. Ketuk pilihan jenis cuti untuk mencoba lagi.");
     });
     return () => { current = false; };
-  }, [visible, typesRevision, currentYear]);
+  }, [visible, typesRevision, currentYear, employeeMappingError]);
 
   const leaveYear = Number(tanggalMulai.slice(0, 4)) || currentYear;
 
   React.useEffect(() => {
-    if (!visible || typesStatus !== "ready") return;
+    if (!visible || typesStatus !== "ready" || employeeMappingError) return;
     const range = loadedHolidayRangeRef.current;
     if (range && leaveYear >= range.min && leaveYear <= range.max) return;
     let current = true;
@@ -186,7 +215,7 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
     return () => {
       current = false;
     };
-  }, [visible, typesStatus, leaveYear]);
+  }, [visible, typesStatus, leaveYear, employeeMappingError]);
 
   const selectedLeaveType = leaveTypes.find(option => option.nama === jenisCuti);
   const isHariKerja = selectedLeaveType?.hitung_hari === "hari_kerja";
@@ -204,6 +233,10 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
 
   const handleSubmit = async () => {
     if (submitLock.current) return;
+    if (employeeMappingError) {
+      setErrorMsg(employeeMappingError);
+      return;
+    }
     if (typesStatus !== "ready" || !selectedLeaveType) {
       setErrorMsg("Pilih jenis cuti yang tersedia terlebih dahulu.");
       return;
@@ -318,33 +351,97 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
             </View>
 
             <ScrollView style={styles.formScroll} showsVerticalScrollIndicator={false}>
-              {/* Banner Informatif Sisa Cuti Tahunan (Web Portal Parity) */}
-              <View
-                style={[
-                  styles.infoBanner,
-                  { backgroundColor: colors.softAccent, borderColor: colors.accentSoftBorder },
-                ]}
-              >
-                <Ionicons name="checkmark-circle-outline" size={20} color={colors.accentFg} />
-                <View style={styles.infoBannerMain}>
-                  <Text style={[styles.infoBannerTitle, { color: colors.textDark }]}>
-                    {`Sisa Hak Cuti Tahunan (${currentYear})`}
-                  </Text>
-                  <Text style={[styles.infoBannerSub, { color: colors.textSecondary }]}>
-                    Sesuai saldo akumulasi PerBKN 24/2017
+              {employeeMappingError ? (
+                <View
+                  testID="formulir-cuti-mapping-error"
+                  style={[
+                    styles.errorBanner,
+                    { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                  ]}
+                >
+                  <Ionicons name="alert-circle-outline" size={18} color={colors.dangerFg} />
+                  <Text style={[styles.errorBannerText, { color: colors.dangerFg }]}>
+                    {employeeMappingError}
                   </Text>
                 </View>
-                <View style={styles.infoBannerRight}>
-                  <Text style={[styles.infoBannerValue, { color: colors.accentFg }]}>
-                    {balanceAvailable ? `${sisaCuti} Hari` : "Belum tersedia"}
+              ) : null}
+
+              {showApplicantIdentity && applicantIdentity && !employeeMappingError ? (
+                <View
+                  testID="formulir-cuti-applicant-identity"
+                  style={[
+                    styles.identityCard,
+                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                  ]}
+                >
+                  <View style={styles.identityHeaderRow}>
+                    <Text style={[styles.identityEyebrow, { color: colors.accentFg }]}>
+                      Identitas pemohon
+                    </Text>
+                    <View style={[styles.identityLockPill, { backgroundColor: colors.softAccent }]}>
+                      <Ionicons name="lock-closed-outline" size={11} color={colors.accentFg} />
+                      <Text style={[styles.identityLockText, { color: colors.accentFg }]}>
+                        Otomatis
+                      </Text>
+                    </View>
+                  </View>
+                  <Text style={[styles.identityName, { color: colors.textDark }]}>
+                    {applicantIdentity.name}
                   </Text>
-                  {pendingCutiHari > 0 && (
-                    <Text style={[styles.infoBannerPending, { color: colors.warningFg }]}>
-                      {`(${pendingCutiHari} hari dalam proses)`}
+                  {Boolean(applicantIdentity.nip) && (
+                    <Text style={[styles.identityMeta, { color: colors.textSecondary }]}>
+                      {`NIP. ${applicantIdentity.nip}`}
                     </Text>
                   )}
+                  {Boolean(applicantIdentity.position || applicantIdentity.department) && (
+                    <Text style={[styles.identityMeta, { color: colors.textSecondary }]}>
+                      {[applicantIdentity.position, applicantIdentity.department]
+                        .filter(Boolean)
+                        .join(" • ")}
+                    </Text>
+                  )}
+                  <Text style={[styles.identityHint, { color: colors.textMuted }]}>
+                    Identitas diambil otomatis dari akun yang sedang login.
+                  </Text>
                 </View>
-              </View>
+              ) : null}
+
+              {/* Banner Informatif Sisa Cuti Tahunan (Web Portal Parity) */}
+              {!employeeMappingError && (
+                <View
+                  style={[
+                    styles.infoBanner,
+                    { backgroundColor: colors.softAccent, borderColor: colors.accentSoftBorder },
+                  ]}
+                >
+                  <Ionicons name="checkmark-circle-outline" size={20} color={colors.accentFg} />
+                  <View style={styles.infoBannerMain}>
+                    <Text style={[styles.infoBannerTitle, { color: colors.textDark }]}>
+                      {`Sisa Hak Cuti Tahunan (${currentYear})`}
+                    </Text>
+                    <Text style={[styles.infoBannerSub, { color: colors.textSecondary }]}>
+                      Sesuai saldo akumulasi PerBKN 24/2017
+                    </Text>
+                  </View>
+                  <View style={styles.infoBannerRight}>
+                    <Text
+                      testID="formulir-cuti-balance-value"
+                      style={[styles.infoBannerValue, { color: colors.accentFg }]}
+                    >
+                      {balanceLoading
+                        ? "Memuat saldo..."
+                        : balanceAvailable
+                        ? `${sisaCuti} Hari`
+                        : "Belum tersedia"}
+                    </Text>
+                    {pendingCutiHari > 0 && (
+                      <Text style={[styles.infoBannerPending, { color: colors.warningFg }]}>
+                        {`(${pendingCutiHari} hari dalam proses)`}
+                      </Text>
+                    )}
+                  </View>
+                </View>
+              )}
 
               {Boolean(errorMsg || typesError) && (
                 <View
@@ -563,13 +660,23 @@ export const FormulirCutiModal: React.FC<FormulirCutiModalProps> = ({
               </TouchableOpacity>
 
               <TouchableOpacity
+                testID="formulir-cuti-submit-btn"
                 style={[
                   styles.submitBtn,
                   { backgroundColor: colors.accentSolid },
-                  isSubmitting && styles.btnDisabled,
+                  (Boolean(employeeMappingError) ||
+                    isSubmitting ||
+                    typesStatus !== "ready" ||
+                    !selectedLeaveType) &&
+                    styles.btnDisabled,
                 ]}
                 onPress={handleSubmit}
-                disabled={isSubmitting || typesStatus !== "ready" || !selectedLeaveType}
+                disabled={
+                  Boolean(employeeMappingError) ||
+                  isSubmitting ||
+                  typesStatus !== "ready" ||
+                  !selectedLeaveType
+                }
                 activeOpacity={0.85}
               >
                 {isSubmitting ? (
@@ -737,6 +844,59 @@ function createLeaveStyles(r: ResponsivePortalMetrics) {
     formScroll: {
       paddingHorizontal: S.x4 ?? 16,
       paddingTop: S.x4 ?? 16,
+    },
+    identityCard: {
+      borderWidth: 1,
+      borderRadius: R.card ?? 16,
+      padding: S.x3 ?? 12,
+      marginBottom: S.x2 ?? 8,
+      gap: 3,
+    },
+    identityHeaderRow: {
+      flexDirection: "row",
+      alignItems: "center",
+      justifyContent: "space-between",
+      marginBottom: 2,
+      gap: 8,
+    },
+    identityEyebrow: {
+      fontFamily: FONT_FAMILY,
+      fontSize: 12,
+      lineHeight: 16,
+      fontWeight: "600",
+    },
+    identityLockPill: {
+      flexDirection: "row",
+      alignItems: "center",
+      gap: 4,
+      paddingHorizontal: 8,
+      paddingVertical: 3,
+      borderRadius: R.pill ?? 9999,
+    },
+    identityLockText: {
+      fontFamily: FONT_FAMILY,
+      fontSize: 11,
+      lineHeight: 14,
+      fontWeight: "600",
+    },
+    identityName: {
+      fontFamily: FONT_FAMILY,
+      fontSize: 14,
+      lineHeight: 20,
+      fontWeight: "600",
+    },
+    identityMeta: {
+      fontFamily: FONT_FAMILY,
+      fontSize: 12,
+      lineHeight: 17,
+      fontWeight: "400",
+      fontVariant: ["tabular-nums"],
+    },
+    identityHint: {
+      fontFamily: FONT_FAMILY,
+      fontSize: 11,
+      lineHeight: 15,
+      marginTop: 2,
     },
     infoBanner: {
       flexDirection: "row",

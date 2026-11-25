@@ -14,10 +14,15 @@ import {
   KEPEGAWAIAN_FONT_FAMILY,
   KepegawaianShell,
   KepegawaianTransitionView,
-  canWriteKepegawaian,
+  resolveKepegawaianCapabilities,
   useKepegawaianTheme,
+  type KepegawaianCapabilities,
+  type KepegawaianCapabilityUser,
   type KepegawaianMotionVariant,
 } from "../features/kepegawaian/KepegawaianShell";
+import { AuthContext } from "../features/auth/AuthProvider";
+import { FormulirCutiModal } from "../features/dashboard/FormulirCutiModal";
+import { apiClient } from "../lib/api/client";
 import { usePermissions } from "../lib/permissions";
 
 export type KepegawaianTabParamList = {
@@ -25,12 +30,12 @@ export type KepegawaianTabParamList = {
   Pegawai: undefined;
   AksiCepat_Placeholder: undefined;
   SuratTugas: { initialSegment?: "inbox" | "riwayat"; initialFilter?: InboxStFilter } | undefined;
-  Cuti: { openCatatSiAt?: number } | undefined;
+  Cuti: { openCatatSiAt?: number; refreshLeaveAt?: number } | undefined;
   KepegawaianDashboard: undefined;
   TambahPegawai: undefined;
   InboxSuratTugas: undefined;
   RiwayatSuratTugas: undefined;
-  InboxSuratCuti: { openCatatSiAt?: number } | undefined;
+  InboxSuratCuti: { openCatatSiAt?: number; refreshLeaveAt?: number } | undefined;
   BuatSuratTugas: undefined;
 };
 
@@ -207,21 +212,37 @@ function KepegawaianBottomNav({
   );
 }
 
-type QuickActionTarget = "BuatSuratTugas" | "CatatSI" | "TambahPegawai";
+type QuickActionTarget = "BuatSuratTugas" | "CatatSI" | "PengajuanCuti" | "TambahPegawai";
 
 function KepegawaianQuickActionsModal({
   visible,
   onClose,
   onSelectRoute,
-  canManageEmployees,
+  capabilities,
 }: {
   visible: boolean;
   onClose: () => void;
   onSelectRoute: (routeName: QuickActionTarget) => void;
-  canManageEmployees: boolean;
+  capabilities: KepegawaianCapabilities;
 }) {
   const { colors, insets } = useKepegawaianTheme();
   const pendingRoute = React.useRef<QuickActionTarget | null>(null);
+
+  const flushPendingRoute = React.useCallback(() => {
+    const target = pendingRoute.current;
+    if (!target) return;
+    pendingRoute.current = null;
+    if (Platform.OS === "web" && typeof document !== "undefined") {
+      (document.activeElement as HTMLElement | null)?.blur?.();
+    }
+    onSelectRoute(target);
+  }, [onSelectRoute]);
+
+  React.useEffect(() => {
+    if (Platform.OS !== "web" || visible || !pendingRoute.current) return;
+    const timer = setTimeout(flushPendingRoute, 0);
+    return () => clearTimeout(timer);
+  }, [visible, flushPendingRoute]);
 
   const handleChoose = (routeName: QuickActionTarget) => {
     if (Platform.OS === "web") {
@@ -233,21 +254,19 @@ function KepegawaianQuickActionsModal({
     }
   };
 
+  const showSuratTugas = capabilities.canCreateSuratTugas;
+  const showCatatSi = capabilities.canRecordSi;
+  const showPengajuanCuti = !showCatatSi && capabilities.canSelfSubmitLeave;
+  const showTambahPegawai = capabilities.canCreateEmployee;
+  const hasAnyAction = showSuratTugas || showCatatSi || showPengajuanCuti || showTambahPegawai;
+
   return (
     <Modal
       visible={visible}
       transparent
       animationType="slide"
       statusBarTranslucent
-      onDismiss={() => {
-        const target = pendingRoute.current;
-        if (!target) return;
-        pendingRoute.current = null;
-        if (Platform.OS === "web" && typeof document !== "undefined") {
-          (document.activeElement as HTMLElement | null)?.blur();
-        }
-        onSelectRoute(target);
-      }}
+      onDismiss={flushPendingRoute}
       onRequestClose={onClose}
     >
       <View style={styles.modalOverlay} accessibilityViewIsModal>
@@ -289,7 +308,7 @@ function KepegawaianQuickActionsModal({
                   { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
                 ]}
               >
-                Pilih tindakan atau formulir SDM yang ingin dibuka.
+                Pilih tindakan atau formulir SDM.
               </Text>
             </View>
             <TouchableOpacity
@@ -308,107 +327,172 @@ function KepegawaianQuickActionsModal({
           </View>
 
           <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetCardsWrap}>
-            <TouchableOpacity
-              testID="quick-action-buat-st"
-              style={[
-                styles.modalOptionCard,
-                { backgroundColor: colors.activeSurface, borderColor: colors.glassBorder },
-              ]}
-              activeOpacity={0.82}
-              onPress={() => handleChoose("BuatSuratTugas")}
-            >
-              <View style={[styles.modalOptionIconBg, { backgroundColor: colors.accentSolid }]}>
-                <Ionicons name="document-text-outline" size={22} color={colors.accentOnSolid} />
-              </View>
-              <View style={styles.modalOptionBody}>
-                <Text
-                  style={[
-                    styles.modalOptionTitle,
-                    { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-                  ]}
-                >
-                  Buat Surat Tugas (ST) Baru
-                </Text>
+            {showSuratTugas ? (
+              <TouchableOpacity
+                testID="quick-action-buat-st"
+                style={[
+                  styles.modalOptionCard,
+                  { backgroundColor: colors.activeSurface, borderColor: colors.glassBorder },
+                ]}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel="Buat Surat Tugas (ST) Baru"
+                onPress={() => handleChoose("BuatSuratTugas")}
+              >
+                <View style={[styles.modalOptionIconBg, { backgroundColor: colors.accentSolid }]}>
+                  <Ionicons name="document-text-outline" size={22} color={colors.accentOnSolid} />
+                </View>
+                <View style={styles.modalOptionBody}>
+                  <Text
+                    style={[
+                      styles.modalOptionTitle,
+                      { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    ]}
+                  >
+                    Buat Surat Tugas (ST) Baru
+                  </Text>
+                  <Text
+                    style={[
+                      styles.modalOptionDesc,
+                      { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    ]}
+                  >
+                    Susun penugasan, jadwal, dan dasar surat.
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.accentFg} />
+              </TouchableOpacity>
+            ) : null}
+
+            {showCatatSi ? (
+              <TouchableOpacity
+                testID="quick-action-catat-si"
+                style={[
+                  styles.modalOptionCard,
+                  { backgroundColor: colors.cutiIconBg, borderColor: colors.warningBorder },
+                ]}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel="Tambah Cuti / Catat SI"
+                onPress={() => handleChoose("CatatSI")}
+              >
+                <View style={[styles.modalOptionIconBg, { backgroundColor: colors.cutiIconFg }]}>
+                  <Ionicons name="calendar-outline" size={22} color={colors.cutiIconOnFg} />
+                </View>
+                <View style={styles.modalOptionBody}>
+                  <Text
+                    style={[
+                      styles.modalOptionTitle,
+                      { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    ]}
+                  >
+                    Tambah Cuti / Catat SI
+                  </Text>
+                  <Text
+                    style={[
+                      styles.modalOptionDesc,
+                      { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    ]}
+                  >
+                    Catat cuti atau surat izin untuk pegawai.
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.cutiIconFg} />
+              </TouchableOpacity>
+            ) : null}
+
+            {showPengajuanCuti ? (
+              <TouchableOpacity
+                testID="quick-action-pengajuan-cuti"
+                style={[
+                  styles.modalOptionCard,
+                  { backgroundColor: colors.cutiIconBg, borderColor: colors.warningBorder },
+                ]}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel="Pengajuan Cuti Online"
+                onPress={() => handleChoose("PengajuanCuti")}
+              >
+                <View style={[styles.modalOptionIconBg, { backgroundColor: colors.cutiIconFg }]}>
+                  <Ionicons name="calendar-outline" size={22} color={colors.cutiIconOnFg} />
+                </View>
+                <View style={styles.modalOptionBody}>
+                  <Text
+                    style={[
+                      styles.modalOptionTitle,
+                      { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    ]}
+                  >
+                    Pengajuan Cuti Online
+                  </Text>
+                  <Text
+                    style={[
+                      styles.modalOptionDesc,
+                      { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    ]}
+                  >
+                    Ajukan permohonan cuti atas nama sendiri.
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.cutiIconFg} />
+              </TouchableOpacity>
+            ) : null}
+
+            {showTambahPegawai ? (
+              <TouchableOpacity
+                testID="quick-action-tambah-pegawai"
+                style={[
+                  styles.modalOptionCard,
+                  { backgroundColor: colors.activeSurface, borderColor: colors.glassBorder },
+                ]}
+                activeOpacity={0.82}
+                accessibilityRole="button"
+                accessibilityLabel="Tambah Pegawai Baru"
+                onPress={() => handleChoose("TambahPegawai")}
+              >
+                <View style={[styles.modalOptionIconBg, { backgroundColor: colors.accentSolid }]}>
+                  <Ionicons name="person-add-outline" size={22} color={colors.accentOnSolid} />
+                </View>
+                <View style={styles.modalOptionBody}>
+                  <Text
+                    style={[
+                      styles.modalOptionTitle,
+                      { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    ]}
+                  >
+                    Tambah Pegawai Baru
+                  </Text>
+                  <Text
+                    style={[
+                      styles.modalOptionDesc,
+                      { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    ]}
+                  >
+                    Daftarkan personil dan data kepegawaian.
+                  </Text>
+                </View>
+                <Ionicons name="chevron-forward" size={18} color={colors.accentFg} />
+              </TouchableOpacity>
+            ) : null}
+
+            {!hasAnyAction ? (
+              <View
+                testID="kepegawaian-fab-empty"
+                style={[
+                  styles.emptyActionBox,
+                  { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
+                ]}
+              >
+                <Ionicons name="information-circle-outline" size={18} color={colors.textSecondary} />
                 <Text
                   style={[
                     styles.modalOptionDesc,
-                    { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY, flex: 1 },
                   ]}
                 >
-                  Susun surat tugas personil, jadwal pelaksanaan, dasar surat, dan cetak PDF resmi.
+                  Belum ada aksi pembuatan data yang tersedia untuk hak akses akun Anda.
                 </Text>
               </View>
-              <Ionicons name="chevron-forward" size={18} color={colors.accentFg} />
-            </TouchableOpacity>
-
-            {canManageEmployees ? (
-              <>
-                <TouchableOpacity
-                  testID="quick-action-catat-si"
-                  style={[
-                    styles.modalOptionCard,
-                    { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
-                  ]}
-                  activeOpacity={0.82}
-                  onPress={() => handleChoose("CatatSI")}
-                >
-                  <View style={[styles.modalOptionIconBg, { backgroundColor: colors.warningFg }]}>
-                    <Ionicons name="document-attach-outline" size={22} color={colors.accentOnSolid} />
-                  </View>
-                  <View style={styles.modalOptionBody}>
-                    <Text
-                      style={[
-                        styles.modalOptionTitle,
-                        { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-                      ]}
-                    >
-                      Catat SI
-                    </Text>
-                    <Text
-                      style={[
-                        styles.modalOptionDesc,
-                        { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-                      ]}
-                    >
-                      Catat surat izin cuti pegawai yang telah disetujui beserta unggah scan berkas.
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.warningFg} />
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  testID="quick-action-tambah-pegawai"
-                  style={[
-                    styles.modalOptionCard,
-                    { backgroundColor: colors.infoBg, borderColor: colors.infoBorder },
-                  ]}
-                  activeOpacity={0.82}
-                  onPress={() => handleChoose("TambahPegawai")}
-                >
-                  <View style={[styles.modalOptionIconBg, { backgroundColor: colors.infoFg }]}>
-                    <Ionicons name="person-add-outline" size={22} color={colors.accentOnSolid} />
-                  </View>
-                  <View style={styles.modalOptionBody}>
-                    <Text
-                      style={[
-                        styles.modalOptionTitle,
-                        { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-                      ]}
-                    >
-                      Tambah Pegawai Baru
-                    </Text>
-                    <Text
-                      style={[
-                        styles.modalOptionDesc,
-                        { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-                      ]}
-                    >
-                      Daftarkan personil baru beserta NIP, jabatan, pangkat/golongan, dan penempatan satker.
-                    </Text>
-                  </View>
-                  <Ionicons name="chevron-forward" size={18} color={colors.infoFg} />
-                </TouchableOpacity>
-              </>
             ) : null}
           </ScrollView>
         </View>
@@ -447,11 +531,85 @@ function KepegawaianRouteMotion({
 export default function KepegawaianTabs({ navigation }: any) {
   const { colors } = useKepegawaianTheme();
   const { hasModule, user } = usePermissions();
+  const auth = React.useContext(AuthContext);
+  const effectiveUser = (auth?.user ?? user) as KepegawaianCapabilityUser | null | undefined;
+  const linkedEmployeeOverride = auth?.employee ?? effectiveUser?.employee ?? null;
+  const capabilities = React.useMemo(
+    () => resolveKepegawaianCapabilities(effectiveUser, linkedEmployeeOverride),
+    [effectiveUser, linkedEmployeeOverride]
+  );
+
   const [quickActionsVisible, setQuickActionsVisible] = React.useState(false);
+  const [selfLeaveVisible, setSelfLeaveVisible] = React.useState(false);
+  const [selfLeaveMappingError, setSelfLeaveMappingError] = React.useState<string | null>(null);
+  const [selfBalanceLoading, setSelfBalanceLoading] = React.useState(false);
+  const [selfBalanceAvailable, setSelfBalanceAvailable] = React.useState(false);
+  const [selfSisaCuti, setSelfSisaCuti] = React.useState(0);
+  const [selfPendingHari, setSelfPendingHari] = React.useState(0);
+
   const tabNavRef = React.useRef<any>(null);
+  const currentTabRouteRef = React.useRef<string>("Beranda");
   const catatTriggerSeqRef = React.useRef(0);
+  const selfLeaveSeqRef = React.useRef(0);
   const canAccessKepegawaian = hasModule("kepegawaian");
-  const canManageEmployees = canWriteKepegawaian(user);
+
+  const openSelfLeaveModal = React.useCallback(() => {
+    if (!capabilities.canSelfSubmitLeave) return;
+    const seq = ++selfLeaveSeqRef.current;
+    setSelfLeaveVisible(true);
+
+    if (!capabilities.linkedEmployee) {
+      setSelfLeaveMappingError(
+        "Akun Anda belum terhubung dengan data pegawai yang valid. Hubungi Admin Kepegawaian untuk pemetaan akun sebelum mengajukan cuti."
+      );
+      setSelfBalanceLoading(false);
+      setSelfBalanceAvailable(false);
+      setSelfSisaCuti(0);
+      setSelfPendingHari(0);
+      return;
+    }
+
+    setSelfLeaveMappingError(null);
+    setSelfBalanceLoading(true);
+    setSelfBalanceAvailable(false);
+    setSelfPendingHari(0);
+
+    const year = new Date().getFullYear();
+    void apiClient
+      .get<any>(`/me/leave-balance?year=${year}`)
+      .then((res) => {
+        if (seq !== selfLeaveSeqRef.current) return;
+        const payload = res.data?.data ?? res.data ?? {};
+        const pending = Number(payload?.pending_cuti_tahunan ?? 0) || 0;
+        const total = Number(payload?.sisa_cuti_tersedia ?? payload?.sisa_cuti_n ?? 0) || 0;
+        const rawSubmittable =
+          payload?.sisa_cuti_dapat_diajukan != null
+            ? Number(payload.sisa_cuti_dapat_diajukan)
+            : Math.max(0, total - pending);
+        setSelfSisaCuti(Number.isFinite(rawSubmittable) ? Math.max(0, rawSubmittable) : 0);
+        setSelfPendingHari(Number.isFinite(pending) ? Math.max(0, pending) : 0);
+        setSelfBalanceAvailable(true);
+      })
+      .catch((err: any) => {
+        if (seq !== selfLeaveSeqRef.current) return;
+        const status = err?.response?.status;
+        if (status === 404 || status === 422) {
+          setSelfLeaveMappingError(
+            err?.response?.data?.error ||
+              err?.response?.data?.message ||
+              (status === 404
+                ? "Data pegawai tidak ditemukan untuk akun ini. Hubungi Admin Kepegawaian."
+                : "Akun pegawai ini tidak memiliki hak cuti kepegawaian.")
+          );
+        }
+        setSelfBalanceAvailable(false);
+        setSelfSisaCuti(0);
+        setSelfPendingHari(0);
+      })
+      .finally(() => {
+        if (seq === selfLeaveSeqRef.current) setSelfBalanceLoading(false);
+      });
+  }, [capabilities.canSelfSubmitLeave, capabilities.linkedEmployee]);
 
   React.useEffect(() => {
     if (!canAccessKepegawaian) {
@@ -474,6 +632,7 @@ export default function KepegawaianTabs({ navigation }: any) {
         backBehavior="history"
         tabBar={({ state, navigation: tabNavigation }) => {
           tabNavRef.current = tabNavigation;
+          currentTabRouteRef.current = state?.routes?.[state.index]?.name || "Beranda";
           return (
             <KepegawaianBottomNav
               state={state}
@@ -505,16 +664,60 @@ export default function KepegawaianTabs({ navigation }: any) {
         onClose={() => setQuickActionsVisible(false)}
         onSelectRoute={(routeName) => {
           const targetNav = tabNavRef.current ?? navigation;
-          if (routeName === "CatatSI") {
+          if (routeName === "BuatSuratTugas") {
+            if (!capabilities.canCreateSuratTugas) return;
+            const outerNav = navigation?.getState?.()?.routeNames?.includes("AssignmentForm")
+              ? navigation
+              : (navigation?.getParent?.() ?? navigation);
+            outerNav?.navigate?.("AssignmentForm");
+          } else if (routeName === "CatatSI") {
+            if (!capabilities.canRecordSi) return;
             const nextTrigger = Math.max(catatTriggerSeqRef.current + 1, Date.now());
             catatTriggerSeqRef.current = nextTrigger;
             targetNav?.navigate?.("Cuti", { openCatatSiAt: nextTrigger });
-          } else {
-            targetNav?.navigate?.(routeName);
+          } else if (routeName === "PengajuanCuti") {
+            openSelfLeaveModal();
+          } else if (routeName === "TambahPegawai") {
+            if (!capabilities.canCreateEmployee) return;
+            targetNav?.navigate?.("TambahPegawai");
           }
         }}
-        canManageEmployees={canManageEmployees}
+        capabilities={capabilities}
       />
+
+      {selfLeaveVisible ? (
+        <FormulirCutiModal
+          visible={selfLeaveVisible}
+          themeColors={colors}
+          showApplicantIdentity
+          applicantIdentity={
+            capabilities.linkedEmployee
+              ? {
+                  name: capabilities.linkedEmployee.name,
+                  nip: capabilities.linkedEmployee.nip,
+                  position: capabilities.linkedEmployee.position,
+                  department: capabilities.linkedEmployee.department,
+                }
+              : null
+          }
+          employeeMappingError={selfLeaveMappingError}
+          balanceLoading={selfBalanceLoading}
+          balanceAvailable={selfBalanceAvailable}
+          sisaCuti={selfSisaCuti}
+          pendingCutiHari={selfPendingHari}
+          onClose={() => setSelfLeaveVisible(false)}
+          onSuccess={() => {
+            setSelfLeaveVisible(false);
+            const active = currentTabRouteRef.current;
+            if (active === "Cuti" || active === "InboxSuratCuti") {
+              const targetNav = tabNavRef.current ?? navigation;
+              const nextTrigger = Math.max(catatTriggerSeqRef.current + 1, Date.now());
+              catatTriggerSeqRef.current = nextTrigger;
+              targetNav?.navigate?.(active, { refreshLeaveAt: nextTrigger });
+            }
+          }}
+        />
+      ) : null}
     </View>
   );
 }
@@ -666,5 +869,13 @@ const styles = StyleSheet.create({
     fontSize: 12,
     lineHeight: 17,
     fontWeight: "400",
+  },
+  emptyActionBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
   },
 });

@@ -129,7 +129,7 @@ describe("KepegawaianScreen employee card list & filters", () => {
     expect(headerText).toContain("Daftar Pegawai");
     expect(headerText).toContain("Total 12 personil terdaftar");
     expect(headerText).not.toContain("Kementerian Kehutanan");
-    expect(tree.root.findByProps({ testID: "pegawai-tambah-btn" })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: "pegawai-tambah-btn" })).toHaveLength(0);
     expect(tree.root.findByProps({ testID: "pegawai-refresh-btn" })).toBeTruthy();
     expect(renderedText).toContain("Dr. H. Muhammad Ardiansyah Rahman, S.Hut., M.Si.");
     expect(renderedText).toContain("198504122010011008");
@@ -252,6 +252,7 @@ describe("KepegawaianScreen employee card list & filters", () => {
     });
 
     const secondarySegments = tree.root.findByProps({ testID: "employee-secondary-filter-segments" });
+    expect(tree.root.findByProps({ testID: "pegawai-tambah-btn" })).toBeTruthy();
     expect(
       new Set(
         secondarySegments
@@ -319,6 +320,7 @@ describe("KepegawaianScreen employee card list & filters", () => {
     });
 
     expect(tree.root.findAllByProps({ testID: "employee-filter-trashed" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "pegawai-tambah-btn" })).toHaveLength(0);
     act(() => tree.unmount());
   });
 });

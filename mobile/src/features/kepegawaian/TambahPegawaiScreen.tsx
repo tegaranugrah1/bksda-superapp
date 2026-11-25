@@ -13,7 +13,13 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
-import { KEPEGAWAIAN_FONT_FAMILY, KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
+import {
+  KEPEGAWAIAN_FONT_FAMILY,
+  KepegawaianShell,
+  resolveKepegawaianCapabilities,
+  useKepegawaianTheme,
+} from "./KepegawaianShell";
+import { AuthContext } from "../auth/AuthProvider";
 import { apiClient } from "../../lib/api/client";
 
 interface TambahPegawaiScreenProps {
@@ -27,6 +33,11 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
   onBack,
 }) => {
   const { colors, r, bottomInset } = useKepegawaianTheme();
+  const auth = React.useContext(AuthContext);
+  const canCreateEmployee =
+    auth === undefined ||
+    resolveKepegawaianCapabilities(auth?.user, auth?.employee ?? auth?.user?.employee)
+      .canCreateEmployee;
 
   // Form states matching Screenshot 1 & 2
   const [nipInduk, setNipInduk] = useState("");
@@ -167,6 +178,84 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
       setIsSubmitting(false);
     }
   };
+
+  if (!canCreateEmployee) {
+    return (
+      <KepegawaianShell
+        title="Tambah Pegawai Baru"
+        subtitle="Registrasi personil & penempatan satker"
+        onBackPress={handleGoBack}
+      >
+        <View
+          testID="tambah-pegawai-forbidden"
+          style={{
+            flex: 1,
+            maxWidth: r.size.maxContentWidth,
+            width: "100%",
+            alignSelf: "center",
+            padding: 16,
+            justifyContent: "center",
+          }}
+        >
+          <GlassCard
+            style={{
+              backgroundColor: colors.cardBg,
+              borderColor: colors.glassBorder,
+              padding: 20,
+              borderRadius: 16,
+              alignItems: "center",
+              gap: 10,
+            }}
+          >
+            <Ionicons name="lock-closed-outline" size={28} color={colors.dangerFg} />
+            <Text
+              style={{
+                fontFamily: KEPEGAWAIAN_FONT_FAMILY,
+                fontSize: 16,
+                fontWeight: "600",
+                color: colors.textDark,
+                textAlign: "center",
+              }}
+            >
+              Akses Terbatas
+            </Text>
+            <Text
+              style={{
+                fontFamily: KEPEGAWAIAN_FONT_FAMILY,
+                fontSize: 13,
+                color: colors.textSecondary,
+                textAlign: "center",
+              }}
+            >
+              Anda tidak memiliki hak akses untuk menambahkan data pegawai baru.
+            </Text>
+            <TouchableOpacity
+              testID="tambah-pegawai-forbidden-back"
+              onPress={handleGoBack}
+              style={{
+                marginTop: 4,
+                backgroundColor: colors.accentSolid,
+                paddingHorizontal: 18,
+                paddingVertical: 10,
+                borderRadius: RADIUS.pill,
+              }}
+            >
+              <Text
+                style={{
+                  fontFamily: KEPEGAWAIAN_FONT_FAMILY,
+                  fontSize: 13,
+                  fontWeight: "600",
+                  color: colors.accentOnSolid,
+                }}
+              >
+                Kembali
+              </Text>
+            </TouchableOpacity>
+          </GlassCard>
+        </View>
+      </KepegawaianShell>
+    );
+  }
 
   return (
     <KepegawaianShell

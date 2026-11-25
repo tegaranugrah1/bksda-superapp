@@ -10,6 +10,7 @@ import {
   ActivityIndicator,
   RefreshControl,
   Alert,
+  Image,
   Modal,
   Platform,
 } from "react-native";
@@ -23,6 +24,7 @@ import { sanitizeDocumentFilename } from "@/lib/files/documentSanitize";
 import { useForegroundRefresh } from "@/hooks/useForegroundRefresh";
 import { useReverbRefresh } from "@/hooks/useReverbRefresh";
 import { formatDateIndo } from "@/features/dashboard/portalHelpers";
+import { resolveMobilePhotoUrl } from "@/features/dashboard/portalAssetHelpers";
 import { PortalLeaveScanModal } from "@/features/dashboard/PortalLeaveModals";
 import { createPortalStyles } from "@/features/dashboard/portalStyles";
 import { usePortalLeaveActions } from "@/features/dashboard/usePortalLeaveActions";
@@ -39,6 +41,7 @@ import {
   KepegawaianTransitionView,
   canWriteKepegawaian,
   resolveEmployeeCategory,
+  splitEmployeePlacement,
   useKepegawaianTheme,
 } from "../KepegawaianShell";
 
@@ -84,6 +87,16 @@ const YEAR_OPTIONS = [
 function getTodayIso(): string {
   const d = new Date();
   return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+function getEmployeeInitials(name?: string | null): string {
+  const words = String(name || "")
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return "?";
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return `${words[0][0] || ""}${words[1][0] || ""}`.toUpperCase();
 }
 
 function assembleNomorSuratIzin(noUrut: string, unit: string, klas: string, bulanTahun: string): string {
@@ -187,12 +200,13 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   const auth = React.useContext(AuthContext);
   const user = auth?.user;
   const canWrite = auth === undefined || canWriteKepegawaian(user);
+  const isPersonalSelfView = Boolean(auth && user && !canWrite);
 
   const { colors, r, shadowXs, shadowLg, bottomInset } = useKepegawaianTheme();
   const portalStyles = useMemo(() => createPortalStyles(r), [r]);
   const showBack = Boolean(onBack || route?.name === "InboxSuratCuti");
   const { leaveScanModal, closeLeaveScanModal, handleOpenLeaveScan } = usePortalLeaveActions({
-    scanBasePath: "/kepegawaian/leave-requests",
+    scanBasePath: isPersonalSelfView ? "/me/leave-requests" : "/kepegawaian/leave-requests",
   });
 
   const [requests, setRequests] = useState<LeaveRequestPrintData[]>([]);
@@ -266,10 +280,12 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
 
   // Catat Surat Izin Modal State
   const [catatVisible, setCatatVisible] = useState(false);
+  const [catatStep, setCatatStep] = useState<"select" | "form">("select");
   const [catatEmpSearch, setCatatEmpSearch] = useState("");
   const [catatEmployees, setCatatEmployees] = useState<any[]>([]);
   const [catatEmpLoading, setCatatEmpLoading] = useState(false);
   const [catatSelectedEmp, setCatatSelectedEmp] = useState<any | null>(null);
+  const [catatFailedPhotos, setCatatFailedPhotos] = useState<Record<string, boolean>>({});
   const [catatLeaveTypes, setCatatLeaveTypes] = useState<LeaveTypeOption[]>([]);
   const [catatHolidays, setCatatHolidays] = useState<Set<string>>(() => new Set());
   const [catatBalance, setCatatBalance] = useState<any | null>(null);
@@ -309,6 +325,55 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
         ? "DITOLAK"
         : undefined;
     try {
+      if (isPersonalSelfView) {
+        const response = await apiClient.get("/me/leave-requests", {
+          params: {
+            ...(selectedYear !== "all" ? { year: selectedYear } : {}),
+          },
+        });
+        if (isStale()) return;
+        setLoadError(null);
+        const payload = response.data;
+        const rawList: LeaveRequestPrintData[] = Array.isArray(payload?.data)
+          ? payload.data
+          : Array.isArray(payload)
+          ? payload
+          : [];
+        const q = searchQuery.trim().toLowerCase();
+        const searchFiltered = q
+          ? rawList.filter((item) => {
+              const empName = (item.employee?.nama_lengkap || "").toLowerCase();
+              const jenis = (item.jenis_cuti || "").toLowerCase();
+              const nomor = (item.nomor_pengajuan || item.surat_keluar?.no_surat || "").toLowerCase();
+              const alasan = (item.alasan_cuti || "").toLowerCase();
+              return (
+                empName.includes(q) ||
+                jenis.includes(q) ||
+                nomor.includes(q) ||
+                alasan.includes(q)
+              );
+            })
+          : rawList;
+
+        const counts: SummaryCounts = {
+          all: searchFiltered.length,
+          PENGAJUAN: searchFiltered.filter(
+            (x) => (x.status || "PENGAJUAN").toUpperCase() === "PENGAJUAN"
+          ).length,
+          DISETUJUI: searchFiltered.filter(
+            (x) => (x.status || "").toUpperCase() === "DISETUJUI"
+          ).length,
+          DITOLAK: searchFiltered.filter(
+            (x) => (x.status || "").toUpperCase() === "DITOLAK"
+          ).length,
+        };
+        setRequests(searchFiltered);
+        setLastPage(1);
+        setTotal(searchFiltered.length);
+        setSummaryCounts(counts);
+        return;
+      }
+
       const response = await apiClient.get("/kepegawaian/leave-requests", {
         params: {
           page,
@@ -379,7 +444,15 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
         setRefreshing(false);
       }
     }
-  }, [page, searchQuery, selectedFilter, selectedYear]);
+  }, [isPersonalSelfView, page, searchQuery, selectedFilter, selectedYear]);
+
+  const refreshLeaveAt = (route?.params as { refreshLeaveAt?: number } | undefined)?.refreshLeaveAt;
+  const lastHandledRefreshAtRef = useRef<number | null>(null);
+  useEffect(() => {
+    if (!refreshLeaveAt || refreshLeaveAt === lastHandledRefreshAtRef.current) return;
+    lastHandledRefreshAtRef.current = refreshLeaveAt;
+    fetchLeaveRequests();
+  }, [refreshLeaveAt, fetchLeaveRequests]);
 
   useFocusEffect(
     useCallback(() => {
@@ -388,7 +461,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   );
 
   useForegroundRefresh(fetchLeaveRequests);
-  useReverbRefresh(["admin:kepegawaian"], fetchLeaveRequests);
+  useReverbRefresh([canWrite ? "admin:kepegawaian" : "user"], fetchLeaveRequests);
 
   const onRefresh = () => {
     setRefreshing(true);
@@ -629,8 +702,10 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   const openCatatModal = useCallback(() => {
     const today = getTodayIso();
     catatManualDaysRef.current = false;
+    setCatatStep("select");
     setCatatEmpSearch("");
     setCatatSelectedEmp(null);
+    setCatatFailedPhotos({});
     setCatatBalance(null);
     setCatatNomor("");
     setCatatTanggalPengajuan(today);
@@ -647,6 +722,26 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     setCatatError(null);
     setCatatVisible(true);
   }, []);
+
+  const getCatatEmpIneligibilityReason = useCallback(
+    (emp: any): string | null => {
+      if (!emp) return "Pilih pegawai terlebih dahulu.";
+      if (resolveEmployeeCategory(emp) === "MMP") {
+        return "MMP • Tidak berhak cuti";
+      }
+      if (emp.is_active === false || emp.effective_is_active === false) {
+        return "Pegawai nonaktif";
+      }
+      const actorNip = String(user?.username || "").trim();
+      const empNip = String(emp.nip || "").trim();
+      const isSuper = user?.role === "super_admin" || user?.role === "superadmin";
+      if (!isSuper && actorNip && empNip && empNip === actorNip) {
+        return "Gunakan Pengajuan Cuti Online";
+      }
+      return null;
+    },
+    [user?.role, user?.username]
+  );
 
   const openCatatSiAt = (route?.params as { openCatatSiAt?: number } | undefined)?.openCatatSiAt;
   const lastHandledCatatAtRef = useRef<number | null>(null);
@@ -666,7 +761,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   }, [catatMulai]);
 
   useEffect(() => {
-    if (!catatVisible) return;
+    if (!catatVisible || !canWrite || catatStep !== "select") return;
     let active = true;
     const timer = setTimeout(() => {
       setCatatEmpLoading(true);
@@ -674,7 +769,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
         .get<any>("/kepegawaian/employees", {
           params: {
             page: 1,
-            per_page: 15,
+            per_page: 20,
             status: "active",
             search: catatEmpSearch.trim() || undefined,
           },
@@ -682,7 +777,14 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
         .then((res) => {
           if (!active) return;
           const rows = Array.isArray(res.data?.data) ? res.data.data : [];
-          setCatatEmployees(rows);
+          setCatatEmployees(
+            rows.filter(
+              (emp: any) =>
+                !String(emp?.nama_lengkap || emp?.name || "")
+                  .toLowerCase()
+                  .includes("administrator")
+            )
+          );
         })
         .catch(() => {
           if (active) setCatatEmployees([]);
@@ -695,10 +797,10 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
       active = false;
       clearTimeout(timer);
     };
-  }, [catatVisible, catatEmpSearch]);
+  }, [catatVisible, canWrite, catatStep, catatEmpSearch]);
 
   useEffect(() => {
-    if (!catatVisible) return;
+    if (!catatVisible || catatStep !== "form") return;
     let active = true;
     void apiClient
       .get<any>("/kepegawaian/leave-types", { params: { year: catatLeaveYear } })
@@ -721,16 +823,25 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     return () => {
       active = false;
     };
-  }, [catatVisible, catatLeaveYear, catatJenis, catatMulai, catatSelesai]);
+  }, [catatVisible, catatStep, catatLeaveYear, catatJenis, catatMulai, catatSelesai]);
 
   const catatEmpCategory = catatSelectedEmp ? resolveEmployeeCategory(catatSelectedEmp) : null;
   const catatIsMmp = catatEmpCategory === "MMP";
   const catatIsPppk = catatEmpCategory === "PPPK";
+  const catatSelectedIneligibleReason = catatSelectedEmp
+    ? getCatatEmpIneligibilityReason(catatSelectedEmp)
+    : null;
 
   useEffect(() => {
     let active = true;
     const timer = setTimeout(() => {
-      if (!catatVisible || !catatSelectedEmp?.id || catatIsMmp) {
+      if (
+        !catatVisible ||
+        catatStep !== "form" ||
+        !catatSelectedEmp?.id ||
+        catatIsMmp ||
+        Boolean(catatSelectedIneligibleReason)
+      ) {
         if (active) {
           setCatatBalance(null);
           setCatatBalanceLoading(false);
@@ -756,7 +867,14 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
       active = false;
       clearTimeout(timer);
     };
-  }, [catatVisible, catatSelectedEmp?.id, catatIsMmp, catatLeaveYear]);
+  }, [
+    catatVisible,
+    catatStep,
+    catatSelectedEmp?.id,
+    catatIsMmp,
+    catatSelectedIneligibleReason,
+    catatLeaveYear,
+  ]);
 
   const catatJenisOptions = useMemo(() => {
     const raw = catatLeaveTypes.length > 0 ? catatLeaveTypes.map((t) => t.nama) : DEFAULT_JENIS_CUTI;
@@ -783,6 +901,10 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     }
     if (catatIsMmp) {
       setCatatError("Personil MMP tidak memiliki fasilitas cuti kepegawaian.");
+      return;
+    }
+    if (catatSelectedIneligibleReason) {
+      setCatatError(catatSelectedIneligibleReason);
       return;
     }
     if (!catatNomor.trim()) {
@@ -1750,8 +1872,8 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
         </Modal>
       )}
 
-      {/* Catat Surat Izin Modal */}
-      {catatVisible && (
+      {/* Catat Surat Izin Modal (2-Step: 1. Pilih Pegawai -> 2. Formulir Penetapan) */}
+      {catatVisible && canWrite && (
         <Modal
           visible
           transparent
@@ -1759,17 +1881,27 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
           onRequestClose={() => !catatSubmitting && setCatatVisible(false)}
         >
           <View style={styles.sheetOverlay}>
-            <View style={[styles.sheetBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}>
+            <View
+              testID="catat-si-modal"
+              style={[styles.sheetBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+            >
               <View style={[styles.sheetHeader, { borderBottomColor: colors.glassBorder }]}>
                 <View style={{ flex: 1 }}>
-                  <Text style={[styles.sheetTitle, { color: colors.textDark }]}>Catat Surat Izin Penetapan Cuti</Text>
-                  <Text style={[styles.sheetSub, { color: colors.textMuted }]}>
-                    Pencatatan langsung surat izin cuti resmi ke buku kendali pegawai.
+                  <Text style={[styles.sheetTitle, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                    {catatStep === "select" ? "Tambah Cuti / Catat SI" : "Catat Surat Izin Penetapan Cuti"}
+                  </Text>
+                  <Text style={[styles.sheetSub, { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                    {catatStep === "select"
+                      ? "Langkah 1 dari 2 • Pilih pegawai penerima surat izin cuti."
+                      : "Langkah 2 dari 2 • Lengkapi data penetapan surat izin resmi."}
                   </Text>
                 </View>
                 <TouchableOpacity
+                  testID="catat-si-close-btn"
                   style={[styles.sheetCloseBtn, { backgroundColor: colors.surfaceMuted }]}
                   onPress={() => !catatSubmitting && setCatatVisible(false)}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup Catat Surat Izin"
                 >
                   <Ionicons name="close" size={20} color={colors.textMuted} />
                 </TouchableOpacity>
@@ -1782,64 +1914,285 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
                   </View>
                 ) : null}
 
-                <Text style={[styles.fieldLabel, { color: colors.textSecondary }]}>Pilih Pegawai</Text>
-                <TextInput
-                  testID="catat-emp-search"
-                  style={[styles.fieldInput, { color: colors.textDark, backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
-                  value={catatEmpSearch}
-                  onChangeText={setCatatEmpSearch}
-                  placeholder="Cari nama atau NIP pegawai..."
-                  placeholderTextColor={colors.textMuted}
-                />
-
-                {catatSelectedEmp ? (
-                  <View style={[styles.selectedEmpBox, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={[styles.selectedEmpName, { color: colors.textDark }]}>
-                        {catatSelectedEmp.nama_lengkap || catatSelectedEmp.name}
-                      </Text>
-                      <Text style={[styles.sheetSub, { color: colors.textMuted }]}>
-                        {catatSelectedEmp.nip || "-"}
-                      </Text>
-                    </View>
-                    <TouchableOpacity onPress={() => setCatatSelectedEmp(null)}>
-                      <Text style={[styles.linkActionText, { color: colors.accentFg }]}>Ganti</Text>
-                    </TouchableOpacity>
-                  </View>
-                ) : catatEmpLoading ? (
-                  <ActivityIndicator size="small" color={colors.accentFg} style={{ marginVertical: 8 }} />
-                ) : (
-                  <View style={styles.empPickList}>
-                    {catatEmployees.slice(0, 6).map((emp) => (
-                      <TouchableOpacity
-                        key={emp.id}
-                        testID={`catat-emp-item-${emp.id}`}
-                        style={[styles.empPickRow, { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted }]}
-                        onPress={() => setCatatSelectedEmp(emp)}
-                      >
-                        <Text style={[styles.empPickName, { color: colors.textDark }]} numberOfLines={1}>
-                          {emp.nama_lengkap || emp.name}
-                        </Text>
-                        <Text style={[styles.empPickNip, { color: colors.textMuted }]}>{emp.nip || "-"}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
-
-                {catatSelectedEmp && catatIsMmp ? (
-                  <View style={[styles.inlineError, { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder }]}>
-                    <Text style={[styles.errorText, { color: colors.dangerFg }]}>
-                      Personil MMP tidak memiliki fasilitas cuti kepegawaian.
-                    </Text>
-                  </View>
-                ) : null}
-
-                {catatSelectedEmp && !catatIsMmp && (
+                {catatStep === "select" ? (
                   <>
+                    <Text style={[styles.fieldLabel, { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                      Cari &amp; Pilih Pegawai *
+                    </Text>
+                    <View
+                      style={[
+                        styles.catatSearchWrap,
+                        { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                      ]}
+                    >
+                      <Ionicons name="search-outline" size={16} color={colors.textSecondary} />
+                      <TextInput
+                        testID="catat-emp-search"
+                        style={[
+                          styles.catatSearchInput,
+                          { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                        ]}
+                        value={catatEmpSearch}
+                        onChangeText={setCatatEmpSearch}
+                        placeholder="Cari nama atau NIP pegawai..."
+                        placeholderTextColor={colors.textMuted}
+                      />
+                      {catatEmpSearch.length > 0 ? (
+                        <TouchableOpacity
+                          onPress={() => setCatatEmpSearch("")}
+                          hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                          accessibilityRole="button"
+                          accessibilityLabel="Bersihkan pencarian pegawai"
+                        >
+                          <Ionicons name="close-circle" size={16} color={colors.textSecondary} />
+                        </TouchableOpacity>
+                      ) : null}
+                    </View>
+
+                    {catatEmpLoading ? (
+                      <ActivityIndicator size="small" color={colors.accentFg} style={{ marginVertical: 14 }} />
+                    ) : catatEmployees.length === 0 ? (
+                      <View
+                        style={[
+                          styles.emptySelectorBox,
+                          { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                        ]}
+                      >
+                        <Text style={[styles.empPickMeta, { color: colors.textSecondary }]}>
+                          Pegawai aktif tidak ditemukan.
+                        </Text>
+                      </View>
+                    ) : (
+                      <View style={styles.empPickList}>
+                        {catatEmployees.map((emp) => {
+                          const empKey = String(emp.id);
+                          const empName = emp.nama_lengkap || emp.name || "-";
+                          const empNip = emp.nip ? `NIP. ${emp.nip}` : "Tanpa NIP";
+                          const empPosition = emp.jabatan || emp.position || "-";
+                          const placement = splitEmployeePlacement(emp);
+                          const empUnit = placement.resorName
+                            ? `${placement.unitName} • ${placement.resorName}`
+                            : placement.unitName;
+                          const photoUrl = resolveMobilePhotoUrl(
+                            emp.photo_url || emp.foto_url || emp.photo || null
+                          );
+                          const showPhoto = Boolean(photoUrl && !catatFailedPhotos[empKey]);
+                          const ineligibleReason = getCatatEmpIneligibilityReason(emp);
+                          const isSelected = String(catatSelectedEmp?.id || "") === empKey;
+
+                          return (
+                            <TouchableOpacity
+                              key={empKey}
+                              testID={`catat-emp-item-${emp.id}`}
+                              disabled={Boolean(ineligibleReason)}
+                              activeOpacity={0.82}
+                              accessibilityRole="button"
+                              accessibilityState={{ selected: isSelected, disabled: Boolean(ineligibleReason) }}
+                              style={[
+                                styles.empPickRow,
+                                {
+                                  backgroundColor: isSelected ? colors.activeSurface : colors.surfaceMuted,
+                                  borderColor: isSelected ? colors.accentSolid : colors.glassBorder,
+                                  borderWidth: isSelected ? 1.5 : 1,
+                                },
+                                Boolean(ineligibleReason) && styles.btnDisabled,
+                              ]}
+                              onPress={() => {
+                                setCatatError(null);
+                                setCatatSelectedEmp(emp);
+                              }}
+                            >
+                              {showPhoto ? (
+                                <Image
+                                  source={{ uri: photoUrl! }}
+                                  style={[styles.empAvatarPhoto, { borderColor: colors.glassBorder }]}
+                                  onError={() =>
+                                    setCatatFailedPhotos((prev) => ({ ...prev, [empKey]: true }))
+                                  }
+                                />
+                              ) : (
+                                <View
+                                  style={[
+                                    styles.empAvatarFallback,
+                                    {
+                                      backgroundColor: isSelected ? colors.accentSolid : colors.activeSurface,
+                                      borderColor: colors.glassBorder,
+                                    },
+                                  ]}
+                                >
+                                  <Text
+                                    style={[
+                                      styles.empAvatarInitials,
+                                      {
+                                        color: isSelected ? colors.accentOnSolid : colors.accentFg,
+                                        fontFamily: KEPEGAWAIAN_FONT_FAMILY,
+                                      },
+                                    ]}
+                                  >
+                                    {getEmployeeInitials(empName)}
+                                  </Text>
+                                </View>
+                              )}
+
+                              <View style={styles.empPickBody}>
+                                <Text
+                                  style={[
+                                    styles.empPickName,
+                                    { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                                  ]}
+                                  numberOfLines={1}
+                                >
+                                  {empName}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.empPickNip,
+                                    { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                                  ]}
+                                  numberOfLines={1}
+                                >
+                                  {empNip}
+                                </Text>
+                                <Text
+                                  style={[
+                                    styles.empPickMeta,
+                                    { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                                  ]}
+                                  numberOfLines={1}
+                                >
+                                  {empPosition}
+                                </Text>
+                                {Boolean(empUnit) && (
+                                  <Text
+                                    style={[
+                                      styles.empPickUnit,
+                                      { color: colors.textMuted, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {empUnit}
+                                  </Text>
+                                )}
+                                {ineligibleReason ? (
+                                  <Text
+                                    style={[
+                                      styles.empIneligibleText,
+                                      { color: colors.dangerFg, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                                    ]}
+                                    numberOfLines={1}
+                                  >
+                                    {ineligibleReason}
+                                  </Text>
+                                ) : null}
+                              </View>
+
+                              {isSelected ? (
+                                <Ionicons name="checkmark-circle" size={20} color={colors.accentFg} />
+                              ) : null}
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    )}
+                  </>
+                ) : catatSelectedEmp ? (
+                  <>
+                    {(() => {
+                      const emp = catatSelectedEmp;
+                      const empKey = String(emp.id);
+                      const empName = emp.nama_lengkap || emp.name || "-";
+                      const empPosition = emp.jabatan || emp.position || "-";
+                      const placement = splitEmployeePlacement(emp);
+                      const empUnit = placement.resorName
+                        ? `${placement.unitName} • ${placement.resorName}`
+                        : placement.unitName;
+                      const photoUrl = resolveMobilePhotoUrl(
+                        emp.photo_url || emp.foto_url || emp.photo || null
+                      );
+                      const showPhoto = Boolean(photoUrl && !catatFailedPhotos[empKey]);
+
+                      return (
+                        <View
+                          testID="catat-selected-emp-card"
+                          style={[
+                            styles.selectedEmpBox,
+                            { backgroundColor: colors.activeSurface, borderColor: colors.accentSoftBorder },
+                          ]}
+                        >
+                          {showPhoto ? (
+                            <Image
+                              source={{ uri: photoUrl! }}
+                              style={[styles.empAvatarPhoto, { borderColor: colors.glassBorder }]}
+                              onError={() =>
+                                setCatatFailedPhotos((prev) => ({ ...prev, [empKey]: true }))
+                              }
+                            />
+                          ) : (
+                            <View
+                              style={[
+                                styles.empAvatarFallback,
+                                { backgroundColor: colors.accentSolid, borderColor: colors.glassBorder },
+                              ]}
+                            >
+                              <Text
+                                style={[
+                                  styles.empAvatarInitials,
+                                  { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                                ]}
+                              >
+                                {getEmployeeInitials(empName)}
+                              </Text>
+                            </View>
+                          )}
+
+                          <View style={{ flex: 1, minWidth: 0 }}>
+                            <Text
+                              style={[
+                                styles.selectedEmpName,
+                                { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                              ]}
+                              numberOfLines={1}
+                            >
+                              {empName}
+                            </Text>
+                            <Text
+                              style={[styles.empPickNip, { color: colors.textSecondary }]}
+                              numberOfLines={1}
+                            >
+                              {emp.nip ? `NIP. ${emp.nip}` : "-"}
+                            </Text>
+                            <Text
+                              style={[styles.empPickMeta, { color: colors.textSecondary }]}
+                              numberOfLines={1}
+                            >
+                              {[empPosition, empUnit].filter(Boolean).join(" • ")}
+                            </Text>
+                          </View>
+
+                          <TouchableOpacity
+                            testID="catat-change-emp-btn"
+                            disabled={catatSubmitting}
+                            onPress={() => {
+                              setCatatError(null);
+                              setCatatStep("select");
+                            }}
+                          >
+                            <Text style={[styles.linkActionText, { color: colors.accentFg }]}>Ganti</Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                    })()}
+
                     {catatBalanceLoading ? (
                       <ActivityIndicator size="small" color={colors.accentFg} style={{ marginVertical: 6 }} />
                     ) : catatBalance ? (
-                      <View style={[styles.previewBanner, { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder }]}>
+                      <View
+                        testID="catat-balance-banner"
+                        style={[
+                          styles.previewBanner,
+                          { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                        ]}
+                      >
                         <Text style={[styles.previewBannerLabel, { color: colors.accentFg }]}>
                           Sisa Kuota ({catatLeaveYear}):
                         </Text>
@@ -1988,35 +2341,82 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
                       </TouchableOpacity>
                     </View>
                   </>
-                )}
+                ) : null}
 
                 <View style={{ height: 14 }} />
               </ScrollView>
 
               <View style={[styles.sheetFooter, { borderTopColor: colors.glassBorder }]}>
-                <TouchableOpacity
-                  style={[styles.confirmCancelBtn, { backgroundColor: colors.surfaceMuted }]}
-                  onPress={() => setCatatVisible(false)}
-                  disabled={catatSubmitting}
-                >
-                  <Text style={[styles.confirmCancelBtnText, { color: colors.textSecondary }]}>Batal</Text>
-                </TouchableOpacity>
-                <TouchableOpacity
-                  testID="inbox-cuti-catat-submit"
-                  disabled={catatSubmitting || !catatSelectedEmp || catatIsMmp}
-                  style={[
-                    styles.confirmProceedBtn,
-                    { backgroundColor: colors.accentSolid },
-                    (catatSubmitting || !catatSelectedEmp || catatIsMmp) && styles.btnDisabled,
-                  ]}
-                  onPress={handleSubmitCatat}
-                >
-                  {catatSubmitting ? (
-                    <ActivityIndicator size="small" color={colors.accentOnSolid} />
-                  ) : (
-                    <Text style={[styles.confirmProceedBtnText, { color: colors.accentOnSolid }]}>Simpan Surat Izin</Text>
-                  )}
-                </TouchableOpacity>
+                {catatStep === "select" ? (
+                  <>
+                    <TouchableOpacity
+                      testID="catat-emp-cancel-btn"
+                      style={[styles.confirmCancelBtn, { backgroundColor: colors.surfaceMuted }]}
+                      onPress={() => setCatatVisible(false)}
+                    >
+                      <Text style={[styles.confirmCancelBtnText, { color: colors.textSecondary }]}>Batal</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      testID="catat-emp-continue-btn"
+                      disabled={!catatSelectedEmp || catatIsMmp || Boolean(catatSelectedIneligibleReason)}
+                      style={[
+                        styles.confirmProceedBtn,
+                        { backgroundColor: colors.accentSolid },
+                        (!catatSelectedEmp || catatIsMmp || Boolean(catatSelectedIneligibleReason)) &&
+                          styles.btnDisabled,
+                      ]}
+                      onPress={() => {
+                        setCatatError(null);
+                        setCatatStep("form");
+                      }}
+                    >
+                      <Text style={[styles.confirmProceedBtnText, { color: colors.accentOnSolid }]}>
+                        Lanjutkan
+                      </Text>
+                    </TouchableOpacity>
+                  </>
+                ) : (
+                  <>
+                    <TouchableOpacity
+                      testID="catat-back-select-btn"
+                      style={[styles.confirmCancelBtn, { backgroundColor: colors.surfaceMuted }]}
+                      onPress={() => {
+                        setCatatError(null);
+                        setCatatStep("select");
+                      }}
+                      disabled={catatSubmitting}
+                    >
+                      <Text style={[styles.confirmCancelBtnText, { color: colors.textSecondary }]}>Kembali</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      testID="inbox-cuti-catat-submit"
+                      disabled={
+                        catatSubmitting ||
+                        !catatSelectedEmp ||
+                        catatIsMmp ||
+                        Boolean(catatSelectedIneligibleReason)
+                      }
+                      style={[
+                        styles.confirmProceedBtn,
+                        { backgroundColor: colors.accentSolid },
+                        (catatSubmitting ||
+                          !catatSelectedEmp ||
+                          catatIsMmp ||
+                          Boolean(catatSelectedIneligibleReason)) &&
+                          styles.btnDisabled,
+                      ]}
+                      onPress={handleSubmitCatat}
+                    >
+                      {catatSubmitting ? (
+                        <ActivityIndicator size="small" color={colors.accentOnSolid} />
+                      ) : (
+                        <Text style={[styles.confirmProceedBtnText, { color: colors.accentOnSolid }]}>
+                          Simpan Surat Izin
+                        </Text>
+                      )}
+                    </TouchableOpacity>
+                  </>
+                )}
               </View>
             </View>
           </View>
@@ -2778,35 +3178,96 @@ const styles = StyleSheet.create({
     fontSize: 12,
     fontWeight: "700",
   },
-  selectedEmpBox: {
-    marginTop: 8,
-    padding: 10,
-    borderRadius: 12,
-    borderWidth: 1,
+  catatSearchWrap: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-  },
-  selectedEmpName: {
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  empPickList: {
-    marginTop: 6,
-    gap: 6,
-  },
-  empPickRow: {
     borderWidth: 1,
-    borderRadius: 10,
-    paddingHorizontal: 10,
+    borderRadius: 12,
+    paddingHorizontal: 12,
+    minHeight: 44,
+  },
+  catatSearchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 13.5,
     paddingVertical: 8,
   },
+  emptySelectorBox: {
+    marginTop: 10,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+    alignItems: "center",
+  },
+  selectedEmpBox: {
+    marginTop: 8,
+    padding: 12,
+    borderRadius: 14,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+  },
+  selectedEmpName: {
+    fontSize: 13.5,
+    fontWeight: "600",
+  },
+  empPickList: {
+    marginTop: 10,
+    gap: 8,
+  },
+  empPickRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    borderWidth: 1,
+    borderRadius: 14,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  empAvatarPhoto: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    flexShrink: 0,
+  },
+  empAvatarFallback: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  empAvatarInitials: {
+    fontSize: 13,
+    fontWeight: "600",
+  },
+  empPickBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 1,
+  },
   empPickName: {
-    fontSize: 12.5,
-    fontWeight: "700",
+    fontSize: 13.5,
+    fontWeight: "600",
   },
   empPickNip: {
+    fontSize: 12,
+  },
+  empPickMeta: {
+    fontSize: 12,
+  },
+  empPickUnit: {
     fontSize: 11.5,
+  },
+  empIneligibleText: {
+    fontSize: 11.5,
+    fontWeight: "600",
+    marginTop: 2,
   },
   jenisChipRow: {
     flexDirection: "row",

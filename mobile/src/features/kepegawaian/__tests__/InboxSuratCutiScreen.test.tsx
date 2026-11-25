@@ -543,7 +543,7 @@ describe("InboxSuratCutiScreen", () => {
       params: { type: "formulir" },
     });
 
-    // Trigger Catat SI via FAB route param -> pick employee -> fill nomor -> submit
+    // Trigger Catat SI via FAB route param -> Step 1 search & select employee -> Lanjutkan -> Step 2 form & submit
     await act(async () => {
       tree!.update(
         <ThemeProvider>
@@ -558,10 +558,27 @@ describe("InboxSuratCutiScreen", () => {
     });
     await flushPromises();
 
+    // Lanjutkan must be disabled before valid employee selection
+    expect(tree!.root.findByProps({ testID: "catat-emp-continue-btn" }).props.disabled).toBe(true);
+    expect(tree!.root.findAllByProps({ testID: "catat-nomor-input" })).toHaveLength(0);
+
     await act(async () => {
       tree!.root.findByProps({ testID: "catat-emp-item-55" }).props.onPress();
     });
+    expect(tree!.root.findByProps({ testID: "catat-emp-continue-btn" }).props.disabled).toBe(false);
+
+    await act(async () => {
+      tree!.root.findByProps({ testID: "catat-emp-continue-btn" }).props.onPress();
+    });
     await flushPromises();
+
+    // Step 2 displays selected employee card + balance without duplicate search picker
+    expect(collectText(tree!.root.findByProps({ testID: "catat-selected-emp-card" }))).toContain("Budi Santoso");
+    expect(collectText(tree!.root.findByProps({ testID: "catat-balance-banner" }))).toContain("12 Hari");
+    expect(tree!.root.findAllByProps({ testID: "catat-emp-search" })).toHaveLength(0);
+    expect(apiClient.get).toHaveBeenCalledWith("/kepegawaian/employees/55/leaves", {
+      params: { year: expect.any(Number) },
+    });
 
     await act(async () => {
       tree!.root.findByProps({ testID: "catat-nomor-input" }).props.onChangeText("SI.99/K.18/TU/PEG.11.01/B/11/2026");
@@ -582,6 +599,151 @@ describe("InboxSuratCutiScreen", () => {
 
     await act(async () => {
       tree!.unmount();
+    });
+  });
+
+  it("blocks MMP employees from Step 1 selection and routes non-admin Cuti tab to /me/leave-requests", async () => {
+    (apiClient.get as jest.Mock).mockImplementation((url: string) => {
+      if (url === "/kepegawaian/employees") {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                id: 55,
+                nama_lengkap: "Budi Santoso",
+                nip: "199001012020011001",
+                jabatan: "Polhut",
+                jenis_pegawai: "PNS",
+                satuan_kerja: "Balai KSDA Kaltim",
+              },
+              {
+                id: 77,
+                nama_lengkap: "Personil Mitra",
+                nip: "MMP-007",
+                jabatan: "MMP",
+                jenis_pegawai: "MMP",
+                satuan_kerja: "SKW I Berau",
+              },
+            ],
+          },
+        });
+      }
+      if (url === "/me/leave-requests") {
+        return Promise.resolve({ data: { data: [SAMPLE_REQUESTS[0]] } });
+      }
+      if (url === "/kepegawaian/employees/55/leaves") {
+        return Promise.resolve({ data: { data: { sisa_cuti_tersedia: 9 } } });
+      }
+      return Promise.resolve({ data: { data: [] } });
+    });
+
+    // 1. Admin Catat SI blocks MMP selection and allows Ganti back to Step 1
+    let adminTree: renderer.ReactTestRenderer;
+    await act(async () => {
+      adminTree = renderer.create(
+        <ThemeProvider>
+          <AuthContext.Provider
+            value={{
+              user: {
+                id: 1,
+                name: "Admin SDM",
+                username: "198001012005011009",
+                email: "a@b",
+                role: "admin",
+                access_modules: ["kepegawaian"],
+                permissions: [],
+                is_active: true,
+                employee: null,
+              },
+              employee: null,
+              token: "tok",
+              isLoading: false,
+              twoFactorChallenge: null,
+              securityRequirement: null,
+              verifyTwoFactor: jest.fn(),
+              cancelTwoFactor: jest.fn(),
+              login: jest.fn(),
+              logout: jest.fn(),
+              refreshUser: jest.fn(),
+            }}
+          >
+            <NavigationRouteContext.Provider value={{ key: "Cuti-mmp", name: "Cuti", params: { openCatatSiAt: 1700000099 } } as any}>
+              <InboxSuratCutiScreen />
+            </NavigationRouteContext.Provider>
+          </AuthContext.Provider>
+        </ThemeProvider>
+      );
+    });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 250));
+    });
+    await flushPromises();
+
+    const mmpRow = adminTree!.root.findByProps({ testID: "catat-emp-item-77" });
+    expect(mmpRow.props.disabled).toBe(true);
+    expect(collectText(mmpRow)).toContain("MMP • Tidak berhak cuti");
+    expect(adminTree!.root.findByProps({ testID: "catat-emp-continue-btn" }).props.disabled).toBe(true);
+
+    await act(async () => {
+      adminTree!.root.findByProps({ testID: "catat-emp-item-55" }).props.onPress();
+    });
+    await act(async () => {
+      adminTree!.root.findByProps({ testID: "catat-emp-continue-btn" }).props.onPress();
+    });
+    await flushPromises();
+    expect(collectText(adminTree!.root.findByProps({ testID: "catat-balance-banner" }))).toContain("9 Hari");
+    await act(async () => {
+      adminTree!.root.findByProps({ testID: "catat-change-emp-btn" }).props.onPress();
+    });
+    expect(adminTree!.root.findByProps({ testID: "catat-emp-search" })).toBeTruthy();
+
+    await act(async () => {
+      adminTree!.unmount();
+    });
+
+    // 2. Non-admin with kepegawaian access reads self /me/leave-requests and cannot trigger Catat SI
+    let staffTree: renderer.ReactTestRenderer;
+    await act(async () => {
+      staffTree = renderer.create(
+        <ThemeProvider>
+          <AuthContext.Provider
+            value={{
+              user: {
+                id: 12,
+                name: "Pegawai Biasa",
+                username: "199907072025061006",
+                email: "p@b",
+                role: "user",
+                access_modules: ["kepegawaian"],
+                permissions: [],
+                is_active: true,
+                employee: null,
+              },
+              employee: null,
+              token: "tok",
+              isLoading: false,
+              twoFactorChallenge: null,
+              securityRequirement: null,
+              verifyTwoFactor: jest.fn(),
+              cancelTwoFactor: jest.fn(),
+              login: jest.fn(),
+              logout: jest.fn(),
+              refreshUser: jest.fn(),
+            }}
+          >
+            <NavigationRouteContext.Provider value={{ key: "Cuti-staff", name: "Cuti", params: { openCatatSiAt: 1700000100 } } as any}>
+              <InboxSuratCutiScreen />
+            </NavigationRouteContext.Provider>
+          </AuthContext.Provider>
+        </ThemeProvider>
+      );
+    });
+    await flushPromises();
+    expect(apiClient.get).toHaveBeenCalledWith("/me/leave-requests", expect.any(Object));
+    expect(staffTree!.root.findAllByProps({ testID: "catat-si-modal" })).toHaveLength(0);
+
+    await act(async () => {
+      staffTree!.unmount();
     });
   });
 

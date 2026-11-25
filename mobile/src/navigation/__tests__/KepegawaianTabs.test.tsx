@@ -171,17 +171,27 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     const buatStBtn = tree.root.findByProps({ testID: "quick-action-buat-st" });
     const catatSiBtn = tree.root.findByProps({ testID: "quick-action-catat-si" });
     const tambahPegawaiBtn = tree.root.findByProps({ testID: "quick-action-tambah-pegawai" });
-    expect(tree.root.findByProps({ testID: "kepegawaian-fab-sheet" })).toBeTruthy();
-    expect(buatStBtn).toBeTruthy();
-    expect(catatSiBtn).toBeTruthy();
-    expect(flattenText(catatSiBtn)).toContain("Catat SI");
-    expect(tambahPegawaiBtn).toBeTruthy();
+    const text = flattenText(navTree.toJSON()) + flattenText(tree.root.findByProps({ testID: "kepegawaian-fab-sheet" }));
+    expect(text).toContain("Aksi Cepat Kepegawaian");
+    expect(flattenText(buatStBtn)).toContain("Buat Surat Tugas (ST) Baru");
+    expect(flattenText(catatSiBtn)).toContain("Tambah Cuti / Catat SI");
+    expect(flattenText(tambahPegawaiBtn)).toContain("Tambah Pegawai Baru");
+    expect(tree.root.findAllByProps({ testID: "quick-action-pengajuan-cuti" })).toHaveLength(0);
     expect(flattenText(tree.root.findByProps({ testID: "kepegawaian-fab-sheet" }))).not.toContain("Tutup Menu");
 
     act(() => {
       catatSiBtn.props.onPress();
     });
     expect(mockTabNav.navigate).toHaveBeenCalledWith("Cuti", { openCatatSiAt: expect.any(Number) });
+
+    act(() => {
+      navTree.root.findByProps({ testID: "kepegawaian-fab-btn" }).props.onPress();
+    });
+    act(() => {
+      tree.root.findByProps({ testID: "quick-action-buat-st" }).props.onPress();
+    });
+    expect(mockParentNav.navigate).toHaveBeenCalledWith("AssignmentForm");
+    expect(mockTabNav.navigate).not.toHaveBeenCalledWith("BuatSuratTugas");
 
     act(() => {
       navTree.root.findByProps({ testID: "kepegawaian-fab-btn" }).props.onPress();
@@ -635,49 +645,210 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     });
   });
 
-  it("hides admin-only FAB actions Catat SI and Tambah Pegawai for non-admin user", () => {
+  it("renders role-based FAB actions for non-admin, super_admin, delegated operator, read-only user, cross-module admin, and unmapped account", async () => {
+    // 1. Non-admin with kepegawaian access + linked active employee: Buat ST + Pengajuan Cuti Online (auto self identity, /me/leave-balance)
+    (apiClient.get as jest.Mock).mockImplementation((url: string) => {
+      if (url.startsWith("/me/leave-balance")) {
+        return Promise.resolve({
+          data: { data: { sisa_cuti_tersedia: 11, pending_cuti_tahunan: 1, sisa_cuti_dapat_diajukan: 10 } },
+        });
+      }
+      if (url === "/me/leave-types") {
+        return Promise.resolve({
+          data: {
+            data: [{ id: 1, nama: "Cuti Tahunan", kode: "CT", hitung_hari: "hari_kerja", potong_kuota_tahunan: true, maks_hari: null }],
+            holiday_dates: [],
+          },
+        });
+      }
+      return Promise.resolve({ data: { data: {} } });
+    });
+
     (usePermissions as jest.Mock).mockReturnValue({
       hasModule: (mod: string) => mod === "kepegawaian",
       isSuperAdmin: () => false,
       isAdmin: () => false,
       can: () => false,
-      user: { id: 3, role: "user", access_modules: ["kepegawaian"] },
+      user: {
+        id: 3,
+        name: "Pegawai Uji",
+        username: "199501012020011003",
+        role: "user",
+        is_active: true,
+        access_modules: ["kepegawaian"],
+        employee: {
+          id: 33,
+          nip: "199501012020011003",
+          name: "Pegawai Uji, S.Hut.",
+          position: "Polisi Kehutanan",
+          department: "SKW II Tenggarong",
+          is_active: true,
+        },
+      },
     });
 
-    let tree: any;
-    act(() => {
-      tree = renderer.create(
-        <ThemeProvider>
-          <KepegawaianTabs navigation={mockOuterNav} />
-        </ThemeProvider>
-      );
-    });
+    const renderTabsAndOpenFab = async () => {
+      let t: any;
+      let nt: any;
+      await act(async () => {
+        t = renderer.create(
+          <ThemeProvider>
+            <KepegawaianTabs navigation={mockOuterNav} />
+          </ThemeProvider>
+        );
+      });
+      await act(async () => {
+        nt = renderer.create(
+          <ThemeProvider>
+            <>
+              {capturedTabBar!({
+                state: { index: 0, routes: [{ name: "Beranda" }] },
+                navigation: mockTabNav,
+              })}
+            </>
+          </ThemeProvider>
+        );
+      });
+      act(() => {
+        nt.root.findByProps({ testID: "kepegawaian-fab-btn" }).props.onPress();
+      });
+      return {
+        tree: t,
+        unmount: () => {
+          act(() => {
+            nt.unmount();
+            t.unmount();
+          });
+        },
+      };
+    };
 
-    let navTree: any;
-    act(() => {
-      navTree = renderer.create(
-        <ThemeProvider>
-          <>
-            {capturedTabBar!({
-              state: { index: 0, routes: [{ name: "Beranda" }] },
-              navigation: mockTabNav,
-            })}
-          </>
-        </ThemeProvider>
-      );
-    });
-
-    act(() => {
-      navTree.root.findByProps({ testID: "kepegawaian-fab-btn" }).props.onPress();
-    });
+    let session = await renderTabsAndOpenFab();
+    let tree = session.tree;
 
     expect(tree.root.findByProps({ testID: "quick-action-buat-st" })).toBeTruthy();
+    const pengajuanBtn = tree.root.findByProps({ testID: "quick-action-pengajuan-cuti" });
+    expect(pengajuanBtn).toBeTruthy();
+    expect(flattenText(pengajuanBtn)).toContain("Pengajuan Cuti Online");
+    expect(flattenText(pengajuanBtn)).toContain("Ajukan permohonan cuti atas nama sendiri.");
     expect(tree.root.findAllByProps({ testID: "quick-action-catat-si" })).toHaveLength(0);
     expect(tree.root.findAllByProps({ testID: "quick-action-tambah-pegawai" })).toHaveLength(0);
 
-    act(() => {
-      navTree.unmount();
-      tree.unmount();
+    // Tapping Pengajuan Cuti Online opens FormulirCutiModal directly with read-only Identitas pemohon & self leave balance
+    await act(async () => {
+      pengajuanBtn.props.onPress();
     });
+    await act(async () => {
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(apiClient.get).toHaveBeenCalledWith(expect.stringMatching(/^\/me\/leave-balance\?year=\d{4}$/));
+    expect(apiClient.get).toHaveBeenCalledWith("/me/leave-types");
+    const identityCard = tree.root.findByProps({ testID: "formulir-cuti-applicant-identity" });
+    expect(flattenText(identityCard)).toContain("Identitas pemohon");
+    expect(flattenText(identityCard)).toContain("Pegawai Uji, S.Hut.");
+    expect(flattenText(identityCard)).toContain("199501012020011003");
+    expect(flattenText(identityCard)).toContain("Polisi Kehutanan");
+    expect(flattenText(tree.root.findByProps({ testID: "formulir-cuti-balance-value" }))).toContain("10 Hari");
+
+    session.unmount();
+
+    // 2. Super Admin: shows exact 3 admin actions in order (Buat ST -> Tambah Cuti / Catat SI -> Tambah Pegawai Baru)
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: () => true,
+      isSuperAdmin: () => true,
+      isAdmin: () => true,
+      can: () => true,
+      user: { id: 99, role: "super_admin", is_active: true, access_modules: [] },
+    });
+
+    session = await renderTabsAndOpenFab();
+    tree = session.tree;
+    expect(tree.root.findByProps({ testID: "quick-action-buat-st" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "quick-action-catat-si" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "quick-action-tambah-pegawai" })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: "quick-action-pengajuan-cuti" })).toHaveLength(0);
+
+    // Light action surface uses centralized token #F3ECDF
+    expect(JSON.stringify(tree.root.findByProps({ testID: "quick-action-catat-si" }).props.style)).toContain("#F3ECDF");
+
+    session.unmount();
+
+    // 3. Delegated Operator (permissions: ['surat_tugas.approve']): gets Buat ST + Pengajuan Cuti Online, NOT Catat SI or Tambah Pegawai
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "kepegawaian",
+      isSuperAdmin: () => false,
+      isAdmin: () => false,
+      can: (perm: string) => perm === "surat_tugas.approve",
+      user: {
+        id: 5,
+        role: "user",
+        is_active: true,
+        access_modules: ["kepegawaian"],
+        permissions: ["surat_tugas.approve"],
+        employee: { id: 50, nip: "199202022019011005", name: "Operator ST", position: "Analis", department: "Balai KSDA Kaltim", is_active: true },
+      },
+    });
+    session = await renderTabsAndOpenFab();
+    tree = session.tree;
+    expect(tree.root.findByProps({ testID: "quick-action-buat-st" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "quick-action-pengajuan-cuti" })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: "quick-action-catat-si" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "quick-action-tambah-pegawai" })).toHaveLength(0);
+    session.unmount();
+
+    // 4. Read-only user (permissions: ['kepegawaian.view']): shows empty action notice without create buttons
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "kepegawaian",
+      isSuperAdmin: () => false,
+      isAdmin: () => false,
+      can: (perm: string) => perm === "kepegawaian.view",
+      user: {
+        id: 6,
+        role: "user",
+        is_active: true,
+        access_modules: ["kepegawaian"],
+        permissions: ["kepegawaian.view"],
+        employee: { id: 60, nip: "1993", name: "Viewer SDM", is_active: true },
+      },
+    });
+    session = await renderTabsAndOpenFab();
+    tree = session.tree;
+    expect(tree.root.findByProps({ testID: "kepegawaian-fab-empty" })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: "quick-action-buat-st" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "quick-action-pengajuan-cuti" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "quick-action-catat-si" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "quick-action-tambah-pegawai" })).toHaveLength(0);
+    session.unmount();
+
+    // 5. Cross-module admin ({ role: 'admin', module_roles: { kepegawaian: 'user', bmn: 'admin' } }) must NOT get Catat SI / Tambah Pegawai
+    // AND account without employee mapping shows clear mapping error & disables submit
+    jest.clearAllMocks();
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "kepegawaian" || mod === "bmn",
+      isSuperAdmin: () => false,
+      isAdmin: () => true,
+      can: () => false,
+      user: {
+        id: 7,
+        role: "admin",
+        is_active: true,
+        access_modules: ["kepegawaian", "bmn"],
+        module_roles: { kepegawaian: "user", bmn: "admin" },
+        employee: null,
+      },
+    });
+    session = await renderTabsAndOpenFab();
+    tree = session.tree;
+    expect(tree.root.findAllByProps({ testID: "quick-action-catat-si" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "quick-action-tambah-pegawai" })).toHaveLength(0);
+    const unmappedLeaveBtn = tree.root.findByProps({ testID: "quick-action-pengajuan-cuti" });
+    await act(async () => {
+      unmappedLeaveBtn.props.onPress();
+    });
+    expect(tree.root.findByProps({ testID: "formulir-cuti-mapping-error" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "formulir-cuti-submit-btn" }).props.disabled).toBe(true);
+    expect(apiClient.get).not.toHaveBeenCalledWith(expect.stringMatching(/^\/me\/leave-balance/));
+
+    session.unmount();
   });
 });

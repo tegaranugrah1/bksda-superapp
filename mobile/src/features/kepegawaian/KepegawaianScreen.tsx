@@ -20,6 +20,7 @@ import {
   KepegawaianShell,
   KepegawaianTransitionView,
   canWriteKepegawaian,
+  resolveKepegawaianCapabilities,
   useKepegawaianTheme,
   resolveEmployeeCategory,
   splitEmployeePlacement,
@@ -96,6 +97,7 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
 
   const isSuperAdmin = user?.role === "super_admin" || user?.role === "superadmin";
   const canViewTrashed = canWriteKepegawaian(user);
+  const canCreateEmployee = resolveKepegawaianCapabilities(user, user?.employee).canCreateEmployee;
   const effectiveFilter: EmployeeFilterKey = !canViewTrashed && activeFilter === "trashed" ? "all" : activeFilter;
   const isTrashedView = canViewTrashed && effectiveFilter === "trashed";
 
@@ -398,19 +400,21 @@ export const KepegawaianScreen: React.FC<KepegawaianScreenProps> = ({
             ) : null}
           </View>
 
-          <TouchableOpacity
-            testID="pegawai-tambah-btn"
-            style={[styles.tambahPegawaiBtn, { backgroundColor: colors.accentSolid }]}
-            onPress={handleOpenTambahPegawai}
-            activeOpacity={0.85}
-            accessibilityRole="button"
-            accessibilityLabel="Tambah Pegawai"
-          >
-            <Ionicons name="person-add-outline" size={16} color={colors.accentOnSolid} />
-            <Text style={[styles.tambahPegawaiText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
-              Tambah
-            </Text>
-          </TouchableOpacity>
+          {canCreateEmployee ? (
+            <TouchableOpacity
+              testID="pegawai-tambah-btn"
+              style={[styles.tambahPegawaiBtn, { backgroundColor: colors.accentSolid }]}
+              onPress={handleOpenTambahPegawai}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Tambah Pegawai"
+            >
+              <Ionicons name="person-add-outline" size={16} color={colors.accentOnSolid} />
+              <Text style={[styles.tambahPegawaiText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                Tambah
+              </Text>
+            </TouchableOpacity>
+          ) : null}
 
           <TouchableOpacity
             testID="pegawai-refresh-btn"

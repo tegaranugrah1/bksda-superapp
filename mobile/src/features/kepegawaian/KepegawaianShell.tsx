@@ -43,6 +43,7 @@ export interface KepegawaianThemePalette extends ThemeColors {
   modalSurface: string;
   cutiIconBg: string;
   cutiIconFg: string;
+  cutiIconOnFg: string;
   fabBackdrop: string;
   fabHandle: string;
 }
@@ -102,14 +103,179 @@ export function cleanSuratTugasMaksud(text?: string | null): string {
   return clean;
 }
 
-export function canWriteKepegawaian(
-  user?: { role?: string | null; module_roles?: Record<string, string> | null } | null
+export interface KepegawaianCapabilityUser {
+  id?: number | string | null;
+  name?: string | null;
+  username?: string | null;
+  role?: string | null;
+  is_active?: boolean | null;
+  access_modules?: string[] | null;
+  module_roles?: Record<string, string> | null;
+  permissions?: string[] | null;
+  employee?: {
+    id: number | string;
+    nip?: string | null;
+    name?: string | null;
+    nama_lengkap?: string | null;
+    position?: string | null;
+    jabatan?: string | null;
+    department?: string | null;
+    satuan_kerja?: string | null;
+    is_active?: boolean | null;
+    is_mmp?: boolean | null;
+    jenis_pegawai?: string | null;
+  } | null;
+}
+
+export interface LinkedEmployeeIdentity {
+  id: string;
+  name: string;
+  nip: string;
+  position: string;
+  department: string;
+  is_active: boolean;
+}
+
+export interface KepegawaianCapabilities {
+  isSuperAdmin: boolean;
+  isKepegawaianAdmin: boolean;
+  hasEmployeeMapping: boolean;
+  linkedEmployee: LinkedEmployeeIdentity | null;
+  canCreateSuratTugas: boolean;
+  canAssignMultipleSuratTugas: boolean;
+  canRecordSi: boolean;
+  canSelfSubmitLeave: boolean;
+  canCreateEmployee: boolean;
+}
+
+function resolveModuleAdminStatus(
+  user: KepegawaianCapabilityUser | null | undefined,
+  module: "kepegawaian" | "surat_tugas"
 ): boolean {
-  if (!user) return false;
+  if (!user || user.is_active === false) return false;
   if (user.role === "super_admin" || user.role === "superadmin") return true;
-  const modRole = user.module_roles?.kepegawaian;
-  if (modRole) return ["admin", "super_admin", "superadmin"].includes(modRole);
+
+  if (Array.isArray(user.access_modules)) {
+    const allowedModules = module === "surat_tugas" ? ["surat_tugas", "kepegawaian"] : [module];
+    if (!allowedModules.some((m) => user.access_modules!.includes(m))) {
+      return false;
+    }
+  }
+
+  const moduleRoles = user.module_roles;
+  if (moduleRoles && typeof moduleRoles === "object" && !Array.isArray(moduleRoles)) {
+    const aliases = module === "surat_tugas" ? ["surat_tugas", "kepegawaian", "surat-tugas"] : [module];
+    for (const key of aliases) {
+      const modRole = moduleRoles[key];
+      if (modRole) {
+        return ["admin", "super_admin", "superadmin"].includes(modRole);
+      }
+    }
+    if (Object.values(moduleRoles).some((val) => typeof val === "string" && val.length > 0)) {
+      return false;
+    }
+  }
+
   return user.role === "admin";
+}
+
+export function canWriteKepegawaian(
+  user?: KepegawaianCapabilityUser | null
+): boolean {
+  return resolveModuleAdminStatus(user, "kepegawaian");
+}
+
+function normalizeLinkedEmployee(
+  rawEmployee: KepegawaianCapabilityUser["employee"] | null | undefined
+): LinkedEmployeeIdentity | null {
+  if (!rawEmployee || rawEmployee.id === undefined || rawEmployee.id === null) {
+    return null;
+  }
+  const name = String(rawEmployee.nama_lengkap || rawEmployee.name || "").trim();
+  if (!name) return null;
+  return {
+    id: String(rawEmployee.id),
+    name,
+    nip: String(rawEmployee.nip || "").trim(),
+    position: String(rawEmployee.jabatan || rawEmployee.position || "").trim(),
+    department: String(rawEmployee.satuan_kerja || rawEmployee.department || "").trim(),
+    is_active: rawEmployee.is_active !== false,
+  };
+}
+
+export function resolveKepegawaianCapabilities(
+  user?: KepegawaianCapabilityUser | null,
+  employeeOverride?: KepegawaianCapabilityUser["employee"] | null
+): KepegawaianCapabilities {
+  const rawLinked = employeeOverride ?? user?.employee ?? null;
+  const linkedEmployee = normalizeLinkedEmployee(rawLinked);
+  const isActiveAccount = Boolean(user) && user?.is_active !== false;
+  const isSuperAdmin = Boolean(user) && (user?.role === "super_admin" || user?.role === "superadmin");
+
+  const accessModules = Array.isArray(user?.access_modules) ? user!.access_modules : null;
+  const hasKpgModule = isSuperAdmin || !accessModules || accessModules.includes("kepegawaian");
+  const hasStOrKpgModule =
+    isSuperAdmin ||
+    !accessModules ||
+    accessModules.includes("kepegawaian") ||
+    accessModules.includes("surat_tugas");
+
+  const isKepegawaianAdmin = resolveModuleAdminStatus(user, "kepegawaian");
+  const isSuratTugasAdmin = resolveModuleAdminStatus(user, "surat_tugas");
+
+  const perms = Array.isArray(user?.permissions) ? user!.permissions : [];
+  const hasDelegatedStApprove = isActiveAccount && hasStOrKpgModule && perms.includes("surat_tugas.approve");
+  const hasExplicitStCreate =
+    isActiveAccount &&
+    hasStOrKpgModule &&
+    (perms.includes("surat_tugas.create") || perms.includes("create-assignments"));
+
+  const isExplicitViewer = user?.module_roles?.kepegawaian === "viewer";
+  const isReadOnlyPermsOnly =
+    !isSuperAdmin &&
+    !isKepegawaianAdmin &&
+    !isSuratTugasAdmin &&
+    !hasDelegatedStApprove &&
+    !hasExplicitStCreate &&
+    perms.length > 0 &&
+    perms.every((p) => p.endsWith(".view"));
+
+  const isLinkedEmployeeMmp = Boolean(rawLinked) && resolveEmployeeCategory(rawLinked) === "MMP";
+  const isLinkedEmployeeInactive = Boolean(rawLinked) && rawLinked?.is_active === false;
+
+  const canAssignMultipleSuratTugas =
+    isActiveAccount && (isSuperAdmin || isKepegawaianAdmin || isSuratTugasAdmin || hasDelegatedStApprove);
+
+  const canCreateSuratTugas =
+    isActiveAccount &&
+    hasStOrKpgModule &&
+    (isSuperAdmin ||
+      isKepegawaianAdmin ||
+      isSuratTugasAdmin ||
+      hasDelegatedStApprove ||
+      hasExplicitStCreate ||
+      (!isExplicitViewer && !isReadOnlyPermsOnly && !isLinkedEmployeeInactive));
+
+  const canSelfSubmitLeave =
+    isActiveAccount &&
+    hasKpgModule &&
+    !isKepegawaianAdmin &&
+    !isExplicitViewer &&
+    !isReadOnlyPermsOnly &&
+    !isLinkedEmployeeMmp &&
+    !isLinkedEmployeeInactive;
+
+  return {
+    isSuperAdmin,
+    isKepegawaianAdmin,
+    hasEmployeeMapping: Boolean(linkedEmployee),
+    linkedEmployee,
+    canCreateSuratTugas,
+    canAssignMultipleSuratTugas,
+    canRecordSi: isKepegawaianAdmin,
+    canSelfSubmitLeave,
+    canCreateEmployee: isKepegawaianAdmin,
+  };
 }
 
 const KEPEGAWAIAN_SURFACES: Record<"light" | "dark", Partial<KepegawaianThemePalette>> = {
@@ -158,6 +324,7 @@ const KEPEGAWAIAN_SURFACES: Record<"light" | "dark", Partial<KepegawaianThemePal
     neutralBorder: "#D8E1EC",
     cutiIconBg: "#F3ECDF",
     cutiIconFg: "#926B35",
+    cutiIconOnFg: "#FFFFFF",
     fabBackdrop: "rgba(20, 30, 42, 0.42)",
     fabHandle: "#C6D1DE",
   },
@@ -206,6 +373,7 @@ const KEPEGAWAIAN_SURFACES: Record<"light" | "dark", Partial<KepegawaianThemePal
     neutralBorder: "#35465A",
     cutiIconBg: "#443A29",
     cutiIconFg: "#D7B67F",
+    cutiIconOnFg: "#382A15",
     fabBackdrop: "rgba(8, 13, 20, 0.62)",
     fabHandle: "#465B73",
   },

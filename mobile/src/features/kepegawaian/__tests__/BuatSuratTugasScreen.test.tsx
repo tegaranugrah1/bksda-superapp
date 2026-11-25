@@ -5,6 +5,7 @@ import { Platform } from "react-native";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
 import { BuatSuratTugasScreen } from "../BuatSuratTugasScreen";
+import { AuthContext } from "@/features/auth/AuthProvider";
 import { DocumentHtmlView } from "@/components/DocumentHtmlView";
 import { ThemeProvider } from "@/theme/ThemeContext";
 import { apiClient } from "@/lib/api/client";
@@ -725,5 +726,156 @@ describe("BuatSuratTugasScreen", () => {
     act(() => {
       tree.unmount();
     });
+  });
+
+  it("auto-locks non-admin Surat Tugas to self identity, hides multi-person controls, and preserves multi-person for delegated operators", async () => {
+    mockRouteParams = {};
+
+    // 1. Non-admin with linked employee -> auto-populated, no employee search picker / remove / Buruh PM
+    let staffTree: any;
+    await act(async () => {
+      staffTree = renderer.create(
+        <ThemeProvider>
+          <AuthContext.Provider
+            value={{
+              user: {
+                id: 3,
+                name: "Pegawai Mandiri",
+                username: "199501012020011003",
+                email: "s@b",
+                role: "user",
+                access_modules: ["kepegawaian"],
+                permissions: [],
+                is_active: true,
+                employee: null,
+              },
+              employee: {
+                id: 1,
+                nip: "198501012010011001",
+                name: "Budi Santoso",
+                position: "Polhut",
+                department: "SKW I Berau",
+                email: null,
+                phone: null,
+                photo: null,
+                rank: null,
+                is_active: true,
+              },
+              token: "tok",
+              isLoading: false,
+              twoFactorChallenge: null,
+              securityRequirement: null,
+              verifyTwoFactor: jest.fn(),
+              cancelTwoFactor: jest.fn(),
+              login: jest.fn(),
+              logout: jest.fn(),
+              refreshUser: jest.fn(),
+            }}
+          >
+            <BuatSuratTugasScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} />
+          </AuthContext.Provider>
+        </ThemeProvider>
+      );
+    });
+
+    expect(staffTree.root.findByProps({ testID: "st-self-identity-banner" })).toBeTruthy();
+    expect(staffTree.root.findAllByProps({ testID: "st-employee-search-input" })).toHaveLength(0);
+    expect(staffTree.root.findAllByProps({ testID: "st-emp-remove-1" })).toHaveLength(0);
+    expect(staffTree.root.findAllByProps({ testID: "st-builder-buruh-card" })).toHaveLength(0);
+    expect(flattenText(staffTree.root.findByProps({ testID: "st-builder-card-kegiatan" }))).toContain("Budi Santoso");
+
+    (apiClient.post as jest.Mock).mockResolvedValueOnce({ data: { data: { id: 901, status: "pending" } } });
+    await act(async () => {
+      staffTree.root.findByProps({ testID: "st-submit-btn" }).props.onPress();
+    });
+    expect(apiClient.post).toHaveBeenCalledWith(
+      "/surat-tugas",
+      expect.objectContaining({
+        status: "pending",
+        employees: [expect.objectContaining({ id: 1 })],
+        jumlah_buruh: 0,
+      })
+    );
+    act(() => staffTree.unmount());
+
+    // 2. Non-admin WITHOUT employee mapping -> shows clear error & disables draft + submit buttons
+    let unmappedTree: any;
+    await act(async () => {
+      unmappedTree = renderer.create(
+        <ThemeProvider>
+          <AuthContext.Provider
+            value={{
+              user: {
+                id: 8,
+                name: "Akun Tanpa Mapping",
+                username: "nousermap",
+                email: "u@b",
+                role: "user",
+                access_modules: ["kepegawaian"],
+                permissions: [],
+                is_active: true,
+                employee: null,
+              },
+              employee: null,
+              token: "tok",
+              isLoading: false,
+              twoFactorChallenge: null,
+              securityRequirement: null,
+              verifyTwoFactor: jest.fn(),
+              cancelTwoFactor: jest.fn(),
+              login: jest.fn(),
+              logout: jest.fn(),
+              refreshUser: jest.fn(),
+            }}
+          >
+            <BuatSuratTugasScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} />
+          </AuthContext.Provider>
+        </ThemeProvider>
+      );
+    });
+
+    expect(unmappedTree.root.findByProps({ testID: "st-unmapped-employee-error" })).toBeTruthy();
+    expect(unmappedTree.root.findByProps({ testID: "st-save-draft-btn" }).props.disabled).toBe(true);
+    expect(unmappedTree.root.findByProps({ testID: "st-submit-btn" }).props.disabled).toBe(true);
+    act(() => unmappedTree.unmount());
+
+    // 3. Delegated operator (permissions: ['surat_tugas.approve']) retains multi-person picker
+    let delegatedTree: any;
+    await act(async () => {
+      delegatedTree = renderer.create(
+        <ThemeProvider>
+          <AuthContext.Provider
+            value={{
+              user: {
+                id: 5,
+                name: "Operator ST",
+                username: "opst",
+                email: "op@b",
+                role: "user",
+                access_modules: ["kepegawaian"],
+                permissions: ["surat_tugas.approve"],
+                is_active: true,
+                employee: null,
+              },
+              employee: null,
+              token: "tok",
+              isLoading: false,
+              twoFactorChallenge: null,
+              securityRequirement: null,
+              verifyTwoFactor: jest.fn(),
+              cancelTwoFactor: jest.fn(),
+              login: jest.fn(),
+              logout: jest.fn(),
+              refreshUser: jest.fn(),
+            }}
+          >
+            <BuatSuratTugasScreen navigation={{ navigate: jest.fn(), goBack: jest.fn() }} />
+          </AuthContext.Provider>
+        </ThemeProvider>
+      );
+    });
+    expect(delegatedTree.root.findByProps({ testID: "st-employee-search-input" })).toBeTruthy();
+    expect(delegatedTree.root.findByProps({ testID: "st-builder-buruh-card" })).toBeTruthy();
+    act(() => delegatedTree.unmount());
   });
 });

@@ -21,7 +21,13 @@ import * as Print from "expo-print";
 import { DocumentHtmlView } from "../../components/DocumentHtmlView";
 import { HEADER_NEW_BASE64 } from "../../assets/headerNewBase64";
 import { RADIUS } from "../../theme";
-import { KepegawaianShell, KepegawaianTransitionView, useKepegawaianTheme } from "./KepegawaianShell";
+import {
+  KepegawaianShell,
+  KepegawaianTransitionView,
+  resolveKepegawaianCapabilities,
+  useKepegawaianTheme,
+} from "./KepegawaianShell";
+import { AuthContext } from "../auth/AuthProvider";
 import { apiClient } from "../../lib/api/client";
 import {
   SAFE_DOCUMENT_DATA_URL_RE,
@@ -328,6 +334,27 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   onSaved,
 }) => {
   const { colors, r, shadowXs } = useKepegawaianTheme();
+  const auth = React.useContext(AuthContext);
+  const stCapabilities = React.useMemo(
+    () =>
+      auth !== undefined
+        ? resolveKepegawaianCapabilities(auth?.user, auth?.employee ?? auth?.user?.employee)
+        : null,
+    [auth]
+  );
+  const canAssignMultiple = stCapabilities ? stCapabilities.canAssignMultipleSuratTugas : true;
+  const isSelfOnlyMode = !canAssignMultiple;
+  const selfLinkedEmployee = React.useMemo<Employee | null>(() => {
+    const emp = stCapabilities?.linkedEmployee;
+    if (!emp) return null;
+    return {
+      id: String(emp.id),
+      name: emp.name,
+      nip: emp.nip || "-",
+      position: emp.position || "Staf BKSDA",
+      department: emp.department || "Balai KSDA Kaltim",
+    };
+  }, [stCapabilities?.linkedEmployee]);
 
   // STEP 1: PILIH PEGAWAI
   const [searchQuery, setSearchQuery] = useState("");
@@ -654,6 +681,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
 
   // PM / Buruh helpers
   const handleToggleBuruh = (nextVal: boolean) => {
+    if (isSelfOnlyMode) return;
     setHasBuruh(nextVal);
     const nextCount = nextVal ? Math.max(1, jumlahBuruh || 1) : 0;
     setJumlahBuruh(nextCount);
@@ -661,6 +689,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   };
 
   const handleBuruhCountChange = (rawCount: number) => {
+    if (isSelfOnlyMode) return;
     const clamped = Math.max(0, Math.min(100, Number.isFinite(rawCount) ? Math.floor(rawCount) : 0));
     setJumlahBuruh(clamped);
     setHasBuruh(clamped > 0);
@@ -1500,7 +1529,16 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
         .slice(0, 6)
     : [];
 
+  useEffect(() => {
+    if (!isSelfOnlyMode || editId || editData?.id) return;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setSelectedEmployees(selfLinkedEmployee ? [selfLinkedEmployee] : []);
+    setHasBuruh(false);
+    setJumlahBuruh(0);
+  }, [isSelfOnlyMode, editId, editData?.id, selfLinkedEmployee]);
+
   const toggleEmployee = (emp: Employee) => {
+    if (isSelfOnlyMode) return;
     const empIdStr = String(emp.id);
     if (selectedEmployees.some((e) => String(e.id) === empIdStr)) {
       setSelectedEmployees((prev) => {
@@ -2171,11 +2209,13 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
       .map((t) => (typeof t === "string" ? t : t.text || "").trim())
       .filter(Boolean);
 
-    const realEmployees = selectedEmployees.filter((e) => !isBuruhEmployee(e));
-    const activeBuruhCount = hasBuruh ? jumlahBuruh : 0;
+    const targetEmployees =
+      isSelfOnlyMode && selfLinkedEmployee ? [selfLinkedEmployee] : selectedEmployees;
+    const realEmployees = targetEmployees.filter((e) => !isBuruhEmployee(e));
+    const activeBuruhCount = isSelfOnlyMode ? 0 : hasBuruh ? jumlahBuruh : 0;
 
     const scheduleBlock = isBedaHariTemplate
-      ? `[Jadwal Personel Berbeda Hari]\n${selectedEmployees
+      ? `[Jadwal Personel Berbeda Hari]\n${targetEmployees
           .map((e) => {
             const r = employeeDates[String(e.id)] || {
               mulai: effectiveMulai,
@@ -2256,7 +2296,16 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   };
 
   const handleSubmitSuratTugas = async () => {
-    if (selectedEmployees.length === 0) {
+    if (isSelfOnlyMode && !selfLinkedEmployee) {
+      showNotif(
+        "Pemetaan Pegawai Diperlukan",
+        "Akun Anda belum terhubung dengan data pegawai yang valid sehingga tidak dapat mengajukan Surat Tugas atas nama sendiri.",
+        "error"
+      );
+      return;
+    }
+    const effectiveCount = isSelfOnlyMode && selfLinkedEmployee ? 1 : selectedEmployees.length;
+    if (effectiveCount === 0) {
       showNotif("Personil Diperlukan", "Silakan pilih minimal 1 pegawai personil.");
       return;
     }
@@ -2280,7 +2329,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
         await apiClient.post("/surat-tugas", payload);
         showNotif(
           "Pengajuan Surat Tugas Berhasil!",
-          `Surat Tugas untuk ${selectedEmployees.length} pegawai telah berhasil diterbitkan.`,
+          `Pengajuan Surat Tugas untuk ${effectiveCount} pegawai berhasil dikirim dan menunggu persetujuan.`,
           "success",
           navigateBackToInbox
         );
@@ -2295,6 +2344,14 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
   };
 
   const handleSaveDraftMobile = async () => {
+    if (isSelfOnlyMode && !selfLinkedEmployee) {
+      showNotif(
+        "Pemetaan Pegawai Diperlukan",
+        "Akun Anda belum terhubung dengan data pegawai yang valid.",
+        "error"
+      );
+      return;
+    }
     setIsSubmitting(true);
     try {
       const payload = buildSavePayload("draft");
@@ -3040,10 +3097,43 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                   )}
                 </View>
 
-                {!isPublished && (
+                {isSelfOnlyMode ? (
+                  !selfLinkedEmployee ? (
+                    <View
+                      testID="st-unmapped-employee-error"
+                      style={[
+                        styles.selfNoticeBox,
+                        { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                      ]}
+                    >
+                      <Ionicons name="alert-circle-outline" size={16} color={colors.dangerFg} />
+                      <Text style={[styles.selfNoticeText, { color: colors.dangerFg }]}>
+                        Akun Anda belum terhubung dengan data pegawai yang valid sehingga tidak dapat
+                        mengajukan Surat Tugas atas nama sendiri.
+                      </Text>
+                    </View>
+                  ) : (
+                    <View
+                      testID="st-self-identity-banner"
+                      style={[
+                        styles.selfNoticeBox,
+                        { backgroundColor: colors.activeSurface, borderColor: colors.accentSoftBorder },
+                      ]}
+                    >
+                      <Ionicons name="lock-closed-outline" size={15} color={colors.accentFg} />
+                      <Text style={[styles.selfNoticeText, { color: colors.textSecondary }]}>
+                        Personil otomatis menggunakan identitas akun Anda. Pengajuan akan dikirim
+                        untuk persetujuan.
+                      </Text>
+                    </View>
+                  )
+                ) : null}
+
+                {!isPublished && !isSelfOnlyMode && (
                   <View style={[styles.searchBox, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}>
                     <Ionicons name="search-outline" size={18} color={colors.textMuted} style={{ marginRight: 8 }} />
                     <TextInput
+                      testID="st-employee-search-input"
                       style={[styles.searchInput, { color: colors.textDark }]}
                       placeholder="Cari nama atau NIP pegawai..."
                       placeholderTextColor={colors.textMuted}
@@ -3053,11 +3143,11 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                   </View>
                 )}
 
-                {employeeLoadError ? (
+                {!isSelfOnlyMode && employeeLoadError ? (
                   <Text style={{ color: colors.dangerFg, fontSize: 12, marginTop: 6 }}>{employeeLoadError}</Text>
                 ) : null}
 
-                {!isPublished && searchQuery.trim().length > 0 && (
+                {!isPublished && !isSelfOnlyMode && searchQuery.trim().length > 0 && (
                   <ScrollView
                     style={[styles.dropdownResults, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
                     nestedScrollEnabled
@@ -3116,7 +3206,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                           <Text style={[styles.personilNameText, { color: colors.textDark, flex: 1 }]}>
                             {isBuruh ? "PM (Buruh Lapangan)" : emp.name}
                           </Text>
-                          {!isPublished && (
+                          {!isPublished && !isSelfOnlyMode && (
                             <TouchableOpacity
                               testID={`st-emp-remove-${empIdStr}`}
                               onPress={() => toggleEmployee(emp)}
@@ -3188,68 +3278,71 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                 </View>
 
                 {/* Buruh / Tenaga Lapangan (PM) */}
-                <View
-                  style={[
-                    styles.webFeatureCard,
-                    { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
-                  ]}
-                >
-                  <View style={styles.webFeatureHeaderRow}>
-                    <View style={{ flex: 1, paddingRight: 8 }}>
-                      <Text style={[styles.webFeatureTitle, { color: colors.textDark }]}>
-                        Buruh / Tenaga Lapangan (PM)
-                      </Text>
-                      <Text style={[styles.webFeatureSub, { color: colors.textMuted }]}>
-                        Tambahkan baris personil PM pada Surat Tugas.
-                      </Text>
-                    </View>
-                    <Switch
-                      testID="st-builder-buruh-switch"
-                      value={hasBuruh}
-                      onValueChange={handleToggleBuruh}
-                      disabled={isPublished}
-                      trackColor={{ false: colors.glassBorder, true: colors.accentSolid }}
-                      thumbColor="#ffffff"
-                    />
-                  </View>
-
-                  {hasBuruh && (
-                    <View style={styles.buruhStepperRow}>
-                      <Text style={[styles.subLabel, { color: colors.textMuted, marginBottom: 0 }]}>
-                        JUMLAH PM
-                      </Text>
-                      <View style={styles.buruhControls}>
-                        <TouchableOpacity
-                          testID="st-builder-buruh-minus"
-                          onPress={() => !isPublished && handleBuruhCountChange(jumlahBuruh - 1)}
-                          disabled={isPublished || jumlahBuruh <= 0}
-                          style={[styles.stepperBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
-                        >
-                          <Ionicons name="remove" size={16} color={colors.textDark} />
-                        </TouchableOpacity>
-                        <TextInput
-                          testID="st-builder-buruh-input"
-                          style={[styles.stepperInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
-                          value={String(jumlahBuruh)}
-                          onChangeText={(txt) => {
-                            const num = parseInt(txt.replace(/[^0-9]/g, ""), 10);
-                            handleBuruhCountChange(isNaN(num) ? 0 : num);
-                          }}
-                          keyboardType="number-pad"
-                          editable={!isPublished}
-                        />
-                        <TouchableOpacity
-                          testID="st-builder-buruh-plus"
-                          onPress={() => !isPublished && handleBuruhCountChange(jumlahBuruh + 1)}
-                          disabled={isPublished}
-                          style={[styles.stepperBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
-                        >
-                          <Ionicons name="add" size={16} color={colors.textDark} />
-                        </TouchableOpacity>
+                {!isSelfOnlyMode && (
+                  <View
+                    testID="st-builder-buruh-card"
+                    style={[
+                      styles.webFeatureCard,
+                      { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                    ]}
+                  >
+                    <View style={styles.webFeatureHeaderRow}>
+                      <View style={{ flex: 1, paddingRight: 8 }}>
+                        <Text style={[styles.webFeatureTitle, { color: colors.textDark }]}>
+                          Buruh / Tenaga Lapangan (PM)
+                        </Text>
+                        <Text style={[styles.webFeatureSub, { color: colors.textMuted }]}>
+                          Tambahkan baris personil PM pada Surat Tugas.
+                        </Text>
                       </View>
+                      <Switch
+                        testID="st-builder-buruh-switch"
+                        value={hasBuruh}
+                        onValueChange={handleToggleBuruh}
+                        disabled={isPublished}
+                        trackColor={{ false: colors.glassBorder, true: colors.accentSolid }}
+                        thumbColor="#ffffff"
+                      />
                     </View>
-                  )}
-                </View>
+
+                    {hasBuruh && (
+                      <View style={styles.buruhStepperRow}>
+                        <Text style={[styles.subLabel, { color: colors.textMuted, marginBottom: 0 }]}>
+                          JUMLAH PM
+                        </Text>
+                        <View style={styles.buruhControls}>
+                          <TouchableOpacity
+                            testID="st-builder-buruh-minus"
+                            onPress={() => !isPublished && handleBuruhCountChange(jumlahBuruh - 1)}
+                            disabled={isPublished || jumlahBuruh <= 0}
+                            style={[styles.stepperBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                          >
+                            <Ionicons name="remove" size={16} color={colors.textDark} />
+                          </TouchableOpacity>
+                          <TextInput
+                            testID="st-builder-buruh-input"
+                            style={[styles.stepperInput, { color: colors.textDark, borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                            value={String(jumlahBuruh)}
+                            onChangeText={(txt) => {
+                              const num = parseInt(txt.replace(/[^0-9]/g, ""), 10);
+                              handleBuruhCountChange(isNaN(num) ? 0 : num);
+                            }}
+                            keyboardType="number-pad"
+                            editable={!isPublished}
+                          />
+                          <TouchableOpacity
+                            testID="st-builder-buruh-plus"
+                            onPress={() => !isPublished && handleBuruhCountChange(jumlahBuruh + 1)}
+                            disabled={isPublished}
+                            style={[styles.stepperBtn, { borderColor: colors.glassBorder, backgroundColor: colors.bgSurface }]}
+                          >
+                            <Ionicons name="add" size={16} color={colors.textDark} />
+                          </TouchableOpacity>
+                        </View>
+                      </View>
+                    )}
+                  </View>
+                )}
 
                 {/* Konfigurasi Lampiran Beda Hari */}
                 {isBedaHariTemplate && (
@@ -4052,9 +4145,14 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
           >
             {!isPublished ? (
               <TouchableOpacity
-                style={[styles.btnSimpanDraft, { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted }]}
+                testID="st-save-draft-btn"
+                style={[
+                  styles.btnSimpanDraft,
+                  { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted },
+                  isSelfOnlyMode && !selfLinkedEmployee && { opacity: 0.5 },
+                ]}
                 onPress={handleSaveDraftMobile}
-                disabled={isSubmitting}
+                disabled={isSubmitting || (isSelfOnlyMode && !selfLinkedEmployee)}
                 activeOpacity={0.8}
               >
                 <Ionicons name="document-text-outline" size={18} color={colors.textDark} style={{ marginRight: 8 }} />
@@ -4092,9 +4190,14 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
               </View>
             ) : (
               <TouchableOpacity
-                style={[styles.btnTerbitkanCetak, { backgroundColor: colors.warningFg }]}
+                testID="st-submit-btn"
+                style={[
+                  styles.btnTerbitkanCetak,
+                  { backgroundColor: colors.warningFg },
+                  isSelfOnlyMode && !selfLinkedEmployee && { opacity: 0.5 },
+                ]}
                 onPress={handleSubmitSuratTugas}
-                disabled={isSubmitting}
+                disabled={isSubmitting || (isSelfOnlyMode && !selfLinkedEmployee)}
                 activeOpacity={0.8}
               >
                 <Ionicons name="paper-plane-outline" size={18} color={colors.accentOnSolid} style={{ marginRight: 8 }} />
@@ -4942,6 +5045,21 @@ const styles = StyleSheet.create({
     borderColor: "#e2e8f0",
     borderRadius: RADIUS.input,
     padding: 8,
+  },
+  selfNoticeBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    padding: 10,
+    borderWidth: 1,
+    borderRadius: RADIUS.input,
+    marginBottom: 8,
+  },
+  selfNoticeText: {
+    flex: 1,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "500",
   },
   personilBadgeNum: {
     width: 20,
