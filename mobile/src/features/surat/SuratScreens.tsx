@@ -17,7 +17,13 @@ import { NavigationContext, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
-import { BmnShell, useBmnTheme } from "../bmn/BmnShell";
+import {
+  SURAT_FONT_FAMILY,
+  SuratShell,
+  resolveSuratCapabilities,
+  useSuratTheme,
+} from "./SuratShell";
+import { formatDateIndo } from "../dashboard/portalHelpers";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { DocumentHtmlView } from "../../components/DocumentHtmlView";
@@ -2318,7 +2324,7 @@ function SuratExportActionsGrid({
   testIdPrefix: string;
   onAction: (format: "pdf" | "word", action: "download" | "share") => void;
 }) {
-  const { colors } = useBmnTheme();
+  const { colors } = useSuratTheme();
   const isBusy = Boolean(busyAction) || Boolean(disabled);
   const rows: {
     key: string;
@@ -2432,7 +2438,7 @@ function SuratHtmlPreviewModal({
   printBtnTestID: string;
   onClose: () => void;
 }) {
-  const { colors } = useBmnTheme();
+  const { colors } = useSuratTheme();
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(0);
   const [busyAction, setBusyAction] = useState<string | null>(null);
@@ -2497,21 +2503,21 @@ function SuratHtmlPreviewModal({
           <TouchableOpacity
             testID={closeBtnTestID}
             onPress={onClose}
-            style={styles.previewCloseBtn}
+            style={[styles.previewCloseBtn, { backgroundColor: colors.headerControlBg }]}
             accessibilityRole="button"
             accessibilityLabel="Tutup pratinjau naskah"
           >
-            <Ionicons name="close" size={22} color="#ffffff" />
+            <Ionicons name="close" size={20} color={colors.accentFg} />
           </TouchableOpacity>
           <View style={styles.previewTitleWrap}>
-            <Text style={styles.previewModalTitle} numberOfLines={1}>
+            <Text style={[styles.previewModalTitle, { color: colors.headerText }]} numberOfLines={1}>
               {title}
             </Text>
-            <Text style={styles.previewModalSub} numberOfLines={1}>
+            <Text style={[styles.previewModalSub, { color: colors.headerSubText }]} numberOfLines={1}>
               {subtitle || "Template Web Resmi A4 • Permen Kehutanan 1/2025"}
             </Text>
           </View>
-          <View style={{ width: 36 }} />
+          <View style={{ width: 40 }} />
         </View>
 
         {printError ? (
@@ -2580,36 +2586,80 @@ function SuratHtmlPreviewModal({
 // 1. SuratDashboardScreen (Tab Beranda)
 // =============================================================================
 
+function resolveSuratKeluarStatusMeta(
+  status?: string | null,
+  colors?: ReturnType<typeof useSuratTheme>["colors"]
+) {
+  const clean = String(status || "").trim().toLowerCase();
+  const isDraft = clean === "draft";
+  if (isDraft) {
+    return {
+      isDraft: true,
+      kindLabel: "Draf naskah",
+      badgeLabel: "Draf",
+      fg: colors?.warningFg ?? "#8C5810",
+      bg: colors?.warningBg ?? "#FCF4E3",
+    };
+  }
+  const badgeLabel =
+    clean === "ditandatangani"
+      ? "Ditandatangani"
+      : clean === "final"
+      ? "Final"
+      : "Terdaftar";
+  return {
+    isDraft: false,
+    kindLabel: "Surat keluar",
+    badgeLabel,
+    fg: colors?.successFg ?? "#287A50",
+    bg: colors?.successBg ?? "#E8F3EA",
+  };
+}
+
+function formatSuratKeluarNomorDisplay(noSurat?: string | null): string {
+  const clean = String(noSurat || "").trim();
+  if (!clean || clean === "-" || clean === "${nomor_naskah}") {
+    return "Nomor belum final";
+  }
+  return clean;
+}
+
 export function SuratDashboardScreen({ navigation }: { navigation?: any }) {
-  const { colors, r, shadowXs, bottomInset } = useBmnTheme();
+  const { colors, r, shadowXs, bottomInset } = useSuratTheme();
   const contextNav = React.useContext(NavigationContext ?? FALLBACK_NAV_CONTEXT);
   const nav = navigation ?? contextNav;
-  const { isAdmin, isModuleAdmin } = usePermissions();
-  const canManageMasuk = isModuleAdmin ? isModuleAdmin("surat") : isAdmin();
+  const perms = usePermissions();
+  const capabilities = resolveSuratCapabilities(perms);
+  const canViewSuratMasuk = capabilities.canViewSuratMasuk;
 
   const [masukTotal, setMasukTotal] = useState<number | null>(null);
   const [recentMasuk, setRecentMasuk] = useState<SuratMasukRecord[]>([]);
   const [keluarRows, setKeluarRows] = useState<SuratKeluarRecord[]>([]);
-  const [keluarTotal, setKeluarTotal] = useState<number>(0);
+  const [keluarTotal, setKeluarTotal] = useState<number | null>(null);
+  const [templateCount, setTemplateCount] = useState<number>(() => Object.keys(TEMPLATE_LABELS).length);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const fetchSeqRef = React.useRef(0);
 
   const fetchSummary = useCallback(
     async (isRefresh = false) => {
+      const seq = ++fetchSeqRef.current;
       const version = getSessionVersion();
-      const isStale = () => version !== getSessionVersion();
+      const isStale = () => seq !== fetchSeqRef.current || version !== getSessionVersion();
 
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
       setError(null);
 
       try {
-        const [masukRes, keluarRes] = await Promise.all([
-          canManageMasuk
+        const [masukRes, keluarRes, templateRes] = await Promise.all([
+          canViewSuratMasuk
             ? apiClient.get<any>("/surat-masuk", { params: { per_page: 5 } })
             : Promise.resolve(null),
           apiClient.get<any>("/surat/surat-keluar", { params: { per_page: 50 } }),
+          apiClient.get<any>("/surat/templates").catch(() => null),
         ]);
         if (isStale()) return;
 
@@ -2625,6 +2675,14 @@ export function SuratDashboardScreen({ navigation }: { navigation?: any }) {
         const parsedKeluar = extractList<SuratKeluarRecord>(keluarRes);
         setKeluarRows(parsedKeluar.rows);
         setKeluarTotal(parsedKeluar.total);
+
+        if (templateRes) {
+          const parsedTemplates = extractList<any>(templateRes);
+          if (parsedTemplates.total > 0) {
+            setTemplateCount(parsedTemplates.total);
+          }
+        }
+        setHasLoadedOnce(true);
       } catch (err) {
         if (isStale()) return;
         setError(normalizeError(err).message || "Gagal memuat ringkasan persuratan.");
@@ -2635,7 +2693,7 @@ export function SuratDashboardScreen({ navigation }: { navigation?: any }) {
         }
       }
     },
-    [canManageMasuk]
+    [canViewSuratMasuk]
   );
 
   useFocusEffect(
@@ -2658,393 +2716,475 @@ export function SuratDashboardScreen({ navigation }: { navigation?: any }) {
     () => keluarRows.filter((item) => normalizeStatus(item.status) === "draft").length,
     [keluarRows]
   );
+  const recentKeluar = useMemo(() => keluarRows.slice(0, 3), [keluarRows]);
+  const showLoadedStats = hasLoadedOnce || (!loading && !error);
+  const isInitialLoading = loading && !hasLoadedOnce;
 
-  const floatingTitleCard = (
+  const heroBentoCard = (
     <View
-      testID="surat-dashboard-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
+      testID="surat-hero-bento"
+      style={[styles.heroBentoCard, { backgroundColor: colors.heroSurface }]}
     >
-      <View style={styles.titleTextWrap}>
-        <Text style={[styles.titleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
-          Persuratan
-        </Text>
-        <Text style={[styles.subtitleText, { color: colors.textMuted }]} numberOfLines={1}>
-          Ringkasan agenda surat &amp; tata naskah dinas
-        </Text>
+      <View style={styles.heroColumnsRow}>
+        {/* Kolom kiri: Surat masuk */}
+        <View style={styles.heroMetricCol}>
+          <View style={styles.heroColHeader}>
+            <View style={[styles.heroSmallIconBox, { backgroundColor: colors.cardBg }]}>
+              <Ionicons name="mail-outline" size={14} color={colors.accentFg} />
+            </View>
+            <Text style={[styles.heroColLabel, { color: colors.headerText, fontFamily: SURAT_FONT_FAMILY }]}>
+              Surat masuk
+            </Text>
+          </View>
+          <View style={styles.heroValWrap}>
+            {isInitialLoading ? (
+              <ActivityIndicator size="small" color={colors.accentFg} />
+            ) : (
+              <Text
+                testID="surat-hero-masuk-value"
+                style={[
+                  canViewSuratMasuk ? styles.heroMetricValue : styles.heroRestrictedValue,
+                  { color: colors.headerText, fontFamily: SURAT_FONT_FAMILY },
+                ]}
+              >
+                {canViewSuratMasuk
+                  ? masukTotal !== null
+                    ? masukTotal.toLocaleString("id-ID")
+                    : "—"
+                  : "Terbatas"}
+              </Text>
+            )}
+          </View>
+          <Text
+            style={[
+              styles.heroColSub,
+              { color: colors.heroSecondaryText, fontFamily: SURAT_FONT_FAMILY },
+            ]}
+          >
+            {canViewSuratMasuk ? "Agenda & disposisi" : "Khusus admin"}
+          </Text>
+        </View>
+
+        <View style={[styles.heroVerticalDivider, { backgroundColor: colors.heroDivider }]} />
+
+        {/* Kolom kanan: Surat keluar */}
+        <View style={styles.heroMetricCol}>
+          <View style={styles.heroColHeader}>
+            <View style={[styles.heroSmallIconBox, { backgroundColor: colors.cardBg }]}>
+              <Ionicons name="paper-plane-outline" size={14} color={colors.accentFg} />
+            </View>
+            <Text style={[styles.heroColLabel, { color: colors.headerText, fontFamily: SURAT_FONT_FAMILY }]}>
+              Surat keluar
+            </Text>
+          </View>
+          <View style={styles.heroValWrap}>
+            {isInitialLoading ? (
+              <ActivityIndicator size="small" color={colors.accentFg} />
+            ) : (
+              <Text
+                testID="surat-hero-keluar-value"
+                style={[styles.heroMetricValue, { color: colors.headerText, fontFamily: SURAT_FONT_FAMILY }]}
+              >
+                {keluarTotal !== null ? keluarTotal.toLocaleString("id-ID") : "—"}
+              </Text>
+            )}
+          </View>
+          <Text
+            style={[
+              styles.heroColSub,
+              { color: colors.heroSecondaryText, fontFamily: SURAT_FONT_FAMILY },
+            ]}
+          >
+            Total agenda keluar
+          </Text>
+        </View>
       </View>
-      <TouchableOpacity
-        testID="surat-dashboard-refresh-btn"
-        onPress={() => void fetchSummary(true)}
-        style={[
-          styles.iconSquareBtn,
-          { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
-        ]}
-        accessibilityRole="button"
-        accessibilityLabel="Muat ulang ringkasan persuratan"
-        activeOpacity={0.8}
-      >
-        <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
-      </TouchableOpacity>
+
+      <View style={[styles.heroDivider, { backgroundColor: colors.heroDivider }]} />
+
+      <View style={styles.heroFooterRow}>
+        <View style={styles.heroFooterItem}>
+          <Ionicons name="checkmark-circle-outline" size={15} color={colors.heroSuccessFg} />
+          <Text
+            testID="surat-hero-terdaftar"
+            style={[styles.heroFooterText, { color: colors.heroSuccessFg, fontFamily: SURAT_FONT_FAMILY }]}
+          >
+            {showLoadedStats ? `${terdaftarCount} terdaftar` : "— terdaftar"}
+          </Text>
+        </View>
+
+        <View style={styles.heroFooterItem}>
+          <Ionicons name="create-outline" size={15} color={colors.warningFg} />
+          <Text
+            testID="surat-hero-draft"
+            style={[styles.heroFooterText, { color: colors.warningFg, fontFamily: SURAT_FONT_FAMILY }]}
+          >
+            {showLoadedStats ? `${draftCount} draf naskah` : "— draf naskah"}
+          </Text>
+        </View>
+      </View>
     </View>
   );
 
-  const shortcutItems = [
-    {
-      key: "naskah",
-      testID: "surat-dash-shortcut-naskah",
-      title: "Buat Naskah Dinas (3 Favorit)",
-      subtitle: "Surat Dinas, Nota Dinas & Memorandum Permen 1/2025",
-      icon: "sparkles-outline" as const,
-      onPress: () => nav?.navigate?.("SuratNaskahForm"),
-    },
-    {
-      key: "keluar",
-      testID: "surat-dash-shortcut-keluar",
-      title: "Input Surat Keluar",
-      subtitle: "Registrasi manual penomoran surat keluar",
-      icon: "paper-plane-outline" as const,
-      onPress: () => nav?.navigate?.("SuratKeluarForm"),
-    },
-    ...(canManageMasuk
-      ? [
-          {
-            key: "masuk",
-            testID: "surat-dash-shortcut-masuk",
-            title: "Input Surat Masuk & Disposisi",
-            subtitle: "Catat agenda masuk & teruskan disposisi unit",
-            icon: "mail-unread-outline" as const,
-            onPress: () => nav?.navigate?.("SuratMasukForm"),
-          },
-        ]
-      : []),
-    {
-      key: "laporan",
-      testID: "surat-dash-shortcut-laporan",
-      title: "Rekapitulasi & Laporan",
-      subtitle: "Statistik buku agenda & kategori surat",
-      icon: "stats-chart-outline" as const,
-      onPress: () => nav?.navigate?.("SuratLaporan"),
-    },
-  ];
-
   return (
-    <BmnShell subtitle="Persuratan • BKSDA Kaltim" floatingHeader={floatingTitleCard}>
-      <ScrollView
-        contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: bottomInset, maxWidth: r.size.maxContentWidth, alignSelf: "center", width: "100%" },
+    <SuratShell
+      title="Persuratan"
+      subtitle="Agenda surat & tata naskah dinas"
+      scrollableHeroContent={heroBentoCard}
+      refreshControl={
+        <RefreshControl
+          refreshing={refreshing}
+          onRefresh={() => void fetchSummary(true)}
+          tintColor={colors.accentFg}
+          colors={[colors.accentSolid]}
+        />
+      }
+    >
+      <View
+        style={[
+          styles.dashBodyContent,
+          { paddingBottom: bottomInset, maxWidth: r.size.maxContentWidth },
         ]}
-        showsVerticalScrollIndicator={false}
-        refreshControl={
-          <RefreshControl
-            refreshing={refreshing}
-            onRefresh={() => void fetchSummary(true)}
-            tintColor={colors.accentFg}
-            colors={[colors.accentSolid]}
-          />
-        }
       >
         {error ? (
-          <GlassCard
+          <View
+            testID="surat-dashboard-error"
             style={[
-              styles.errorBanner,
+              styles.dashErrorCard,
               { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
             ]}
           >
             <Ionicons name="alert-circle-outline" size={18} color={colors.dangerFg} />
-            <Text style={[styles.errorText, { color: colors.dangerFg }]}>{error}</Text>
-          </GlassCard>
+            <Text style={[styles.dashErrorText, { color: colors.dangerFg, fontFamily: SURAT_FONT_FAMILY }]}>
+              {error}
+            </Text>
+            <TouchableOpacity
+              testID="surat-dashboard-retry-btn"
+              onPress={() => void fetchSummary(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Coba muat ulang ringkasan persuratan"
+            >
+              <Text style={[styles.dashRetryText, { color: colors.dangerFg, fontFamily: SURAT_FONT_FAMILY }]}>
+                Coba lagi
+              </Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
 
-        {loading && keluarRows.length === 0 && masukTotal === null ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color={colors.accentFg} />
-            <Text style={[styles.loadingText, { color: colors.textMuted }]}>
-              Memuat ringkasan persuratan...
+        {/* 1. Layanan Persuratan — Two-column Functional Cards (Alternatif A) */}
+        <View>
+          <View style={styles.sectionDirectHeaderRow}>
+            <Text style={[styles.sectionDirectTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+              Layanan persuratan
             </Text>
+            <TouchableOpacity
+              testID="surat-dashboard-refresh-btn"
+              onPress={() => void fetchSummary(true)}
+              accessibilityRole="button"
+              accessibilityLabel="Muat ulang ringkasan persuratan"
+              style={styles.dashRefreshHit}
+              activeOpacity={0.75}
+            >
+              <View
+                style={[
+                  styles.dashRefreshIconBox,
+                  { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                ]}
+              >
+                <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
+              </View>
+            </TouchableOpacity>
           </View>
-        ) : (
-          <>
-            {/* 2x2 Bento Stat Grid */}
-            <View style={styles.bentoGrid}>
+
+          <View style={[styles.serviceRow, r.width < 300 && styles.serviceRowStack]}>
+            {capabilities.canViewTemplates ? (
               <TouchableOpacity
-                testID="surat-stat-masuk"
-                style={styles.bentoCell}
-                onPress={() => nav?.navigate?.("Masuk")}
+                testID="surat-service-naskah"
+                onPress={() => nav?.navigate?.("SuratNaskahForm")}
                 activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Tata Naskah Dinas"
+                style={[
+                  styles.serviceCard,
+                  { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                  shadowXs,
+                ]}
               >
-                <GlassCard
-                  style={[
-                    styles.bentoCard,
-                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                    shadowXs,
-                  ]}
-                >
-                  <View style={styles.bentoHead}>
-                    <View
-                      style={[
-                        styles.bentoIcon,
-                        { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
-                      ]}
-                    >
-                      <Ionicons name="mail-unread-outline" size={17} color={colors.accentFg} />
-                    </View>
-                    <Text style={[styles.bentoLabel, { color: colors.textMuted }]}>SURAT MASUK</Text>
+                <View style={styles.serviceTopRow}>
+                  <View style={[styles.serviceIconBox, { backgroundColor: colors.softAccent }]}>
+                    <Ionicons name="documents-outline" size={18} color={colors.accentFg} />
                   </View>
-                  <Text
-                    style={[
-                      canManageMasuk ? styles.bentoValue : styles.bentoValueCompact,
-                      { color: colors.textDark },
-                    ]}
-                  >
-                    {canManageMasuk ? (masukTotal ?? 0) : "Khusus Admin"}
-                  </Text>
-                  <Text style={[styles.bentoSub, { color: colors.textMuted }]}>
-                    {canManageMasuk ? "Agenda & Disposisi" : "Lihat tab Masuk"}
-                  </Text>
-                </GlassCard>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                testID="surat-stat-keluar"
-                style={styles.bentoCell}
-                onPress={() => nav?.navigate?.("Keluar")}
-                activeOpacity={0.85}
-              >
-                <GlassCard
-                  style={[
-                    styles.bentoCard,
-                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                    shadowXs,
-                  ]}
-                >
-                  <View style={styles.bentoHead}>
-                    <View
-                      style={[
-                        styles.bentoIcon,
-                        { backgroundColor: colors.infoBg, borderColor: colors.infoBorder },
-                      ]}
-                    >
-                      <Ionicons name="paper-plane-outline" size={17} color={colors.infoFg} />
-                    </View>
-                    <Text style={[styles.bentoLabel, { color: colors.textMuted }]}>SURAT KELUAR</Text>
-                  </View>
-                  <Text style={[styles.bentoValue, { color: colors.textDark }]}>{keluarTotal}</Text>
-                  <Text style={[styles.bentoSub, { color: colors.textMuted }]}>Total agenda keluar</Text>
-                </GlassCard>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                testID="surat-stat-terdaftar"
-                style={styles.bentoCell}
-                onPress={() => nav?.navigate?.("Keluar")}
-                activeOpacity={0.85}
-              >
-                <GlassCard
-                  style={[
-                    styles.bentoCard,
-                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                    shadowXs,
-                  ]}
-                >
-                  <View style={styles.bentoHead}>
-                    <View
-                      style={[
-                        styles.bentoIcon,
-                        { backgroundColor: colors.successBg, borderColor: colors.successBorder },
-                      ]}
-                    >
-                      <Ionicons name="checkmark-done-outline" size={17} color={colors.successFg} />
-                    </View>
-                    <Text style={[styles.bentoLabel, { color: colors.textMuted }]}>TERDAFTAR</Text>
-                  </View>
-                  <Text style={[styles.bentoValue, { color: colors.textDark }]}>{terdaftarCount}</Text>
-                  <Text style={[styles.bentoSub, { color: colors.successFg }]}>Naskah resmi keluar</Text>
-                </GlassCard>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                testID="surat-stat-draft"
-                style={styles.bentoCell}
-                onPress={() => nav?.navigate?.("Keluar")}
-                activeOpacity={0.85}
-              >
-                <GlassCard
-                  style={[
-                    styles.bentoCard,
-                    { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                    shadowXs,
-                  ]}
-                >
-                  <View style={styles.bentoHead}>
-                    <View
-                      style={[
-                        styles.bentoIcon,
-                        { backgroundColor: colors.warningBg, borderColor: colors.warningBorder },
-                      ]}
-                    >
-                      <Ionicons name="document-outline" size={17} color={colors.warningFg} />
-                    </View>
-                    <Text style={[styles.bentoLabel, { color: colors.textMuted }]}>DRAFT NASKAH</Text>
-                  </View>
-                  <Text style={[styles.bentoValue, { color: colors.textDark }]}>{draftCount}</Text>
-                  <Text style={[styles.bentoSub, { color: colors.warningFg }]}>Menunggu finalisasi</Text>
-                </GlassCard>
-              </TouchableOpacity>
-            </View>
-
-            {/* Quick Shortcuts */}
-            <Text style={[styles.sectionHeading, { color: colors.textDark }]}>Aksi Cepat</Text>
-            <View style={styles.shortcutList}>
-              {shortcutItems.map((item) => (
-                <TouchableOpacity
-                  key={item.key}
-                  testID={item.testID}
-                  onPress={item.onPress}
-                  activeOpacity={0.85}
-                >
-                  <GlassCard
-                    style={[
-                      styles.shortcutCard,
-                      { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                      shadowXs,
-                    ]}
-                  >
-                    <View
-                      style={[
-                        styles.shortcutIcon,
-                        { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
-                      ]}
-                    >
-                      <Ionicons name={item.icon} size={20} color={colors.accentFg} />
-                    </View>
-                    <View style={styles.shortcutBody}>
-                      <Text style={[styles.shortcutTitle, { color: colors.textDark }]} numberOfLines={1}>
-                        {item.title}
-                      </Text>
-                      <Text style={[styles.shortcutSub, { color: colors.textMuted }]} numberOfLines={2}>
-                        {item.subtitle}
-                      </Text>
-                    </View>
-                    <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-                  </GlassCard>
-                </TouchableOpacity>
-              ))}
-            </View>
-
-            {/* Recent Surat Keluar */}
-            <View style={styles.recentHeader}>
-              <Text style={[styles.sectionHeading, { color: colors.textDark }]}>Surat Keluar Terbaru</Text>
-              <TouchableOpacity onPress={() => nav?.navigate?.("Keluar")}>
-                <Text style={[styles.seeAllText, { color: colors.accentFg }]}>Lihat Semua</Text>
-              </TouchableOpacity>
-            </View>
-
-            {keluarRows.length === 0 ? (
-              <GlassCard
-                style={[styles.emptyMini, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
-              >
-                <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-                  Belum ada data surat keluar.
+                  <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                </View>
+                <Text style={[styles.serviceTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+                  Tata Naskah Dinas
                 </Text>
-              </GlassCard>
-            ) : (
-              <View style={styles.recentList}>
-                {keluarRows.slice(0, 3).map((item) => (
-                  <TouchableOpacity
-                    key={`dash-keluar-${item.id}`}
-                    onPress={() => nav?.navigate?.("Keluar")}
-                    activeOpacity={0.85}
+                <Text style={[styles.serviceSub, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                  {`${templateCount} format naskah`}
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+
+            {capabilities.canViewRekapitulasi ? (
+              <TouchableOpacity
+                testID="surat-service-rekap"
+                onPress={() => nav?.navigate?.("SuratLaporan")}
+                activeOpacity={0.85}
+                accessibilityRole="button"
+                accessibilityLabel="Rekapitulasi surat"
+                style={[
+                  styles.serviceCard,
+                  { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                  shadowXs,
+                ]}
+              >
+                <View style={styles.serviceTopRow}>
+                  <View style={[styles.serviceIconBox, { backgroundColor: colors.infoBg }]}>
+                    <Ionicons name="bar-chart-outline" size={18} color={colors.infoFg} />
+                  </View>
+                  <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                </View>
+                <Text style={[styles.serviceTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+                  Rekapitulasi
+                </Text>
+                <Text style={[styles.serviceSub, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                  Rekap &amp; laporan surat
+                </Text>
+              </TouchableOpacity>
+            ) : null}
+          </View>
+        </View>
+
+        {/* 2. Surat Masuk Terbaru — Grouped List (maksimal 3 item, Admin only per backend RBAC) */}
+        {canViewSuratMasuk ? (
+          <View>
+            <View style={styles.sectionDirectHeaderRow}>
+              <Text style={[styles.sectionDirectTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+                Surat masuk terbaru
+              </Text>
+              <Text
+                testID="surat-recent-masuk-count"
+                style={[styles.sectionMetaCount, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}
+              >
+                {showLoadedStats ? `${recentMasuk.length} terbaru` : "—"}
+              </Text>
+            </View>
+
+            <View
+              testID="surat-recent-masuk-card"
+              style={[
+                styles.groupedListCard,
+                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                shadowXs,
+              ]}
+            >
+              {isInitialLoading ? (
+                [0, 1, 2].map((idx) => (
+                  <View
+                    key={`masuk-skel-${idx}`}
+                    testID="surat-recent-masuk-skeleton"
+                    style={[
+                      styles.groupedRow,
+                      idx > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
+                    ]}
                   >
-                    <GlassCard
-                      style={[
-                        styles.recentCard,
-                        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                        shadowXs,
-                      ]}
-                    >
-                      <View style={styles.recentTop}>
-                        <Text style={[styles.recentNo, { color: colors.accentFg }]} numberOfLines={1}>
-                          {item.no_surat}
+                    <View style={[styles.recentRowIconBox, { backgroundColor: colors.softAccent }]} />
+                    <View style={styles.recentRowBody}>
+                      <View style={[styles.skelBar, { width: "44%", height: 12, backgroundColor: colors.activeSurface }]} />
+                      <View style={[styles.skelBar, { width: "78%", height: 14, backgroundColor: colors.activeSurface }]} />
+                      <View style={[styles.skelBar, { width: "62%", height: 12, backgroundColor: colors.activeSurface }]} />
+                    </View>
+                  </View>
+                ))
+              ) : recentMasuk.length === 0 ? (
+                <View testID="surat-recent-masuk-empty" style={styles.groupedEmptyState}>
+                  <Text style={[styles.groupedEmptyText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                    Belum ada surat masuk terbaru.
+                  </Text>
+                </View>
+              ) : (
+                recentMasuk.map((item, idx) => (
+                  <TouchableOpacity
+                    key={`dash-masuk-${item.id}`}
+                    testID={`surat-recent-masuk-row-${item.id}`}
+                    onPress={() => nav?.navigate?.("Masuk")}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Surat masuk Agenda ${item.no_agenda || item.id}, ${item.isi_ringkas || ""}`}
+                    style={[
+                      styles.groupedRow,
+                      idx > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
+                    ]}
+                  >
+                    <View style={[styles.recentRowIconBox, { backgroundColor: colors.softAccent }]}>
+                      <Ionicons name="mail-outline" size={17} color={colors.accentFg} />
+                    </View>
+                    <View style={styles.recentRowBody}>
+                      <View style={styles.recentTopLine}>
+                        <Text
+                          testID={`surat-masuk-agenda-${item.id}`}
+                          style={[styles.recentAgendaText, { color: colors.accentFg, fontFamily: SURAT_FONT_FAMILY }]}
+                        >
+                          {`Agenda #${item.no_agenda || item.id}`}
                         </Text>
-                        <Text style={[styles.recentDate, { color: colors.textMuted }]}>
-                          {item.tanggal_surat || "-"}
+                        <Text style={[styles.recentDateText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                          {formatDateIndo(item.tanggal_agenda || item.tanggal_surat)}
                         </Text>
                       </View>
-                      <Text style={[styles.recentPerihal, { color: colors.textDark }]} numberOfLines={2}>
-                        {item.perihal || "-"}
+                      <Text style={[styles.recentSubjectText, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+                        {item.isi_ringkas || "-"}
                       </Text>
-                      <Text style={[styles.recentMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                        Kepada: {item.tujuan_surat || "-"} • {getTemplateLabel(item.template_type)}
-                      </Text>
-                    </GlassCard>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-
-            {/* Recent Surat Masuk (Admin only) */}
-            {canManageMasuk ? (
-              <>
-                <View style={styles.recentHeader}>
-                  <Text style={[styles.sectionHeading, { color: colors.textDark }]}>Surat Masuk Terbaru</Text>
-                  <TouchableOpacity onPress={() => nav?.navigate?.("Masuk")}>
-                    <Text style={[styles.seeAllText, { color: colors.accentFg }]}>Lihat Semua</Text>
-                  </TouchableOpacity>
-                </View>
-
-                {recentMasuk.length === 0 ? (
-                  <GlassCard
-                    style={[styles.emptyMini, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
-                  >
-                    <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-                      Belum ada data surat masuk.
-                    </Text>
-                  </GlassCard>
-                ) : (
-                  <View style={styles.recentList}>
-                    {recentMasuk.map((item) => (
-                      <TouchableOpacity
-                        key={`dash-masuk-${item.id}`}
-                        onPress={() => nav?.navigate?.("Masuk")}
-                        activeOpacity={0.85}
+                      <Text
+                        testID={`surat-masuk-nosurat-${item.id}`}
+                        style={[styles.recentMetaText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}
                       >
-                        <GlassCard
+                        {`No. surat: ${item.no_surat?.trim() || "-"}`}
+                      </Text>
+                      <Text style={[styles.recentMetaText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                        {`Dari: ${item.asal_surat?.trim() || "-"}`}
+                      </Text>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={16}
+                      color={colors.textSecondary}
+                      style={styles.recentChevron}
+                    />
+                  </TouchableOpacity>
+                ))
+              )}
+            </View>
+          </View>
+        ) : null}
+
+        {/* 3. Surat Keluar Terbaru — Grouped List (maksimal 3 item) */}
+        <View>
+          <View style={styles.sectionDirectHeaderRow}>
+            <Text style={[styles.sectionDirectTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+              Surat keluar terbaru
+            </Text>
+            <Text
+              testID="surat-recent-keluar-count"
+              style={[styles.sectionMetaCount, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}
+            >
+              {showLoadedStats ? `${recentKeluar.length} terbaru` : "—"}
+            </Text>
+          </View>
+
+          <View
+            testID="surat-recent-keluar-card"
+            style={[
+              styles.groupedListCard,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            {isInitialLoading ? (
+              [0, 1, 2].map((idx) => (
+                <View
+                  key={`keluar-skel-${idx}`}
+                  testID="surat-recent-keluar-skeleton"
+                  style={[
+                    styles.groupedRow,
+                    idx > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
+                  ]}
+                >
+                  <View style={[styles.recentRowIconBox, { backgroundColor: colors.infoBg }]} />
+                  <View style={styles.recentRowBody}>
+                    <View style={[styles.skelBar, { width: "40%", height: 12, backgroundColor: colors.activeSurface }]} />
+                    <View style={[styles.skelBar, { width: "74%", height: 14, backgroundColor: colors.activeSurface }]} />
+                    <View style={[styles.skelBar, { width: "60%", height: 12, backgroundColor: colors.activeSurface }]} />
+                  </View>
+                </View>
+              ))
+            ) : recentKeluar.length === 0 ? (
+              <View testID="surat-recent-keluar-empty" style={styles.groupedEmptyState}>
+                <Text style={[styles.groupedEmptyText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                  Belum ada surat keluar terbaru.
+                </Text>
+              </View>
+            ) : (
+              recentKeluar.map((item, idx) => {
+                const statusMeta = resolveSuratKeluarStatusMeta(item.status, colors);
+                const nomorDisplay = formatSuratKeluarNomorDisplay(item.no_surat);
+                return (
+                  <TouchableOpacity
+                    key={`dash-keluar-${item.id}`}
+                    testID={`surat-recent-keluar-row-${item.id}`}
+                    onPress={() => nav?.navigate?.("Keluar")}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel={`${statusMeta.kindLabel}, ${item.perihal || ""}`}
+                    style={[
+                      styles.groupedRow,
+                      idx > 0 && { borderTopWidth: 1, borderTopColor: colors.divider },
+                    ]}
+                  >
+                    <View
+                      style={[
+                        styles.recentRowIconBox,
+                        { backgroundColor: statusMeta.isDraft ? colors.warningBg : colors.infoBg },
+                      ]}
+                    >
+                      <Ionicons
+                        name={statusMeta.isDraft ? "create-outline" : "paper-plane-outline"}
+                        size={17}
+                        color={statusMeta.isDraft ? colors.warningFg : colors.infoFg}
+                      />
+                    </View>
+                    <View style={styles.recentRowBody}>
+                      <View style={styles.recentTopLine}>
+                        <Text
                           style={[
-                            styles.recentCard,
-                            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                            shadowXs,
+                            styles.recentAgendaText,
+                            {
+                              color: statusMeta.isDraft ? colors.warningFg : colors.infoFg,
+                              fontFamily: SURAT_FONT_FAMILY,
+                            },
                           ]}
                         >
-                          <View style={styles.recentTop}>
-                            <Text style={[styles.recentNo, { color: colors.accentFg }]} numberOfLines={1}>
-                              Agenda #{item.no_agenda || item.id} • {item.no_surat}
-                            </Text>
-                            <Text style={[styles.recentDate, { color: colors.textMuted }]}>
-                              {item.tanggal_agenda || "-"}
-                            </Text>
-                          </View>
-                          <Text style={[styles.recentPerihal, { color: colors.textDark }]} numberOfLines={2}>
-                            {item.isi_ringkas || "-"}
-                          </Text>
-                          <Text style={[styles.recentMeta, { color: colors.textMuted }]} numberOfLines={1}>
-                            Dari: {item.asal_surat || "-"}
-                          </Text>
-                        </GlassCard>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                )}
-              </>
-            ) : null}
-          </>
-        )}
-      </ScrollView>
-    </BmnShell>
+                          {statusMeta.kindLabel}
+                        </Text>
+                        <Text style={[styles.recentDateText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                          {formatDateIndo(item.tanggal_surat)}
+                        </Text>
+                      </View>
+                      <Text style={[styles.recentSubjectText, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+                        {item.perihal || "-"}
+                      </Text>
+                      <Text
+                        testID={`surat-keluar-nosurat-${item.id}`}
+                        style={[styles.recentMetaText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}
+                      >
+                        {`No. surat: ${nomorDisplay}`}
+                      </Text>
+                      <Text style={[styles.recentMetaText, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+                        {`Kepada: ${item.tujuan_surat?.trim() || "-"}`}
+                      </Text>
+                      <View
+                        testID={`surat-keluar-status-${item.id}`}
+                        style={[styles.recentStatusBadge, { backgroundColor: statusMeta.bg }]}
+                      >
+                        <Text style={[styles.recentStatusText, { color: statusMeta.fg, fontFamily: SURAT_FONT_FAMILY }]}>
+                          {statusMeta.badgeLabel}
+                        </Text>
+                      </View>
+                    </View>
+                    <Ionicons
+                      name="chevron-forward"
+                      size={16}
+                      color={colors.textSecondary}
+                      style={styles.recentChevron}
+                    />
+                  </TouchableOpacity>
+                );
+              })
+            )}
+          </View>
+        </View>
+      </View>
+    </SuratShell>
   );
 }
 
@@ -3053,7 +3193,7 @@ export function SuratDashboardScreen({ navigation }: { navigation?: any }) {
 // =============================================================================
 
 export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
-  const { colors, r, shadowXs, bottomInset } = useBmnTheme();
+  const { colors, r, shadowXs, bottomInset } = useSuratTheme();
   const contextNav = React.useContext(NavigationContext ?? FALLBACK_NAV_CONTEXT);
   const nav = navigation ?? contextNav;
 
@@ -3222,7 +3362,7 @@ export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
   ];
 
   return (
-    <BmnShell subtitle="Persuratan • BKSDA Kaltim" floatingHeader={floatingTitleCard}>
+    <SuratShell title="Persuratan" subtitle="Agenda surat & tata naskah dinas" floatingHeader={floatingTitleCard}>
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -3450,10 +3590,11 @@ export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
         cancelText="Batal"
         iconName="trash-outline"
         variant="danger"
+        customColors={colors}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeletingItem(null)}
       />
-    </BmnShell>
+    </SuratShell>
   );
 }
 
@@ -3488,7 +3629,7 @@ function SuratKeluarFormBody({
   nav: any;
   editingItem?: SuratKeluarRecord;
 }) {
-  const { colors, r, shadowXs } = useBmnTheme();
+  const { colors, r, shadowXs } = useSuratTheme();
 
   const [noSurat, setNoSurat] = useState(editingItem?.no_surat || "");
   const [kodeKlasifikasi, setKodeKlasifikasi] = useState(
@@ -3546,7 +3687,7 @@ function SuratKeluarFormBody({
   ];
 
   return (
-    <BmnShell
+    <SuratShell
       title={editingItem ? "Edit Surat Keluar" : "Input Surat Keluar"}
       subtitle="Persuratan • Registrasi Manual"
       onBackPress={() => nav?.navigate?.("Keluar")}
@@ -3716,7 +3857,7 @@ function SuratKeluarFormBody({
           )}
         </TouchableOpacity>
       </ScrollView>
-    </BmnShell>
+    </SuratShell>
   );
 }
 
@@ -3846,7 +3987,7 @@ function ParagrafListEditor({
   isMainScope?: boolean;
   emptyPlaceholder?: string;
 }) {
-  const { colors } = useBmnTheme();
+  const { colors } = useSuratTheme();
   const [pasteOpen, setPasteOpen] = useState(false);
   const [pasteText, setPasteText] = useState("");
   const [expandedMap, setExpandedMap] = useState<Record<number, boolean>>({});
@@ -5523,7 +5664,7 @@ function SuratNaskahFormBody({
   editingItem?: SuratKeluarRecord;
   initialTemplate: FavoriteTemplateId;
 }) {
-  const { colors, r, shadowXs } = useBmnTheme();
+  const { colors, r, shadowXs } = useSuratTheme();
   const initial = buildInitialNaskahState(editingItem, initialTemplate);
 
   const [activeTemplate, setActiveTemplate] = useState<FavoriteTemplateId>(initial.activeTemplate);
@@ -5856,7 +5997,7 @@ function SuratNaskahFormBody({
   };
 
   return (
-    <BmnShell
+    <SuratShell
       title={editingItem ? "Edit Naskah Dinas" : "Tata Naskah Dinas"}
       subtitle="Persuratan • Permen 1/2025"
       onBackPress={() => nav?.navigate?.("Keluar")}
@@ -6935,7 +7076,7 @@ function SuratNaskahFormBody({
         printBtnTestID="naskah-print-btn"
         onClose={() => setPreviewVisible(false)}
       />
-    </BmnShell>
+    </SuratShell>
   );
 }
 
@@ -6944,7 +7085,7 @@ function SuratNaskahFormBody({
 // =============================================================================
 
 export function SuratMoreScreen({ navigation }: { navigation?: any }) {
-  const { colors, r, shadowXs, bottomInset } = useBmnTheme();
+  const { colors, r, shadowXs, bottomInset } = useSuratTheme();
   const contextNav = React.useContext(NavigationContext ?? FALLBACK_NAV_CONTEXT);
   const nav = navigation ?? contextNav;
 
@@ -7011,7 +7152,7 @@ export function SuratMoreScreen({ navigation }: { navigation?: any }) {
   );
 
   return (
-    <BmnShell subtitle="Persuratan • BKSDA Kaltim" floatingHeader={floatingTitleCard}>
+    <SuratShell title="Persuratan" subtitle="Agenda surat & tata naskah dinas" floatingHeader={floatingTitleCard}>
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -7081,12 +7222,12 @@ export function SuratMoreScreen({ navigation }: { navigation?: any }) {
           ))}
         </View>
       </ScrollView>
-    </BmnShell>
+    </SuratShell>
   );
 }
 
 export function SuratLaporanScreen({ navigation }: { navigation?: any }) {
-  const { colors, r, shadowXs } = useBmnTheme();
+  const { colors, r, shadowXs } = useSuratTheme();
   const contextNav = React.useContext(NavigationContext ?? FALLBACK_NAV_CONTEXT);
   const nav = navigation ?? contextNav;
   const { isAdmin, isModuleAdmin } = usePermissions();
@@ -7139,7 +7280,7 @@ export function SuratLaporanScreen({ navigation }: { navigation?: any }) {
   const draftCount = keluarList.filter((i) => normalizeStatus(i.status) === "draft").length;
 
   return (
-    <BmnShell
+    <SuratShell
       title="Rekapitulasi & Laporan"
       subtitle="Persuratan • Buku Agenda"
       onBackPress={() => nav?.navigate?.("Lainnya")}
@@ -7213,7 +7354,7 @@ export function SuratLaporanScreen({ navigation }: { navigation?: any }) {
           </>
         )}
       </ScrollView>
-    </BmnShell>
+    </SuratShell>
   );
 }
 
@@ -7613,4 +7754,272 @@ const styles = StyleSheet.create({
   },
   dropdownSelectText: { fontSize: 13.5, fontWeight: "600", flex: 1 },
   infoCallout: { padding: 10, borderRadius: 12, borderWidth: 1 },
+  /* Correspondence Bento Workspace (Beranda Persuratan) */
+  heroBentoCard: {
+    borderRadius: 16,
+    padding: 16,
+  },
+  heroColumnsRow: {
+    flexDirection: "row",
+    alignItems: "stretch",
+  },
+  heroMetricCol: {
+    flex: 1,
+    minWidth: 0,
+  },
+  heroColHeader: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+  },
+  heroSmallIconBox: {
+    width: 26,
+    height: 26,
+    borderRadius: 8,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  heroColLabel: {
+    fontSize: 13,
+    lineHeight: 17,
+    fontWeight: "500",
+    flexShrink: 1,
+  },
+  heroValWrap: {
+    minHeight: 38,
+    justifyContent: "center",
+    marginTop: 6,
+  },
+  heroMetricValue: {
+    fontSize: 32,
+    lineHeight: 38,
+    fontWeight: "600",
+    letterSpacing: -0.6,
+    fontVariant: ["tabular-nums"],
+  },
+  heroRestrictedValue: {
+    fontSize: 18,
+    lineHeight: 24,
+    fontWeight: "600",
+  },
+  heroColSub: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "400",
+    marginTop: 2,
+  },
+  heroVerticalDivider: {
+    width: 1,
+    marginHorizontal: 14,
+  },
+  heroDivider: {
+    height: 1,
+    marginVertical: 12,
+  },
+  heroFooterRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    flexWrap: "wrap",
+    gap: 10,
+  },
+  heroFooterItem: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    minWidth: 0,
+  },
+  heroFooterText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
+  dashBodyContent: {
+    width: "100%",
+    alignSelf: "center",
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    gap: 18,
+  },
+  dashErrorCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    borderRadius: 12,
+    borderWidth: 1,
+  },
+  dashErrorText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "500",
+  },
+  dashRetryText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  sectionDirectHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    marginBottom: 10,
+  },
+  sectionDirectTitle: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "600",
+    letterSpacing: -0.2,
+  },
+  sectionMetaCount: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "400",
+    fontVariant: ["tabular-nums"],
+    flexShrink: 0,
+  },
+  dashRefreshHit: {
+    minWidth: 44,
+    minHeight: 44,
+    alignItems: "flex-end",
+    justifyContent: "center",
+  },
+  dashRefreshIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  serviceRow: {
+    flexDirection: "row",
+    gap: 12,
+  },
+  serviceRowStack: {
+    flexDirection: "column",
+  },
+  serviceCard: {
+    flex: 1,
+    minWidth: 0,
+    borderRadius: 15,
+    borderWidth: 1,
+    padding: 13,
+  },
+  serviceTopRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+  },
+  serviceIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  serviceTitle: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "600",
+    marginTop: 12,
+  },
+  serviceSub: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "400",
+    marginTop: 2,
+  },
+  groupedListCard: {
+    borderRadius: 15,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  groupedRow: {
+    flexDirection: "row",
+    alignItems: "flex-start",
+    paddingHorizontal: 14,
+    paddingVertical: 12,
+    gap: 12,
+  },
+  recentRowIconBox: {
+    width: 36,
+    height: 36,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    marginTop: 2,
+    flexShrink: 0,
+  },
+  recentRowBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 3,
+  },
+  recentTopLine: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    flexWrap: "wrap",
+  },
+  recentAgendaText: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+  },
+  recentDateText: {
+    fontSize: 11.5,
+    lineHeight: 16,
+    fontWeight: "400",
+    fontVariant: ["tabular-nums"],
+  },
+  recentSubjectText: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "600",
+    marginTop: 1,
+  },
+  recentMetaText: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "400",
+    fontVariant: ["tabular-nums"],
+  },
+  recentStatusBadge: {
+    alignSelf: "flex-start",
+    borderRadius: 8,
+    paddingHorizontal: 8,
+    paddingVertical: 3,
+    marginTop: 4,
+  },
+  recentStatusText: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontWeight: "500",
+  },
+  recentChevron: {
+    marginTop: 10,
+    flexShrink: 0,
+  },
+  groupedEmptyState: {
+    paddingHorizontal: 16,
+    paddingVertical: 18,
+    alignItems: "center",
+  },
+  groupedEmptyText: {
+    fontSize: 12.5,
+    lineHeight: 18,
+    textAlign: "center",
+  },
+  skelBar: {
+    borderRadius: 6,
+  },
 });

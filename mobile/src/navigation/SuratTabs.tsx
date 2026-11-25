@@ -2,7 +2,7 @@ import React, { useEffect } from "react";
 import { createBottomTabNavigator } from "@react-navigation/bottom-tabs";
 import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { Modal, Platform, StyleSheet, Text, TouchableOpacity, View } from "react-native";
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View } from "react-native";
 
 import {
   SuratMasukHistoryScreen,
@@ -20,11 +20,13 @@ import {
   type SuratKeluarRecord,
 } from "../features/surat/SuratScreens";
 import {
-  BMN_FOREST_BACKING,
-  BmnTransitionView,
-  useBmnTheme,
-  type BmnMotionVariant,
-} from "../features/bmn/BmnShell";
+  SURAT_FONT_FAMILY,
+  SuratTransitionView,
+  resolveSuratCapabilities,
+  useSuratTheme,
+  type SuratCapabilities,
+  type SuratMotionVariant,
+} from "../features/surat/SuratShell";
 import { usePermissions } from "../lib/permissions";
 
 export type SuratTabParamList = {
@@ -85,7 +87,7 @@ function SuratBottomNav({
   navigation: any;
   onOpenQuickActions: () => void;
 }) {
-  const { colors, r, shadowLg } = useBmnTheme();
+  const { colors, r, navBottomOffset } = useSuratTheme();
   const currentRoute = state?.routes?.[state.index]?.name;
 
   if (DETAIL_FORM_ROUTES.has(currentRoute)) {
@@ -96,7 +98,7 @@ function SuratBottomNav({
 
   const renderTab = (tab: (typeof LEFT_TABS)[number] | (typeof RIGHT_TABS)[number]) => {
     const isFocused = activeTab === tab.name;
-    const tint = isFocused ? colors.accentFg : colors.textMuted;
+    const tint = isFocused ? colors.accentFg : colors.textSecondary;
     return (
       <TouchableOpacity
         key={tab.name}
@@ -106,22 +108,29 @@ function SuratBottomNav({
         accessibilityRole="tab"
         accessibilityState={{ selected: isFocused }}
         accessibilityLabel={tab.label}
-        activeOpacity={0.75}
+        activeOpacity={0.8}
       >
-        <Ionicons
-          name={(isFocused ? tab.activeIcon : tab.icon) as any}
-          size={r.size.iconLg}
-          color={tint}
-        />
+        <View
+          style={[
+            styles.navIconPill,
+            isFocused && { backgroundColor: colors.activeSurface },
+          ]}
+        >
+          <Ionicons
+            name={(isFocused ? tab.activeIcon : tab.icon) as any}
+            size={20}
+            color={tint}
+          />
+        </View>
         <Text
           numberOfLines={1}
           style={[
             styles.navText,
             {
               color: tint,
-              fontSize: r.type.xs,
-              marginTop: r.space.x1,
-              fontWeight: isFocused ? "700" : "500",
+              fontSize: 11,
+              fontWeight: isFocused ? "600" : "500",
+              fontFamily: SURAT_FONT_FAMILY,
             },
           ]}
         >
@@ -133,71 +142,85 @@ function SuratBottomNav({
 
   return (
     <View
-      testID="surat-bottom-nav"
-      style={[
-        styles.bottomNavContainer,
-        {
-          bottom: r.size.bottomNavBottom,
-          left: r.space.x4,
-          right: r.space.x4,
-          height: r.size.bottomNavHeight,
-          borderRadius: r.radius.pill,
-          paddingHorizontal: r.space.x2,
-          backgroundColor: colors.cardBg,
-          borderColor: colors.glassBorder,
-        },
-        shadowLg,
-      ]}
+      testID="surat-bottom-nav-wrap"
+      pointerEvents="box-none"
+      style={[styles.bottomNavWrap, { bottom: navBottomOffset }]}
     >
-      {LEFT_TABS.map(renderTab)}
+      <View
+        testID="surat-bottom-nav"
+        accessibilityRole="tablist"
+        style={[
+          styles.bottomNavCapsule,
+          {
+            backgroundColor: colors.cardBg,
+            borderColor: colors.glassBorder,
+          },
+        ]}
+      >
+        {LEFT_TABS.map(renderTab)}
 
-      <View style={styles.fabWrapper}>
-        <TouchableOpacity
-          testID="surat-fab-btn"
-          style={[
-            styles.fabButton,
-            {
-              width: r.size.fab,
-              height: r.size.fab,
-              borderRadius: r.radius.pill,
-              backgroundColor: colors.accentSolid,
-              borderColor: colors.cardBg,
-            },
-            shadowLg,
-          ]}
-          onPress={onOpenQuickActions}
-          accessibilityRole="button"
-          accessibilityLabel="Buka aksi cepat persuratan"
-          activeOpacity={0.9}
-        >
-          <Ionicons name="add" size={r.size.iconXl} color={colors.accentOnSolid} />
-        </TouchableOpacity>
+        <View style={styles.fabWrapper}>
+          <TouchableOpacity
+            testID="surat-fab-btn"
+            style={[
+              styles.fabButton,
+              {
+                width: r.size.fab,
+                height: r.size.fab,
+                borderRadius: r.radius.pill,
+                backgroundColor: colors.accentSolid,
+                borderColor: colors.cardBg,
+              },
+            ]}
+            onPress={onOpenQuickActions}
+            accessibilityRole="button"
+            accessibilityLabel="Buka aksi cepat persuratan"
+            activeOpacity={0.85}
+          >
+            <Ionicons name="add" size={r.size.iconXl} color={colors.accentOnSolid} />
+          </TouchableOpacity>
+        </View>
+
+        {RIGHT_TABS.map(renderTab)}
       </View>
-
-      {RIGHT_TABS.map(renderTab)}
     </View>
   );
 }
 
 function SuratQuickActionsModal({
   visible,
-  canManageMasuk,
+  capabilities,
   onClose,
   onSelectRoute,
 }: {
   visible: boolean;
-  canManageMasuk: boolean;
+  capabilities: SuratCapabilities;
   onClose: () => void;
   onSelectRoute: (routeName: QuickActionRoute) => void;
 }) {
-  const { colors, r, shadowLg } = useBmnTheme();
+  const { colors, insets } = useSuratTheme();
+  const [pendingRoute, setPendingRoute] = React.useState<QuickActionRoute | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || visible || !pendingRoute) return;
+    const timer = setTimeout(() => {
+      setPendingRoute(null);
+      if (typeof document !== "undefined") {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      }
+      onSelectRoute(pendingRoute);
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [visible, pendingRoute, onSelectRoute]);
 
   const handleChoose = (routeName: QuickActionRoute) => {
-    if (Platform.OS === "web" && typeof document !== "undefined") {
-      (document.activeElement as HTMLElement | null)?.blur();
+    if (Platform.OS === "web") {
+      setPendingRoute(routeName);
+      onClose();
+    } else {
+      onClose();
+      onSelectRoute(routeName);
     }
-    onClose();
-    onSelectRoute(routeName);
   };
 
   const options: {
@@ -208,156 +231,147 @@ function SuratQuickActionsModal({
     desc: string;
     icon: keyof typeof Ionicons.glyphMap;
     visible: boolean;
-    tone: "accent" | "info" | "success";
+    surface: string;
+    border: string;
+    iconBg: string;
+    iconFg: string;
+    chevron: string;
   }[] = [
     {
-      key: "naskah",
-      testID: "quick-action-tata-naskah",
-      routeName: "SuratNaskahForm",
-      title: "Tata Naskah Dinas",
-      desc: "Surat Dinas, Nota Dinas & Memorandum (3 Favorit Permen 1/2025).",
-      icon: "sparkles-outline",
-      visible: true,
-      tone: "accent",
+      key: "masuk",
+      testID: "quick-action-surat-masuk",
+      routeName: "SuratMasukForm",
+      title: "Input Surat Masuk & Disposisi",
+      desc: "Catat agenda masuk dan teruskan disposisi unit.",
+      icon: "mail-unread-outline",
+      visible: capabilities.canCreateSuratMasuk,
+      surface: colors.masukSurface,
+      border: colors.masukBorder,
+      iconBg: colors.masukIconBg,
+      iconFg: colors.masukIconFg,
+      chevron: colors.accentFg,
     },
     {
       key: "keluar",
       testID: "quick-action-surat-keluar",
       routeName: "SuratKeluarForm",
       title: "Input Surat Keluar",
-      desc: "Registrasi manual penomoran dan pengagendaan naskah keluar.",
+      desc: "Registrasi manual penomoran surat keluar.",
       icon: "paper-plane-outline",
-      visible: true,
-      tone: "info",
+      visible: capabilities.canCreateSuratKeluar,
+      surface: colors.keluarSurface,
+      border: colors.keluarBorder,
+      iconBg: colors.keluarIconBg,
+      iconFg: colors.keluarIconFg,
+      chevron: colors.infoFg,
     },
     {
-      key: "masuk",
-      testID: "quick-action-surat-masuk",
-      routeName: "SuratMasukForm",
-      title: "Input Surat Masuk & Disposisi",
-      desc: "Catat agenda surat masuk dan lembar disposisi resmi BKSDA.",
-      icon: "mail-unread-outline",
-      visible: canManageMasuk,
-      tone: "success",
+      key: "naskah",
+      testID: "quick-action-tata-naskah",
+      routeName: "SuratNaskahForm",
+      title: "Buat Naskah Dinas",
+      desc: "Surat Dinas, Nota Dinas & Memorandum.",
+      icon: "document-text-outline",
+      visible: capabilities.canCreateNaskahDinas,
+      surface: colors.naskahSurface,
+      border: colors.naskahBorder,
+      iconBg: colors.naskahIconBg,
+      iconFg: colors.naskahIconFg,
+      chevron: colors.warningFg,
     },
   ];
 
-  const toneColors = (tone: "accent" | "info" | "success") => {
-    if (tone === "info") {
-      return { bg: colors.infoBg, border: colors.infoBorder, iconBg: colors.infoFg, chevron: colors.infoFg };
-    }
-    if (tone === "success") {
-      return {
-        bg: colors.successBg,
-        border: colors.successBorder,
-        iconBg: colors.successFg,
-        chevron: colors.successFg,
-      };
-    }
-    return {
-      bg: colors.accentSoft,
-      border: colors.accentSoftBorder,
-      iconBg: colors.accentSolid,
-      chevron: colors.accentFg,
-    };
-  };
+  const visibleOptions = options.filter((item) => item.visible);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-      <TouchableOpacity style={styles.modalOverlay} activeOpacity={1} onPress={onClose}>
+    <Modal
+      visible={visible}
+      transparent
+      animationType="slide"
+      statusBarTranslucent
+      onRequestClose={onClose}
+    >
+      <View style={styles.modalOverlay} accessibilityViewIsModal>
+        <Pressable
+          testID="surat-fab-sheet-backdrop"
+          style={[styles.modalBackdrop, { backgroundColor: colors.fabBackdrop }]}
+          accessible={false}
+          onPress={onClose}
+        />
+
         <View
           testID="surat-quick-actions-modal"
           style={[
             styles.menuModalContent,
             {
-              maxWidth: r.size.maxContentWidth,
-              padding: r.space.x4,
-              borderTopLeftRadius: r.radius.card,
-              borderTopRightRadius: r.radius.card,
               backgroundColor: colors.cardBg,
               borderColor: colors.glassBorder,
+              paddingBottom: Math.max(20, insets.bottom + 16),
             },
-            shadowLg,
           ]}
-          onStartShouldSetResponder={() => true}
         >
           <View
-            style={[
-              styles.sheetHandle,
-              {
-                height: r.space.x1,
-                borderRadius: r.radius.bar,
-                marginBottom: r.space.x4,
-                backgroundColor: colors.glassBorder,
-              },
-            ]}
+            testID="surat-fab-sheet-handle"
+            style={[styles.sheetHandle, { backgroundColor: colors.fabHandle }]}
           />
 
-          <View style={[styles.menuModalHeader, { gap: r.space.x3, marginBottom: r.space.x4 }]}>
-            <View style={{ flex: 1 }}>
-              <Text style={[styles.menuModalTitle, { fontSize: r.type.xl, color: colors.textDark }]}>
+          <View style={styles.menuModalHeader}>
+            <View style={{ flex: 1, minWidth: 0 }}>
+              <Text
+                style={[
+                  styles.menuModalTitle,
+                  { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY },
+                ]}
+              >
                 Aksi Cepat Persuratan
               </Text>
               <Text
                 style={[
                   styles.menuModalSubtitle,
-                  { fontSize: r.type.xs, marginTop: r.space.x1, color: colors.textMuted },
+                  { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
                 ]}
               >
-                Pilih input agenda atau format tata naskah dinas
+                Pilih tindakan atau formulir surat.
               </Text>
             </View>
             <TouchableOpacity
+              testID="surat-fab-sheet-close"
               onPress={onClose}
               accessibilityRole="button"
               accessibilityLabel="Tutup aksi cepat persuratan"
               style={[
                 styles.modalCloseBtn,
-                {
-                  borderRadius: r.radius.pill,
-                  backgroundColor: colors.surfaceMuted,
-                  borderColor: colors.glassBorder,
-                },
+                { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
               ]}
+              activeOpacity={0.75}
             >
-              <Ionicons name="close" size={r.size.iconMd} color={colors.textMuted} />
+              <Ionicons name="close" size={20} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
-          {options
-            .filter((item) => item.visible)
-            .map((item) => {
-              const tone = toneColors(item.tone);
-              return (
+          <ScrollView bounces={false} showsVerticalScrollIndicator={false} contentContainerStyle={styles.sheetCardsWrap}>
+            {visibleOptions.length > 0 ? (
+              visibleOptions.map((item) => (
                 <TouchableOpacity
                   key={item.key}
                   testID={item.testID}
                   style={[
                     styles.modalOptionCard,
-                    {
-                      padding: r.space.x4,
-                      borderRadius: r.radius.card,
-                      marginBottom: r.space.x3,
-                      backgroundColor: tone.bg,
-                      borderColor: tone.border,
-                    },
+                    { backgroundColor: item.surface, borderColor: item.border },
                   ]}
-                  activeOpacity={0.8}
+                  activeOpacity={0.82}
+                  accessibilityRole="button"
+                  accessibilityLabel={item.title}
                   onPress={() => handleChoose(item.routeName)}
                 >
-                  <View
-                    style={[
-                      styles.modalOptionIconBg,
-                      { borderRadius: r.radius.inner, marginRight: r.space.x3, backgroundColor: tone.iconBg },
-                    ]}
-                  >
-                    <Ionicons name={item.icon} size={r.size.iconLg} color={colors.accentOnSolid} />
+                  <View style={[styles.modalOptionIconBg, { backgroundColor: item.iconBg }]}>
+                    <Ionicons name={item.icon} size={22} color={item.iconFg} />
                   </View>
-                  <View style={{ flex: 1 }}>
+                  <View style={styles.modalOptionBody}>
                     <Text
                       style={[
                         styles.modalOptionTitle,
-                        { fontSize: r.type.sm, marginBottom: r.space.x1, color: colors.textDark },
+                        { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY },
                       ]}
                     >
                       {item.title}
@@ -365,18 +379,37 @@ function SuratQuickActionsModal({
                     <Text
                       style={[
                         styles.modalOptionDesc,
-                        { fontSize: r.type.xs, lineHeight: r.lineHeight.body, color: colors.textMuted },
+                        { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
                       ]}
                     >
                       {item.desc}
                     </Text>
                   </View>
-                  <Ionicons name="chevron-forward" size={r.size.iconMd} color={tone.chevron} />
+                  <Ionicons name="chevron-forward" size={18} color={item.chevron} />
                 </TouchableOpacity>
-              );
-            })}
+              ))
+            ) : (
+              <View
+                testID="surat-fab-no-action"
+                style={[
+                  styles.emptyActionBox,
+                  { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
+                ]}
+              >
+                <Ionicons name="lock-closed-outline" size={20} color={colors.textSecondary} />
+                <Text
+                  style={[
+                    styles.modalOptionDesc,
+                    { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY, flex: 1 },
+                  ]}
+                >
+                  Akun Anda saat ini hanya memiliki akses baca Persuratan.
+                </Text>
+              </View>
+            )}
+          </ScrollView>
         </View>
-      </TouchableOpacity>
+      </View>
     </Modal>
   );
 }
@@ -387,7 +420,7 @@ function SuratRouteMotion({
   variant,
   children,
 }: {
-  variant: BmnMotionVariant;
+  variant: SuratMotionVariant;
   children: React.ReactNode;
 }) {
   const [focusTick, setFocusTick] = React.useState(0);
@@ -397,23 +430,24 @@ function SuratRouteMotion({
     }, [])
   );
   return (
-    <BmnTransitionView
+    <SuratTransitionView
       testID={`surat-route-motion-${variant}`}
       transitionKey={focusTick}
       variant={variant}
       style={{ flex: 1 }}
     >
       {children}
-    </BmnTransitionView>
+    </SuratTransitionView>
   );
 }
 
 export default function SuratTabs({ navigation }: any) {
-  const { hasModule, isAdmin, isModuleAdmin } = usePermissions();
+  const { colors } = useSuratTheme();
+  const perms = usePermissions();
   const [quickActionsVisible, setQuickActionsVisible] = React.useState(false);
   const tabNavRef = React.useRef<any>(null);
-  const canAccessSurat = hasModule("surat");
-  const canManageMasuk = isModuleAdmin ? isModuleAdmin("surat") : isAdmin();
+  const canAccessSurat = perms.hasModule("surat");
+  const capabilities = resolveSuratCapabilities(perms);
 
   useEffect(() => {
     if (!canAccessSurat) {
@@ -426,7 +460,7 @@ export default function SuratTabs({ navigation }: any) {
   if (!canAccessSurat) return null;
 
   return (
-    <View style={{ flex: 1, backgroundColor: BMN_FOREST_BACKING }}>
+    <View style={{ flex: 1, backgroundColor: colors.headerBg }}>
       <Tab.Navigator
         screenLayout={({ route, children }) => (
           <SuratRouteMotion variant={DETAIL_FORM_ROUTES.has(route.name) ? "open" : "tab"}>
@@ -446,7 +480,7 @@ export default function SuratTabs({ navigation }: any) {
         }}
         screenOptions={{
           headerShown: false,
-          sceneStyle: { backgroundColor: BMN_FOREST_BACKING },
+          sceneStyle: { backgroundColor: colors.headerBg },
         }}
       >
         <Tab.Screen name="Beranda" component={SuratDashboardScreen} />
@@ -462,7 +496,7 @@ export default function SuratTabs({ navigation }: any) {
 
       <SuratQuickActionsModal
         visible={quickActionsVisible}
-        canManageMasuk={canManageMasuk}
+        capabilities={capabilities}
         onClose={() => setQuickActionsVisible(false)}
         onSelectRoute={(routeName) => (tabNavRef.current ?? navigation)?.navigate?.(routeName)}
       />
@@ -471,20 +505,47 @@ export default function SuratTabs({ navigation }: any) {
 }
 
 const styles = StyleSheet.create({
-  bottomNavContainer: {
+  bottomNavWrap: {
     position: "absolute",
+    left: 16,
+    right: 16,
+    alignItems: "center",
+  },
+  bottomNavCapsule: {
+    width: "100%",
+    maxWidth: 640,
+    borderRadius: 9999,
+    borderWidth: 1,
+    overflow: "visible",
+    paddingHorizontal: 8,
+    paddingVertical: 6,
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    borderWidth: 1,
+    shadowColor: "#141F24",
+    shadowOffset: { width: 0, height: 2 },
+    shadowOpacity: 0.08,
+    shadowRadius: 8,
+    elevation: 3,
   },
   navItem: {
+    flex: 1,
+    minWidth: 44,
+    minHeight: 46,
     alignItems: "center",
     justifyContent: "center",
-    height: "100%",
-    flex: 1,
+    gap: 2,
+    paddingVertical: 2,
+  },
+  navIconPill: {
+    paddingHorizontal: 12,
+    paddingVertical: 3,
+    borderRadius: 9999,
+    alignItems: "center",
+    justifyContent: "center",
   },
   navText: {
+    lineHeight: 14,
     textAlign: "center",
   },
   fabWrapper: {
@@ -495,53 +556,108 @@ const styles = StyleSheet.create({
   fabButton: {
     alignItems: "center",
     justifyContent: "center",
-    marginTop: -28,
+    marginTop: -26,
     borderWidth: 4,
+    shadowColor: "#141F24",
+    shadowOffset: { width: 0, height: 4 },
+    shadowOpacity: 0.16,
+    shadowRadius: 8,
+    elevation: 4,
   },
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.4)",
     justifyContent: "flex-end",
+  },
+  modalBackdrop: {
+    ...StyleSheet.absoluteFill,
   },
   menuModalContent: {
     width: "100%",
+    maxWidth: 640,
     alignSelf: "center",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     borderWidth: 1,
     borderBottomWidth: 0,
+    paddingHorizontal: 16,
+    paddingTop: 10,
   },
   sheetHandle: {
-    width: 44,
+    width: 36,
+    height: 4,
+    borderRadius: 2,
     alignSelf: "center",
+    marginBottom: 14,
   },
   menuModalHeader: {
     flexDirection: "row",
     justifyContent: "space-between",
     alignItems: "flex-start",
+    gap: 12,
+    marginBottom: 16,
   },
   menuModalTitle: {
-    fontWeight: "800",
+    fontSize: 19,
+    lineHeight: 24,
+    fontWeight: "600",
+    letterSpacing: -0.2,
   },
-  menuModalSubtitle: {},
+  menuModalSubtitle: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "400",
+    marginTop: 2,
+  },
   modalCloseBtn: {
-    width: 48,
-    height: 48,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
+  },
+  sheetCardsWrap: {
+    gap: 12,
+    paddingBottom: 6,
   },
   modalOptionCard: {
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
+    borderRadius: 16,
+    padding: 14,
+    gap: 12,
   },
   modalOptionIconBg: {
     width: 44,
     height: 44,
+    borderRadius: 12,
     alignItems: "center",
     justifyContent: "center",
+    flexShrink: 0,
+  },
+  modalOptionBody: {
+    flex: 1,
+    minWidth: 0,
   },
   modalOptionTitle: {
-    fontWeight: "800",
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "600",
+    marginBottom: 2,
   },
-  modalOptionDesc: {},
+  modalOptionDesc: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "400",
+  },
+  emptyActionBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    borderWidth: 1,
+    borderRadius: 14,
+    padding: 14,
+    gap: 10,
+  },
 });

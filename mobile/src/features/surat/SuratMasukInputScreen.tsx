@@ -11,7 +11,7 @@ import {
 } from "react-native";
 import { NavigationContext } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { BmnShell, useBmnTheme } from "../bmn/BmnShell";
+import { SuratShell, useSuratTheme } from "./SuratShell";
 import { GlassCard } from "../../components/ui/GlassCard";
 import {
   SURAT_DITERUSKAN_DEFAULTS,
@@ -79,7 +79,7 @@ const SuratMasukInputFormBody: React.FC<{
   onBack?: () => void;
   onSaveSuccess?: () => void;
 }> = ({ nav, editingItem, onBack, onSaveSuccess }) => {
-  const { colors, r, shadowXs } = useBmnTheme();
+  const { colors, r, shadowXs } = useSuratTheme();
 
   const [noAgenda, setNoAgenda] = useState(editingItem?.no_agenda || "");
   const [tanggalAgenda, setTanggalAgenda] = useState(
@@ -279,7 +279,7 @@ const SuratMasukInputFormBody: React.FC<{
   const isBusy = savingMode !== null;
 
   return (
-    <BmnShell
+    <SuratShell
       title={editingItem ? "Edit Surat Masuk" : "Input Surat Masuk"}
       subtitle="Persuratan • Form Agenda BKSDA Kaltim"
       onBackPress={handleGoBack}
@@ -643,7 +643,7 @@ const SuratMasukInputFormBody: React.FC<{
           </TouchableOpacity>
         </View>
       </ScrollView>
-    </BmnShell>
+    </SuratShell>
   );
 };
 

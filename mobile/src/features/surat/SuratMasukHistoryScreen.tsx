@@ -12,7 +12,7 @@ import {
 } from "react-native";
 import { NavigationContext, useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
-import { BmnShell, useBmnTheme } from "../bmn/BmnShell";
+import { SuratShell, useSuratTheme } from "./SuratShell";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import {
@@ -73,7 +73,7 @@ function normalizeSifatList(item: SuratMasukRecord): string[] {
   return ["Biasa"];
 }
 
-function resolveSifatStyle(sifat: string, colors: ReturnType<typeof useBmnTheme>["colors"]) {
+function resolveSifatStyle(sifat: string, colors: ReturnType<typeof useSuratTheme>["colors"]) {
   const lower = sifat.toLowerCase();
   if (lower.includes("sangat penting") || lower.includes("rahasia") || lower.includes("kilat")) {
     return { bg: colors.dangerBg, fg: colors.dangerFg, border: colors.dangerBorder };
@@ -118,7 +118,7 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
   onBack,
   onNavigateToCreate,
 }) => {
-  const { colors, r, shadowXs, bottomInset } = useBmnTheme();
+  const { colors, r, shadowXs, bottomInset } = useSuratTheme();
   const contextNav = React.useContext(NavigationContext ?? FALLBACK_NAV_CONTEXT);
   const nav = navigation ?? contextNav;
   const { isAdmin, isModuleAdmin } = usePermissions();
@@ -315,8 +315,7 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
 
   if (!canManageMasuk) {
     return (
-      <BmnShell
-        subtitle="Persuratan • BKSDA Kaltim"
+      <SuratShell title="Persuratan" subtitle="Agenda surat masuk & disposisi"
         onBackPress={onBack}
         floatingHeader={floatingTitleCard}
       >
@@ -362,13 +361,12 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
             </TouchableOpacity>
           </GlassCard>
         </ScrollView>
-      </BmnShell>
+      </SuratShell>
     );
   }
 
   return (
-    <BmnShell
-      subtitle="Persuratan • BKSDA Kaltim"
+    <SuratShell title="Persuratan" subtitle="Agenda surat masuk & disposisi"
       onBackPress={onBack}
       floatingHeader={floatingTitleCard}
     >
@@ -677,10 +675,11 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
         cancelText="Batal"
         iconName="trash-outline"
         variant="danger"
+        customColors={colors}
         onConfirm={() => void confirmDelete()}
         onCancel={() => setDeletingItem(null)}
       />
-    </BmnShell>
+    </SuratShell>
   );
 };
 

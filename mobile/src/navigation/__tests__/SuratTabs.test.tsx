@@ -8,10 +8,12 @@ import * as FileSystem from "expo-file-system/legacy";
 import * as Print from "expo-print";
 import * as Sharing from "expo-sharing";
 import {
+  SuratDashboardScreen,
   SuratKeluarScreen,
   SuratMoreScreen,
   SuratNaskahDinasScreen,
 } from "@/features/surat/SuratScreens";
+import { SURAT_SURFACES, resolveSuratCapabilities } from "@/features/surat/SuratShell";
 import { usePermissions, isModuleAdmin } from "@/lib/permissions";
 import { apiClient } from "@/lib/api/client";
 import { ThemeProvider } from "@/theme/ThemeContext";
@@ -226,16 +228,19 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     expect(navTree.root.findByProps({ testID: "surat-tab-Lainnya" })).toBeTruthy();
 
     const fab = navTree.root.findByProps({ testID: "surat-fab-btn" });
-    expect(JSON.stringify(fab.props.style)).toContain("#1e5433");
+    expect(JSON.stringify(fab.props.style)).toContain(SURAT_SURFACES.light.accentSolid);
 
     // Open quick action modal from '+' FAB
     act(() => {
       fab.props.onPress();
     });
 
-    expect(adminTree.root.findByProps({ testID: "quick-action-tata-naskah" })).toBeTruthy();
-    expect(adminTree.root.findByProps({ testID: "quick-action-surat-keluar" })).toBeTruthy();
+    const modalText = flattenText(adminTree.root.findByProps({ testID: "surat-quick-actions-modal" }));
+    expect(modalText.indexOf("Input Surat Masuk")).toBeLessThan(modalText.indexOf("Input Surat Keluar"));
+    expect(modalText.indexOf("Input Surat Keluar")).toBeLessThan(modalText.indexOf("Buat Naskah Dinas"));
     expect(adminTree.root.findByProps({ testID: "quick-action-surat-masuk" })).toBeTruthy();
+    expect(adminTree.root.findByProps({ testID: "quick-action-surat-keluar" })).toBeTruthy();
+    expect(adminTree.root.findByProps({ testID: "quick-action-tata-naskah" })).toBeTruthy();
 
     act(() => {
       adminTree.root.findByProps({ testID: "quick-action-tata-naskah" }).props.onPress();
@@ -792,5 +797,170 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     expect(mockTabNav.navigate).toHaveBeenCalledWith("Keluar");
 
     act(() => naskahTree.unmount());
+  });
+
+  it("enforces fail-closed resolveSuratCapabilities and Refined/Deep Teal Correspondence Bento Workspace on SuratDashboardScreen", async () => {
+    const adminCaps = resolveSuratCapabilities({
+      user: { role: "admin", is_active: true, module_roles: { surat: "admin" } },
+    });
+    expect(adminCaps).toEqual({
+      isSuratAdmin: true,
+      canViewSuratMasuk: true,
+      canCreateSuratMasuk: true,
+      canCreateSuratKeluar: true,
+      canCreateNaskahDinas: true,
+      canViewTemplates: true,
+      canViewRekapitulasi: true,
+    });
+
+    const viewerCaps = resolveSuratCapabilities({
+      user: { role: "user", is_active: true, permissions: ["surat.view"] },
+      can: (p) => p === "surat.view",
+    });
+    expect(viewerCaps.canViewTemplates).toBe(true);
+    expect(viewerCaps.canCreateSuratKeluar).toBe(false);
+    expect(viewerCaps.canCreateNaskahDinas).toBe(false);
+    expect(viewerCaps.canViewSuratMasuk).toBe(false);
+
+    const inactiveCaps = resolveSuratCapabilities({
+      user: { role: "super_admin", is_active: false },
+    });
+    expect(inactiveCaps.canCreateSuratMasuk).toBe(false);
+    expect(inactiveCaps.canViewTemplates).toBe(false);
+
+    // 1. Admin Dashboard: initial loading does NOT show zero counts
+    let resolveMasuk: ((v: any) => void) | null = null;
+    (apiClient.get as jest.Mock).mockImplementation((url: string) => {
+      if (url === "/surat-masuk") {
+        return new Promise((r) => {
+          resolveMasuk = r;
+        });
+      }
+      if (url === "/surat/surat-keluar") {
+        return Promise.resolve({
+          data: {
+            data: [
+              {
+                id: 501,
+                no_surat: "SI.316/K.18/TU/PEG.11.01/B/10/2026",
+                tanggal_surat: "2026-11-17",
+                tujuan_surat: "Suriawati Halim, S.Hut., M.P.",
+                perihal: "Surat Izin Cuti Tahunan",
+                status: "ditandatangani",
+              },
+              {
+                id: 502,
+                no_surat: "${nomor_naskah}",
+                tanggal_surat: "2026-11-16",
+                tujuan_surat: "Kepala Kepolisian Resor Kutai Barat di Barong Tongkok",
+                perihal: "Laporan Kegiatan Penambangan Emas Tanpa Izin",
+                status: "draft",
+              },
+            ],
+            meta: { total: 10 },
+          },
+        });
+      }
+      return Promise.resolve({ data: { data: new Array(20).fill({ id: 1 }) } });
+    });
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <SuratDashboardScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    expect(flattenText(tree.root.findByProps({ testID: "surat-hero-terdaftar" }))).toContain("— terdaftar");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-hero-draft" }))).toContain("— draf naskah");
+
+    await act(async () => {
+      resolveMasuk!({
+        data: {
+          data: [
+            {
+              id: 71,
+              no_agenda: "1529",
+              no_surat: "SP.1364/K.18/SKSDAWIII/11/2026",
+              tanggal_agenda: "2026-11-02",
+              asal_surat: "SKW III BPP",
+              isi_ringkas: "Surat Pengantar - copy dokumen SATSDN, PNBP, ijin masuk KK",
+            },
+          ],
+          meta: { total: 528 },
+        },
+      });
+    });
+
+    // Header uses Persuratan + Refined Teal, NOT BMN & Aset or Eucalyptus hexes
+    const header = tree.root.findByProps({ testID: "surat-header" });
+    const surface = tree.root.findByProps({ testID: "surat-surface" });
+    const hero = tree.root.findByProps({ testID: "surat-hero-bento" });
+    const body = tree.root.findByProps({ testID: "surat-body" });
+    expect(JSON.stringify(surface.props.style)).toContain(SURAT_SURFACES.light.headerBg);
+    expect(JSON.stringify(header.props.style)).toContain(SURAT_SURFACES.light.headerBg);
+    expect(JSON.stringify(hero.props.style)).toContain(SURAT_SURFACES.light.heroSurface);
+    expect(JSON.stringify(body.props.style)).toContain(SURAT_SURFACES.light.bgDark);
+    expect(flattenText(header)).toContain("Persuratan");
+    expect(flattenText(header)).toContain("Agenda surat & tata naskah dinas");
+    expect(flattenText(header)).not.toContain("BMN & Aset");
+
+    // Hero is inside scrollable container (ScrollView wraps hero + body)
+    expect(tree.root.findByProps({ testID: "surat-dashboard-scroll" })).toBeTruthy();
+    expect(flattenText(hero)).toContain("528");
+    expect(flattenText(hero)).toContain("10");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-hero-terdaftar" }))).toContain("1 terdaftar");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-hero-draft" }))).toContain("1 draf naskah");
+
+    // Alternatif A Two-column service cards without redundant Lihat Semua or Aksi Cepat
+    const fullText = flattenText(tree.toJSON());
+    expect(fullText).toContain("Layanan persuratan");
+    expect(fullText).toContain("Tata Naskah Dinas");
+    expect(fullText).toContain("20 format naskah");
+    expect(fullText).toContain("Rekapitulasi");
+    expect(fullText).not.toContain("Lihat Semua");
+    expect(fullText).not.toContain("Aksi Cepat");
+    expect(tree.root.findAllByProps({ testID: "surat-dash-shortcut-masuk" })).toHaveLength(0);
+
+    // Separated Agenda & complete No. surat (without ellipsis/cutting)
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-agenda-71" }))).toBe("Agenda #1529");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-nosurat-71" }))).toBe(
+      "No. surat: SP.1364/K.18/SKSDAWIII/11/2026"
+    );
+
+    // Surat Keluar statuses & Nomor belum final only for placeholder draft number
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-nosurat-501" }))).toBe(
+      "No. surat: SI.316/K.18/TU/PEG.11.01/B/10/2026"
+    );
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-status-501" }))).toBe("Ditandatangani");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-nosurat-502" }))).toBe(
+      "No. surat: Nomor belum final"
+    );
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-status-502" }))).toBe("Draf");
+
+    // Dark Mode toggle switches to Deep Teal Workspace
+    act(() => {
+      tree.root.findByProps({ testID: "surat-theme-btn" }).props.onPress();
+    });
+    expect(JSON.stringify(tree.root.findByProps({ testID: "surat-header" }).props.style)).toContain(
+      SURAT_SURFACES.dark.headerBg
+    );
+    expect(JSON.stringify(tree.root.findByProps({ testID: "surat-hero-bento" }).props.style)).toContain(
+      SURAT_SURFACES.dark.heroSurface
+    );
+
+    // Service card navigations work
+    act(() => {
+      tree.root.findByProps({ testID: "surat-service-naskah" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratNaskahForm");
+    act(() => {
+      tree.root.findByProps({ testID: "surat-service-rekap" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratLaporan");
+
+    act(() => tree.unmount());
   });
 });

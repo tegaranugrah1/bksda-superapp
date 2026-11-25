@@ -9,7 +9,7 @@ import {
   View,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
-import { useBmnTheme } from "../bmn/BmnShell";
+import { useSuratTheme } from "./SuratShell";
 import { DocumentHtmlView } from "../../components/DocumentHtmlView";
 import { escapeHtml, printDocument } from "../../lib/files/documentHtml";
 
@@ -565,7 +565,7 @@ export const SuratDisposisiPrintPreviewModal: React.FC<PrintPreviewModalProps> =
   suratList,
   suratData,
 }) => {
-  const { colors } = useBmnTheme();
+  const { colors } = useSuratTheme();
   const { width: windowWidth } = useWindowDimensions();
   const [containerWidth, setContainerWidth] = useState(0);
 
@@ -618,17 +618,17 @@ export const SuratDisposisiPrintPreviewModal: React.FC<PrintPreviewModalProps> =
           <TouchableOpacity
             testID="disposisi-preview-close-btn"
             onPress={onClose}
-            style={styles.closeBtn}
+            style={[styles.closeBtn, { backgroundColor: colors.headerControlBg }]}
             accessibilityRole="button"
             accessibilityLabel="Tutup pratinjau disposisi"
           >
-            <Ionicons name="close" size={22} color="#ffffff" />
+            <Ionicons name="close" size={20} color={colors.accentFg} />
           </TouchableOpacity>
           <View style={styles.controlTextWrap}>
-            <Text style={styles.controlTitle} numberOfLines={1}>
+            <Text style={[styles.controlTitle, { color: colors.headerText }]} numberOfLines={1}>
               Pratinjau Cetak Disposisi ({items.length} Surat)
             </Text>
-            <Text style={styles.controlSub} numberOfLines={1}>
+            <Text style={[styles.controlSub, { color: colors.headerSubText }]} numberOfLines={1}>
               {sheetCount} Lembar • Template Web Folio 2-Up BKSDA Kaltim
             </Text>
           </View>
