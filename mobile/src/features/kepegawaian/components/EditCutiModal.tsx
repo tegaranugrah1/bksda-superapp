@@ -13,7 +13,8 @@ import {
 import { Ionicons } from "@expo/vector-icons";
 import { apiClient } from "@/lib/api/client";
 import { calculateMasaKerja, type LeaveRequestPrintData } from "@/components/FormulirCutiPrintModal";
-import { useKepegawaianTheme } from "../KepegawaianShell";
+import { KEPEGAWAIAN_FONT_FAMILY, useKepegawaianTheme } from "../KepegawaianShell";
+import { Platform } from "react-native";
 
 interface EditCutiModalProps {
   visible: boolean;
@@ -300,8 +301,8 @@ const styles = StyleSheet.create({
     justifyContent: "flex-end",
   },
   contentContainer: {
-    borderTopLeftRadius: 24,
-    borderTopRightRadius: 24,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
     maxHeight: "90%",
     paddingBottom: 24,
   },
@@ -315,17 +316,19 @@ const styles = StyleSheet.create({
     borderBottomWidth: 1,
   },
   headerTitle: {
-    fontSize: 16,
-    fontWeight: "700",
+    fontFamily: KEPEGAWAIAN_FONT_FAMILY,
+    fontSize: 17,
+    fontWeight: "600",
   },
   headerSubtitle: {
+    fontFamily: KEPEGAWAIAN_FONT_FAMILY,
     fontSize: 12,
     marginTop: 2,
   },
   closeBtn: {
-    width: 34,
-    height: 34,
-    borderRadius: 17,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
     alignItems: "center",
     justifyContent: "center",
   },
@@ -348,8 +351,9 @@ const styles = StyleSheet.create({
     marginTop: 4,
   },
   label: {
+    fontFamily: KEPEGAWAIAN_FONT_FAMILY,
     fontSize: 12.5,
-    fontWeight: "700",
+    fontWeight: "600",
     marginBottom: 6,
     marginTop: 10,
   },
@@ -366,17 +370,17 @@ const styles = StyleSheet.create({
   },
   chipText: {
     fontSize: 12,
-    fontWeight: "600",
+    fontWeight: "500",
   },
   chipTextSelected: {
-    fontWeight: "700",
+    fontWeight: "600",
   },
   input: {
     borderWidth: 1,
     borderRadius: 12,
     paddingHorizontal: 14,
     paddingVertical: 10,
-    fontSize: 13.5,
+    fontSize: Platform.select({ web: 16, default: 13.5 }),
   },
   multilineInput: {
     textAlignVertical: "top",
@@ -395,27 +399,32 @@ const styles = StyleSheet.create({
     borderTopWidth: 1,
   },
   cancelBtn: {
-    paddingVertical: 12,
+    minHeight: 44,
+    paddingVertical: 11,
     paddingHorizontal: 20,
     borderRadius: 12,
+    justifyContent: "center",
   },
   cancelBtnText: {
+    fontFamily: KEPEGAWAIAN_FONT_FAMILY,
     fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   submitBtn: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "center",
-    paddingVertical: 12,
+    minHeight: 44,
+    paddingVertical: 11,
     paddingHorizontal: 24,
     borderRadius: 12,
     flex: 1,
     marginLeft: 12,
   },
   submitBtnText: {
+    fontFamily: KEPEGAWAIAN_FONT_FAMILY,
     fontSize: 14,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   btnDisabled: {
     opacity: 0.6,

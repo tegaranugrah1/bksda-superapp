@@ -18,10 +18,10 @@ import { useFocusEffect } from "@react-navigation/native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
+import { PortalSegmentedControl, type SegmentTone } from "../dashboard/PortalSegmentedControl";
 import { BuatSuratTugasScreen } from "./BuatSuratTugasScreen";
 import {
   KEPEGAWAIAN_FONT_FAMILY,
-  KEPEGAWAIAN_MODULE_HEADING,
   KepegawaianShell,
   KepegawaianTransitionView,
   canWriteKepegawaian,
@@ -138,9 +138,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   refreshRef,
   onCountChange,
 }) => {
-  const { isDark, colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
-  const headingInk = isDark ? colors.textDark : KEPEGAWAIAN_MODULE_HEADING;
-  const controlBg = isDark ? colors.surfaceRaised : "#FFFFFF";
+  const { colors, r, shadowXs, bottomInset } = useKepegawaianTheme();
   const { user } = usePermissions();
   const canForceDelete = canWriteKepegawaian(user);
   const fetchSeqRef = React.useRef(0);
@@ -387,10 +385,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
   const mapApiLetterToItem = React.useCallback((st: any): SuratTugasItem => {
     const rawStatus = getUpperStatus(st);
     const statusColor = isApprovedStatus(rawStatus)
-      ? "#2563eb"
+      ? colors.accentFg
       : isRejectedStatus(rawStatus)
-      ? "#ef4444"
-      : "#64748b";
+      ? colors.dangerFg
+      : colors.textSecondary;
     const dateStr =
       st.tanggal_surat ||
       st.tanggal_mulai ||
@@ -415,7 +413,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
       personil: personilArr,
       rawItem: st,
     };
-  }, []);
+  }, [colors.accentFg, colors.dangerFg, colors.textSecondary]);
 
   const fetchSuratTugas = React.useCallback(async () => {
     const seq = ++fetchSeqRef.current;
@@ -1028,15 +1026,15 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           />
         }
       >
-        {/* Search Input Bar (Cuti parity) */}
+        {/* Search + Action Toolbar */}
         <View style={styles.searchToolbarRow}>
           <View style={[styles.searchBox, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-            <Ionicons name="search-outline" size={17} color={colors.textMuted} style={{ marginRight: 8 }} />
+            <Ionicons name="search-outline" size={17} color={colors.textSecondary} style={{ marginRight: 8 }} />
             <TextInput
               testID="inbox-st-search-input"
-              style={[styles.searchInput, { color: colors.textDark }]}
-              placeholder="Cari nomor ST, kegiatan, lokasi, atau personil..."
-              placeholderTextColor={colors.textMuted}
+              style={[styles.searchInput, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}
+              placeholder="Cari nomor ST, kegiatan, lokasi..."
+              placeholderTextColor={colors.textSecondary}
               value={searchQuery}
               onChangeText={setSearchQuery}
             />
@@ -1048,75 +1046,71 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
                 accessibilityRole="button"
                 accessibilityLabel="Bersihkan pencarian"
               >
-                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             ) : null}
           </View>
+
+          <View style={styles.titleActionsRow}>
+            <TouchableOpacity
+              testID={embedded ? "st-hub-create-btn" : "inbox-st-create-btn"}
+              style={[styles.createStBtn, { backgroundColor: colors.accentSolid }]}
+              onPress={() => {
+                if (navigation && typeof navigation.navigate === "function") {
+                  navigation.navigate("BuatSuratTugas");
+                } else if (onNavigateToModule) {
+                  onNavigateToModule("buat-surat-tugas");
+                }
+              }}
+              activeOpacity={0.85}
+              accessibilityRole="button"
+              accessibilityLabel="Buat Surat Tugas Baru"
+            >
+              <Ionicons name="add" size={16} color={colors.accentOnSolid} />
+              <Text style={[styles.createStBtnText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                Buat ST
+              </Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              testID={embedded ? "st-hub-refresh-btn" : "inbox-st-refresh-btn"}
+              style={[
+                styles.refreshBtn,
+                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              ]}
+              onPress={fetchSuratTugas}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Muat ulang daftar surat tugas"
+            >
+              <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
+            </TouchableOpacity>
+          </View>
         </View>
 
-        {/* 6-Tab Scrollable Status Filter Bar (Web ST Inbox Parity) */}
-        <ScrollView
-          horizontal
-          showsHorizontalScrollIndicator={false}
-          style={styles.filterScroll}
-          contentContainerStyle={styles.filterBar}
-        >
-          {(
+        {/* Individual Metric Segments (6 Status Tabs in Responsive 3x2 Grid) */}
+        <PortalSegmentedControl
+          testID="inbox-st-segments"
+          value={selectedStatusFilter}
+          onChange={(nextKey) => {
+            setSelectedStatusFilter(nextKey as InboxStFilter);
+            setDetailModalVisible(false);
+          }}
+          colors={colors}
+          fontFamily={KEPEGAWAIAN_FONT_FAMILY}
+          items={(
             [
-              { key: "all", label: "Semua", count: statusCounts.all, accent: colors.accentFg },
-              { key: "pending", label: "Menunggu", count: statusCounts.pending, accent: colors.warningFg },
-              { key: "approved", label: "Diterbitkan", count: statusCounts.approved, accent: colors.successFg },
-              { key: "draft", label: "Draf", count: statusCounts.draft, accent: colors.textSecondary },
-              { key: "rejected", label: "Ditolak", count: statusCounts.rejected, accent: colors.dangerFg },
-              { key: "trashed", label: "Sampah", count: statusCounts.trashed, accent: colors.dangerFg, danger: true },
-            ] as { key: InboxStFilter; label: string; count: number; accent: string; danger?: boolean }[]
-          ).map((tab) => {
-            const active = selectedStatusFilter === tab.key;
-            const activeBg = tab.danger ? colors.dangerSolid : colors.accentSolid;
-            const activeFg = tab.danger ? "#ffffff" : colors.accentOnSolid;
-            return (
-              <TouchableOpacity
-                key={tab.key}
-                testID={`inbox-st-filter-${tab.key}`}
-                style={[
-                  styles.filterChip,
-                  {
-                    backgroundColor: active ? activeBg : colors.cardBg,
-                    borderColor: active ? activeBg : colors.glassBorder,
-                  },
-                  !active && shadowXs,
-                ]}
-                onPress={() => {
-                  setSelectedStatusFilter(tab.key);
-                  setDetailModalVisible(false);
-                }}
-                activeOpacity={0.8}
-                accessibilityRole="tab"
-                accessibilityState={{ selected: active }}
-              >
-                <Text
-                  style={[
-                    styles.filterChipText,
-                    { color: active ? activeFg : colors.textMuted },
-                    active && styles.filterChipTextActive,
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tab.label}
-                </Text>
-                <Text
-                  style={[
-                    styles.filterChipCount,
-                    { color: active ? activeFg : tab.accent },
-                  ]}
-                  numberOfLines={1}
-                >
-                  {tab.count}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-        </ScrollView>
+              { key: "all", label: "Semua", count: statusCounts.all, tone: "primary" },
+              { key: "pending", label: "Menunggu", count: statusCounts.pending, tone: "warning" },
+              { key: "approved", label: "Diterbitkan", count: statusCounts.approved, tone: "success" },
+              { key: "draft", label: "Draf", count: statusCounts.draft, tone: "neutral" },
+              { key: "rejected", label: "Ditolak", count: statusCounts.rejected, tone: "danger" },
+              { key: "trashed", label: "Sampah", count: statusCounts.trashed, tone: "danger", activeTone: "danger" },
+            ] as { key: InboxStFilter; label: string; count: number; tone: SegmentTone; activeTone?: "primary" | "danger" }[]
+          ).map((tab) => ({
+            ...tab,
+            testID: `inbox-st-filter-${tab.key}`,
+          }))}
+        />
 
         {/* Vertical List of Portal-Style Surat Tugas Cards */}
         <KepegawaianTransitionView
@@ -1355,6 +1349,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           cancelText={confirmModal.cancelText}
           iconName={confirmModal.iconName}
           variant={confirmModal.variant}
+          customColors={colors}
           onConfirm={confirmModal.onConfirm}
           onCancel={() => setConfirmModal((prev) => ({ ...prev, visible: false }))}
         />
@@ -1366,6 +1361,7 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
           message={notifModal.message}
           variant={notifModal.variant}
           buttonText={notifModal.buttonText}
+          customColors={colors}
           onClose={() => setNotifModal((prev) => ({ ...prev, visible: false }))}
         />
       )}
@@ -1428,68 +1424,10 @@ export const InboxSuratTugasScreen: React.FC<InboxSuratTugasScreenProps> = ({
     );
   }
 
-  const floatingTitleCard = (
-    <View testID="inbox-st-title-card" style={styles.titleCard}>
-      <View style={styles.titleCardTextWrap}>
-        <Text
-          style={[
-            styles.pageTitle,
-            { color: headingInk, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-          ]}
-          numberOfLines={1}
-        >
-          Surat Tugas
-        </Text>
-        <Text
-          style={[
-            styles.pageSubtitle,
-            { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-          ]}
-          numberOfLines={1}
-        >
-          {`Total ${statusCounts.all} Surat Tugas`}
-        </Text>
-      </View>
-      <View style={styles.titleActionsRow}>
-        <TouchableOpacity
-          testID="inbox-st-create-btn"
-          style={[styles.createStBtn, { backgroundColor: colors.accentSolid }]}
-          onPress={() => {
-            if (navigation && typeof navigation.navigate === "function") {
-              navigation.navigate("BuatSuratTugas");
-            } else if (onNavigateToModule) {
-              onNavigateToModule("buat-surat-tugas");
-            }
-          }}
-          activeOpacity={0.85}
-        >
-          <Ionicons name="add" size={16} color={colors.accentOnSolid} />
-          <Text style={[styles.createStBtnText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
-            Buat ST
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="inbox-st-refresh-btn"
-          style={[
-            styles.refreshBtn,
-            { backgroundColor: controlBg, borderColor: colors.headerBorder },
-          ]}
-          onPress={fetchSuratTugas}
-          hitSlop={4}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel="Muat ulang daftar surat tugas"
-        >
-          <Ionicons name="refresh" size={18} color={colors.accentFg} />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
   return (
     <KepegawaianShell
       title="Surat Tugas"
-      floatingHeader={floatingTitleCard}
+      subtitle={`Total ${statusCounts.all} surat tugas`}
       onBackPress={handleGoBack}
     >
       {scrollBody}
@@ -1503,40 +1441,17 @@ const styles = StyleSheet.create({
   container: {
     flex: 1,
   },
-  titleCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  titleCardTextWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
   titleActionsRow: {
     flexDirection: "row",
     alignItems: "center",
     gap: 8,
-  },
-  pageTitle: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: "600",
-    letterSpacing: -0.3,
-  },
-  pageSubtitle: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "500",
-    marginTop: 4,
   },
   createStBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     minHeight: 44,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     borderRadius: 12,
   },
   createStBtnText: {
@@ -1554,11 +1469,11 @@ const styles = StyleSheet.create({
   emptyCard: {
     alignItems: "center",
     padding: 28,
-    borderRadius: 18,
+    borderRadius: 16,
   },
   emptyTitle: {
     fontSize: 15,
-    fontWeight: "800",
+    fontWeight: "600",
     marginTop: 10,
   },
   emptySub: {
@@ -1568,57 +1483,31 @@ const styles = StyleSheet.create({
   },
   scrollContent: {
     paddingHorizontal: 16,
-    paddingTop: 10,
+    paddingTop: 14,
     paddingBottom: 90,
   },
   searchToolbarRow: {
-    marginBottom: 10,
+    flexDirection: "row",
+    flexWrap: "wrap",
+    alignItems: "center",
+    gap: 8,
+    marginBottom: 12,
   },
   searchBox: {
-    width: "100%",
+    flex: 1,
+    minWidth: 160,
     flexDirection: "row",
     alignItems: "center",
     borderWidth: 1,
-    borderRadius: 14,
+    borderRadius: 12,
     paddingHorizontal: 12,
-    height: 42,
+    minHeight: 44,
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    minWidth: 0,
+    fontSize: Platform.select({ web: 16, default: 13.5 }),
     padding: 0,
-  },
-  filterScroll: {
-    marginBottom: 12,
-  },
-  filterBar: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    gap: 8,
-    paddingRight: 4,
-  },
-  filterChip: {
-    minWidth: 74,
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 2,
-    paddingVertical: 8,
-    paddingHorizontal: 12,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  filterChipText: {
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  filterChipTextActive: {
-    fontWeight: "700",
-  },
-  filterChipCount: {
-    fontSize: 14,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
   },
 
   /* Portal-Style Vertical List of ST Cards */

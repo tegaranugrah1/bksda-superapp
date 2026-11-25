@@ -21,6 +21,7 @@ import { GlassCard } from "../../components/ui/GlassCard";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
 import { EmployeeAccessModal } from "./EmployeeAccessModal";
 import {
+  KEPEGAWAIAN_FONT_FAMILY,
   KepegawaianShell,
   canWriteKepegawaian,
   useKepegawaianTheme,
@@ -28,6 +29,7 @@ import {
   splitEmployeePlacement,
   type EmployeeCategory,
 } from "./KepegawaianShell";
+import { PortalSegmentedControl } from "../dashboard/PortalSegmentedControl";
 import { useAuth } from "../auth/AuthProvider";
 import { apiClient } from "../../lib/api/client";
 import {
@@ -1385,50 +1387,20 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
                 </GlassCard>
               ) : (
                 <>
-                  <View
-                    style={[
-                      styles.stFilterBar,
-                      { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                      shadowXs,
+                  <PortalSegmentedControl
+                    testID="detail-st-segments"
+                    value={activeStFilter}
+                    onChange={(nextKey) => setActiveStFilter(nextKey as StFilter)}
+                    colors={colors}
+                    fontFamily={KEPEGAWAIAN_FONT_FAMILY}
+                    style={{ marginBottom: 12 }}
+                    items={[
+                      { key: "all", label: "Semua", count: assignments.length, tone: "primary", testID: "detail-st-filter-all" },
+                      { key: "pending", label: "Pengajuan", count: pendingAssignments.length, tone: "warning", testID: "detail-st-filter-pending" },
+                      { key: "running", label: "Berjalan", count: runningAssignments.length, tone: "info", testID: "detail-st-filter-running" },
+                      { key: "completed", label: "Selesai", count: completedAssignments.length, tone: "success", testID: "detail-st-filter-completed" },
                     ]}
-                  >
-                    {(
-                      [
-                        { key: "all", label: `Semua (${assignments.length})` },
-                        { key: "pending", label: `Pengajuan (${pendingAssignments.length})` },
-                        { key: "running", label: `Berjalan (${runningAssignments.length})` },
-                        { key: "completed", label: `Selesai (${completedAssignments.length})` },
-                      ] as { key: StFilter; label: string }[]
-                    ).map((seg) => {
-                      const isSegActive = activeStFilter === seg.key;
-                      return (
-                        <TouchableOpacity
-                          key={seg.key}
-                          testID={`detail-st-filter-${seg.key}`}
-                          style={[
-                            styles.stFilterBtn,
-                            isSegActive && { backgroundColor: colors.accentSolid },
-                          ]}
-                          onPress={() => setActiveStFilter(seg.key)}
-                          activeOpacity={0.75}
-                          accessibilityRole="button"
-                          accessibilityState={{ selected: isSegActive }}
-                        >
-                          <Text
-                            style={[
-                              styles.stFilterText,
-                              { color: isSegActive ? colors.accentOnSolid : colors.textSecondary },
-                            ]}
-                            numberOfLines={1}
-                            adjustsFontSizeToFit
-                            minimumFontScale={0.78}
-                          >
-                            {seg.label}
-                          </Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
+                  />
 
                   {renderAnimatedListWrap(
                     "detail-st",
@@ -1601,6 +1573,7 @@ export const EmployeeDetailModal: React.FC<EmployeeDetailModalProps> = ({
           cancelText="Batal"
           iconName="key-outline"
           variant="warning"
+          customColors={colors}
           onConfirm={() => void handleConfirmResetPassword()}
           onCancel={() => setResetModalVisible(false)}
         />
@@ -2367,26 +2340,6 @@ const styles = StyleSheet.create({
   },
   stSectionWrap: {
     marginBottom: 4,
-  },
-  stFilterBar: {
-    flexDirection: "row",
-    borderWidth: 1,
-    borderRadius: 14,
-    padding: 4,
-    gap: 4,
-    marginBottom: 12,
-  },
-  stFilterBtn: {
-    flex: 1,
-    paddingVertical: 8,
-    paddingHorizontal: 6,
-    borderRadius: 10,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  stFilterText: {
-    fontSize: 12,
-    fontWeight: "600",
   },
   stCard: {
     borderWidth: 1,

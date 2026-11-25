@@ -90,17 +90,17 @@ export function PortalTasksTab({
         </View>
       )}
 
-      {/* Soft Sage Two-Line Segmented Filter Control with solid Forest Green active tab */}
+      {/* Individual Metric Segments Filter Control with semantic count tones */}
       <PortalSegmentedControl
         testID="portal-st-segments"
         value={stFilter}
         onChange={(nextKey) => setStFilter(nextKey as PortalTaskFilter)}
         colors={colors}
         items={[
-          { key: "all", label: "Semua", count: displayStList.length, testID: "portal-st-filter-all" },
-          { key: "pending", label: "Pengajuan", count: pendingStCount, testID: "portal-st-filter-pending" },
-          { key: "running", label: "Berjalan", count: runningStCount, testID: "portal-st-filter-running" },
-          { key: "completed", label: "Selesai", count: completedStCount, testID: "portal-st-filter-completed" },
+          { key: "all", label: "Semua", count: displayStList.length, tone: "primary", testID: "portal-st-filter-all" },
+          { key: "pending", label: "Pengajuan", count: pendingStCount, tone: "warning", testID: "portal-st-filter-pending" },
+          { key: "running", label: "Berjalan", count: runningStCount, tone: "info", testID: "portal-st-filter-running" },
+          { key: "completed", label: "Selesai", count: completedStCount, tone: "success", testID: "portal-st-filter-completed" },
         ]}
       />
 

@@ -263,21 +263,22 @@ describe("InboxSuratCutiScreen", () => {
 
     const header = tree!.root.findByProps({ testID: "kepegawaian-header" });
     const body = tree!.root.findByProps({ testID: "kepegawaian-body" });
-    const floating = tree!.root.findByProps({ testID: "kepegawaian-floating-header" });
-    const titleCard = tree!.root.findByProps({ testID: "inbox-cuti-title-card" });
+    const segmentsBar = tree!.root.findByProps({ testID: "inbox-cuti-segments" });
 
     const filterSemua = tree!.root.findByProps({ testID: "inbox-cuti-filter-Semua" });
     const pagination = tree!.root.findByProps({ testID: "inbox-cuti-pagination" });
     const fullText = collectText(tree!.root);
 
-    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#E8EEF7");
-    expect(StyleSheet.flatten(body.props.style).backgroundColor).toBe("#F5F7F4");
-    expect(floating).toBeTruthy();
-    expect(collectText(titleCard)).toContain("Inbox Surat Cuti");
-    expect(collectText(titleCard)).toContain("Total 2 Pengajuan Cuti");
+    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#B4C7DF");
+    expect(StyleSheet.flatten(body.props.style).backgroundColor).toBe("#EDF2F7");
+    expect(StyleSheet.flatten(body.props.style).borderTopLeftRadius).toBe(28);
+    expect(tree!.root.findAllByProps({ testID: "kepegawaian-floating-header" })).toHaveLength(0);
+    expect(collectText(header)).toContain("Pengajuan Cuti");
+    expect(collectText(header)).toContain("Total 2 permohonan cuti");
+    expect(StyleSheet.flatten(segmentsBar.props.style).backgroundColor).toBeUndefined();
     expect(collectText(filterSemua)).toBe("Semua 2");
     expect(StyleSheet.flatten(filterSemua.props.style).flex).toBe(1);
-    expect(filterSemua.findAllByType("View" as any).length).toBe(1);
+    expect(StyleSheet.flatten(filterSemua.props.style).borderRadius).toBe(10);
     expect(collectText(pagination)).toContain("Hal 1 dari 1");
     expect(fullText).toContain("11 Nov 2026 s/d 13 Nov 2026");
     expect(fullText).toContain("23 Nov 2026 s/d 7 Des 2026");
@@ -299,8 +300,8 @@ describe("InboxSuratCutiScreen", () => {
     await act(async () => {
       themeBtn.props.onPress();
     });
-    expect(StyleSheet.flatten(body.props.style).backgroundColor).toBe("#0F1411");
-    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#182536");
+    expect(StyleSheet.flatten(body.props.style).backgroundColor).toBe("#141E2A");
+    expect(StyleSheet.flatten(header.props.style).backgroundColor).toBe("#263E59");
     await act(async () => {
       tree!.unmount();
     });
@@ -339,8 +340,8 @@ describe("InboxSuratCutiScreen", () => {
     expect(collectText(tree!.root.findByProps({ testID: "inbox-cuti-filter-Pengajuan" }))).toBe("Pengajuan 12");
     expect(collectText(tree!.root.findByProps({ testID: "inbox-cuti-filter-Disetujui" }))).toBe("Disetujui 699");
     expect(collectText(tree!.root.findByProps({ testID: "inbox-cuti-filter-Ditolak" }))).toBe("Ditolak 5");
-    expect(collectText(tree!.root.findByProps({ testID: "inbox-cuti-title-card" }))).toContain(
-      "Total 716 Pengajuan Cuti"
+    expect(collectText(tree!.root.findByProps({ testID: "kepegawaian-header" }))).toContain(
+      "Total 716 permohonan cuti"
     );
     expect(collectText(tree!.root.findByProps({ testID: "inbox-cuti-pagination" }))).toContain(
       "Hal 1 dari 72"

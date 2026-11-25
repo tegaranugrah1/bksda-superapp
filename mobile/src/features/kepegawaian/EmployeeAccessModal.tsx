@@ -7,12 +7,11 @@ import {
   StyleSheet,
   Modal,
   Alert,
+  ActivityIndicator,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
-import { useKepegawaianTheme } from "./KepegawaianShell";
-
-import { EmeraldButton } from "../../components/ui/EmeraldButton";
+import { KEPEGAWAIAN_FONT_FAMILY, useKepegawaianTheme } from "./KepegawaianShell";
 import { apiClient } from "../../lib/api/client";
 
 interface EmployeeAccessModalProps {
@@ -34,7 +33,7 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
   employee,
   onSuccess,
 }) => {
-  const { isDark, colors } = useKepegawaianTheme();
+  const { colors } = useKepegawaianTheme();
   const [selectedRole, setSelectedRole] = useState<string>("user");
   const [selectedModules, setSelectedModules] = useState<string[]>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -147,35 +146,48 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
           ]}
         >
           {/* Header */}
-          <View style={styles.modalHeader}>
+          <View style={[styles.modalHeader, { borderBottomColor: colors.divider }]}>
             <View style={styles.headerTitleRow}>
-              <View style={styles.headerIconBg}>
-                <Ionicons name="shield-checkmark" size={18} color="#2563eb" />
+              <View style={[styles.headerIconBg, { backgroundColor: colors.activeSurface }]}>
+                <Ionicons name="shield-checkmark-outline" size={18} color={colors.accentFg} />
               </View>
-              <Text style={[styles.modalTitle, { color: colors.textDark }]}>
+              <Text style={[styles.modalTitle, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
                 Manajemen Hak Akses
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose} style={styles.closeBtn}>
-              <Ionicons name="close" size={20} color="#64748b" />
+            <TouchableOpacity
+              onPress={onClose}
+              style={[styles.closeBtn, { backgroundColor: colors.bgDark, borderColor: colors.glassBorder }]}
+              accessibilityRole="button"
+              accessibilityLabel="Tutup"
+            >
+              <Ionicons name="close" size={19} color={colors.textSecondary} />
             </TouchableOpacity>
           </View>
 
           <ScrollView style={styles.scrollBody} showsVerticalScrollIndicator={false}>
             {/* Employee Info Header Card */}
-            <View style={[styles.employeeCard, { backgroundColor: isDark ? "rgba(255, 255, 255, 0.06)" : "#eff6ff" }]}>
-              <View style={styles.employeeAvatarCircle}>
-                <Text style={styles.employeeAvatarText}>{avatarInitial}</Text>
+            <View style={[styles.employeeCard, { backgroundColor: colors.activeSurface, borderColor: colors.glassBorder }]}>
+              <View style={[styles.employeeAvatarCircle, { backgroundColor: colors.accentSolid }]}>
+                <Text style={[styles.employeeAvatarText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                  {avatarInitial}
+                </Text>
               </View>
-              <View style={{ flex: 1 }}>
-                <Text style={[styles.employeeName, { color: colors.textDark }]}>{employee.name}</Text>
-                <Text style={styles.employeeNip}>NIP: {employee.nip}</Text>
+              <View style={{ flex: 1, minWidth: 0 }}>
+                <Text style={[styles.employeeName, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                  {employee.name}
+                </Text>
+                <Text style={[styles.employeeNip, { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                  NIP: {employee.nip}
+                </Text>
               </View>
             </View>
 
             {/* Role System Section */}
             <View style={styles.sectionGroup}>
-              <Text style={[styles.sectionLabel, { color: colors.textDark }]}>Peran Sistem (Role)</Text>
+              <Text style={[styles.sectionLabel, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                Peran Sistem (Role)
+              </Text>
               <View style={styles.rolePickerRow}>
                 {[
                   { key: "admin", label: "Admin (Pengelola Modul)" },
@@ -189,18 +201,27 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
                       style={[
                         styles.roleChip,
                         { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                        isSelected && styles.roleChipSelected,
+                        isSelected && {
+                          borderColor: colors.accentSolid,
+                          backgroundColor: colors.activeSurface,
+                        },
                       ]}
                       onPress={() => setSelectedRole(r.key)}
                       activeOpacity={0.8}
                     >
                       <Ionicons
                         name={isSelected ? "radio-button-on" : "radio-button-off"}
-                        size={16}
-                        color={isSelected ? "#2563eb" : "#94a3b8"}
-                        style={{ marginRight: 6 }}
+                        size={17}
+                        color={isSelected ? colors.accentFg : colors.textSecondary}
+                        style={{ marginRight: 8 }}
                       />
-                      <Text style={[styles.roleChipText, isSelected && styles.roleChipTextSelected]}>
+                      <Text
+                        style={[
+                          styles.roleChipText,
+                          { color: isSelected ? colors.headerText : colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                          isSelected && styles.roleChipTextSelected,
+                        ]}
+                      >
                         {r.label}
                       </Text>
                     </TouchableOpacity>
@@ -212,9 +233,13 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
             {/* Module Access Section */}
             <View style={styles.sectionGroup}>
               <View style={styles.moduleSectionHeader}>
-                <Text style={[styles.sectionLabel, { color: colors.textDark }]}>Akses Modul</Text>
-                <View style={styles.countBadge}>
-                  <Text style={styles.countBadgeText}>{selectedModules.length} Terpilih</Text>
+                <Text style={[styles.sectionLabel, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY, marginBottom: 0 }]}>
+                  Akses Modul
+                </Text>
+                <View style={[styles.countBadge, { backgroundColor: colors.activeSurface, borderColor: colors.glassBorder }]}>
+                  <Text style={[styles.countBadgeText, { color: colors.accentFg, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                    {selectedModules.length} Terpilih
+                  </Text>
                 </View>
               </View>
 
@@ -227,19 +252,38 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
                       style={[
                         styles.moduleCardRow,
                         { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-                        isChecked && styles.moduleCardRowChecked,
+                        isChecked && {
+                          backgroundColor: colors.activeSurface,
+                          borderColor: colors.accentSolid,
+                        },
                       ]}
                       onPress={() => toggleModule(mod.key)}
                       activeOpacity={0.8}
                     >
-                      <View style={[styles.checkboxCircle, isChecked && styles.checkboxCircleChecked]}>
-                        {isChecked && <Ionicons name="checkmark" size={14} color="#ffffff" />}
+                      <View
+                        style={[
+                          styles.checkboxCircle,
+                          { borderColor: colors.borderControl },
+                          isChecked && {
+                            backgroundColor: colors.accentSolid,
+                            borderColor: colors.accentSolid,
+                          },
+                        ]}
+                      >
+                        {isChecked && <Ionicons name="checkmark" size={14} color={colors.accentOnSolid} />}
                       </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.moduleTitle, isChecked && styles.moduleTitleChecked]}>
+                      <View style={{ flex: 1, minWidth: 0 }}>
+                        <Text
+                          style={[
+                            styles.moduleTitle,
+                            { color: isChecked ? colors.headerText : colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                          ]}
+                        >
                           {mod.title}
                         </Text>
-                        <Text style={[styles.moduleSub, { color: colors.textMuted }]}>{mod.subtitle}</Text>
+                        <Text style={[styles.moduleSub, { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                          {mod.subtitle}
+                        </Text>
                       </View>
                     </TouchableOpacity>
                   );
@@ -249,17 +293,32 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
           </ScrollView>
 
           {/* Footer Action Buttons */}
-          <View style={[styles.modalFooter, { borderTopColor: colors.glassBorder }]}>
-            <TouchableOpacity style={styles.batalBtn} onPress={onClose} activeOpacity={0.7}>
-              <Text style={[styles.batalText, { color: colors.textDark }]}>Batal</Text>
+          <View style={[styles.modalFooter, { borderTopColor: colors.divider }]}>
+            <TouchableOpacity
+              style={[styles.batalBtn, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}
+              onPress={onClose}
+              activeOpacity={0.75}
+            >
+              <Text style={[styles.batalText, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>Batal</Text>
             </TouchableOpacity>
 
-            <EmeraldButton
-              title={isSubmitting ? "MENYIMPAN..." : "🛡️ Simpan"}
+            <TouchableOpacity
+              style={[styles.simpanBtn, { backgroundColor: colors.accentSolid }, isSubmitting && { opacity: 0.7 }]}
               onPress={handleSave}
-              loading={isSubmitting}
-              style={styles.simpanBtn}
-            />
+              disabled={isSubmitting}
+              activeOpacity={0.85}
+            >
+              {isSubmitting ? (
+                <ActivityIndicator size="small" color={colors.accentOnSolid} />
+              ) : (
+                <>
+                  <Ionicons name="shield-checkmark-outline" size={16} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                  <Text style={[styles.simpanText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                    Simpan
+                  </Text>
+                </>
+              )}
+            </TouchableOpacity>
           </View>
         </View>
       </View>
@@ -270,13 +329,13 @@ export const EmployeeAccessModal: React.FC<EmployeeAccessModalProps> = ({
 const styles = StyleSheet.create({
   modalOverlay: {
     flex: 1,
-    backgroundColor: "rgba(15, 23, 42, 0.65)",
+    backgroundColor: "rgba(20, 30, 42, 0.52)",
     justifyContent: "center",
     paddingHorizontal: 16,
     paddingVertical: 32,
   },
   modalContent: {
-    borderRadius: 22,
+    borderRadius: 20,
     borderWidth: 1,
     maxHeight: "90%",
     padding: 20,
@@ -288,28 +347,34 @@ const styles = StyleSheet.create({
     justifyContent: "space-between",
     paddingBottom: 12,
     borderBottomWidth: 1,
-    borderBottomColor: "#e2e8f0",
     marginBottom: 14,
   },
   headerTitleRow: {
     flexDirection: "row",
     alignItems: "center",
+    flex: 1,
+    minWidth: 0,
   },
   headerIconBg: {
-    width: 32,
-    height: 32,
+    width: 34,
+    height: 34,
     borderRadius: 10,
-    backgroundColor: "#eff6ff",
     alignItems: "center",
     justifyContent: "center",
-    marginRight: 8,
+    marginRight: 10,
   },
   modalTitle: {
     fontSize: 17,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   closeBtn: {
-    padding: 4,
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+    marginLeft: 8,
   },
   scrollBody: {
     maxHeight: 460,
@@ -318,6 +383,7 @@ const styles = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     borderRadius: RADIUS.card,
+    borderWidth: 1,
     padding: 14,
     marginBottom: 16,
   },
@@ -325,31 +391,29 @@ const styles = StyleSheet.create({
     width: 42,
     height: 42,
     borderRadius: 21,
-    backgroundColor: "#2563eb",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
   },
   employeeAvatarText: {
-    color: "#ffffff",
-    fontSize: 18,
-    fontWeight: "800",
+    fontSize: 17,
+    fontWeight: "600",
   },
   employeeName: {
     fontSize: 14.5,
-    fontWeight: "800",
+    fontWeight: "600",
   },
   employeeNip: {
-    color: "#64748b",
     fontSize: 12,
-    marginTop: 1,
+    marginTop: 2,
+    fontVariant: ["tabular-nums"],
   },
   sectionGroup: {
     marginBottom: 16,
   },
   sectionLabel: {
-    fontSize: 13,
-    fontWeight: "800",
+    fontSize: 13.5,
+    fontWeight: "600",
     marginBottom: 8,
   },
   rolePickerRow: {
@@ -360,21 +424,16 @@ const styles = StyleSheet.create({
     alignItems: "center",
     borderWidth: 1,
     borderRadius: RADIUS.input,
+    minHeight: 44,
     paddingVertical: 10,
     paddingHorizontal: 12,
   },
-  roleChipSelected: {
-    borderColor: "#2563eb",
-    backgroundColor: "#eff6ff",
-  },
   roleChipText: {
-    color: "#64748b",
     fontSize: 13,
-    fontWeight: "600",
+    fontWeight: "500",
   },
   roleChipTextSelected: {
-    color: "#1e40af",
-    fontWeight: "700",
+    fontWeight: "600",
   },
   moduleSectionHeader: {
     flexDirection: "row",
@@ -383,17 +442,14 @@ const styles = StyleSheet.create({
     marginBottom: 8,
   },
   countBadge: {
-    backgroundColor: "#eff6ff",
     borderWidth: 1,
-    borderColor: "#bfdbfe",
     borderRadius: RADIUS.pill,
-    paddingVertical: 2,
-    paddingHorizontal: 8,
+    paddingVertical: 3,
+    paddingHorizontal: 10,
   },
   countBadgeText: {
-    color: "#2563eb",
-    fontSize: 11,
-    fontWeight: "700",
+    fontSize: 11.5,
+    fontWeight: "600",
   },
   moduleList: {
     gap: 8,
@@ -405,35 +461,22 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.card,
     padding: 12,
   },
-  moduleCardRowChecked: {
-    backgroundColor: "#eff6ff",
-    borderColor: "#93c5fd",
-  },
   checkboxCircle: {
     width: 20,
     height: 20,
-    borderRadius: 5,
+    borderRadius: 6,
     borderWidth: 1.5,
-    borderColor: "#cbd5e1",
     alignItems: "center",
     justifyContent: "center",
     marginRight: 12,
   },
-  checkboxCircleChecked: {
-    backgroundColor: "#2563eb",
-    borderColor: "#2563eb",
-  },
   moduleTitle: {
-    color: "#0f172a",
-    fontSize: 13,
-    fontWeight: "700",
-  },
-  moduleTitleChecked: {
-    color: "#1e40af",
+    fontSize: 13.5,
+    fontWeight: "600",
   },
   moduleSub: {
-    fontSize: 11,
-    marginTop: 1,
+    fontSize: 11.5,
+    marginTop: 2,
   },
   modalFooter: {
     flexDirection: "row",
@@ -445,20 +488,26 @@ const styles = StyleSheet.create({
   },
   batalBtn: {
     flex: 1,
-    height: 44,
+    minHeight: 44,
     borderRadius: RADIUS.button,
     borderWidth: 1,
-    borderColor: "#cbd5e1",
     alignItems: "center",
     justifyContent: "center",
   },
   batalText: {
     fontSize: 13.5,
-    fontWeight: "700",
+    fontWeight: "600",
   },
   simpanBtn: {
     flex: 1,
-    height: 44,
-    backgroundColor: "#2563eb",
+    minHeight: 44,
+    borderRadius: RADIUS.button,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  simpanText: {
+    fontSize: 13.5,
+    fontWeight: "600",
   },
 });

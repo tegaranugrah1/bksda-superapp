@@ -2,7 +2,7 @@ import React from "react";
 import { View, Text, StyleSheet, Modal, TouchableOpacity } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS, SHADOWS } from "../../theme";
-import { useTheme } from "../../theme/ThemeContext";
+import { useTheme, type ThemeColors } from "../../theme/ThemeContext";
 import { PORTAL_SOFT_FOREST_COLORS } from "../../features/dashboard/portalHelpers";
 import { PORTAL_FONT_FAMILY } from "../../features/dashboard/portalStyles";
 
@@ -15,6 +15,7 @@ interface ConfirmModalProps {
   iconName?: keyof typeof Ionicons.glyphMap;
   variant?: "danger" | "warning" | "info";
   softForest?: boolean;
+  customColors?: ThemeColors;
   onConfirm: () => void;
   onCancel: () => void;
 }
@@ -28,33 +29,41 @@ export const ConfirmModal: React.FC<ConfirmModalProps> = ({
   iconName = "log-out-outline",
   variant = "danger",
   softForest = false,
+  customColors,
   onConfirm,
   onCancel,
 }) => {
   const { isDark, colors: themeColors } = useTheme();
-  const colors = softForest ? PORTAL_SOFT_FOREST_COLORS[isDark ? "dark" : "light"] : themeColors;
+  const colors = customColors ?? (softForest ? PORTAL_SOFT_FOREST_COLORS[isDark ? "dark" : "light"] : themeColors);
+  const useThemedStyle = Boolean(softForest || customColors);
 
   const isDanger = variant === "danger";
   const isWarning = variant === "warning";
   const accentColor = isDanger
     ? colors.dangerSolid
     : isWarning
-    ? softForest
+    ? useThemedStyle
       ? colors.warningFg
       : "#d97706"
-    : softForest
+    : useThemedStyle
     ? colors.accentSolid
     : "#059669";
   const badgeBg = isDanger
     ? colors.dangerBg
     : isWarning
-    ? softForest
+    ? useThemedStyle
       ? colors.warningBg
       : "#fffbe8"
-    : softForest
+    : useThemedStyle
     ? colors.accentSoft
     : "#ecfdf5";
-  const confirmFg = softForest && isDark ? colors.accentOnSolid : isDanger && isDark ? colors.bgDark : "#ffffff";
+  const confirmFg = useThemedStyle
+    ? isDark
+      ? colors.accentOnSolid
+      : "#FFFFFF"
+    : isDanger && isDark
+    ? colors.bgDark
+    : "#ffffff";
 
   return (
     <Modal visible={visible} animationType="fade" transparent onRequestClose={onCancel}>

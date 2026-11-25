@@ -261,7 +261,7 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
     });
 
     const header = tree.root.findByProps({ testID: "kepegawaian-header" });
-    expect(JSON.stringify(header.props.style)).toContain("#E8EEF7");
+    expect(JSON.stringify(header.props.style)).toContain("#B4C7DF");
 
     const text = flattenText(tree.toJSON());
     expect(text).toContain("Detail Pegawai");
@@ -443,10 +443,10 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
     });
 
     const allText = flattenText(tree.toJSON());
-    expect(allText).toContain("Semua (3)");
-    expect(allText).toContain("Pengajuan (1)");
-    expect(allText).toContain("Berjalan (1)");
-    expect(allText).toContain("Selesai (1)");
+    expect(allText).toContain("Semua 3");
+    expect(allText).toContain("Pengajuan 1");
+    expect(allText).toContain("Berjalan 1");
+    expect(allText).toContain("Selesai 1");
     expect(allText).toContain("PENGAJUAN");
     expect(allText).toContain("Menunggu Persetujuan");
     expect(allText).toContain("SEDANG DINAS");
@@ -544,9 +544,9 @@ describe("EmployeeDetailModal web-parity mobile redesign", () => {
     );
     expect(allCutiText).not.toContain("Ajukan Cuti");
     expect(allCutiText).not.toContain("Batalkan");
-    expect(allCutiText).toContain("Semua (2)");
-    expect(allCutiText).toContain("2026 (1)");
-    expect(allCutiText).toContain("2025 (1)");
+    expect(allCutiText).toContain("Semua 2");
+    expect(allCutiText).toContain("2026 1");
+    expect(allCutiText).toContain("2025 1");
     expect(allCutiText).toContain("CT.55/2026");
     expect(allCutiText).toContain("Disetujui sesuai jadwal kerja.");
     expect(tree.root.findAllByProps({ testID: "leave-action-cancel-56" })).toHaveLength(0);

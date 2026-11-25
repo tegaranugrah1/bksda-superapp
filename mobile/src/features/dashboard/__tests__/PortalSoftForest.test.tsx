@@ -535,15 +535,21 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
 
     const tree = renderPortal();
 
-    // 1. Surat Tugas Saya: Refined Sage header + 28px rounded body + two-line segmented control
+    // 1. Surat Tugas Saya: Refined Sage header + 28px rounded body + Individual Metric Segments
     act(() => {
       tree.root.findByProps({ testID: "portal-nav-surattugas" }).props.onPress();
     });
     expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-header" }).props.style).backgroundColor).toBe("#B4CDBE");
     expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-body" }).props.style).borderTopLeftRadius).toBe(28);
-    expect(StyleSheet.flatten(tree.root.findByProps({ testID: "portal-st-filter-all" }).props.style).backgroundColor).toBe("#214F38");
     const stSegments = tree.root.findByProps({ testID: "portal-st-segments", accessibilityRole: "tablist" });
     expect(stSegments).toBeTruthy();
+    expect(StyleSheet.flatten(stSegments.props.style).backgroundColor).toBeUndefined();
+    const allFilterSeg = tree.root.findByProps({ testID: "portal-st-filter-all" });
+    const pendingFilterSeg = tree.root.findByProps({ testID: "portal-st-filter-pending" });
+    expect(StyleSheet.flatten(allFilterSeg.props.style).backgroundColor).toBe("#214F38");
+    expect(StyleSheet.flatten(pendingFilterSeg.props.style).backgroundColor).toBe("#FFFFFF");
+    expect(StyleSheet.flatten(pendingFilterSeg.props.style).borderColor).toBe("#D8E3DA");
+    expect(collectText(allFilterSeg).trim()).toBe("Semua 1");
     const tugasText = collectText(tree.toJSON());
     expect(tugasText).toContain("Surat Tugas Saya");
     expect(tugasText).toContain("Semua");
@@ -605,6 +611,10 @@ describe("Portal Pegawai Mobile — Soft Forest Rounded Workspace", () => {
     });
     const quotaPanel = tree.root.findByProps({ testID: "leave-quota-panel" });
     expect(StyleSheet.flatten(quotaPanel.props.style).backgroundColor).toBe("#E5EEE3");
+    const leaveYearSegments = tree.root.findByProps({ testID: "leave-year-segments", accessibilityRole: "tablist" });
+    expect(leaveYearSegments).toBeTruthy();
+    expect(collectText(tree.root.findByProps({ testID: "leave-year-filter-all" })).trim()).toBe("Semua 2");
+    expect(collectText(tree.root.findByProps({ testID: "leave-year-filter-2026" })).trim()).toBe("2026 2");
     const progressBar = tree.root.findByProps({ testID: "leave-quota-progress" });
     expect(progressBar.props.accessibilityValue.now).toBe(67);
     const approvedBadge = tree.root.findByProps({ testID: "leave-status-badge-2" });

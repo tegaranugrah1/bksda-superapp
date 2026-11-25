@@ -139,8 +139,8 @@ export function PortalAssetsView({
         colors={colors}
         style={{ marginBottom: 12 }}
         items={[
-          { key: "aset", label: "Aset Tetap", count: myAssetsList.length, testID: "bmn-tab-aset" },
-          { key: "pinjaman", label: "Pinjaman Berjalan", count: activeLoansList.length, testID: "bmn-tab-pinjaman" },
+          { key: "aset", label: "Aset Tetap", count: myAssetsList.length, tone: "primary", testID: "bmn-tab-aset" },
+          { key: "pinjaman", label: "Pinjaman Berjalan", count: activeLoansList.length, tone: "info", testID: "bmn-tab-pinjaman" },
         ]}
       />
 

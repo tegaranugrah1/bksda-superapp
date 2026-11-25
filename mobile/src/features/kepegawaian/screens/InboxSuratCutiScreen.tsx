@@ -32,9 +32,9 @@ import {
   type LeaveRequestPrintData,
 } from "@/components/FormulirCutiPrintModal";
 import { EditCutiModal } from "../components/EditCutiModal";
+import { PortalSegmentedControl } from "@/features/dashboard/PortalSegmentedControl";
 import {
   KEPEGAWAIAN_FONT_FAMILY,
-  KEPEGAWAIAN_MODULE_HEADING,
   KepegawaianShell,
   KepegawaianTransitionView,
   canWriteKepegawaian,
@@ -188,9 +188,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
   const user = auth?.user;
   const canWrite = auth === undefined || canWriteKepegawaian(user);
 
-  const { isDark, colors, r, shadowXs, shadowLg, bottomInset } = useKepegawaianTheme();
-  const headingInk = isDark ? colors.textDark : KEPEGAWAIAN_MODULE_HEADING;
-  const controlBg = isDark ? colors.surfaceRaised : "#FFFFFF";
+  const { colors, r, shadowXs, shadowLg, bottomInset } = useKepegawaianTheme();
   const portalStyles = useMemo(() => createPortalStyles(r), [r]);
   const showBack = Boolean(onBack || route?.name === "InboxSuratCuti");
   const { leaveScanModal, closeLeaveScanModal, handleOpenLeaveScan } = usePortalLeaveActions({
@@ -1012,60 +1010,6 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
     );
   };
 
-  const floatingTitleCard = (
-    <View testID="inbox-cuti-title-card" style={styles.titleCard}>
-      <View style={styles.titleCardTextWrap}>
-        <Text
-          style={[
-            styles.pageTitle,
-            { color: headingInk, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-          ]}
-        >
-          Inbox Surat Cuti
-        </Text>
-        <Text
-          style={[
-            styles.pageSubtitle,
-            { color: colors.textSecondary, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-          ]}
-        >
-          Total {total} Pengajuan Cuti
-        </Text>
-      </View>
-      <View style={styles.titleActionsRow}>
-        {canWrite && (
-          <TouchableOpacity
-            testID="inbox-cuti-catat-btn"
-            style={[styles.catatBtn, { backgroundColor: colors.accentSolid }]}
-            onPress={openCatatModal}
-            activeOpacity={0.8}
-            accessibilityRole="button"
-            accessibilityLabel="Catat Surat Izin Cuti"
-          >
-            <Ionicons name="add" size={16} color={colors.accentOnSolid} />
-            <Text style={[styles.catatBtnText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
-              Catat SI
-            </Text>
-          </TouchableOpacity>
-        )}
-        <TouchableOpacity
-          testID="inbox-cuti-refresh-btn"
-          style={[
-            styles.refreshBtn,
-            { backgroundColor: controlBg, borderColor: colors.headerBorder },
-          ]}
-          onPress={onRefresh}
-          hitSlop={4}
-          activeOpacity={0.8}
-          accessibilityRole="button"
-          accessibilityLabel="Muat ulang daftar cuti"
-        >
-          <Ionicons name="refresh" size={18} color={colors.accentFg} />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
   const berkasDigitalSurat = Boolean(berkasItem?.surat_keluar_id || berkasItem?.surat_keluar);
   const berkasHasFormulir = Boolean(berkasItem?.scan_formulir_path);
   const berkasHasSuratIzin = Boolean(berkasItem?.scan_surat_izin_path || berkasItem?.scan_surat_path);
@@ -1079,8 +1023,8 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
 
   return (
     <KepegawaianShell
-      title={showBack ? "Inbox Surat Cuti" : undefined}
-      floatingHeader={floatingTitleCard}
+      title="Pengajuan Cuti"
+      subtitle={`Total ${total} permohonan cuti`}
       onBackPress={
         showBack
           ? () => {
@@ -1091,15 +1035,15 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
       }
     >
       <View style={[styles.widthContainer, { maxWidth: r.size.maxContentWidth }]}>
-        {/* Search + Year Dropdown Toolbar */}
+        {/* Search + Year Dropdown + Actions Toolbar */}
         <View style={styles.searchToolbarRow}>
           <View style={[styles.searchContainer, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }, shadowXs]}>
-            <Ionicons name="search-outline" size={17} color={colors.textMuted} style={styles.searchIcon} />
+            <Ionicons name="search-outline" size={17} color={colors.textSecondary} style={styles.searchIcon} />
             <TextInput
               testID="inbox-cuti-search-input"
-              style={[styles.searchInput, { color: colors.textDark }]}
+              style={[styles.searchInput, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}
               placeholder="Cari nama, NIP, no. surat..."
-              placeholderTextColor={colors.textMuted}
+              placeholderTextColor={colors.textSecondary}
               value={searchQuery}
               onChangeText={(text) => {
                 setSearchQuery(text);
@@ -1114,7 +1058,7 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
                   setPage(1);
                 }}
               >
-                <Ionicons name="close-circle" size={18} color={colors.textMuted} />
+                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
               </TouchableOpacity>
             )}
           </View>
@@ -1127,64 +1071,58 @@ export const InboxSuratCutiScreen: React.FC<{ onBack?: () => void }> = ({ onBack
             accessibilityRole="button"
             accessibilityLabel="Filter tahun pengajuan cuti"
           >
-            <Text style={[styles.yearDropdownText, { color: colors.textDark }]} numberOfLines={1}>
+            <Text style={[styles.yearDropdownText, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]} numberOfLines={1}>
               {YEAR_OPTIONS.find((y) => y.key === selectedYear)?.label || "Semua Tahun"}
             </Text>
-            <Ionicons name="chevron-down" size={14} color={colors.textMuted} />
+            <Ionicons name="chevron-down" size={14} color={colors.textSecondary} />
+          </TouchableOpacity>
+
+          {canWrite && (
+            <TouchableOpacity
+              testID="inbox-cuti-catat-btn"
+              style={[styles.catatBtn, { backgroundColor: colors.accentSolid }]}
+              onPress={openCatatModal}
+              activeOpacity={0.8}
+              accessibilityRole="button"
+              accessibilityLabel="Catat Surat Izin Cuti"
+            >
+              <Ionicons name="add" size={16} color={colors.accentOnSolid} />
+              <Text style={[styles.catatBtnText, { color: colors.accentOnSolid, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>
+                Catat SI
+              </Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            testID="inbox-cuti-refresh-btn"
+            style={[styles.refreshBtn, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
+            onPress={onRefresh}
+            activeOpacity={0.8}
+            accessibilityRole="button"
+            accessibilityLabel="Muat ulang daftar cuti"
+          >
+            <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
           </TouchableOpacity>
         </View>
 
-        {/* Equal-width Status Filter Tabs */}
+        {/* Individual Metric Segments (Semua, Pengajuan, Disetujui, Ditolak) */}
         <View style={styles.filterWrap}>
-          <View style={styles.filterBar}>
-            {[
-              { key: "Semua", count: summaryCounts.all, accent: colors.accentFg },
-              { key: "Pengajuan", count: summaryCounts.PENGAJUAN, accent: colors.warningFg },
-              { key: "Disetujui", count: summaryCounts.DISETUJUI, accent: colors.successFg },
-              { key: "Ditolak", count: summaryCounts.DITOLAK, accent: colors.dangerFg },
-            ].map((filter) => {
-              const active = selectedFilter === filter.key;
-              return (
-                <TouchableOpacity
-                  key={filter.key}
-                  testID={`inbox-cuti-filter-${filter.key}`}
-                  style={[
-                    styles.filterChip,
-                    {
-                      backgroundColor: active ? colors.accentSolid : colors.cardBg,
-                      borderColor: active ? colors.accentSolid : colors.glassBorder,
-                    },
-                    shadowXs,
-                  ]}
-                  onPress={() => {
-                    setSelectedFilter(filter.key);
-                    setPage(1);
-                  }}
-                  activeOpacity={0.8}
-                >
-                  <Text
-                    style={[
-                      styles.filterChipText,
-                      { color: active ? colors.accentOnSolid : colors.textSecondary },
-                      active && styles.filterChipTextActive,
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {filter.key}
-                  </Text>
-                  <Text
-                    style={[
-                      styles.filterChipCount,
-                      { color: active ? colors.accentOnSolid : filter.accent },
-                    ]}
-                    numberOfLines={1}
-                  >
-                    {filter.count}
-                  </Text>
-                </TouchableOpacity>
-              );
-            })}
-          </View>
+          <PortalSegmentedControl
+            testID="inbox-cuti-segments"
+            value={selectedFilter}
+            onChange={(nextKey) => {
+              setSelectedFilter(nextKey);
+              setPage(1);
+            }}
+            colors={colors}
+            fontFamily={KEPEGAWAIAN_FONT_FAMILY}
+            style={{ marginBottom: 0 }}
+            items={[
+              { key: "Semua", label: "Semua", count: summaryCounts.all, tone: "primary", testID: "inbox-cuti-filter-Semua" },
+              { key: "Pengajuan", label: "Pengajuan", count: summaryCounts.PENGAJUAN, tone: "warning", testID: "inbox-cuti-filter-Pengajuan" },
+              { key: "Disetujui", label: "Disetujui", count: summaryCounts.DISETUJUI, tone: "success", testID: "inbox-cuti-filter-Disetujui" },
+              { key: "Ditolak", label: "Ditolak", count: summaryCounts.DITOLAK, tone: "danger", testID: "inbox-cuti-filter-Ditolak" },
+            ]}
+          />
         </View>
 
         {loadError ? (
@@ -2251,45 +2189,17 @@ const styles = StyleSheet.create({
     width: "100%",
     alignSelf: "center",
   },
-  titleCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    flexWrap: "wrap",
-    gap: 12,
-  },
-  titleCardTextWrap: {
-    flex: 1,
-    minWidth: 0,
-  },
-  titleActionsRow: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 8,
-  },
   catatBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 4,
     minHeight: 44,
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     borderRadius: 12,
   },
   catatBtnText: {
     fontSize: 13,
     fontWeight: "600",
-  },
-  pageTitle: {
-    fontSize: 24,
-    lineHeight: 30,
-    fontWeight: "600",
-    letterSpacing: -0.3,
-  },
-  pageSubtitle: {
-    fontSize: 13,
-    lineHeight: 18,
-    fontWeight: "500",
-    marginTop: 4,
   },
   refreshBtn: {
     width: 44,
@@ -2319,21 +2229,22 @@ const styles = StyleSheet.create({
 
   searchToolbarRow: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     marginHorizontal: 16,
-    marginTop: 10,
-    marginBottom: 10,
+    marginTop: 14,
+    marginBottom: 12,
     gap: 8,
     flexShrink: 0,
   },
   searchContainer: {
     flex: 1,
-    minWidth: 0,
+    minWidth: 160,
     flexDirection: "row",
     alignItems: "center",
-    height: 42,
+    minHeight: 44,
     paddingHorizontal: 12,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
   },
   searchIcon: {
@@ -2341,22 +2252,23 @@ const styles = StyleSheet.create({
   },
   searchInput: {
     flex: 1,
-    fontSize: 13,
+    minWidth: 0,
+    fontSize: Platform.select({ web: 16, default: 13.5 }),
     padding: 0,
   },
   yearDropdownBtn: {
     flexDirection: "row",
     alignItems: "center",
     gap: 5,
-    height: 42,
+    minHeight: 44,
     paddingHorizontal: 11,
-    borderRadius: 14,
+    borderRadius: 12,
     borderWidth: 1,
     flexShrink: 0,
   },
   yearDropdownText: {
-    fontSize: 12,
-    fontWeight: "700",
+    fontSize: 12.5,
+    fontWeight: "600",
   },
   yearMenuBox: {
     width: "100%",
@@ -2376,38 +2288,8 @@ const styles = StyleSheet.create({
 
   filterWrap: {
     paddingHorizontal: 16,
-    marginBottom: 10,
+    marginBottom: 12,
     flexShrink: 0,
-  },
-  filterBar: {
-    flexDirection: "row",
-    alignItems: "stretch",
-    gap: 6,
-    width: "100%",
-  },
-  filterChip: {
-    flex: 1,
-    minWidth: 0,
-    flexDirection: "column",
-    alignItems: "center",
-    justifyContent: "center",
-    gap: 2,
-    paddingVertical: 8,
-    paddingHorizontal: 4,
-    borderRadius: 12,
-    borderWidth: 1,
-  },
-  filterChipText: {
-    fontSize: 11,
-    fontWeight: "600",
-  },
-  filterChipTextActive: {
-    fontWeight: "700",
-  },
-  filterChipCount: {
-    fontSize: 14,
-    fontWeight: "700",
-    fontVariant: ["tabular-nums"],
   },
 
   yearChip: {

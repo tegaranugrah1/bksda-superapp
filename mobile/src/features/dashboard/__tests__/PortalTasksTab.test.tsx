@@ -1,6 +1,7 @@
 /* eslint-disable @typescript-eslint/no-require-imports */
 import React, { useState } from "react";
 import renderer, { act } from "react-test-renderer";
+import { StyleSheet } from "react-native";
 import { PORTAL_5_TOKENS, getResponsivePortalMetrics, lightColors } from "@/theme/ThemeContext";
 import { PortalTasksTab, type PortalTaskFilter } from "../PortalTasksTab";
 import { createPortalStyles } from "../portalStyles";
@@ -50,9 +51,10 @@ describe("PortalTasksTab status pengajuan and full sumber dana", () => {
     });
 
     const allText = flattenText(tree.toJSON());
-    expect(allText).toContain("3");
-    expect(allText).toContain("Semua");
-    expect(allText).toContain("1");
+    const segmentsBar = tree.root.findByProps({ testID: "portal-st-segments" });
+    expect(StyleSheet.flatten(segmentsBar.props.style)?.backgroundColor).toBeUndefined();
+    const allSegText = flattenText(tree.root.findByProps({ testID: "portal-st-filter-all" })).trim();
+    expect(allSegText).toBe("Semua 3");
     expect(allText).toContain("Pengajuan");
     expect(allText).toContain("Berjalan");
     expect(allText).toContain("Selesai");

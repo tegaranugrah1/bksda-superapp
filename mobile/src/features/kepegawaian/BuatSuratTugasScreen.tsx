@@ -4077,28 +4077,28 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             )}
 
             {isPublished ? (
-              <View style={[styles.btnTerbitkanCetak, { backgroundColor: "#10b981", opacity: 0.95 }]}>
-                <Ionicons name="checkmark-circle-outline" size={20} color="#ffffff" style={{ marginRight: 8 }} />
-                <Text style={[styles.btnTerbitkanCetakText, { fontSize: 15, fontWeight: "700" }]}>
+              <View style={[styles.btnTerbitkanCetak, { backgroundColor: colors.successFg, opacity: 0.95 }]}>
+                <Ionicons name="checkmark-circle-outline" size={20} color={colors.accentOnSolid} style={{ marginRight: 8 }} />
+                <Text style={[styles.btnTerbitkanCetakText, { color: colors.accentOnSolid, fontSize: 15, fontWeight: "600" }]}>
                   Sudah Diterbitkan
                 </Text>
               </View>
             ) : ["approved", "completed"].includes(suratStatus.toLowerCase()) ? (
-              <View style={[styles.btnTerbitkanCetak, { backgroundColor: "#10b981", opacity: 0.85 }]}>
-                <Ionicons name="checkmark-circle-outline" size={20} color="#ffffff" style={{ marginRight: 8 }} />
-                <Text style={[styles.btnTerbitkanCetakText, { fontSize: 15, fontWeight: "700" }]}>
+              <View style={[styles.btnTerbitkanCetak, { backgroundColor: colors.successFg, opacity: 0.9 }]}>
+                <Ionicons name="checkmark-circle-outline" size={20} color={colors.accentOnSolid} style={{ marginRight: 8 }} />
+                <Text style={[styles.btnTerbitkanCetakText, { color: colors.accentOnSolid, fontSize: 15, fontWeight: "600" }]}>
                   Sudah Disetujui
                 </Text>
               </View>
             ) : (
               <TouchableOpacity
-                style={[styles.btnTerbitkanCetak, { backgroundColor: "#ea580c" }]}
+                style={[styles.btnTerbitkanCetak, { backgroundColor: colors.warningFg }]}
                 onPress={handleSubmitSuratTugas}
                 disabled={isSubmitting}
                 activeOpacity={0.8}
               >
-                <Ionicons name="paper-plane-outline" size={18} color="#ffffff" style={{ marginRight: 8 }} />
-                <Text style={styles.btnTerbitkanCetakText}>
+                <Ionicons name="paper-plane-outline" size={18} color={colors.accentOnSolid} style={{ marginRight: 8 }} />
+                <Text style={[styles.btnTerbitkanCetakText, { color: colors.accentOnSolid }]}>
                   {isSubmitting
                     ? "Memproses..."
                     : suratStatus === "pending" || suratStatus === "proses"
@@ -4113,7 +4113,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                 testID="st-action-save-btn"
                 style={[
                   styles.btnExportSplit,
-                  { backgroundColor: "#059669" },
+                  { backgroundColor: colors.successFg },
                   isExportingDoc && { opacity: 0.7 },
                 ]}
                 onPress={() => setExportActionModal("save")}
@@ -4121,11 +4121,11 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                 activeOpacity={0.8}
               >
                 {exportingFormat && !previewModalVisible ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={colors.accentOnSolid} />
                 ) : (
                   <>
-                    <Ionicons name="save-outline" size={17} color="#ffffff" style={{ marginRight: 6 }} />
-                    <Text style={styles.btnExportSplitText}>Save (Word / PDF)</Text>
+                    <Ionicons name="save-outline" size={17} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                    <Text style={[styles.btnExportSplitText, { color: colors.accentOnSolid }]}>Save (Word / PDF)</Text>
                   </>
                 )}
               </TouchableOpacity>
@@ -4134,15 +4134,15 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                 testID="st-action-share-btn"
                 style={[
                   styles.btnExportSplit,
-                  { backgroundColor: "#2563eb" },
+                  { backgroundColor: colors.accentSolid },
                   isExportingDoc && { opacity: 0.7 },
                 ]}
                 onPress={() => setExportActionModal("share")}
                 disabled={isExportingDoc}
                 activeOpacity={0.8}
               >
-                <Ionicons name="share-social-outline" size={17} color="#ffffff" style={{ marginRight: 6 }} />
-                <Text style={styles.btnExportSplitText}>Share (Word / PDF)</Text>
+                <Ionicons name="share-social-outline" size={17} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                <Text style={[styles.btnExportSplitText, { color: colors.accentOnSolid }]}>Share (Word / PDF)</Text>
               </TouchableOpacity>
             </View>
 
@@ -4169,58 +4169,60 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
           transparent
           onRequestClose={() => setPreviewModalVisible(false)}
         >
-          <View style={styles.previewModalContainer}>
+          <View style={[styles.previewModalContainer, { backgroundColor: colors.bgDark }]}>
             {/* Header Bar */}
-            <View style={styles.previewModalHeader}>
+            <View style={[styles.previewModalHeader, { backgroundColor: colors.headerBg, borderBottomColor: colors.glassBorder }]}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <Ionicons name="document-text-outline" size={20} color="#2563eb" style={{ marginRight: 8 }} />
-                <Text style={styles.previewModalTitle}>Pratinjau Surat Tugas</Text>
+                <Ionicons name="document-text-outline" size={20} color={colors.accentFg} style={{ marginRight: 8 }} />
+                <Text style={[styles.previewModalTitle, { color: colors.headerText }]}>Pratinjau Surat Tugas</Text>
               </View>
               <TouchableOpacity
                 testID="st-preview-close-btn"
                 onPress={() => setPreviewModalVisible(false)}
-                style={{ padding: 4 }}
+                style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}
+                accessibilityRole="button"
+                accessibilityLabel="Tutup pratinjau surat tugas"
               >
-                <Ionicons name="close" size={22} color="#64748b" />
+                <Ionicons name="close" size={22} color={colors.headerText} />
               </TouchableOpacity>
             </View>
 
             {/* Printable Document Preview via DocumentHtmlView (iframe on Web, WebView on Native) */}
-            <View style={{ flex: 1, backgroundColor: "#0f172a" }}>
+            <View style={{ flex: 1, backgroundColor: colors.bgDark }}>
               <DocumentHtmlView
                 html={getSuratTugasHtmlContent()}
-                style={{ flex: 1, backgroundColor: "#0f172a" }}
+                style={{ flex: 1, backgroundColor: colors.bgDark }}
               />
             </View>
 
             {/* Action Toolbar Bottom Bar (Save Word/PDF & Share Word/PDF) */}
-            <View style={styles.previewToolbarBottom}>
+            <View style={[styles.previewToolbarBottom, { backgroundColor: colors.cardBg, borderTopColor: colors.glassBorder }]}>
               <TouchableOpacity
                 testID="st-preview-save-btn"
-                style={[styles.toolbarActionBtn, { backgroundColor: "#059669" }]}
+                style={[styles.toolbarActionBtn, { backgroundColor: colors.successFg }]}
                 onPress={() => setExportActionModal("save")}
                 disabled={isExportingDoc}
                 activeOpacity={0.8}
               >
                 {isExportingDoc ? (
-                  <ActivityIndicator size="small" color="#ffffff" />
+                  <ActivityIndicator size="small" color={colors.accentOnSolid} />
                 ) : (
                   <>
-                    <Ionicons name="save-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-                    <Text style={styles.toolbarActionText}>Save (Word / PDF)</Text>
+                    <Ionicons name="save-outline" size={18} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                    <Text style={[styles.toolbarActionText, { color: colors.accentOnSolid }]}>Save (Word / PDF)</Text>
                   </>
                 )}
               </TouchableOpacity>
 
               <TouchableOpacity
                 testID="st-preview-share-btn"
-                style={[styles.toolbarActionBtn, { backgroundColor: "#2563eb" }]}
+                style={[styles.toolbarActionBtn, { backgroundColor: colors.accentSolid }]}
                 onPress={() => setExportActionModal("share")}
                 disabled={isExportingDoc}
                 activeOpacity={0.8}
               >
-                <Ionicons name="share-social-outline" size={18} color="#ffffff" style={{ marginRight: 6 }} />
-                <Text style={styles.toolbarActionText}>Share (Word / PDF)</Text>
+                <Ionicons name="share-social-outline" size={18} color={colors.accentOnSolid} style={{ marginRight: 6 }} />
+                <Text style={[styles.toolbarActionText, { color: colors.accentOnSolid }]}>Share (Word / PDF)</Text>
               </TouchableOpacity>
             </View>
 
@@ -4302,7 +4304,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
               activeOpacity={1}
               onPress={() => setActiveDatePicker(null)}
             >
-              <TouchableOpacity activeOpacity={1} style={styles.datePickerCard}>
+              <TouchableOpacity activeOpacity={1} style={[styles.datePickerCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, borderWidth: 1 }]}>
                 <View style={styles.datePickerHeader}>
                   <TouchableOpacity
                     onPress={() =>
@@ -4310,11 +4312,11 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                         new Date(currentPickerMonth.getFullYear(), currentPickerMonth.getMonth() - 1, 1)
                       )
                     }
-                    style={styles.monthNavBtn}
+                    style={[styles.monthNavBtn, { backgroundColor: colors.accentSoft }]}
                   >
-                    <Ionicons name="chevron-back" size={20} color="#2563eb" />
+                    <Ionicons name="chevron-back" size={20} color={colors.accentFg} />
                   </TouchableOpacity>
-                  <Text style={styles.datePickerMonthTitle}>
+                  <Text style={[styles.datePickerMonthTitle, { color: colors.textDark }]}>
                     {["Januari", "Februari", "Maret", "April", "Mei", "Juni", "Juli", "Agustus", "September", "Oktober", "November", "Desember"][currentPickerMonth.getMonth()]} {currentPickerMonth.getFullYear()}
                   </Text>
                   <TouchableOpacity
@@ -4323,16 +4325,16 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                         new Date(currentPickerMonth.getFullYear(), currentPickerMonth.getMonth() + 1, 1)
                       )
                     }
-                    style={styles.monthNavBtn}
+                    style={[styles.monthNavBtn, { backgroundColor: colors.accentSoft }]}
                   >
-                    <Ionicons name="chevron-forward" size={20} color="#2563eb" />
+                    <Ionicons name="chevron-forward" size={20} color={colors.accentFg} />
                   </TouchableOpacity>
                 </View>
 
                 {/* Weekday headers */}
                 <View style={styles.weekDaysRow}>
                   {["Min", "Sen", "Sel", "Rab", "Kam", "Jum", "Sab"].map((d) => (
-                    <Text key={d} style={styles.weekDayText}>{d}</Text>
+                    <Text key={d} style={[styles.weekDayText, { color: colors.textSecondary }]}>{d}</Text>
                   ))}
                 </View>
 
@@ -4351,8 +4353,8 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                         style={styles.dayCell}
                         onPress={() => applyPickedDate(dateStr)}
                       >
-                        <View style={[styles.dayCellInner, isSelected && styles.dayCellSelected]}>
-                          <Text style={[styles.dayText, isSelected && styles.dayTextSelected]}>
+                        <View style={[styles.dayCellInner, isSelected && { backgroundColor: colors.accentSolid }]}>
+                          <Text style={[styles.dayText, { color: isSelected ? colors.accentOnSolid : colors.textDark }, isSelected && styles.dayTextSelected]}>
                             {day}
                           </Text>
                         </View>
@@ -4364,16 +4366,16 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                 {/* Quick Actions Footer */}
                 <View style={styles.datePickerFooter}>
                   <TouchableOpacity
-                    style={styles.quickDateBtn}
+                    style={[styles.quickDateBtn, { backgroundColor: colors.surfaceMuted }]}
                     onPress={() => applyPickedDate(new Date().toISOString().substring(0, 10))}
                   >
-                    <Text style={styles.quickDateText}>Hari Ini</Text>
+                    <Text style={[styles.quickDateText, { color: colors.textDark }]}>Hari Ini</Text>
                   </TouchableOpacity>
                   <TouchableOpacity
-                    style={[styles.quickDateBtn, { backgroundColor: "#2563eb" }]}
+                    style={[styles.quickDateBtn, { backgroundColor: colors.accentSolid }]}
                     onPress={() => setActiveDatePicker(null)}
                   >
-                    <Text style={[styles.quickDateText, { color: "#ffffff" }]}>Tutup</Text>
+                    <Text style={[styles.quickDateText, { color: colors.accentOnSolid }]}>Tutup</Text>
                   </TouchableOpacity>
                 </View>
               </TouchableOpacity>
@@ -4390,9 +4392,9 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             activeOpacity={1}
             onPress={() => setDropdownModalType(null)}
           >
-            <TouchableOpacity activeOpacity={1} style={styles.dropdownModalCard}>
-              <View style={styles.dropdownModalHeader}>
-                <Text style={styles.dropdownModalTitle}>
+            <TouchableOpacity activeOpacity={1} style={[styles.dropdownModalCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, borderWidth: 1 }]}>
+              <View style={[styles.dropdownModalHeader, { borderBottomColor: colors.glassBorder }]}>
+                <Text style={[styles.dropdownModalTitle, { color: colors.textDark }]}>
                   {dropdownModalType === "templateST"
                     ? "Pilih Template ST"
                     : dropdownModalType === "jenisTugas"
@@ -4401,8 +4403,8 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                     ? "Pilih Pejabat Digantikan (PLH)"
                     : "Pilih Sumber Dana"}
                 </Text>
-                <TouchableOpacity onPress={() => setDropdownModalType(null)} style={{ padding: 4 }}>
-                  <Ionicons name="close" size={20} color="#64748b" />
+                <TouchableOpacity onPress={() => setDropdownModalType(null)} style={{ minWidth: 44, minHeight: 44, alignItems: "center", justifyContent: "center" }}>
+                  <Ionicons name="close" size={20} color={colors.textSecondary} />
                 </TouchableOpacity>
               </View>
 
@@ -4441,7 +4443,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                     <TouchableOpacity
                       key={`${dropdownModalType}-${opt.id}`}
                       testID={optionTestId}
-                      style={[styles.dropdownOptionRow, isSelected && styles.dropdownOptionRowSelected]}
+                      style={[styles.dropdownOptionRow, isSelected && { backgroundColor: colors.accentSoft }]}
                       onPress={() => {
                         if (dropdownModalType === "templateST") {
                           applyTemplateSelection(opt.id);
@@ -4469,10 +4471,10 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                         setDropdownModalType(null);
                       }}
                     >
-                      <Text style={[styles.dropdownOptionText, isSelected && styles.dropdownOptionTextSelected]}>
+                      <Text style={[styles.dropdownOptionText, { color: isSelected ? colors.accentFg : colors.textDark }, isSelected && styles.dropdownOptionTextSelected]}>
                         {opt.label}
                       </Text>
-                      {isSelected && <Ionicons name="checkmark-circle" size={20} color="#2563eb" />}
+                      {isSelected && <Ionicons name="checkmark-circle" size={20} color={colors.accentFg} />}
                     </TouchableOpacity>
                   );
                 })}
@@ -4490,8 +4492,8 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
             activeOpacity={1}
             onPress={() => setNotification((prev) => ({ ...prev, visible: false }))}
           >
-            <TouchableOpacity activeOpacity={1} style={styles.notifCard}>
-              <View style={[styles.notifIconBox, { backgroundColor: notification.type === "error" ? "#fef2f2" : "#fffbe8" }]}>
+            <TouchableOpacity activeOpacity={1} style={[styles.notifCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder, borderWidth: 1 }]}>
+              <View style={[styles.notifIconBox, { backgroundColor: notification.type === "error" ? colors.dangerBg : notification.type === "success" ? colors.successBg : colors.warningBg }]}>
                 <Ionicons
                   name={
                     notification.type === "error"
@@ -4503,25 +4505,25 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                   size={34}
                   color={
                     notification.type === "error"
-                      ? "#ef4444"
+                      ? colors.dangerFg
                       : notification.type === "success"
-                      ? "#10b981"
-                      : "#f59e0b"
+                      ? colors.successFg
+                      : colors.warningFg
                   }
                 />
               </View>
-              <Text style={styles.notifTitle}>{notification.title}</Text>
-              <Text style={styles.notifMessage}>{notification.message}</Text>
+              <Text style={[styles.notifTitle, { color: colors.textDark }]}>{notification.title}</Text>
+              <Text style={[styles.notifMessage, { color: colors.textSecondary }]}>{notification.message}</Text>
               <TouchableOpacity
                 style={[
                   styles.notifBtn,
                   {
                     backgroundColor:
                       notification.type === "error"
-                        ? "#ef4444"
+                        ? colors.dangerSolid
                         : notification.type === "success"
-                        ? "#10b981"
-                        : "#2563eb",
+                        ? colors.successFg
+                        : colors.accentSolid,
                   },
                 ]}
                 onPress={() => {
@@ -4533,7 +4535,7 @@ export const BuatSuratTugasScreen: React.FC<BuatSuratTugasScreenProps> = ({
                 }}
                 activeOpacity={0.8}
               >
-                <Text style={styles.notifBtnText}>Saya Mengerti</Text>
+                <Text style={[styles.notifBtnText, { color: colors.accentOnSolid }]}>Saya Mengerti</Text>
               </TouchableOpacity>
             </TouchableOpacity>
           </TouchableOpacity>

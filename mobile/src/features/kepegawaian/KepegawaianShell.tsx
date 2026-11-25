@@ -3,7 +3,6 @@ import {
   AccessibilityInfo,
   Animated,
   Easing,
-  Image,
   Platform,
   StyleSheet,
   Text,
@@ -23,9 +22,9 @@ import {
   type ThemeColors,
 } from "../../theme/ThemeContext";
 
-/** Official Kepegawaian Soft Forest Native UI + Muted Professional Blue tokens (DESIGN.md). */
-export const KEPEGAWAIAN_BLUE_BACKING = "#E8EEF7";
-export const KEPEGAWAIAN_DARK_HEADER = "#182536";
+/** Official Kepegawaian Soft Forest — Blue Bento Workspace tokens (DESIGN.md, WCAG AA verified). */
+export const KEPEGAWAIAN_BLUE_BACKING = "#B4C7DF";
+export const KEPEGAWAIAN_DARK_HEADER = "#263E59";
 export const KEPEGAWAIAN_MODULE_PRIMARY = "#3D6599";
 export const KEPEGAWAIAN_MODULE_HEADING = "#263D59";
 
@@ -33,6 +32,20 @@ export const KEPEGAWAIAN_FONT_FAMILY = Platform.select({
   web: '"Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif',
   default: undefined,
 });
+
+export interface KepegawaianThemePalette extends ThemeColors {
+  heroSurface: string;
+  activeSurface: string;
+  headerText: string;
+  headerSubText: string;
+  headerControlBg: string;
+  divider: string;
+  modalSurface: string;
+  cutiIconBg: string;
+  cutiIconFg: string;
+  fabBackdrop: string;
+  fabHandle: string;
+}
 
 export type EmployeeCategory = "PNS" | "PPPK" | "MMP";
 
@@ -99,80 +112,102 @@ export function canWriteKepegawaian(
   return user.role === "admin";
 }
 
-const KEPEGAWAIAN_SURFACES: Record<"light" | "dark", Partial<ThemeColors>> = {
+const KEPEGAWAIAN_SURFACES: Record<"light" | "dark", Partial<KepegawaianThemePalette>> = {
   light: {
-    bgDark: "#F5F7F4",
+    headerBg: KEPEGAWAIAN_BLUE_BACKING,
+    headerBorder: "#D8E1EC",
+    heroSurface: "#E8EEF7",
+    bgDark: "#EDF2F7",
     cardBg: "#FFFFFF",
     bgSurface: "#FFFFFF",
     surfaceRaised: "#FFFFFF",
-    surfaceMuted: "#EEF2EC",
+    surfaceMuted: "#E8EEF7",
+    modalSurface: "#FFFFFF",
+    activeSurface: "#DFE8F4",
     textDark: "#202923",
-    textSecondary: "#4D5A51",
-    textMuted: "#58655C",
-    glassBorder: "#E0E6DE",
-    borderControl: "#7A867D",
-    headerBg: KEPEGAWAIAN_BLUE_BACKING,
-    headerBorder: "#C4D4EA",
+    textSecondary: "#536477",
+    textMuted: "#536477",
+    headerText: "#263D59",
+    headerSubText: "#314863",
+    headerControlBg: "#FFFFFF",
+    glassBorder: "#D8E1EC",
+    divider: "#E5EAF0",
+    borderControl: "#8EA4BD",
     emeraldPrimary: KEPEGAWAIAN_MODULE_PRIMARY,
     accentSolid: KEPEGAWAIAN_MODULE_PRIMARY,
     accentHover: "#304F78",
     accentFg: KEPEGAWAIAN_MODULE_PRIMARY,
     accentOnSolid: "#FFFFFF",
-    accentSoft: KEPEGAWAIAN_BLUE_BACKING,
-    accentSoftBorder: "#C4D4EA",
+    accentSoft: "#E8EEF7",
+    accentSoftBorder: "#D8E1EC",
     successBg: "#E8F3EA",
-    successFg: "#216643",
-    successBorder: "#BFE0C7",
+    successFg: "#287A50",
+    successBorder: "#C5E2CE",
     warningBg: "#FCF4E3",
-    warningFg: "#85520B",
-    warningBorder: "#EBD49E",
+    warningFg: "#8C5810",
+    warningBorder: "#EED7AB",
     dangerSolid: "#B83E49",
     dangerBg: "#FBEEEF",
-    dangerFg: "#9D303A",
-    dangerBorder: "#ECC3C7",
+    dangerFg: "#B83E49",
+    dangerBorder: "#ECC2C6",
     infoBg: "#EDF3FB",
-    infoFg: "#285187",
-    infoBorder: "#C4D7EE",
-    neutralBg: "#EEF2EC",
-    neutralFg: "#4D5A51",
-    neutralBorder: "#E0E6DE",
+    infoFg: "#315E9A",
+    infoBorder: "#CADBF0",
+    neutralBg: "#E8EEF7",
+    neutralFg: "#536477",
+    neutralBorder: "#D8E1EC",
+    cutiIconBg: "#F3ECDF",
+    cutiIconFg: "#926B35",
+    fabBackdrop: "rgba(20, 30, 42, 0.42)",
+    fabHandle: "#C6D1DE",
   },
   dark: {
-    bgDark: "#0F1411",
-    cardBg: "#161D19",
-    bgSurface: "#161D19",
-    surfaceRaised: "#1D2621",
-    surfaceMuted: "#1D2621",
-    textDark: "#F1F5F2",
-    textSecondary: "#C5D1C8",
-    textMuted: "#98A99D",
-    glassBorder: "#27352D",
-    borderControl: "#607367",
     headerBg: KEPEGAWAIAN_DARK_HEADER,
-    headerBorder: "#2D4563",
-    emeraldPrimary: "#84ADE3",
-    accentSolid: "#84ADE3",
-    accentHover: "#A0C1EC",
-    accentFg: "#93B8E8",
-    accentOnSolid: "#0F1411",
-    accentSoft: KEPEGAWAIAN_DARK_HEADER,
-    accentSoftBorder: "#2D4563",
-    successBg: "#102B1E",
-    successFg: "#6EE7B7",
-    successBorder: "#1C4D36",
-    warningBg: "#2D210B",
-    warningFg: "#FCD34D",
-    warningBorder: "#5E4312",
-    dangerSolid: "#FDA4AF",
-    dangerBg: "#36151B",
-    dangerFg: "#FDA4AF",
-    dangerBorder: "#6B232F",
-    infoBg: "#14243B",
-    infoFg: "#93C5FD",
-    infoBorder: "#25426B",
-    neutralBg: "#1D2621",
-    neutralFg: "#C5D1C8",
-    neutralBorder: "#27352D",
+    headerBorder: "#35465A",
+    heroSurface: "#354A63",
+    bgDark: "#141E2A",
+    cardBg: "#202D3C",
+    bgSurface: "#202D3C",
+    surfaceRaised: "#263547",
+    surfaceMuted: "#293C52",
+    modalSurface: "#202D3C",
+    activeSurface: "#293C52",
+    textDark: "#E2EBF6",
+    textSecondary: "#ACBCCD",
+    textMuted: "#ACBCCD",
+    headerText: "#E2EBF6",
+    headerSubText: "#ACBCCD",
+    headerControlBg: "#202D3C",
+    glassBorder: "#35465A",
+    divider: "#35465A",
+    borderControl: "#4B6178",
+    emeraldPrimary: "#A3BDE3",
+    accentSolid: "#A3BDE3",
+    accentHover: "#BACFE9",
+    accentFg: "#A3BDE3",
+    accentOnSolid: "#1C3049",
+    accentSoft: "#293C52",
+    accentSoftBorder: "#35465A",
+    successBg: "#284636",
+    successFg: "#9AD6AF",
+    successBorder: "#39614B",
+    warningBg: "#443A29",
+    warningFg: "#D7B67F",
+    warningBorder: "#5E4F37",
+    dangerSolid: "#F3A7AD",
+    dangerBg: "#422D31",
+    dangerFg: "#F3A7AD",
+    dangerBorder: "#634148",
+    infoBg: "#293C52",
+    infoFg: "#A3BDE3",
+    infoBorder: "#3F5874",
+    neutralBg: "#293C52",
+    neutralFg: "#ACBCCD",
+    neutralBorder: "#35465A",
+    cutiIconBg: "#443A29",
+    cutiIconFg: "#D7B67F",
+    fabBackdrop: "rgba(8, 13, 20, 0.62)",
+    fabHandle: "#465B73",
   },
 };
 
@@ -180,10 +215,10 @@ export function useKepegawaianTheme() {
   const { isDark, toggleTheme, colors: themeColors } = useTheme();
   const r = usePortalResponsive();
   const insets = React.useContext(SafeAreaInsetsContext) ?? { top: 0, bottom: 0, left: 0, right: 0 };
-  const colors = React.useMemo<ThemeColors>(
+  const colors = React.useMemo<KepegawaianThemePalette>(
     () => ({
       ...themeColors,
-      ...KEPEGAWAIAN_SURFACES[isDark ? "dark" : "light"],
+      ...(KEPEGAWAIAN_SURFACES[isDark ? "dark" : "light"] as KepegawaianThemePalette),
     }),
     [isDark, themeColors]
   );
@@ -336,19 +371,22 @@ interface KepegawaianShellProps {
   subtitle?: string;
   onBackPress?: () => void;
   onNavigatePortal?: () => void;
+  heroContent?: React.ReactNode;
+  headerActions?: React.ReactNode;
   floatingHeader?: React.ReactNode;
   seamlessHeader?: boolean;
   children: React.ReactNode;
 }
 
-/** Shared Soft Forest Native UI Kepegawaian app bar (#E8EEF7) and clean neutral canvas (#F5F7F4). */
+/** Shared Soft Forest — Blue Bento Workspace header (#B4C7DF / #263E59) and 28px rounded canvas (#EDF2F7 / #141E2A). */
 export function KepegawaianShell({
-  title,
-  subtitle = "Kepegawaian • BKSDA Kaltim",
+  title = "Kepegawaian",
+  subtitle,
   onBackPress,
   onNavigatePortal,
+  heroContent,
+  headerActions,
   floatingHeader,
-  seamlessHeader = false,
   children,
 }: KepegawaianShellProps) {
   const { isDark, toggleTheme, colors, r, insets } = useKepegawaianTheme();
@@ -397,19 +435,16 @@ export function KepegawaianShell({
     }
   };
 
-  const R = r.radius;
   const S = r.space;
-  const hasFloatingHeader = Boolean(floatingHeader);
   const topPadding = Platform.OS === "web" ? S.x3 : Math.max(S.x4, insets.top + 8);
-  const headingInk = isDark ? colors.textDark : KEPEGAWAIAN_MODULE_HEADING;
-  const controlBg = isDark ? colors.surfaceRaised : "#FFFFFF";
+  const hasExtendedHeader = Boolean(heroContent || floatingHeader);
 
   return (
     <View
       testID="kepegawaian-surface"
       style={[
         styles.container,
-        { backgroundColor: colors.bgDark },
+        { backgroundColor: colors.headerBg },
       ]}
     >
       {isFocused && <StatusBar style={isDark ? "light" : "dark"} />}
@@ -420,127 +455,96 @@ export function KepegawaianShell({
           {
             backgroundColor: colors.headerBg,
             paddingTop: topPadding,
-            paddingBottom: S.x3,
-            borderBottomWidth: seamlessHeader || hasFloatingHeader ? 0 : 1,
-            borderBottomColor: colors.headerBorder,
+            paddingBottom: hasExtendedHeader ? 16 : 14,
           },
         ]}
       >
-        <View style={[styles.headerInner, { maxWidth: r.size.maxContentWidth, gap: 8 }]}>
-          <View style={styles.headerLeft}>
-            {onBackPress ? (
-              <TouchableOpacity
-                testID="kepegawaian-back-btn"
-                onPress={onBackPress}
-                style={[
-                  styles.headerCircleBtn,
-                  { backgroundColor: controlBg, borderColor: colors.headerBorder },
-                ]}
-                hitSlop={4}
-                accessibilityRole="button"
-                accessibilityLabel="Kembali"
-                activeOpacity={0.75}
-              >
-                <Ionicons name="arrow-back" size={r.size.iconMd} color={headingInk} />
-              </TouchableOpacity>
-            ) : null}
+        <View style={[styles.headerInner, { maxWidth: r.size.maxContentWidth }]}>
+          <View style={styles.headerTopRow}>
+            <View style={styles.headerLeft}>
+              {onBackPress ? (
+                <TouchableOpacity
+                  testID="kepegawaian-back-btn"
+                  onPress={onBackPress}
+                  style={styles.headerCircleHit}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kembali"
+                  activeOpacity={0.75}
+                >
+                  <View style={[styles.headerCircleVisual, { backgroundColor: colors.headerControlBg }]}>
+                    <Ionicons name="arrow-back" size={18} color={colors.accentFg} />
+                  </View>
+                </TouchableOpacity>
+              ) : null}
 
-            <View
-              style={[
-                styles.logoBadge,
-                {
-                  borderRadius: R.inner,
-                  backgroundColor: isDark ? colors.cardBg : "#FFFFFF",
-                  borderColor: colors.headerBorder,
-                },
-              ]}
-            >
-              <Image
-                source={require("../../../assets/kemenhutlogo.png")}
-                style={onBackPress ? styles.logoImageCompact : styles.logoImage}
-                resizeMode="contain"
-                accessibilityLabel="Logo Kementerian Kehutanan"
-              />
+              <View style={styles.titleTextWrap}>
+                <Text
+                  style={[
+                    styles.pageTitle,
+                    { color: colors.headerText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                  ]}
+                >
+                  {title}
+                </Text>
+                {subtitle ? (
+                  <Text
+                    style={[
+                      styles.pageSub,
+                      { color: colors.headerSubText, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
+                    ]}
+                  >
+                    {subtitle}
+                  </Text>
+                ) : null}
+              </View>
             </View>
 
-            <View style={styles.brandTextWrap}>
-              <Text
-                style={[
-                  styles.brandTitle,
-                  { color: headingInk, fontFamily: KEPEGAWAIAN_FONT_FAMILY },
-                ]}
-                numberOfLines={1}
+            <View style={styles.headerRight}>
+              {headerActions}
+
+              <TouchableOpacity
+                testID="kepegawaian-theme-btn"
+                onPress={toggleTheme}
+                style={styles.headerCircleHit}
+                accessibilityRole="button"
+                accessibilityLabel={isDark ? "Aktifkan tema terang" : "Aktifkan tema gelap"}
+                activeOpacity={0.75}
               >
-                {onBackPress && title && !hasFloatingHeader ? title : "Kementerian Kehutanan"}
-              </Text>
-              <Text
-                style={[
-                  styles.brandSub,
-                  {
-                    color: isDark ? colors.accentFg : colors.textSecondary,
-                    fontFamily: KEPEGAWAIAN_FONT_FAMILY,
-                  },
-                ]}
-                numberOfLines={1}
-              >
-                {subtitle}
-              </Text>
+                <View style={[styles.headerCircleVisual, { backgroundColor: colors.headerControlBg }]}>
+                  <Ionicons
+                    name={isDark ? "sunny-outline" : "moon-outline"}
+                    size={18}
+                    color={colors.accentFg}
+                  />
+                </View>
+              </TouchableOpacity>
+
+              {!onBackPress ? (
+                <TouchableOpacity
+                  testID="kepegawaian-portal-btn"
+                  onPress={handleGoPortal}
+                  style={styles.headerCircleHit}
+                  accessibilityRole="button"
+                  accessibilityLabel="Kembali ke Portal Utama"
+                  activeOpacity={0.75}
+                >
+                  <View style={[styles.headerCircleVisual, { backgroundColor: colors.headerControlBg }]}>
+                    <Ionicons name="grid-outline" size={18} color={colors.accentFg} />
+                  </View>
+                </TouchableOpacity>
+              ) : null}
             </View>
           </View>
 
-          <View style={styles.headerRight}>
-            <TouchableOpacity
-              testID="kepegawaian-theme-btn"
-              onPress={toggleTheme}
-              style={[
-                styles.headerCircleBtn,
-                { backgroundColor: controlBg, borderColor: colors.headerBorder },
-              ]}
-              hitSlop={4}
-              accessibilityRole="button"
-              accessibilityLabel={isDark ? "Aktifkan tema terang" : "Aktifkan tema gelap"}
-              activeOpacity={0.75}
-            >
-              <Ionicons
-                name={isDark ? "sunny-outline" : "moon-outline"}
-                size={r.size.iconMd}
-                color={headingInk}
-              />
-            </TouchableOpacity>
-
-            {!onBackPress ? (
-              <TouchableOpacity
-                testID="kepegawaian-portal-btn"
-                onPress={handleGoPortal}
-                style={[
-                  styles.headerCircleBtn,
-                  { backgroundColor: controlBg, borderColor: colors.headerBorder },
-                ]}
-                hitSlop={4}
-                accessibilityRole="button"
-                accessibilityLabel="Kembali ke Portal Utama"
-                activeOpacity={0.75}
-              >
-                <Ionicons name="apps" size={r.size.iconMd} color={headingInk} />
-              </TouchableOpacity>
-            ) : null}
-          </View>
+          {heroContent ? (
+            <View style={styles.heroSlot}>{heroContent}</View>
+          ) : floatingHeader ? (
+            <View testID="kepegawaian-floating-header" style={styles.heroSlot}>
+              {floatingHeader}
+            </View>
+          ) : null}
         </View>
       </View>
-
-      {floatingHeader ? (
-        <View
-          testID="kepegawaian-floating-header"
-          style={[
-            styles.floatingHeaderWrap,
-            { backgroundColor: colors.headerBg, borderBottomColor: colors.headerBorder },
-          ]}
-        >
-          <View style={[styles.floatingHeaderInner, { maxWidth: r.size.maxContentWidth }]}>
-            {floatingHeader}
-          </View>
-        </View>
-      ) : null}
 
       <View
         testID="kepegawaian-body"
@@ -560,77 +564,68 @@ const styles = StyleSheet.create({
     flex: 1,
   },
   header: {
-    paddingHorizontal: 14,
-  },
-  floatingHeaderWrap: {
-    width: "100%",
-    borderBottomWidth: 1,
     paddingHorizontal: 16,
-    paddingTop: 2,
-    paddingBottom: 14,
-  },
-  floatingHeaderInner: {
-    width: "100%",
-    alignSelf: "center",
   },
   headerInner: {
     width: "100%",
     alignSelf: "center",
+  },
+  headerTopRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
+    gap: 8,
   },
   headerLeft: {
     flex: 1,
     minWidth: 0,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
+    gap: 8,
   },
-  logoBadge: {
-    borderWidth: 1,
-    padding: 4,
-  },
-  logoImage: {
-    width: 34,
-    height: 34,
-  },
-  logoImageCompact: {
-    width: 30,
-    height: 30,
-  },
-  brandTextWrap: {
+  titleTextWrap: {
     flex: 1,
     minWidth: 0,
-    gap: 1,
   },
-  brandTitle: {
-    fontSize: 14,
-    lineHeight: 18,
+  pageTitle: {
+    fontSize: 20,
+    lineHeight: 26,
     fontWeight: "600",
+    letterSpacing: -0.3,
   },
-  brandSub: {
+  pageSub: {
     fontSize: 12,
     lineHeight: 16,
-    fontWeight: "500",
+    fontWeight: "400",
+    marginTop: 2,
   },
   headerRight: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    gap: 4,
+    flexShrink: 0,
   },
-  headerCircleBtn: {
+  headerCircleHit: {
     minWidth: 44,
     minHeight: 44,
-    width: 44,
-    height: 44,
-    borderRadius: 12,
-    borderWidth: 1,
     alignItems: "center",
     justifyContent: "center",
+  },
+  headerCircleVisual: {
+    width: 40,
+    height: 40,
+    borderRadius: 20,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  heroSlot: {
+    marginTop: 14,
   },
   bodySheet: {
     flex: 1,
     minHeight: 0,
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    overflow: "hidden",
   },
 });

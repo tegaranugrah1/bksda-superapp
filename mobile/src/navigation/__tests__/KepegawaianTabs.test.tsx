@@ -170,8 +170,10 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
 
     const buatStBtn = tree.root.findByProps({ testID: "quick-action-buat-st" });
     const tambahPegawaiBtn = tree.root.findByProps({ testID: "quick-action-tambah-pegawai" });
+    expect(tree.root.findByProps({ testID: "kepegawaian-fab-sheet" })).toBeTruthy();
     expect(buatStBtn).toBeTruthy();
     expect(tambahPegawaiBtn).toBeTruthy();
+    expect(flattenText(tree.root.findByProps({ testID: "kepegawaian-fab-sheet" }))).not.toContain("Tutup Menu");
 
     act(() => {
       tambahPegawaiBtn.props.onPress();
@@ -212,17 +214,29 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
 
     const header = dashTree.root.findByProps({ testID: "kepegawaian-header" });
     const body = dashTree.root.findByProps({ testID: "kepegawaian-body" });
-    expect(JSON.stringify(header.props.style)).toContain("#E8EEF7");
-    expect(JSON.stringify(body.props.style)).toContain("#F5F7F4");
+    expect(JSON.stringify(header.props.style)).toContain("#B4C7DF");
+    expect(JSON.stringify(body.props.style)).toContain("#EDF2F7");
+    expect(JSON.stringify(body.props.style)).toContain("\"borderTopLeftRadius\":28");
     expect(dashTree.root.findByProps({ testID: "kepegawaian-portal-btn" })).toBeTruthy();
+    expect(dashTree.root.findByProps({ testID: "kepegawaian-hero-bento" })).toBeTruthy();
+    expect(dashTree.root.findByProps({ testID: "kepegawaian-card-st" })).toBeTruthy();
+    expect(dashTree.root.findByProps({ testID: "kepegawaian-card-cuti" })).toBeTruthy();
+    expect(dashTree.root.findByProps({ testID: "kepegawaian-satker-card" })).toBeTruthy();
 
     act(() => {
       dashTree.root.findByProps({ testID: "kepegawaian-theme-btn" }).props.onPress();
     });
-    expect(JSON.stringify(dashTree.root.findByProps({ testID: "kepegawaian-body" }).props.style)).toContain("#0F1411");
+    expect(JSON.stringify(dashTree.root.findByProps({ testID: "kepegawaian-header" }).props.style)).toContain("#263E59");
+    expect(JSON.stringify(dashTree.root.findByProps({ testID: "kepegawaian-body" }).props.style)).toContain("#141E2A");
 
     const text = flattenText(dashTree.toJSON());
-    expect(text).toContain("Kepegawaian • BKSDA Kaltim");
+    expect(text).toContain("Kepegawaian");
+    expect(text).toContain("Pengelolaan SDM & administrasi");
+    expect(text).toContain("Total personil");
+    expect(text).toContain("Daftar pegawai");
+    expect(text).not.toContain("Kepegawaian • BKSDA Kaltim");
+    expect(text).not.toContain("Kementerian Kehutanan");
+    expect(text).not.toContain("Buat Surat Tugas");
     expect(text).not.toContain("Opname Fisik ATK");
     expect(text).not.toContain("150");
 
@@ -284,10 +298,10 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
       );
     });
 
-    const titleCardText = flattenText(hubTree.root.findByProps({ testID: "st-hub-title-card" }));
-    expect(titleCardText).toContain("Surat Tugas");
-    expect(titleCardText).not.toContain("Inbox Surat Tugas");
-    expect(titleCardText).toContain("Buat ST");
+    const hubHeaderText = flattenText(hubTree.root.findByProps({ testID: "kepegawaian-header" }));
+    expect(hubHeaderText).toContain("Surat Tugas");
+    expect(hubHeaderText).not.toContain("Inbox Surat Tugas");
+    expect(hubTree.root.findByProps({ testID: "st-hub-create-btn" })).toBeTruthy();
     expect(hubTree.root.findByProps({ testID: "st-hub-refresh-btn" })).toBeTruthy();
     expect(hubTree.root.findAllByProps({ testID: "st-segment-riwayat" })).toHaveLength(0);
     expect(flattenText(hubTree.toJSON())).not.toContain("Riwayat & Sampah");
@@ -336,7 +350,7 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
     const openedDetailModal = hubTree.root.findByProps({ testID: "st-detail-modal" });
     expect(openedDetailModal.props.visible).toBe(true);
     expect(openedDetailModal.props.animationType).toBe("slide");
-    expect(hubTree.root.findByProps({ testID: "st-hub-title-card" })).toBeTruthy();
+    expect(hubTree.root.findByProps({ testID: "st-hub-create-btn" })).toBeTruthy();
     expect(flattenText(openedDetailModal.findByProps({ testID: "kepegawaian-header" }))).toContain(
       "Detail Surat Tugas"
     );
@@ -380,7 +394,7 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
       openedDetailModal.findByProps({ testID: "kepegawaian-back-btn" }).props.onPress();
     });
     expect(hubTree.root.findByProps({ testID: "st-detail-modal" }).props.visible).toBe(false);
-    expect(hubTree.root.findByProps({ testID: "st-hub-title-card" })).toBeTruthy();
+    expect(flattenText(hubTree.root.findByProps({ testID: "kepegawaian-header" }))).toContain("Surat Tugas");
 
     // Switch to Sampah chip -> fetches ?trashed=true&per_page=50, supports quick Pulihkan & detail Pulihkan / Hapus Permanen
     (apiClient.get as jest.Mock).mockImplementation((url: string) => {
@@ -521,6 +535,69 @@ describe("KepegawaianTabs & KepegawaianShell", () => {
 
     act(() => {
       hubTree.unmount();
+    });
+  });
+
+  it("renders populated Blue Bento Workspace Dashboard without duplicate Buat ST CTA and handles empty activity + satker navigation", async () => {
+    (apiClient.get as jest.Mock).mockResolvedValueOnce({
+      data: {
+        data: {
+          total_employees: 151,
+          active_surat_tugas: 4,
+          pending_cuti: 2,
+          active_rate: "99.3%",
+          recent_activities: [],
+          satker_breakdown: [
+            { code: "balai", name: "Kantor Balai (Samarinda)", count: 34, percentage: 23 },
+            { code: "skw1", name: "Seksi KSDA Wilayah I Berau", count: 30, percentage: 20 },
+          ],
+        },
+      },
+    });
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <KepegawaianDashboardScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    const fullText = flattenText(tree.toJSON()).replace(/\s+/g, " ");
+    expect(fullText).toContain("Total personil");
+    expect(fullText).toContain("151");
+    expect(fullText).toContain("99.3% keaktifan");
+    expect(fullText).not.toContain("99.3%%");
+    expect(fullText).toContain("Daftar pegawai");
+    expect(fullText).toContain("Administrasi SDM");
+    expect(fullText).toContain("Surat tugas aktif");
+    expect(fullText).toContain("Review cuti");
+    expect(fullText).toContain("Aktivitas terkini");
+    expect(fullText).toContain("Belum ada aktivitas terbaru");
+    expect(fullText).toContain("Sebaran personil");
+    expect(fullText).toContain("2 wilayah");
+    expect(fullText).toContain("Kantor Balai (Samarinda)");
+    expect(fullText).toMatch(/34\s*\(\s*23\s*%\)/);
+    expect(fullText).not.toContain("Buat Surat Tugas");
+
+    act(() => {
+      tree.root.findByProps({ testID: "kepegawaian-hero-employees-btn" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("Pegawai", undefined);
+
+    act(() => {
+      tree.root.findByProps({ testID: "kepegawaian-card-st" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratTugas", undefined);
+
+    act(() => {
+      tree.root.findByProps({ testID: "kepegawaian-card-cuti" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("Cuti", undefined);
+
+    act(() => {
+      tree.unmount();
     });
   });
 });

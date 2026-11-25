@@ -8,11 +8,12 @@ import {
   StyleSheet,
   Modal,
   Alert,
+  Platform,
 } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { RADIUS } from "../../theme";
 import { GlassCard } from "../../components/ui/GlassCard";
-import { KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
+import { KEPEGAWAIAN_FONT_FAMILY, KepegawaianShell, useKepegawaianTheme } from "./KepegawaianShell";
 import { apiClient } from "../../lib/api/client";
 
 interface TambahPegawaiScreenProps {
@@ -168,7 +169,11 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
   };
 
   return (
-    <KepegawaianShell title="Tambah Pegawai Baru" onBackPress={handleGoBack}>
+    <KepegawaianShell
+      title="Tambah Pegawai Baru"
+      subtitle="Registrasi personil & penempatan satker"
+      onBackPress={handleGoBack}
+    >
       <ScrollView
         contentContainerStyle={[
           styles.scrollContent,
@@ -281,8 +286,8 @@ export const TambahPegawaiScreen: React.FC<TambahPegawaiScreenProps> = ({
             <Text style={[styles.label, { color: colors.textSecondary }]}>STATUS KEPEGAWAIAN</Text>
             <View style={[styles.pickerBox, { borderColor: colors.glassBorder, backgroundColor: colors.surfaceMuted }]}>
               <View style={{ flexDirection: "row", alignItems: "center" }}>
-                <View style={styles.greenActiveDot} />
-                <Text style={[styles.pickerText, { color: colors.textDark }]}>{statusKepegawaian}</Text>
+                <View style={[styles.greenActiveDot, { backgroundColor: colors.successFg }]} />
+                <Text style={[styles.pickerText, { color: colors.textDark, fontFamily: KEPEGAWAIAN_FONT_FAMILY }]}>{statusKepegawaian}</Text>
               </View>
             </View>
           </View>
@@ -483,7 +488,7 @@ const styles = StyleSheet.create({
     borderRadius: RADIUS.input,
     paddingHorizontal: 14,
     height: 46,
-    fontSize: 13.5,
+    fontSize: Platform.select({ web: 16, default: 13.5 }),
   },
   pickerBox: {
     flexDirection: "row",
@@ -496,7 +501,7 @@ const styles = StyleSheet.create({
   },
   pickerText: {
     fontSize: 13,
-    fontWeight: "700",
+    fontWeight: "600",
     flex: 1,
     paddingRight: 6,
   },
@@ -504,7 +509,6 @@ const styles = StyleSheet.create({
     width: 8,
     height: 8,
     borderRadius: 4,
-    backgroundColor: "#10b981",
     marginRight: 6,
   },
 

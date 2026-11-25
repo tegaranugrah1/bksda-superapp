@@ -3,10 +3,14 @@ import { StyleSheet, Text, TouchableOpacity, View, type StyleProp, type ViewStyl
 import type { ThemeColors } from "@/theme/ThemeContext";
 import { PORTAL_FONT_FAMILY } from "./portalStyles";
 
+export type SegmentTone = "primary" | "neutral" | "warning" | "info" | "success" | "danger";
+
 export interface PortalSegmentItem {
   key: string;
   label: string;
-  count?: number;
+  count?: number | string;
+  tone?: SegmentTone;
+  activeTone?: "primary" | "danger";
   testID?: string;
   disabled?: boolean;
 }
@@ -16,21 +20,39 @@ interface PortalSegmentedControlProps {
   value: string;
   onChange: (key: string) => void;
   colors: ThemeColors;
+  fontFamily?: string;
   testID?: string;
   style?: StyleProp<ViewStyle>;
 }
 
-/** Reusable two-line segmented control enforcing actual counts above filter labels across all Mobile viewports. */
+function resolveSegmentToneColor(colors: ThemeColors, tone: SegmentTone = "primary"): string {
+  switch (tone) {
+    case "warning":
+      return colors.warningFg;
+    case "info":
+      return colors.infoFg;
+    case "success":
+      return colors.successFg;
+    case "danger":
+      return colors.dangerFg;
+    case "neutral":
+      return colors.textSecondary;
+    case "primary":
+    default:
+      return colors.accentFg;
+  }
+}
+
+/** Reusable Individual Metric Segments control: separate cards, label above, semantic tabular count below. */
 export function PortalSegmentedControl({
   items,
   value,
   onChange,
   colors,
+  fontFamily = PORTAL_FONT_FAMILY,
   testID,
   style,
 }: PortalSegmentedControlProps) {
-  const inactiveLabelColor =
-    "headerSubText" in colors ? (colors as { headerSubText: string }).headerSubText : colors.textSecondary;
   const wrapSegments = items.length > 4;
 
   return (
@@ -39,7 +61,6 @@ export function PortalSegmentedControl({
       accessibilityRole="tablist"
       style={[
         segStyles.container,
-        { backgroundColor: colors.accentSoft },
         wrapSegments && segStyles.containerWrap,
         style,
       ]}
@@ -47,6 +68,11 @@ export function PortalSegmentedControl({
       {items.map((item) => {
         const isActive = value === item.key;
         const hasCount = item.count !== undefined;
+        const isDangerActive = item.activeTone === "danger";
+        const activeBg = isDangerActive ? colors.dangerSolid : colors.accentSolid;
+        const activeFg = colors.accentOnSolid;
+        const inactiveCountColor = resolveSegmentToneColor(colors, item.tone);
+
         return (
           <TouchableOpacity
             key={item.key}
@@ -60,31 +86,38 @@ export function PortalSegmentedControl({
             style={[
               segStyles.segment,
               wrapSegments && segStyles.segmentWrap,
-              isActive && { backgroundColor: colors.accentSolid },
+              {
+                backgroundColor: isActive ? activeBg : colors.cardBg,
+                borderColor: isActive ? activeBg : colors.glassBorder,
+              },
               item.disabled && segStyles.segmentDisabled,
             ]}
           >
-            {hasCount && (
-              <Text
-                style={[
-                  segStyles.count,
-                  { color: isActive ? colors.accentOnSolid : colors.accentFg },
-                ]}
-              >
-                {String(item.count)}
-              </Text>
-            )}
             <Text
               style={[
                 segStyles.label,
                 {
-                  color: isActive ? colors.accentOnSolid : inactiveLabelColor,
+                  fontFamily,
+                  color: isActive ? activeFg : colors.textDark,
                   fontWeight: isActive ? "600" : "500",
                 },
               ]}
             >
               {item.label}
             </Text>
+            {hasCount && (
+              <Text
+                style={[
+                  segStyles.count,
+                  {
+                    fontFamily,
+                    color: isActive ? activeFg : inactiveCountColor,
+                  },
+                ]}
+              >
+                {String(item.count)}
+              </Text>
+            )}
           </TouchableOpacity>
         );
       })}
@@ -96,9 +129,7 @@ const segStyles = StyleSheet.create({
   container: {
     flexDirection: "row",
     alignItems: "stretch",
-    borderRadius: 12,
-    padding: 4,
-    gap: 4,
+    gap: 6,
     marginBottom: 14,
   },
   containerWrap: {
@@ -107,10 +138,11 @@ const segStyles = StyleSheet.create({
   segment: {
     flex: 1,
     minWidth: 0,
-    minHeight: 48,
-    borderRadius: 8,
-    paddingHorizontal: 4,
-    paddingVertical: 7,
+    minHeight: 52,
+    borderRadius: 10,
+    borderWidth: 1,
+    paddingHorizontal: 6,
+    paddingVertical: 8,
     alignItems: "center",
     justifyContent: "center",
     gap: 2,
@@ -122,18 +154,16 @@ const segStyles = StyleSheet.create({
   segmentDisabled: {
     opacity: 0.55,
   },
-  count: {
-    fontFamily: PORTAL_FONT_FAMILY,
-    fontSize: 14,
-    lineHeight: 17,
-    fontWeight: "600",
-    fontVariant: ["tabular-nums"],
-    textAlign: "center",
-  },
   label: {
-    fontFamily: PORTAL_FONT_FAMILY,
     fontSize: 11.5,
     lineHeight: 15,
+    textAlign: "center",
+  },
+  count: {
+    fontSize: 16,
+    lineHeight: 20,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
     textAlign: "center",
   },
 });

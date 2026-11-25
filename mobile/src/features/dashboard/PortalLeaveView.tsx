@@ -1,7 +1,8 @@
 import React from "react";
-import { View, Text, TouchableOpacity, ScrollView, ActivityIndicator } from "react-native";
+import { View, Text, TouchableOpacity, ActivityIndicator } from "react-native";
 import { Ionicons } from "@expo/vector-icons";
 import { GlassCard } from "@/components/ui/GlassCard";
+import { PortalSegmentedControl } from "./PortalSegmentedControl";
 import type { PortalViewProps, PortalServiceScreen } from "./portalViewTypes";
 import type { PortalLoadStatus } from "./usePortalData";
 import type { LeaveRequestPrintData } from "@/components/FormulirCutiPrintModal";
@@ -71,12 +72,12 @@ export function PortalLeaveView({
     if (!Number.isNaN(yr)) acc[yr] = (acc[yr] || 0) + 1;
     return acc;
   }, {});
-  const cutiYearOptions: { year: number | "all"; label: string }[] = [
-    { year: "all", label: `Semua (${displayLeaveRequests.length})` },
+  const cutiYearOptions: { year: number | "all"; label: string; count: number }[] = [
+    { year: "all", label: "Semua", count: displayLeaveRequests.length },
     ...Object.keys(cutiYearCounts)
       .map(Number)
       .sort((a, b) => b - a)
-      .map((yr) => ({ year: yr, label: `${yr} (${cutiYearCounts[yr]})` })),
+      .map((yr) => ({ year: yr, label: String(yr), count: cutiYearCounts[yr] })),
   ];
 
   const filteredLeaveRequests = displayLeaveRequests.filter((req: any) => {
@@ -391,44 +392,19 @@ export function PortalLeaveView({
         </Text>
       </View>
 
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.catPillScrollView}
-        contentContainerStyle={styles.yearPillsContainer}
-      >
-        {cutiYearOptions.map((p) => {
-          const isActive = cutiYearFilter === p.year;
-          return (
-            <TouchableOpacity
-              key={String(p.year)}
-              testID={`leave-year-filter-${p.year}`}
-              style={[
-                styles.yearPillBtn,
-                {
-                  minHeight: 38,
-                  justifyContent: "center",
-                  backgroundColor: isActive ? colors.accentSolid : colors.cardBg,
-                  borderColor: isActive ? colors.accentSolid : colors.glassBorder,
-                },
-              ]}
-              accessibilityRole="button"
-              accessibilityState={{ selected: isActive }}
-              onPress={() => setCutiYearFilter(p.year)}
-            >
-              <Text
-                style={[
-                  styles.yearPillText,
-                  { color: isActive ? colors.accentOnSolid : colors.textSecondary },
-                  isActive && styles.yearPillTextActive,
-                ]}
-              >
-                {p.label}
-              </Text>
-            </TouchableOpacity>
-          );
-        })}
-      </ScrollView>
+      <PortalSegmentedControl
+        testID="leave-year-segments"
+        value={String(cutiYearFilter)}
+        onChange={(nextKey) => setCutiYearFilter(nextKey === "all" ? "all" : Number(nextKey))}
+        colors={colors}
+        items={cutiYearOptions.map((p) => ({
+          key: String(p.year),
+          label: p.label,
+          count: p.count,
+          tone: "primary",
+          testID: `leave-year-filter-${p.year}`,
+        }))}
+      />
 
       {/* Leave Cards List */}
       {renderListContainer ? renderListContainer(leaveListContent) : leaveListContent}
