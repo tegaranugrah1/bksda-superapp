@@ -14,9 +14,10 @@ Seluruh image disematkan menggunakan **immutable SHA-256 digest** (tanpa tag `:l
 |---|---|---|---|---|---|
 | PostgreSQL E2E Fungsional | `bksda-e2e-db` | `postgres@sha256:09e4f20b14ddb3dfe3a0c825b206032aaf8f28300ba2070c0b60fc1c10c6abc7` (`postgres:15-alpine`) | `127.0.0.1:5445->5432` | Volume `bksda-e2e-db-data`, network `bksda-e2e-net` | **Up & Healthy** (`256MiB` limit) |
 | RustFS E2E Fungsional | `bksda-e2e-rustfs` | `rustfs/rustfs@sha256:378642b05b7dcb4849fb77ebe6aca4ced1c3f66e7e504247df95a5c9018d3358` | `127.0.0.1:9012->9012` (S3), `127.0.0.1:9013->9013` (Console) | Volume `bksda-e2e-rustfs-data`, network `bksda-e2e-net` | **Up & Healthy** (`384MiB` limit) |
-| PostgreSQL E2E DR (`profile: dr`) | `bksda-e2e-db-dr` | Sama (`postgres@sha256:09e4f20b14...`) | `127.0.0.1:5446->5432` | Volume `bksda-e2e-db-dr-data` | Config tervalidasi (`DR_COMPOSE_EXIT=0`), **off-demand** hingga Stage 5 |
-| RustFS E2E DR (`profile: dr`) | `bksda-e2e-rustfs-dr` | Sama (`rustfs/rustfs@sha256:378642b05...`) | `127.0.0.1:9022`, `127.0.0.1:9023` | Volume `bksda-e2e-rustfs-dr-data` | Config tervalidasi (`DR_COMPOSE_EXIT=0`), **off-demand** hingga Stage 5 |
+| PostgreSQL E2E DR (`profile: dr`) | `bksda-e2e-db-dr` | Sama (`postgres@sha256:09e4f20b14...`) | `127.0.0.1:5446->5432` | Volume `bksda-e2e-db-dr-data` | Diprovigioning Stage 5 (`bksda_e2e_dr`), **on-demand & mati bersih** pasca-test |
+| RustFS E2E DR (`profile: dr`) | `bksda-e2e-rustfs-dr` | Sama (`rustfs/rustfs@sha256:378642b05...`) | `127.0.0.1:9022`, `127.0.0.1:9023` | Volume `bksda-e2e-rustfs-dr-data` | Diprovigioning Stage 5 (`bksda_e2e_dr_app_s3`), **on-demand & mati bersih** pasca-test |
 | Laravel E2E Server (on-demand) | Host `php -S` + router `e2e-server-router.php` | PHP `8.5.3` (`-d variables_order=EGPCS`) | `127.0.0.1:8001` | `backend/.env.e2e`, `LARAVEL_STORAGE_PATH=backend/storage/e2e` | Aktif saat test & **bersih berhenti** pasca-test |
+| Laravel DR E2E Server (on-demand) | Host `php -S` + router `e2e-dr-server-router.php` | PHP `8.5.3` (`-d variables_order=EGPCS`) | `127.0.0.1:8002` | `backend/.env.e2e.dr`, `LARAVEL_STORAGE_PATH=backend/storage/e2e/dr` | Aktif saat uji DR Stage 5 & **bersih berhenti** pasca-test |
 | Next.js E2E Server (on-demand) | Host `next dev` | Next `16.4.6` (`NEXT_DIST_DIR=.next-e2e`) | `127.0.0.1:3001` | `frontend/.env.e2e.local`, `frontend/.next-e2e` | Aktif saat test & **bersih berhenti** pasca-test |
 
 *(Container development existing `bksda-db`, `bksda-rustfs`, `bksda-pgadmin`, serta proyek lain berjalan normal **Up 16 jam+** tanpa pernah dihentikan atau dimodifikasi.)*
@@ -132,3 +133,15 @@ Seluruh **12 metode test (70 assertions)** di [Phase01EnvironmentPreflightTest.p
 
 - Saat menguji unduhan presigned browser Chromium atas berkas bernama `.bin` dari `127.0.0.1:9012`, proses host **Internet Download Manager (`IDMan.exe`, PID `14092`)** mencegat respons unduhan dan menyuntikkan `HTTP 204 (Cache-Control: no-cache, Pragma: no-cache, Connection: close)` tanpa header CORS `Access-Control-Allow-Origin`.
 - Smoke test Stage 2 telah beralih ke payload `.txt` agar lolos penuh tanpa mengganggu proses pengguna. **Rekomendasi sebelum Stage 4:** tambahkan `127.0.0.1` dan `localhost` ke daftar pengecualian (*Don't capture downloads from...*) pada IDM host atau jalankan Playwright dengan profil bersih bebas hook unduhan browser apabila Stage 4 menguji unduhan `.zip`/`.pdf`/`.bin` langsung lewat Chromium.
+
+---
+
+## 9. Isolasi Disaster Recovery E2E Stage 5 (`DISASTER_RECOVERY_E2E`)
+
+- **Profil Environment (`backend/.env.e2e.dr` ter-gitignore, template [backend/.env.e2e.dr.example](file:///e:/bksda-superapp/backend/.env.e2e.dr.example)):**
+  - `E2E_PROFILE=DISASTER_RECOVERY_E2E`, `E2E_SERVICE_IDENTITY=bksda-drive-e2e-dr-v1`, `E2E_EXPECTED_DB_IDENTITY=bksda-drive-e2e-db-dr-v1`.
+  - PostgreSQL DR: `bksda_e2e_dr @ 127.0.0.1:5446/bksda_superapp_e2e_dr` (role non-superuser terpisah, `DB_PASSWORD=[REDACTED]`).
+  - RustFS DR: `127.0.0.1:9022`, bucket private `bksda-drive-e2e-dr` dan `bksda-e2e-legacy-dr`, kredensial aplikasi least-privilege `bksda_e2e_dr_app_s3` (root key hanya untuk [provision_dr_env.php](file:///e:/bksda-superapp/backend/tests/Support/DriveE2E/Stage5/provision_dr_env.php)).
+  - Router Laravel DR on-demand: `127.0.0.1:8002` ([e2e-dr-server-router.php](file:///e:/bksda-superapp/backend/tests/Support/DriveE2E/e2e-dr-server-router.php)) memaksa env dari `backend/.env.e2e.dr`, `LARAVEL_STORAGE_PATH=backend/storage/e2e/dr`, dan `E2eSafetyGuard::enforceOrFail('DISASTER_RECOVERY_E2E')`.
+- **Revalidasi `Phase01EnvironmentPreflightTest` Stage 5:** Memperluas suite dari `12` menjadi **`20/20 PASS` (`99` assertions)** dengan `8` tes DR baru (lolos 22/22 `DISASTER_RECOVERY_E2E`, blokir cross-profile Primary<->DR, blokir mismatch bucket/endpoint/kredensial/URL/marker DR, dan blokir profil tak dikenal / `.env.e2e.dr` hilang).
+- **Restore Guard 8 Lapis & Cleanup:** Tooling [backup_restore_dr.php](file:///e:/bksda-superapp/backend/tests/Support/DriveE2E/Stage5/backup_restore_dr.php) menegakkan 8 validasi fail-closed sebelum `pg_restore` / sinkronisasi S3, dan container DR + port `:8002` berhenti bersih sesudah eksekusi.

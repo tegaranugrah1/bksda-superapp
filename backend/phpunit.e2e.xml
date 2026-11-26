@@ -18,6 +18,12 @@
             <file>tests/Integration/DriveE2E/Stage3cSharingStorageAndPresignTest.php</file>
             <file>tests/Integration/DriveE2E/Stage3cCommandsMigrationAndCrossModuleTest.php</file>
         </testsuite>
+        <testsuite name="Stage5Layer4E2E">
+            <file>tests/Integration/DriveE2E/Stage5ConcurrencyE2eTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage5StorageResilienceE2eTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage5FaultInjectionE2eTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage5BackupRestoreAndDrSecurityE2eTest.php</file>
+        </testsuite>
         <testsuite name="HistoricalStage3aAsIs">
             <file>tests/Integration/DriveE2E/Stage3aAuthzAndGapCharacterizationTest.php</file>
             <file>tests/Integration/DriveE2E/Stage3aCrossModuleAndAutoArchiveTest.php</file>

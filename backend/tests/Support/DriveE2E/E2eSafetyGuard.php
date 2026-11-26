@@ -46,6 +46,13 @@ class E2eSafetyGuard
         $expectedBucket = $isUnit ? 'bksda-drive' : ($isDr ? 'bksda-drive-e2e-dr' : 'bksda-drive-e2e');
         $expectedLegacyBucket = $isUnit ? '' : ($isDr ? 'bksda-e2e-legacy-dr' : 'bksda-e2e-legacy');
         $expectedS3Endpoint = $isUnit ? null : ($isDr ? 'http://127.0.0.1:9022' : 'http://127.0.0.1:9012');
+        $expectedS3Key = $isDr ? 'bksda_e2e_dr_app_s3' : 'bksda_e2e_app_s3';
+        $expectedAppUrl = $isDr ? 'http://127.0.0.1:8002' : 'http://127.0.0.1:8001';
+        $expectedServiceId = $isDr ? 'bksda-drive-e2e-dr-v1' : 'bksda-drive-e2e-v1';
+        $expectedS3Identity = $isDr ? 'bksda-drive-e2e-dr-s3-v1' : 'bksda-drive-e2e-s3-v1';
+        $expectedStorageSubstr = $isDr ? '/storage/e2e/dr' : '/storage/e2e';
+        $expectedSessionCookie = $isDr ? 'bksda_e2e_dr_session' : 'bksda_e2e_session';
+        $expectedCachePrefix = $isDr ? 'bksda_e2e_dr' : 'bksda_e2e';
 
         $checks = [];
         $add = function (string $id, string $desc, string $profiles, string $expected, string $actual, bool $ok, string $evidence) use (&$checks): void {
@@ -119,18 +126,20 @@ class E2eSafetyGuard
 
         $localRootsOk = $isUnit
             ? true
-            : (str_contains(str_replace('\\', '/', $ctx['local_root']), '/storage/e2e/') && str_contains(str_replace('\\', '/', $ctx['public_root']), '/storage/e2e/') && empty($ctx['supabase_endpoint']) && empty($ctx['supabase_bucket']) && empty($ctx['supabase_url']));
-        $add('SG-11', 'Disk `supabase` nonaktif serta root `local`/`public` terisolasi di E2E', 'ALL', $isUnit ? 'local root allowed' : 'supabase empty & root under /storage/e2e/', "supabase=" . ($ctx['supabase_endpoint'] ?: 'empty') . ", local=" . basename($ctx['local_root']), $localRootsOk, 'filesystems.disks.{supabase,local,public}');
+            : (self::matchesE2eStoragePath($ctx['local_root'], $isDr, true)
+                && self::matchesE2eStoragePath($ctx['public_root'], $isDr, true)
+                && empty($ctx['supabase_endpoint']) && empty($ctx['supabase_bucket']) && empty($ctx['supabase_url']));
+        $add('SG-11', 'Disk `supabase` nonaktif serta root `local`/`public` terisolasi di E2E', 'ALL', $isUnit ? 'local root allowed' : "supabase empty & root under {$expectedStorageSubstr}/", "supabase=" . ($ctx['supabase_endpoint'] ?: 'empty') . ", local=" . basename($ctx['local_root']), $localRootsOk, 'filesystems.disks.{supabase,local,public}');
 
         $credOk = $isUnit
             ? true
-            : ($ctx['drive_key'] !== '' && $ctx['drive_key'] !== 'bksda_admin' && ! str_contains($ctx['drive_key'], '_boot') && $ctx['drive_key'] === $ctx['expected_s3_key']);
-        $add('SG-12', 'Kredensial storage E2E memakai scoped application key (bukan key dev/boot)', 'ALL', $isUnit ? 'N/A' : "scoped key ({$ctx['expected_s3_key']})", $ctx['drive_key'] !== '' ? 'key_id=' . $ctx['drive_key'] : 'EMPTY', $credOk, 'credential identifier check (secret redacted)');
+            : ($ctx['drive_key'] !== '' && $ctx['drive_key'] !== 'bksda_admin' && ! str_contains($ctx['drive_key'], '_boot') && $ctx['drive_key'] === $expectedS3Key);
+        $add('SG-12', 'Kredensial storage E2E memakai scoped application key (bukan key dev/boot/profil lain)', 'ALL', $isUnit ? 'N/A' : "scoped key ({$expectedS3Key})", $ctx['drive_key'] !== '' ? 'key_id=' . $ctx['drive_key'] : 'EMPTY', $credOk, 'credential identifier check (secret redacted)');
 
         $storageRootOk = $isUnit
             ? true
-            : str_contains(str_replace('\\', '/', $ctx['storage_path']), '/storage/e2e');
-        $add('SG-13', 'Laravel storagePath() & direktori logs/uploads/backups terisolasi ke storage/e2e', 'ALL', $isUnit ? 'default testing' : '*/storage/e2e', str_replace('\\', '/', $ctx['storage_path']), $storageRootOk, 'app()->storagePath()');
+            : self::matchesE2eStoragePath($ctx['storage_path'], $isDr, false);
+        $add('SG-13', 'Laravel storagePath() & direktori logs/uploads/backups terisolasi sesuai profil', 'ALL', $isUnit ? 'default testing' : "*{$expectedStorageSubstr}", str_replace('\\', '/', $ctx['storage_path']), $storageRootOk, 'app()->storagePath()');
 
         $mailOk = in_array($ctx['mail_mailer'], ['array', 'log'], true)
             && ($isUnit || (empty($ctx['resend_key']) && empty($ctx['brevo_key'])));
@@ -138,13 +147,16 @@ class E2eSafetyGuard
 
         $sessionOk = $isUnit
             ? ($ctx['session_driver'] === 'array')
-            : ($ctx['session_driver'] === 'file' && str_contains(str_replace('\\', '/', $ctx['session_files']), '/storage/e2e/') && $ctx['session_cookie'] === 'bksda_e2e_session');
-        $add('SG-15', 'Session driver & storage terisolasi', 'ALL', $isUnit ? 'array' : 'file under storage/e2e (bksda_e2e_session)', "{$ctx['session_driver']} ({$ctx['session_cookie']})", $sessionOk, 'config(session.*)');
+            : ($ctx['session_driver'] === 'file' && self::matchesE2eStoragePath($ctx['session_files'], $isDr, true) && $ctx['session_cookie'] === $expectedSessionCookie);
+        $add('SG-15', 'Session driver & storage terisolasi', 'ALL', $isUnit ? 'array' : "file under {$expectedStorageSubstr} ({$expectedSessionCookie})", "{$ctx['session_driver']} ({$ctx['session_cookie']})", $sessionOk, 'config(session.*)');
 
+        $cachePrefixOk = $isDr
+            ? str_starts_with($ctx['cache_prefix'], 'bksda_e2e_dr')
+            : (str_starts_with($ctx['cache_prefix'], 'bksda_e2e') && ! str_starts_with($ctx['cache_prefix'], 'bksda_e2e_dr'));
         $cacheOk = $isUnit
             ? ($ctx['cache_store'] === 'array')
-            : ($ctx['cache_store'] === 'file' && str_contains(str_replace('\\', '/', $ctx['cache_path']), '/storage/e2e/') && str_starts_with($ctx['cache_prefix'], 'bksda_e2e'));
-        $add('SG-16', 'Cache store, path & namespace prefix terisolasi', 'ALL', $isUnit ? 'array' : 'file under storage/e2e (prefix bksda_e2e*)', "{$ctx['cache_store']} (prefix={$ctx['cache_prefix']})", $cacheOk, 'config(cache.*)');
+            : ($ctx['cache_store'] === 'file' && self::matchesE2eStoragePath($ctx['cache_path'], $isDr, true) && $cachePrefixOk);
+        $add('SG-16', 'Cache store, path & namespace prefix terisolasi', 'ALL', $isUnit ? 'array' : "file under {$expectedStorageSubstr} (prefix {$expectedCachePrefix}*)", "{$ctx['cache_store']} (prefix={$ctx['cache_prefix']})", $cacheOk, 'config(cache.*)');
 
         $queueOk = $ctx['queue_default'] === 'sync';
         $add('SG-17', 'Queue & scheduler terisolasi (tanpa worker dev)', 'ALL', 'sync', $ctx['queue_default'], $queueOk, 'config(queue.default)');
@@ -156,8 +168,11 @@ class E2eSafetyGuard
 
         $beUrlOk = $isUnit
             ? true
-            : (self::sameOrigin($ctx['app_url'], 'http://127.0.0.1:8001') && self::sameOrigin($ctx['frontend_url'], 'http://127.0.0.1:3001') && $ctx['cors_allow_private'] === false);
-        $add('SG-19', 'URL backend/frontend & CORS E2E menunjuk port terisolasi (8001/3001)', 'ALL', $isUnit ? 'testing' : 'be=127.0.0.1:8001, fe=127.0.0.1:3001, priv_cors=false', "be={$ctx['app_url']}, fe={$ctx['frontend_url']}", $beUrlOk, 'config(app.*, cors.*)');
+            : (self::sameOrigin($ctx['app_url'], $expectedAppUrl)
+                && self::sameOrigin($ctx['public_app_url'], $expectedAppUrl)
+                && self::sameOrigin($ctx['frontend_url'], 'http://127.0.0.1:3001')
+                && $ctx['cors_allow_private'] === false);
+        $add('SG-19', 'URL backend/frontend & CORS E2E menunjuk port terisolasi sesuai profil', 'ALL', $isUnit ? 'testing' : "be={$expectedAppUrl}, fe=http://127.0.0.1:3001, priv_cors=false", "be={$ctx['app_url']}, fe={$ctx['frontend_url']}", $beUrlOk, 'config(app.*, cors.*)');
 
         $needFeCheck = in_array($profile, ['BROWSER_E2E', 'PERFORMANCE_E2E'], true) || ! empty($overrides['fe_backend_url']) || ! empty($overrides['fe_api_url']);
         if (! $needFeCheck) {
@@ -174,10 +189,9 @@ class E2eSafetyGuard
         if ($isUnit) {
             $add('SG-21', 'Penanda identitas layanan E2E (env, DB, RustFS bucket marker)', 'INTEGRATION,BROWSER,PERF,DR', 'N/A (UNIT_SQLITE)', 'unit_sqlite', true, 'SQLite memory');
         } else {
-            $expectedMarker = 'bksda-drive-e2e-v1';
-            $s3MarkerOk = (! $probeLive && empty($overrides['live_s3_identity'])) ? true : (($ctx['live_s3_identity'] ?? null) === 'bksda-drive-e2e-s3-v1');
-            $markerOk = ($ctx['e2e_service_identity'] === $expectedMarker) && $s3MarkerOk;
-            $add('SG-21', 'Penanda identitas layanan E2E terverifikasi pada env & RustFS marker', 'INTEGRATION,BROWSER,PERF,DR', "{$expectedMarker} + S3 marker", "{$ctx['e2e_service_identity']} | S3=" . ($ctx['live_s3_identity'] ?? 'unprobed'), $markerOk, '.e2e-service-identity.json & E2E_SERVICE_IDENTITY');
+            $s3MarkerOk = (! $probeLive && empty($overrides['live_s3_identity'])) ? true : (($ctx['live_s3_identity'] ?? null) === $expectedS3Identity);
+            $markerOk = ($ctx['e2e_service_identity'] === $expectedServiceId) && $s3MarkerOk;
+            $add('SG-21', 'Penanda identitas layanan E2E terverifikasi pada env & RustFS marker', 'INTEGRATION,BROWSER,PERF,DR', "{$expectedServiceId} + {$expectedS3Identity}", "{$ctx['e2e_service_identity']} | S3=" . ($ctx['live_s3_identity'] ?? 'unprobed'), $markerOk, '.e2e-service-identity.json & E2E_SERVICE_IDENTITY');
         }
 
         $keyHygieneOk = $isUnit
@@ -214,7 +228,7 @@ class E2eSafetyGuard
         }
 
         if ($profile !== 'UNIT_SQLITE' && function_exists('app') && app()->bound('env') && app()->environment('e2e')) {
-            self::installOutboundAllowlistGuard();
+            self::installOutboundAllowlistGuard($profile);
         }
 
         return $report;
@@ -222,17 +236,20 @@ class E2eSafetyGuard
 
     /**
      * Pasang outbound HTTP fail-closed allowlist pada Laravel HTTP Client khusus runtime E2E.
-     * Mencegah request keluar ke domain dev/prod atau port di luar loopback E2E (3001, 8001, 9012, 9022).
+     * Primary hanya boleh ke [3001, 8001, 9012]; DR hanya boleh ke [8002, 9022].
      */
-    public static function installOutboundAllowlistGuard(): void
+    public static function installOutboundAllowlistGuard(?string $profile = null): void
     {
         if (! function_exists('app') || ! app()->bound('env') || app()->bound('e2e.outbound_guard_installed')) {
             return;
         }
 
-        app()->instance('e2e.outbound_guard_installed', true);
+        $activeProfile = $profile ?? (string) ($_ENV['E2E_PROFILE'] ?? $_SERVER['E2E_PROFILE'] ?? (getenv('E2E_PROFILE') !== false ? getenv('E2E_PROFILE') : 'INTEGRATION_E2E'));
+        $allowedPorts = $activeProfile === 'DISASTER_RECOVERY_E2E' ? [8002, 9022] : [3001, 8001, 9012];
 
-        Http::globalRequestMiddleware(static function (RequestInterface $request): RequestInterface {
+        app()->instance('e2e.outbound_guard_installed', $activeProfile);
+
+        Http::globalRequestMiddleware(static function (RequestInterface $request) use ($allowedPorts, $activeProfile): RequestInterface {
             $uri = $request->getUri();
             $uriStr = (string) $uri;
             $host = strtolower($uri->getHost());
@@ -240,10 +257,10 @@ class E2eSafetyGuard
             $port = $uri->getPort() ?? ($scheme === 'https' ? 443 : 80);
 
             $allowedHost = in_array($host, ['127.0.0.1', 'localhost'], true);
-            $allowedPort = in_array($port, [3001, 8001, 9012, 9022], true);
+            $allowedPort = in_array($port, $allowedPorts, true);
 
             if (! $allowedHost || ! $allowedPort || preg_match(self::BLOCKED_HOST_REGEX, $uriStr) === 1) {
-                throw new \RuntimeException("FAIL-CLOSED OUTBOUND BLOCKED: {$uriStr}");
+                throw new \RuntimeException("FAIL-CLOSED OUTBOUND BLOCKED [{$activeProfile}]: {$uriStr}");
             }
 
             return $request;
@@ -454,17 +471,35 @@ class E2eSafetyGuard
         return rtrim(strtolower(trim($a)), '/') === rtrim(strtolower(trim($b)), '/');
     }
 
-    /**
-     * Muat backend/.env.e2e secara eksplisit (fail-closed, tanpa fallback ke .env dev)
-     * dan isolasi LARAVEL_STORAGE_PATH ke backend/storage/e2e.
-     * Dipakai bersama oleh PHPUnit bootstrap dan router HTTP port 8001.
-     *
-     * @return array{env_file: string, storage_path: string, loaded_keys: int}
-     */
-    public static function loadE2eEnvOrFail(string $backendRoot): array
+    private static function matchesE2eStoragePath(string $path, bool $isDr, bool $requireSubpath): bool
     {
-        $e2eEnvFile = $backendRoot . DIRECTORY_SEPARATOR . '.env.e2e';
-        $e2eStoragePath = $backendRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'e2e';
+        $norm = str_replace('\\', '/', $path);
+        if ($isDr) {
+            return str_contains($norm, $requireSubpath ? '/storage/e2e/dr/' : '/storage/e2e/dr');
+        }
+
+        return str_contains($norm, $requireSubpath ? '/storage/e2e/' : '/storage/e2e')
+            && ! str_contains($norm, '/storage/e2e/dr');
+    }
+
+    /**
+     * Muat backend/.env.e2e (atau backend/.env.e2e.dr untuk DISASTER_RECOVERY_E2E) secara eksplisit (fail-closed)
+     * dan isolasi LARAVEL_STORAGE_PATH per profil tanpa fallback ke .env development.
+     *
+     * @return array{env_file: string, storage_path: string, loaded_keys: int, profile: string}
+     */
+    public static function loadE2eEnvOrFail(string $backendRoot, ?string $profile = null): array
+    {
+        $resolvedProfile = $profile ?? (string) ($_ENV['E2E_PROFILE'] ?? $_SERVER['E2E_PROFILE'] ?? (getenv('E2E_PROFILE') !== false ? getenv('E2E_PROFILE') : 'INTEGRATION_E2E'));
+        if (! in_array($resolvedProfile, self::PROFILES, true) || $resolvedProfile === 'UNIT_SQLITE') {
+            throw new \RuntimeException("FAIL-CLOSED: Profil E2E tidak dikenal atau tidak valid untuk environment loader: {$resolvedProfile}");
+        }
+
+        $isDr = $resolvedProfile === 'DISASTER_RECOVERY_E2E';
+        $e2eEnvFile = $backendRoot . DIRECTORY_SEPARATOR . ($isDr ? '.env.e2e.dr' : '.env.e2e');
+        $e2eStoragePath = $isDr
+            ? ($backendRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'e2e' . DIRECTORY_SEPARATOR . 'dr')
+            : ($backendRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'e2e');
         $cachedConfig = $backendRoot . DIRECTORY_SEPARATOR . 'bootstrap' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'config.php';
 
         if (! is_file($e2eEnvFile)) {
@@ -481,9 +516,10 @@ class E2eSafetyGuard
             'DRIVE_BUCKET', 'AWS_ACCESS_KEY_ID', 'AWS_SECRET_ACCESS_KEY', 'AWS_BUCKET',
             'AWS_ENDPOINT', 'STORAGE_PUBLIC_ENDPOINT', 'AWS_URL', 'MAIL_MAILER',
             'RESEND_API_KEY', 'BREVO_SMTP_KEY', 'BROADCAST_CONNECTION', 'CACHE_STORE',
-            'CACHE_PREFIX', 'SESSION_DRIVER', 'SESSION_COOKIE', 'QUEUE_CONNECTION',
+            'CACHE_PREFIX', 'SESSION_DRIVER', 'SESSION_COOKIE', 'QUEUE_CONNECTION', 'DB_QUEUE',
             'REVERB_APP_KEY', 'SUPABASE_ENDPOINT', 'SUPABASE_BUCKET', 'SUPABASE_URL',
-            'CORS_ALLOW_PRIVATE_NETWORK', 'E2E_SERVICE_IDENTITY',
+            'CORS_ALLOW_PRIVATE_NETWORK', 'E2E_SERVICE_IDENTITY', 'E2E_PROFILE', 'E2E_EXPECTED_DB_IDENTITY',
+            'DRIVE_PUBLIC_SHARE', 'TWO_FACTOR_ENFORCE',
         ] as $clearKey) {
             putenv($clearKey);
             unset($_ENV[$clearKey], $_SERVER[$clearKey]);
@@ -522,14 +558,34 @@ class E2eSafetyGuard
         $_ENV['LARAVEL_STORAGE_PATH'] = $e2eStoragePath;
         $_SERVER['LARAVEL_STORAGE_PATH'] = $e2eStoragePath;
 
-        if (($_ENV['APP_ENV'] ?? '') !== 'e2e' || ($_ENV['E2E_SERVICE_IDENTITY'] ?? '') !== 'bksda-drive-e2e-v1') {
-            throw new \RuntimeException('FAIL-CLOSED: backend/.env.e2e tidak memuat APP_ENV=e2e atau E2E_SERVICE_IDENTITY=bksda-drive-e2e-v1.');
+        putenv("E2E_PROFILE={$resolvedProfile}");
+        $_ENV['E2E_PROFILE'] = $resolvedProfile;
+        $_SERVER['E2E_PROFILE'] = $resolvedProfile;
+
+        $expectedServiceId = $isDr ? 'bksda-drive-e2e-dr-v1' : 'bksda-drive-e2e-v1';
+        $expectedDbPort = $isDr ? '5446' : '5445';
+        $expectedDbName = $isDr ? 'bksda_superapp_e2e_dr' : 'bksda_superapp_e2e';
+        $expectedDbUser = $isDr ? 'bksda_e2e_dr' : 'bksda_e2e';
+        $expectedBucket = $isDr ? 'bksda-drive-e2e-dr' : 'bksda-drive-e2e';
+        $expectedLegacyBucket = $isDr ? 'bksda-e2e-legacy-dr' : 'bksda-e2e-legacy';
+
+        if (
+            ($_ENV['APP_ENV'] ?? '') !== 'e2e'
+            || ($_ENV['E2E_SERVICE_IDENTITY'] ?? '') !== $expectedServiceId
+            || ($_ENV['DB_PORT'] ?? '') !== $expectedDbPort
+            || ($_ENV['DB_DATABASE'] ?? '') !== $expectedDbName
+            || ($_ENV['DB_USERNAME'] ?? '') !== $expectedDbUser
+            || ($_ENV['DRIVE_BUCKET'] ?? '') !== $expectedBucket
+            || ($_ENV['AWS_BUCKET'] ?? '') !== $expectedLegacyBucket
+        ) {
+            throw new \RuntimeException("FAIL-CLOSED: {$e2eEnvFile} tidak sesuai kontrak profil {$resolvedProfile}.");
         }
 
         return [
             'env_file' => $e2eEnvFile,
             'storage_path' => $e2eStoragePath,
             'loaded_keys' => $loaded,
+            'profile' => $resolvedProfile,
         ];
     }
 }

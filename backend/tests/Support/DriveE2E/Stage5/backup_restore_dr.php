@@ -1,0 +1,538 @@
+<?php
+
+declare(strict_types=1);
+
+namespace Tests\Support\DriveE2E\Stage5;
+
+use Aws\S3\S3Client;
+use PDO;
+
+/**
+ * Backup, Fail-Closed Restore Validation, & DR Authorization Reconciliation Manager
+ * untuk profile DISASTER_RECOVERY_E2E (:5446 / :9022 / :8002).
+ * Tidak pernah menulis secret plaintext (APP_KEY / password / token) ke disk atau evidence JSON.
+ */
+final class BackupRestoreDrManager
+{
+    private string $repoRoot;
+    private string $backendRoot;
+
+    public function __construct(string $backendRoot)
+    {
+        $this->backendRoot = rtrim(str_replace('\\', '/', $backendRoot), '/');
+        $this->repoRoot = dirname($this->backendRoot);
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    public function parseEnvFile(string $path): array
+    {
+        if (! is_file($path)) {
+            throw new \RuntimeException("Env file tidak ditemukan: {$path}");
+        }
+        $vars = [];
+        foreach (file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [] as $line) {
+            $t = trim($line);
+            if ($t === '' || str_starts_with($t, '#') || ! str_contains($t, '=')) {
+                continue;
+            }
+            [$k, $v] = explode('=', $t, 2);
+            $vars[trim($k)] = trim($v, " \t\n\r\0\x0B\"'");
+        }
+
+        return $vars;
+    }
+
+    /**
+     * Jalankan backup penuh dari Primary E2E (`bksda-e2e-db` :5445 & `bksda-drive-e2e` :9012)
+     * ke `backend/storage/e2e/backups/{$backupId}/` dengan SHA-256 manifest.
+     *
+     * @return array<string, mixed>
+     */
+    public function createPrimaryBackup(string $backupId, bool $activeWriteDuringBackup = false, ?callable $concurrentWriter = null): array
+    {
+        if (! preg_match('/^[A-Za-z0-9_-]{6,64}$/', $backupId)) {
+            throw new \InvalidArgumentException("Invalid backup_id: {$backupId}");
+        }
+
+        $primaryEnv = $this->parseEnvFile($this->backendRoot . '/.env.e2e');
+        $backupDir = $this->backendRoot . '/storage/e2e/backups/' . $backupId;
+        $objectsDir = $backupDir . '/objects';
+        if (! is_dir($objectsDir)) {
+            mkdir($objectsDir, 0775, true);
+        }
+
+        $t0 = microtime(true);
+        $dumpPath = $backupDir . '/primary_db.dump';
+
+        // 1. PostgreSQL pg_dump custom-format (-Fc) menggunakan superuser di dalam container bksda-e2e-db
+        $tDb = microtime(true);
+        $this->runCommandToFile(['docker', 'exec', '-i', 'bksda-e2e-db', 'sh', '-c', 'pg_dump -Fc --no-owner --no-privileges -U "$POSTGRES_USER" "$POSTGRES_DB"'], $dumpPath);
+        $dbDumpMs = round((microtime(true) - $tDb) * 1000, 2);
+        $dumpSha256 = hash_file('sha256', $dumpPath) ?: '';
+        if ($dumpSha256 === '' || (int) filesize($dumpPath) < 1024) {
+            throw new \RuntimeException('pg_dump gagal menghasilkan dump yang valid.');
+        }
+
+        // Simulasi active workload antara PG dump dan S3 snapshot (untuk karakterisasi skew)
+        $activeSkewMarker = null;
+        if ($activeWriteDuringBackup && $concurrentWriter !== null) {
+            $activeSkewMarker = $concurrentWriter();
+        }
+
+        // 2. Snapshot seluruh objek bucket bksda-drive-e2e (kecuali marker identitas Primary)
+        $tS3 = microtime(true);
+        $s3Client = $this->buildS3Client($primaryEnv);
+        $bucket = (string) $primaryEnv['DRIVE_BUCKET'];
+        $objects = [];
+        $params = ['Bucket' => $bucket];
+        do {
+            $list = $s3Client->listObjectsV2($params);
+            foreach ($list['Contents'] ?? [] as $item) {
+                $key = (string) $item['Key'];
+                if ($key === '.e2e-service-identity.json') {
+                    continue;
+                }
+                $relSafe = sha1($key) . '.bin';
+                $localObj = $objectsDir . '/' . $relSafe;
+                $s3Client->getObject(['Bucket' => $bucket, 'Key' => $key, 'SaveAs' => $localObj]);
+                $objects[] = [
+                    'key' => $key,
+                    'archive_file' => 'objects/' . $relSafe,
+                    'size_bytes' => (int) filesize($localObj),
+                    'sha256' => hash_file('sha256', $localObj) ?: '',
+                ];
+            }
+            $params['ContinuationToken'] = $list['NextContinuationToken'] ?? null;
+        } while (! empty($params['ContinuationToken']));
+        $s3DumpMs = round((microtime(true) - $tS3) * 1000, 2);
+
+        $migrationsCount = (int) trim($this->runPsqlQuery('bksda-e2e-db', 'SELECT count(*) FROM migrations;'));
+
+        $manifest = [
+            'manifest_version' => 1,
+            'backup_id' => $backupId,
+            'created_at' => gmdate('c'),
+            'mode' => $activeWriteDuringBackup ? 'active_workload_skew_probe' : 'idle_consistent',
+            'source_profile' => 'INTEGRATION_E2E',
+            'source_db' => (string) $primaryEnv['DB_DATABASE'],
+            'source_bucket' => $bucket,
+            'app_key_sha256_fingerprint' => hash('sha256', (string) $primaryEnv['APP_KEY']),
+            'schema_migrations_count' => $migrationsCount,
+            'db_dump' => [
+                'file' => 'primary_db.dump',
+                'size_bytes' => (int) filesize($dumpPath),
+                'sha256' => $dumpSha256,
+            ],
+            'objects_count' => count($objects),
+            'objects' => $objects,
+            'active_skew_marker' => $activeSkewMarker,
+            'timing_ms' => [
+                'pg_dump_ms' => $dbDumpMs,
+                's3_archive_ms' => $s3DumpMs,
+                'total_backup_ms' => round((microtime(true) - $t0) * 1000, 2),
+            ],
+        ];
+
+        $manifestPath = $backupDir . '/backup-manifest.json';
+        file_put_contents($manifestPath . '.tmp', json_encode($manifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
+        rename($manifestPath . '.tmp', $manifestPath);
+
+        return ['backup_dir' => $backupDir, 'manifest_path' => $manifestPath, 'manifest' => $manifest];
+    }
+
+    /**
+     * Validasi fail-closed sebelum restore DR dijalankan (8 precondition wajib).
+     *
+     * @param  array<string, mixed>  $target
+     * @return array<string, mixed> Manifest tervalidasi
+     */
+    public function validateRestorePreconditions(string $backupDir, array $target): array
+    {
+        $dbHost = (string) ($target['db_host'] ?? '');
+        $dbPort = (int) ($target['db_port'] ?? 0);
+        $dbName = (string) ($target['db_database'] ?? '');
+        $bucket = (string) ($target['drive_bucket'] ?? '');
+        $endpoint = (string) ($target['s3_endpoint'] ?? '');
+        $profile = (string) ($target['profile'] ?? '');
+        $activeWriteLocked = (bool) ($target['target_quiesced'] ?? false);
+        $expectedAppKeyFp = (string) ($target['app_key_sha256_fingerprint'] ?? '');
+        $minMigrations = (int) ($target['expected_migrations_count'] ?? 0);
+
+        // Check 1: Tolak development DB (:5435 / bksda_superapp) & prod hostname
+        if ($dbPort === 5435 || $dbName === 'bksda_superapp' || ! in_array($dbHost, ['127.0.0.1', 'localhost'], true)) {
+            throw new \RuntimeException("RESTORE BLOCKED [Check-1 Dev/Prod DB Guard]: target {$dbHost}:{$dbPort}/{$dbName}");
+        }
+        // Check 2: Tolak development/prod bucket (bksda-drive, bksda, :9002)
+        if ($bucket === 'bksda-drive' || $bucket === 'bksda' || str_contains($endpoint, ':9002')) {
+            throw new \RuntimeException("RESTORE BLOCKED [Check-2 Dev/Prod Bucket Guard]: bucket={$bucket} endpoint={$endpoint}");
+        }
+        // Check 3: Tolak cross-profile restore ke Primary E2E (:5445 / bksda-drive-e2e)
+        if ($profile !== 'DISASTER_RECOVERY_E2E' || $dbPort !== 5446 || $dbName !== 'bksda_superapp_e2e_dr' || $bucket !== 'bksda-drive-e2e-dr' || str_contains($endpoint, ':9012')) {
+            throw new \RuntimeException("RESTORE BLOCKED [Check-3 Cross-Profile Guard]: target harus DISASTER_RECOVERY_E2E (:5446 / bksda-drive-e2e-dr), bukan Primary (:5445 / :9012).");
+        }
+        // Check 8: Precondition tulis aktif / lock quiescence
+        if (! $activeWriteLocked) {
+            throw new \RuntimeException('RESTORE BLOCKED [Check-8 Quiescence Guard]: target DR tidak dalam status write-quiesced.');
+        }
+
+        // Check 6: Manifest ada dan valid
+        $manifestPath = rtrim(str_replace('\\', '/', $backupDir), '/') . '/backup-manifest.json';
+        if (! is_file($manifestPath)) {
+            throw new \RuntimeException('RESTORE BLOCKED [Check-6 Manifest Missing]: backup-manifest.json tidak ditemukan.');
+        }
+        $manifest = json_decode((string) file_get_contents($manifestPath), true);
+        if (! is_array($manifest) || empty($manifest['db_dump']['file']) || empty($manifest['db_dump']['sha256']) || ! is_array($manifest['objects'] ?? null)) {
+            throw new \RuntimeException('RESTORE BLOCKED [Check-6 Manifest Invalid]: struktur backup-manifest.json rusak.');
+        }
+
+        // Check 7: APP_KEY fingerprint & schema compatibility
+        if ($expectedAppKeyFp === '' || ($manifest['app_key_sha256_fingerprint'] ?? '') !== $expectedAppKeyFp) {
+            throw new \RuntimeException('RESTORE BLOCKED [Check-7 APP_KEY Mismatch]: fingerprint APP_KEY tidak cocok.');
+        }
+        if ($minMigrations > 0 && (int) ($manifest['schema_migrations_count'] ?? 0) !== $minMigrations) {
+            throw new \RuntimeException('RESTORE BLOCKED [Check-7 Schema Mismatch]: jumlah migrasi manifest tidak kompatibel.');
+        }
+
+        // Check 4: Integritas SHA-256 pg_dump
+        $dumpFile = rtrim(str_replace('\\', '/', $backupDir), '/') . '/' . $manifest['db_dump']['file'];
+        $actualDumpSha = is_file($dumpFile) ? (hash_file('sha256', $dumpFile) ?: '') : '';
+        if ($actualDumpSha === '' || $actualDumpSha !== $manifest['db_dump']['sha256']) {
+            throw new \RuntimeException('RESTORE BLOCKED [Check-4 Dump Corrupted]: checksum pg_dump tidak cocok.');
+        }
+
+        // Check 5: Integritas SHA-256 seluruh objek arsip S3
+        foreach ($manifest['objects'] as $obj) {
+            $objPath = rtrim(str_replace('\\', '/', $backupDir), '/') . '/' . (string) ($obj['archive_file'] ?? '');
+            $sha = is_file($objPath) ? (hash_file('sha256', $objPath) ?: '') : '';
+            if ($sha === '' || $sha !== (string) ($obj['sha256'] ?? '')) {
+                throw new \RuntimeException('RESTORE BLOCKED [Check-5 Object Corrupted]: checksum objek ' . ($obj['key'] ?? '?') . ' gagal.');
+            }
+        }
+
+        return $manifest;
+    }
+
+    /**
+     * Restore tervalidasi ke Postgres DR (:5446) dan RustFS DR (:9022), mempertahankan marker & least-privilege DB.
+     *
+     * @return array<string, mixed>
+     */
+    public function restoreBackupToDr(string $backupDir): array
+    {
+        $drEnv = $this->parseEnvFile($this->backendRoot . '/.env.e2e.dr');
+        $manifest = $this->validateRestorePreconditions($backupDir, [
+            'profile' => 'DISASTER_RECOVERY_E2E',
+            'db_host' => (string) $drEnv['DB_HOST'],
+            'db_port' => (int) $drEnv['DB_PORT'],
+            'db_database' => (string) $drEnv['DB_DATABASE'],
+            'drive_bucket' => (string) $drEnv['DRIVE_BUCKET'],
+            's3_endpoint' => (string) $drEnv['AWS_ENDPOINT'],
+            'app_key_sha256_fingerprint' => hash('sha256', (string) $drEnv['APP_KEY']),
+            'expected_migrations_count' => (int) trim($this->runPsqlQuery('bksda-e2e-db', 'SELECT count(*) FROM migrations;')),
+            'target_quiesced' => true,
+        ]);
+
+        // 1. Restore schema + data ke PostgreSQL DR menggunakan docker exec psql/pg_restore + terapkan ulang comment & privilege SG-05/06/07
+        $tDbStart = microtime(true);
+        $this->runPsqlQuery('bksda-e2e-db-dr', 'DROP SCHEMA IF EXISTS public CASCADE; CREATE SCHEMA public;');
+
+        $dumpFile = rtrim(str_replace('\\', '/', $backupDir), '/') . '/' . $manifest['db_dump']['file'];
+        $this->runFileIntoCommand($dumpFile, ['docker', 'exec', '-i', 'bksda-e2e-db-dr', 'sh', '-c', 'pg_restore --no-owner --no-privileges -U "$POSTGRES_USER" -d "$POSTGRES_DB"']);
+
+        $hardenSql = <<<'SQL'
+COMMENT ON DATABASE bksda_superapp_e2e_dr IS 'bksda-drive-e2e-db-dr-v1';
+REVOKE ALL ON DATABASE bksda_superapp_e2e_dr FROM PUBLIC;
+REVOKE ALL ON DATABASE postgres FROM PUBLIC;
+REVOKE ALL ON DATABASE template1 FROM PUBLIC;
+REVOKE ALL ON SCHEMA public FROM PUBLIC;
+GRANT CONNECT, TEMPORARY ON DATABASE bksda_superapp_e2e_dr TO bksda_e2e_dr;
+GRANT USAGE ON SCHEMA public TO bksda_e2e_dr;
+GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO bksda_e2e_dr;
+GRANT USAGE, SELECT ON ALL SEQUENCES IN SCHEMA public TO bksda_e2e_dr;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO bksda_e2e_dr;
+ALTER DEFAULT PRIVILEGES IN SCHEMA public GRANT USAGE, SELECT ON SEQUENCES TO bksda_e2e_dr;
+SQL;
+        $this->runPsqlQuery('bksda-e2e-db-dr', $hardenSql);
+        $dbRestoreMs = round((microtime(true) - $tDbStart) * 1000, 2);
+
+        // 2. Sinkronisasi objek S3 ke bksda-drive-e2e-dr (pertahankan .e2e-service-identity.json DR)
+        $tS3Start = microtime(true);
+        $drS3 = $this->buildS3Client($drEnv);
+        $drBucket = (string) $drEnv['DRIVE_BUCKET'];
+
+        // Hapus objek non-identity sebelumnya pada bucket DR agar restore bersih
+        $existing = $drS3->listObjectsV2(['Bucket' => $drBucket]);
+        foreach ($existing['Contents'] ?? [] as $item) {
+            $k = (string) $item['Key'];
+            if ($k !== '.e2e-service-identity.json') {
+                $drS3->deleteObject(['Bucket' => $drBucket, 'Key' => $k]);
+            }
+        }
+
+        $restoredObjects = 0;
+        foreach ($manifest['objects'] as $obj) {
+            $key = (string) $obj['key'];
+            $localObj = rtrim(str_replace('\\', '/', $backupDir), '/') . '/' . (string) $obj['archive_file'];
+            $fh = fopen($localObj, 'rb');
+            $drS3->putObject(['Bucket' => $drBucket, 'Key' => $key, 'Body' => $fh]);
+            if (is_resource($fh)) {
+                fclose($fh);
+            }
+            $restoredObjects++;
+        }
+        $s3RestoreMs = round((microtime(true) - $tS3Start) * 1000, 2);
+
+        return [
+            'ok' => true,
+            'db_restore_ms' => $dbRestoreMs,
+            's3_restore_ms' => $s3RestoreMs,
+            'restored_objects' => $restoredObjects,
+        ];
+    }
+
+    /**
+     * Terapkan rekonsiliasi keamanan DR dari snapshot otoritatif sintetis (post-backup primary mutations).
+     * Fail-closed apabila sumber otoritatif tidak ada / tidak lengkap.
+     *
+     * @param  array<string, mixed>|null  $authoritativeState
+     * @return array<string, mixed>
+     */
+    public function applySyntheticDrSecurityReconciliation(?array $authoritativeState): array
+    {
+        if (! is_array($authoritativeState) || empty($authoritativeState['captured_at'])) {
+            throw new \RuntimeException('FAIL-CLOSED RECONCILIATION ABORT: Sumber otoritatif IAM/Lokasi/Share tidak tersedia untuk sinkronisasi DR.');
+        }
+
+        $t0 = microtime(true);
+        $pdo = $this->connectDrAppPdo();
+        $pdo->beginTransaction();
+        $actions = [];
+
+        try {
+            // 1 & 10. Inactive users & module revocation -> revoke tokens & enforce IAM state
+            foreach ($authoritativeState['users'] ?? [] as $u) {
+                $stmt = $pdo->prepare('UPDATE users SET is_active = :active, role = :role, access_modules = :mods, module_roles = :mroles, password = :pw WHERE id = :id');
+                $stmt->execute([
+                    ':active' => ! empty($u['is_active']) ? 'true' : 'false',
+                    ':role' => (string) $u['role'],
+                    ':mods' => json_encode($u['access_modules'] ?? []),
+                    ':mroles' => $u['module_roles'] !== null ? json_encode($u['module_roles']) : null,
+                    ':pw' => (string) $u['password'],
+                    ':id' => (int) $u['id'],
+                ]);
+                if (empty($u['is_active']) || ! empty($u['revoke_tokens'])) {
+                    $delTok = $pdo->prepare('DELETE FROM personal_access_tokens WHERE tokenable_type = :type AND tokenable_id = :uid');
+                    $delTok->execute([':type' => 'App\\Models\\User', ':uid' => (int) $u['id']]);
+                }
+            }
+            $actions[] = 'reconciled_users_and_revoked_tokens';
+
+            // 2. DriveUnitMember memberships (termasuk office_admin & mutasi SKW)
+            $unitMemberUserIds = array_values(array_unique(array_map('intval', $authoritativeState['unit_member_user_ids'] ?? [])));
+            if ($unitMemberUserIds !== []) {
+                $delMember = $pdo->prepare('DELETE FROM drive_unit_members WHERE user_id = :uid');
+                foreach ($unitMemberUserIds as $uid) {
+                    $delMember->execute([':uid' => $uid]);
+                }
+                $upsertMember = $pdo->prepare(
+                    'INSERT INTO drive_unit_members (drive_unit_id, user_id, role, created_at, updated_at)
+                     VALUES (:unit, :uid, :role, NOW(), NOW())
+                     ON CONFLICT (drive_unit_id, user_id) DO UPDATE SET role = EXCLUDED.role, updated_at = NOW()'
+                );
+                foreach ($authoritativeState['unit_members'] ?? [] as $m) {
+                    $upsertMember->execute([
+                        ':unit' => (int) $m['drive_unit_id'],
+                        ':uid' => (int) $m['user_id'],
+                        ':role' => (string) $m['role'],
+                    ]);
+                }
+            }
+            foreach ($authoritativeState['unit_member_removals'] ?? [] as $rem) {
+                $pdo->prepare('DELETE FROM drive_unit_members WHERE user_id = :uid AND role = :role')->execute([
+                    ':uid' => (int) $rem['user_id'],
+                    ':role' => (string) $rem['role'],
+                ]);
+            }
+            $actions[] = 'reconciled_unit_memberships';
+
+            // 3. Employee mutations
+            foreach ($authoritativeState['employees'] ?? [] as $emp) {
+                $pdo->prepare('UPDATE kpg_employees SET location_id = :loc, satuan_kerja = :sk, resor = :resor, is_active = :act, inactive_reason = :reason, inactive_effective_date = :eff_date, deleted_at = :del WHERE id = :id')->execute([
+                    ':loc' => $emp['location_id'],
+                    ':sk' => $emp['satuan_kerja'],
+                    ':resor' => $emp['resor'] ?? null,
+                    ':act' => ! empty($emp['is_active']) ? 'true' : 'false',
+                    ':reason' => $emp['inactive_reason'] ?? null,
+                    ':eff_date' => $emp['inactive_effective_date'] ?? null,
+                    ':del' => $emp['deleted_at'] ?? null,
+                    ':id' => (int) $emp['id'],
+                ]);
+            }
+            $actions[] = 'reconciled_employee_placements_and_lifecycle';
+
+            // 4 & 5. Deleted public & internal shares
+            foreach ($authoritativeState['deleted_share_ids'] ?? [] as $sid) {
+                $pdo->prepare('DELETE FROM drive_shares WHERE id = :id')->execute([':id' => (int) $sid]);
+            }
+            $actions[] = 'reconciled_revoked_shares';
+
+            // 6. Folder restricted flag
+            foreach ($authoritativeState['restricted_folder_ids'] ?? [] as $fid) {
+                $pdo->prepare('UPDATE drive_folders SET is_restricted = true WHERE id = :id')->execute([':id' => (int) $fid]);
+            }
+            $actions[] = 'reconciled_folder_restrictions';
+
+            // 7. Deactivated locations + linked drive_folders
+            foreach ($authoritativeState['deactivated_location_ids'] ?? [] as $lid) {
+                $pdo->prepare('UPDATE bmn_locations SET is_active = false WHERE id = :id')->execute([':id' => (string) $lid]);
+                $pdo->prepare('UPDATE drive_folders SET is_restricted = true WHERE location_id = :id')->execute([':id' => (string) $lid]);
+            }
+            $actions[] = 'reconciled_location_deactivations';
+
+            // 8. Personal drive handover folders & files
+            $upsertFolder = $pdo->prepare(
+                'INSERT INTO drive_folders (id, unit_id, user_id, parent_id, name, is_restricted, is_system_managed, folder_scope, created_at, updated_at)
+                 VALUES (:id, :unit, :uid, :parent, :name, :restricted, :sys, :scope, NOW(), NOW())
+                 ON CONFLICT (id) DO UPDATE SET
+                     unit_id = EXCLUDED.unit_id,
+                     user_id = EXCLUDED.user_id,
+                     parent_id = EXCLUDED.parent_id,
+                     name = EXCLUDED.name,
+                     is_restricted = EXCLUDED.is_restricted,
+                     updated_at = NOW()'
+            );
+            foreach ($authoritativeState['handed_over_folders'] ?? [] as $folder) {
+                $upsertFolder->execute([
+                    ':id' => (int) $folder['id'],
+                    ':unit' => $folder['unit_id'] ?? null,
+                    ':uid' => (int) $folder['user_id'],
+                    ':parent' => $folder['parent_id'] ?? null,
+                    ':name' => (string) $folder['name'],
+                    ':restricted' => ! empty($folder['is_restricted']) ? 'true' : 'false',
+                    ':sys' => ! empty($folder['is_system_managed']) ? 'true' : 'false',
+                    ':scope' => $folder['folder_scope'] ?? 'general',
+                ]);
+            }
+            foreach ($authoritativeState['handed_over_files'] ?? [] as $hf) {
+                $pdo->prepare('UPDATE drive_files SET user_id = :uid, unit_id = :unit, folder_id = :fid WHERE id = :id')->execute([
+                    ':uid' => $hf['user_id'],
+                    ':unit' => $hf['unit_id'],
+                    ':fid' => $hf['folder_id'],
+                    ':id' => (int) $hf['id'],
+                ]);
+            }
+            $actions[] = 'reconciled_personal_handover_ownership';
+
+            // 11. Force-deleted sensitive files (metadata + DR RustFS object removal)
+            $drEnv = $this->parseEnvFile($this->backendRoot . '/.env.e2e.dr');
+            $drS3 = $this->buildS3Client($drEnv);
+            foreach ($authoritativeState['force_deleted_files'] ?? [] as $fdf) {
+                $pdo->prepare('DELETE FROM drive_shares WHERE file_id = :id')->execute([':id' => (int) $fdf['id']]);
+                $pdo->prepare('DELETE FROM drive_files WHERE id = :id')->execute([':id' => (int) $fdf['id']]);
+                if (! empty($fdf['s3_key'])) {
+                    $drS3->deleteObject(['Bucket' => (string) $drEnv['DRIVE_BUCKET'], 'Key' => (string) $fdf['s3_key']]);
+                }
+            }
+            $actions[] = 'reconciled_force_deleted_sensitive_files';
+
+            $pdo->commit();
+        } catch (\Throwable $e) {
+            $pdo->rollBack();
+            throw $e;
+        }
+
+        return [
+            'reconciled' => true,
+            'duration_ms' => round((microtime(true) - $t0) * 1000, 2),
+            'actions' => $actions,
+        ];
+    }
+
+    public function connectDrAppPdo(): PDO
+    {
+        $drEnv = $this->parseEnvFile($this->backendRoot . '/.env.e2e.dr');
+        $dsn = sprintf('pgsql:host=%s;port=%d;dbname=%s', $drEnv['DB_HOST'], (int) $drEnv['DB_PORT'], $drEnv['DB_DATABASE']);
+        return new PDO($dsn, $drEnv['DB_USERNAME'], $drEnv['DB_PASSWORD'], [
+            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+        ]);
+    }
+
+    /**
+     * @param  array<string, string>  $env
+     */
+    public function buildS3Client(array $env): S3Client
+    {
+        return new S3Client([
+            'version' => 'latest',
+            'region' => (string) ($env['AWS_DEFAULT_REGION'] ?? 'us-east-1'),
+            'endpoint' => (string) $env['AWS_ENDPOINT'],
+            'use_path_style_endpoint' => true,
+            'http' => ['connect_timeout' => 5, 'timeout' => 30],
+            'credentials' => [
+                'key' => (string) $env['AWS_ACCESS_KEY_ID'],
+                'secret' => (string) $env['AWS_SECRET_ACCESS_KEY'],
+            ],
+        ]);
+    }
+
+    private function runPsqlQuery(string $containerName, string $sql): string
+    {
+        if (! in_array($containerName, ['bksda-e2e-db', 'bksda-e2e-db-dr'], true)) {
+            throw new \InvalidArgumentException("Container not allowed: {$containerName}");
+        }
+        $proc = proc_open(
+            ['docker', 'exec', '-i', $containerName, 'sh', '-c', 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB" -At'],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes
+        );
+        fwrite($pipes[0], $sql);
+        fclose($pipes[0]);
+        $out = (string) stream_get_contents($pipes[1]);
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
+        if ($code !== 0) {
+            throw new \RuntimeException("psql ({$containerName}) failed ({$code}): {$err}");
+        }
+        return $out;
+    }
+
+    /**
+     * @param  list<string>  $cmd
+     */
+    private function runCommandToFile(array $cmd, string $outFile): void
+    {
+        $fh = fopen($outFile, 'wb');
+        $proc = proc_open($cmd, [0 => ['pipe', 'r'], 1 => $fh, 2 => ['pipe', 'w']], $pipes);
+        fclose($pipes[0]);
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
+        fclose($fh);
+        if ($code !== 0) {
+            throw new \RuntimeException("Command failed ({$code}): {$err}");
+        }
+    }
+
+    /**
+     * @param  list<string>  $cmd
+     */
+    private function runFileIntoCommand(string $inFile, array $cmd): void
+    {
+        $fh = fopen($inFile, 'rb');
+        $proc = proc_open($cmd, [0 => $fh, 1 => ['pipe', 'w'], 2 => ['pipe', 'w']], $pipes);
+        $out = (string) stream_get_contents($pipes[1]);
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $code = proc_close($proc);
+        fclose($fh);
+        if ($code !== 0) {
+            throw new \RuntimeException("Restore command failed ({$code}): {$err} {$out}");
+        }
+    }
+}

@@ -23,7 +23,7 @@ foreach ([
 }
 
 try {
-    \Tests\Support\DriveE2E\E2eSafetyGuard::loadE2eEnvOrFail($backendRoot);
+    \Tests\Support\DriveE2E\E2eSafetyGuard::loadE2eEnvOrFail($backendRoot, 'INTEGRATION_E2E');
 } catch (\Throwable $e) {
     http_response_code(500);
     header('Content-Type: application/json');
@@ -46,7 +46,10 @@ $unsafe = ($_ENV['DB_DATABASE'] ?? '') !== 'bksda_superapp_e2e'
     || ($_ENV['DB_USERNAME'] ?? '') !== 'bksda_e2e'
     || ($_ENV['DRIVE_BUCKET'] ?? '') !== 'bksda-drive-e2e'
     || str_contains($env('APP_URL') . '|' . $env('AWS_ENDPOINT') . '|' . $env('STORAGE_PUBLIC_ENDPOINT'), ':5435')
+    || str_contains($env('APP_URL') . '|' . $env('AWS_ENDPOINT') . '|' . $env('STORAGE_PUBLIC_ENDPOINT'), ':5446')
     || str_contains($env('APP_URL') . '|' . $env('AWS_ENDPOINT') . '|' . $env('STORAGE_PUBLIC_ENDPOINT'), ':9002')
+    || str_contains($env('APP_URL') . '|' . $env('AWS_ENDPOINT') . '|' . $env('STORAGE_PUBLIC_ENDPOINT'), ':9022')
+    || str_contains($env('APP_URL'), ':8002')
     || preg_match('/(bksdakaltim\.|supabase\.co)/i', $env('APP_URL') . '|' . $env('FRONTEND_URL') . '|' . $env('AWS_ENDPOINT')) === 1;
 
 if ($unsafe) {

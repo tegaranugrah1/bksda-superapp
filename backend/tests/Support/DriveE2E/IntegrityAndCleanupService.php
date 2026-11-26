@@ -318,7 +318,7 @@ class IntegrityAndCleanupService
             }
             foreach (($res['s3_objects'] ?? []) as $obj) {
                 if (is_array($obj) && isset($obj['key'])) {
-                    $ingest('s3_key', $obj['key'], ['bucket' => $obj['bucket'] ?? 'bksda-drive-e2e']);
+                    $ingest('s3_key', $obj['key'], ['bucket' => $obj['bucket'] ?? config('filesystems.disks.drive.bucket', 'bksda-drive-e2e')]);
                 }
             }
         }
@@ -359,7 +359,7 @@ class IntegrityAndCleanupService
         ?string $executionStatus = null
     ): array
     {
-        E2eSafetyGuard::enforceOrFail('INTEGRATION_E2E', [], true);
+        E2eSafetyGuard::enforceOrFail(self::activeProfile(), [], true);
 
         $dir = self::runDir($runId);
         $tracked = self::collectTrackedResources($runId);
@@ -760,7 +760,7 @@ class IntegrityAndCleanupService
      */
     public static function recoverInterruptedRuns(?string $excludeRunId = null): array
     {
-        E2eSafetyGuard::enforceOrFail('INTEGRATION_E2E', [], true);
+        E2eSafetyGuard::enforceOrFail(self::activeProfile(), [], true);
 
         $runsRoot = self::storageRoot() . DIRECTORY_SEPARATOR . 'runs';
         if (! is_dir($runsRoot)) {
@@ -834,7 +834,7 @@ class IntegrityAndCleanupService
      */
     public static function scanIntegrity(?string $excludeRunId = null): array
     {
-        E2eSafetyGuard::enforceOrFail('INTEGRATION_E2E', [], true);
+        E2eSafetyGuard::enforceOrFail(self::activeProfile(), [], true);
 
         $org = OrganizationDiscovery::discoverAndValidate();
 
@@ -925,7 +925,7 @@ class IntegrityAndCleanupService
      */
     public static function reconcileQuotas(): array
     {
-        E2eSafetyGuard::enforceOrFail('INTEGRATION_E2E', [], true);
+        E2eSafetyGuard::enforceOrFail(self::activeProfile(), [], true);
 
         $negativeFileSizes = (int) DB::table('drive_files')->where('size_bytes', '<', 0)->count();
         $negativeUploadSizes = (int) DB::table('drive_uploads')->where('total_size_bytes', '<', 0)->count();
@@ -1153,9 +1153,16 @@ class IntegrityAndCleanupService
         ];
     }
 
+    private static function activeProfile(): string
+    {
+        $envProfile = (string) ($_ENV['E2E_PROFILE'] ?? $_SERVER['E2E_PROFILE'] ?? (getenv('E2E_PROFILE') !== false ? getenv('E2E_PROFILE') : 'INTEGRATION_E2E'));
+
+        return $envProfile === 'DISASTER_RECOVERY_E2E' ? 'DISASTER_RECOVERY_E2E' : 'INTEGRATION_E2E';
+    }
+
     private static function isAllowedE2eBucket(string $bucket): bool
     {
-        return in_array($bucket, ['bksda-drive-e2e', 'bksda-e2e-legacy', 'bksda-drive-e2e-dr'], true);
+        return in_array($bucket, ['bksda-drive-e2e', 'bksda-e2e-legacy', 'bksda-drive-e2e-dr', 'bksda-e2e-legacy-dr'], true);
     }
 
     private static function deleteDirectory(string $dir): void

@@ -66,6 +66,7 @@ deploy/test-*.sh
 .env.*
 !.env.example
 !.env.e2e.example
+!.env.e2e.dr.example
 *.pem
 *.key
 service-account.json

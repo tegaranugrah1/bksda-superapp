@@ -362,6 +362,8 @@ module.exports = {
   FRONTEND_ROOT,
   buildSanitizedBaseEnv,
   createTsconfigGuard,
+  waitForHttp,
+  killProcessTree,
   runPhpE2eAction,
   startIsolatedServers,
   launchIsolatedChromium,

@@ -78,11 +78,46 @@ class Phase01EnvironmentPreflightTest extends TestCase
     }
 
     /**
+     * @return array<string, mixed>
+     */
+    private function cleanDrOverrides(): array
+    {
+        return array_merge($this->cleanIntegrationOverrides(), [
+            'app_url' => 'http://127.0.0.1:8002',
+            'public_app_url' => 'http://127.0.0.1:8002',
+            'db_port' => 5446,
+            'db_database' => 'bksda_superapp_e2e_dr',
+            'db_username' => 'bksda_e2e_dr',
+            'live_db_name' => 'bksda_superapp_e2e_dr',
+            'live_db_user' => 'bksda_e2e_dr',
+            'live_db_identity' => 'bksda-drive-e2e-db-dr-v1',
+            'drive_bucket' => 'bksda-drive-e2e-dr',
+            'drive_endpoint' => 'http://127.0.0.1:9022',
+            'drive_key' => 'bksda_e2e_dr_app_s3',
+            'signer_bucket' => 'bksda-drive-e2e-dr',
+            'signer_endpoint' => 'http://127.0.0.1:9022',
+            's3_bucket' => 'bksda-e2e-legacy-dr',
+            's3_endpoint' => 'http://127.0.0.1:9022',
+            's3_url' => 'http://127.0.0.1:9022/bksda-e2e-legacy-dr',
+            'local_root' => '/workspace/backend/storage/e2e/dr/app/private',
+            'public_root' => '/workspace/backend/storage/e2e/dr/app/public',
+            'storage_path' => '/workspace/backend/storage/e2e/dr',
+            'session_files' => '/workspace/backend/storage/e2e/dr/framework/sessions',
+            'session_cookie' => 'bksda_e2e_dr_session',
+            'cache_path' => '/workspace/backend/storage/e2e/dr/framework/cache/data',
+            'cache_prefix' => 'bksda_e2e_dr_cache_',
+            'e2e_service_identity' => 'bksda-drive-e2e-dr-v1',
+            'live_s3_identity' => 'bksda-drive-e2e-dr-s3-v1',
+        ]);
+    }
+
+    /**
      * @param  array<string, mixed>  $badOverride
      */
-    private function assertGuardBlocks(string $profile, array $badOverride, string $expectedFailedCheckId): void
+    private function assertGuardBlocks(string $profile, array $badOverride, string $expectedFailedCheckId, bool $useDrBase = false): void
     {
-        $ctx = array_merge($this->cleanIntegrationOverrides(), $badOverride);
+        $base = $useDrBase ? $this->cleanDrOverrides() : $this->cleanIntegrationOverrides();
+        $ctx = array_merge($base, $badOverride);
         $report = E2eSafetyGuard::evaluate($profile, $ctx, false);
 
         $this->assertFalse($report['passed'], "Guard seharusnya menolak skenario {$expectedFailedCheckId}");
@@ -240,5 +275,95 @@ PHP;
 
         $this->assertNotSame(0, $exitCode);
         $this->assertStringContainsString('FAIL-CLOSED', $stdout . $stderr);
+    }
+
+    #[Test]
+    public function disaster_recovery_profile_passes_all_22_safety_guard_checks(): void
+    {
+        $report = E2eSafetyGuard::enforceOrFail('DISASTER_RECOVERY_E2E', $this->cleanDrOverrides(), false);
+
+        $this->assertTrue($report['passed']);
+        $this->assertSame(0, $report['failed_count']);
+        $this->assertCount(22, $report['checks']);
+    }
+
+    #[Test]
+    public function negative_guard_rejects_primary_using_dr_database_or_bucket(): void
+    {
+        $this->assertGuardBlocks('INTEGRATION_E2E', [
+            'db_database' => 'bksda_superapp_e2e_dr',
+            'db_port' => 5446,
+            'live_db_name' => 'bksda_superapp_e2e_dr',
+        ], 'SG-04');
+    }
+
+    #[Test]
+    public function negative_guard_rejects_dr_using_primary_database(): void
+    {
+        $this->assertGuardBlocks('DISASTER_RECOVERY_E2E', [
+            'db_database' => 'bksda_superapp_e2e',
+            'db_port' => 5445,
+            'live_db_name' => 'bksda_superapp_e2e',
+        ], 'SG-04', true);
+    }
+
+    #[Test]
+    public function negative_guard_rejects_dr_using_primary_bucket_or_endpoint(): void
+    {
+        $this->assertGuardBlocks('DISASTER_RECOVERY_E2E', [
+            'drive_bucket' => 'bksda-drive-e2e',
+            'drive_endpoint' => 'http://127.0.0.1:9012',
+        ], 'SG-08', true);
+    }
+
+    #[Test]
+    public function negative_guard_rejects_dr_using_primary_credential_key(): void
+    {
+        $this->assertGuardBlocks('DISASTER_RECOVERY_E2E', [
+            'drive_key' => 'bksda_e2e_app_s3',
+        ], 'SG-12', true);
+    }
+
+    #[Test]
+    public function negative_guard_rejects_dr_using_primary_app_url_or_marker(): void
+    {
+        $this->assertGuardBlocks('DISASTER_RECOVERY_E2E', [
+            'app_url' => 'http://127.0.0.1:8001',
+        ], 'SG-19', true);
+    }
+
+    #[Test]
+    public function negative_guard_rejects_dr_wrong_service_marker(): void
+    {
+        $this->assertGuardBlocks('DISASTER_RECOVERY_E2E', [
+            'e2e_service_identity' => 'bksda-drive-e2e-v1',
+            'live_s3_identity' => 'bksda-drive-e2e-s3-v1',
+        ], 'SG-21', true);
+    }
+
+    #[Test]
+    public function negative_guard_rejects_unknown_profile_and_missing_dr_env_file(): void
+    {
+        $tmpDir = sys_get_temp_dir() . DIRECTORY_SEPARATOR . 'bksda_e2e_dr_missing_' . bin2hex(random_bytes(4));
+        mkdir($tmpDir, 0775, true);
+        try {
+            $unknownBlocked = false;
+            try {
+                E2eSafetyGuard::evaluate('UNKNOWN_PROFILE_XYZ', [], false);
+            } catch (\InvalidArgumentException) {
+                $unknownBlocked = true;
+            }
+            $this->assertTrue($unknownBlocked);
+
+            $missingDrBlocked = false;
+            try {
+                E2eSafetyGuard::loadE2eEnvOrFail($tmpDir, 'DISASTER_RECOVERY_E2E');
+            } catch (\RuntimeException $e) {
+                $missingDrBlocked = str_contains($e->getMessage(), '.env.e2e.dr');
+            }
+            $this->assertTrue($missingDrBlocked);
+        } finally {
+            @rmdir($tmpDir);
+        }
     }
 }
