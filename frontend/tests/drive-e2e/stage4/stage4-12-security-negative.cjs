@@ -33,20 +33,33 @@ async function runSuite(sharedCtx = null) {
     const mon = attachPageMonitors(page, redactor);
 
     try {
-      // TC-412-01: Scoped Authorization Backend Quota Management & Audit Log + Honest BACKEND_ONLY UI Gaps
-      assert.strictEqual((await apiJson(servers.backendUrl, saToken, "PUT", `/api/drive/admin/units/${skw1UnitId}/quota`, { storage_quota_bytes: 54760833024 })).status, 200);
-      assert.strictEqual((await apiJson(servers.backendUrl, admBalaiTok, "PUT", `/api/drive/admin/units/${balaiUnitId}/quota`, { storage_quota_bytes: 108447924224 })).status, 200);
+      // TC-412-01: Scoped Authorization Backend Quota Management (Super Admin only mutate, Admin Kantor read-only) & Audit Log + /drive UI
+      const origSkw1Quota = Number((await apiJson(servers.backendUrl, saToken, "GET", `/api/drive/admin/quotas?unit_id=${skw1UnitId}`)).json?.data?.[0]?.storage_quota_bytes || 53687091200);
+      assert.strictEqual((await apiJson(servers.backendUrl, saToken, "PUT", `/api/drive/admin/units/${skw1UnitId}/quota`, { storage_quota_bytes: origSkw1Quota + 1048576 })).status, 200);
+      assert.strictEqual((await apiJson(servers.backendUrl, saToken, "PUT", `/api/drive/admin/units/${skw1UnitId}/quota`, { storage_quota_bytes: origSkw1Quota })).status, 200);
+      assert.strictEqual((await apiJson(servers.backendUrl, admBalaiTok, "PUT", `/api/drive/admin/units/${balaiUnitId}/quota`, { storage_quota_bytes: 108447924224 })).status, 403);
       assert.strictEqual((await apiJson(servers.backendUrl, admBalaiTok, "PUT", `/api/drive/admin/units/${skw1UnitId}/quota`, { storage_quota_bytes: 53687091200 })).status, 403);
       assert.strictEqual((await apiJson(servers.backendUrl, uBalaiTok, "PUT", `/api/drive/admin/units/${balaiUnitId}/quota`, { storage_quota_bytes: 53687091200 })).status, 403);
+
+      const saQuotaGet = await apiJson(servers.backendUrl, saToken, "GET", "/api/drive/admin/quotas");
+      const admQuotaOwn = await apiJson(servers.backendUrl, admBalaiTok, "GET", "/api/drive/admin/quotas");
+      const admQuotaCross = await apiJson(servers.backendUrl, admBalaiTok, "GET", `/api/drive/admin/quotas?unit_id=${skw1UnitId}`);
+      const usrQuotaGet = await apiJson(servers.backendUrl, uBalaiTok, "GET", "/api/drive/admin/quotas");
+      assert.strictEqual(saQuotaGet.status, 200);
+      assert.strictEqual(admQuotaOwn.status, 200);
+      assert.strictEqual(admQuotaOwn.json?.data?.[0]?.can_edit, false);
+      assert.strictEqual(admQuotaCross.status, 403);
+      assert.strictEqual(usrQuotaGet.status, 403);
 
       assert.strictEqual((await apiJson(servers.backendUrl, saToken, "GET", "/api/drive/admin/audit-logs")).status, 200);
       assert.strictEqual((await apiJson(servers.backendUrl, admBalaiTok, "GET", "/api/drive/admin/audit-logs")).status, 200);
       assert.strictEqual((await apiJson(servers.backendUrl, uBalaiTok, "GET", "/api/drive/admin/audit-logs")).status, 403);
 
-      recorder.addCase("TC-412-01", "Phase 19", "Backend scoped authz Quota Management & Audit Log + konfirmasi status BACKEND_ONLY (UI belum tersedia)", "BACKEND_ONLY", {
-        quota_api: { sa: 200, adm_own: 200, adm_cross: 403, user: 403 },
+      recorder.addCase("TC-412-01", "Phase 19", "Scoped authz Quota (Super Admin edit, Admin Kantor read-only, User 403) & Audit Log", "PASS", {
+        quota_put: { sa: 200, adm_own: 403, adm_cross: 403, user: 403 },
+        quota_get: { sa: 200, adm_own: 200, adm_cross: 403, user: 403 },
         audit_api: { sa: 200, adm: 200, user: 403 },
-        note: "Endpoint backend PUT /drive/admin/units/{unitId}/quota & GET /drive/admin/audit-logs terverifikasi; UI manajemen kuota & log audit belum tersedia (backlog Stage 6).",
+        note: "Kebijakan Opsi A: mutasi PUT quota khusus Super Admin; Admin Kantor memantau kuota & log audit ter-scope via modal /drive.",
       });
 
       // TC-412-02A: Disallowed uploads (.php, .svg) rejected 422 cleanly without S3 residue

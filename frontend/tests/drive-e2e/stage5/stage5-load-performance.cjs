@@ -159,7 +159,15 @@ async function runRateLimiterSuite(accounts, tokens, canaryFileId, redactor) {
     return statuses;
   };
 
-  // 1. Login per-user (5/min)
+  // 0. Invalid login payload probe (validasi form 422, terpisah dari probe kredensial salah 401/429)
+  runStage4Bridge("clear_throttle", {});
+  const invalidLoginRes = await apiJson(BACKEND_URL, null, "POST", "/api/login", { username: "", password: "" });
+  results.login_invalid_form_422 = {
+    status: invalidLoginRes.status,
+    passed: invalidLoginRes.status === 422,
+  };
+
+  // 1. Login per-user (5/min) — wrong-credential probes
   runStage4Bridge("clear_throttle", {});
   const loginUserStatuses = await burst(
     () => apiJson(BACKEND_URL, null, "POST", "/api/login", { username: tmp01.username, password: "wrong-password-123" }),

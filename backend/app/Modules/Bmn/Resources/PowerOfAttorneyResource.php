@@ -42,6 +42,10 @@ class PowerOfAttorneyResource extends JsonResource
 
     private function resolveKtpUrl(): ?string
     {
-        return $this->ktp_path ? "/api/bmn/power-of-attorneys/{$this->id}/ktp" : null;
+        if (! $this->ktp_path || ! $this->id) {
+            return null;
+        }
+
+        return "/api/bmn/power-of-attorneys/{$this->id}/ktp";
     }
 }

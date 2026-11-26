@@ -144,137 +144,167 @@ class ArchiveOfficialDocument implements ShouldQueue
 
     public function handle(): void
     {
+        if (\App\Support\Security\DrRecoveryGate::isLocked()) {
+            Log::warning("AutoArchive: Ditolak (fail-closed) untuk {$this->sourceModule} #{$this->sourceId} karena DR Recovery Gate terkunci.");
+            return;
+        }
+
         if (($this->action ?? 'archive') === 'delete') {
             $this->handleDelete();
             return;
         }
 
-        if ($this->isStaleCutiArchive()) {
-            Log::info("AutoArchive: Skipped stale archive for {$this->sourceModule} #{$this->sourceId}.");
-            return;
+        $lockKey = "drive_archive:{$this->sourceModule}:{$this->sourceId}";
+        $isPgsql = \Illuminate\Support\Facades\DB::getDriverName() === 'pgsql';
+        if ($isPgsql) {
+            \Illuminate\Support\Facades\DB::select('SELECT pg_advisory_lock(hashtext(?))', [$lockKey]);
         }
 
-        // 1. Idempotency check: skip existing archive unless explicitly replacing.
-        $existing = DriveFile::withTrashed()
-            ->where('source_module', $this->sourceModule)
-            ->where('source_id', $this->sourceId)
-            ->first();
+        try {
+            if ($this->isStaleCutiArchive()) {
+                Log::info("AutoArchive: Skipped stale archive for {$this->sourceModule} #{$this->sourceId}.");
+                return;
+            }
 
-        if ($existing && ! ($this->replaceExisting ?? false)) {
-            Log::info("AutoArchive: Document {$this->sourceModule} #{$this->sourceId} is already archived (DriveFile #{$existing->id}). Skipping.");
-            return;
-        }
+            // 1. Idempotency check under session advisory lock (without enclosing DB::transaction so transactionLevel stays 0).
+            $existing = DriveFile::withTrashed()
+                ->where('source_module', $this->sourceModule)
+                ->where('source_id', $this->sourceId)
+                ->first();
 
-        // 2. Validate source disk and file existence
-        $srcDisk = Storage::disk($this->sourceDisk);
-        if (!$srcDisk->exists($this->sourcePath)) {
-            Log::warning("AutoArchive: Source file {$this->sourcePath} not found on disk {$this->sourceDisk}.");
-            return;
-        }
+            if ($existing && ! ($this->replaceExisting ?? false)) {
+                Log::info("AutoArchive: Document {$this->sourceModule} #{$this->sourceId} is already archived (DriveFile #{$existing->id}). Skipping.");
+                return;
+            }
 
-        $year = date('Y');
-        $cleanModule = preg_replace('/[^a-zA-Z0-9_\-]/', '_', $this->sourceModule);
-        $filename = $this->targetName ?: basename($this->sourcePath);
-        $cleanFilename = preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', $filename);
-        $targetKey = "system_archive/{$year}/{$cleanModule}/{$this->sourceId}_{$cleanFilename}";
+            // 2. Validate source disk and file existence
+            $srcDisk = Storage::disk($this->sourceDisk);
+            if (! $srcDisk->exists($this->sourcePath)) {
+                Log::warning("AutoArchive: Source file {$this->sourcePath} not found on disk {$this->sourceDisk}.");
+                return;
+            }
 
-        // 3. Hitung SHA-256 sumber secara streaming sebelum unggah ke Drive
-        $contentSha256 = null;
-        $hashStream = $srcDisk->readStream($this->sourcePath);
-        if (is_resource($hashStream)) {
-            $ctx = hash_init('sha256');
-            while (! feof($hashStream)) {
-                $chunk = fread($hashStream, 65536);
-                if ($chunk !== false && $chunk !== '') {
-                    hash_update($ctx, $chunk);
+            $year = date('Y');
+            $cleanModule = preg_replace('/[^a-zA-Z0-9_\-]/', '_', $this->sourceModule);
+            $filename = $this->targetName ?: basename($this->sourcePath);
+            $cleanFilename = preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', $filename);
+            $targetKey = "system_archive/{$year}/{$cleanModule}/{$this->sourceId}_{$cleanFilename}";
+
+            // 3. Hitung SHA-256 sumber secara streaming sebelum unggah ke Drive
+            $contentSha256 = null;
+            $hashStream = $srcDisk->readStream($this->sourcePath);
+            if (is_resource($hashStream)) {
+                $ctx = hash_init('sha256');
+                while (! feof($hashStream)) {
+                    $chunk = fread($hashStream, 65536);
+                    if ($chunk !== false && $chunk !== '') {
+                        hash_update($ctx, $chunk);
+                    }
+                }
+                $contentSha256 = hash_final($ctx);
+                fclose($hashStream);
+            }
+
+            // 4. Stream copy across disks (memory efficient, handles files of any size)
+            $sourceStream = $srcDisk->readStream($this->sourcePath);
+            if (! $sourceStream) {
+                throw new \RuntimeException("AutoArchive: Failed to open readStream from {$this->sourcePath} on disk {$this->sourceDisk}.");
+            }
+
+            $destDisk = Storage::disk('drive');
+            $writeSuccess = $destDisk->writeStream($targetKey, $sourceStream);
+
+            if (is_resource($sourceStream)) {
+                fclose($sourceStream);
+            }
+
+            if (! $writeSuccess) {
+                throw new \RuntimeException("AutoArchive: Failed to writeStream to {$targetKey} on disk drive.");
+            }
+
+            // Remove previous S3 object when replacing under a changed filename/key.
+            if ($existing && $existing->s3_key && $existing->s3_key !== $targetKey) {
+                try {
+                    if ($destDisk->exists($existing->s3_key)) {
+                        $destDisk->delete($existing->s3_key);
+                    }
+                } catch (\Throwable $e) {
+                    Log::warning("AutoArchive: Failed to delete replaced S3 key {$existing->s3_key}: {$e->getMessage()}");
                 }
             }
-            $contentSha256 = hash_final($ctx);
-            fclose($hashStream);
-        }
 
-        // 4. Stream copy across disks (memory efficient, handles files of any size)
-        $sourceStream = $srcDisk->readStream($this->sourcePath);
-        if (!$sourceStream) {
-            throw new \RuntimeException("AutoArchive: Failed to open readStream from {$this->sourcePath} on disk {$this->sourceDisk}.");
-        }
-
-        $destDisk = Storage::disk('drive');
-        $writeSuccess = $destDisk->writeStream($targetKey, $sourceStream);
-
-        if (is_resource($sourceStream)) {
-            fclose($sourceStream);
-        }
-
-        if (!$writeSuccess) {
-            throw new \RuntimeException("AutoArchive: Failed to writeStream to {$targetKey} on disk drive.");
-        }
-
-        // Remove previous S3 object when replacing under a changed filename/key.
-        if ($existing && $existing->s3_key && $existing->s3_key !== $targetKey) {
+            // 5. Retrieve stored metadata
+            $sizeBytes = 0;
             try {
-                if ($destDisk->exists($existing->s3_key)) {
-                    $destDisk->delete($existing->s3_key);
-                }
+                $sizeBytes = $destDisk->size($targetKey);
             } catch (\Throwable $e) {
-                Log::warning("AutoArchive: Failed to delete replaced S3 key {$existing->s3_key}: {$e->getMessage()}");
+                // Some drivers might fail on immediate size
+            }
+
+            $mimeType = 'application/pdf';
+            try {
+                $mimeType = $destDisk->mimeType($targetKey) ?: 'application/pdf';
+            } catch (\Throwable $e) {
+                // Fallback
+            }
+
+            // 6. Tentukan unit pemilik arsip stabil, folder arsip resmi terkunci & status review
+            $isOfficialArchive = in_array($this->sourceModule, DriveAccess::OFFICIAL_ARCHIVE_MODULES, true);
+            $shouldLockArchive = $isOfficialArchive;
+            if ($this->sourceModule === 'cuti' && ctype_digit($this->sourceId)) {
+                $cutiRow = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::withTrashed()->find((int) $this->sourceId);
+                if ($cutiRow && ! in_array(strtoupper((string) $cutiRow->status), ['DISETUJUI', 'APPROVED'], true)) {
+                    $shouldLockArchive = false;
+                }
+            }
+            $resolvedUnitId = $this->unitId;
+            if ($resolvedUnitId === null && $isOfficialArchive) {
+                $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId($this->sourceModule, $this->sourceId, $this->userId);
+            }
+            if ($existing && $isOfficialArchive && $resolvedUnitId === null && $existing->archive_owner_office_id !== null) {
+                $resolvedUnitId = (int) $existing->archive_owner_office_id;
+            }
+
+            $archiveFolder = ($isOfficialArchive && $resolvedUnitId !== null)
+                ? DriveAccess::ensureArchiveFolder($resolvedUnitId, $this->sourceModule, $year)
+                : null;
+
+            // 7. Create or update DriveFile record
+            $attributes = [
+                'unit_id' => $resolvedUnitId,
+                'folder_id' => $archiveFolder?->id,
+                'user_id' => $isOfficialArchive ? null : $this->userId,
+                'name' => $cleanFilename,
+                's3_key' => $targetKey,
+                'size_bytes' => $sizeBytes,
+                'mime_type' => $mimeType,
+                'is_locked_archive' => ($existing && $existing->is_locked_archive) ? true : $shouldLockArchive,
+                'archive_owner_office_id' => $isOfficialArchive ? $resolvedUnitId : null,
+                'archive_review_status' => ($isOfficialArchive && $resolvedUnitId === null) ? 'MANUAL_REVIEW_REQUIRED' : null,
+                'content_sha256' => $contentSha256,
+            ];
+
+            if ($existing) {
+                if ($existing->trashed()) {
+                    $existing->restore();
+                }
+                $existing->update($attributes);
+            } else {
+                DriveFile::create(array_merge([
+                    'source_module' => $this->sourceModule,
+                    'source_id' => $this->sourceId,
+                ], $attributes));
+            }
+
+            Log::info("AutoArchive: Successfully archived {$this->sourceModule} #{$this->sourceId} to {$targetKey}.");
+        } finally {
+            if ($isPgsql) {
+                try {
+                    \Illuminate\Support\Facades\DB::select('SELECT pg_advisory_unlock(hashtext(?))', [$lockKey]);
+                } catch (\Throwable) {
+                }
             }
         }
-
-        // 5. Retrieve stored metadata
-        $sizeBytes = 0;
-        try {
-            $sizeBytes = $destDisk->size($targetKey);
-        } catch (\Throwable $e) {
-            // Some drivers might fail on immediate size
-        }
-
-        $mimeType = 'application/pdf';
-        try {
-            $mimeType = $destDisk->mimeType($targetKey) ?: 'application/pdf';
-        } catch (\Throwable $e) {
-            // Fallback
-        }
-
-        // 6. Tentukan unit pemilik arsip stabil, folder arsip resmi terkunci & status review
-        $isOfficialArchive = in_array($this->sourceModule, DriveAccess::OFFICIAL_ARCHIVE_MODULES, true);
-        $resolvedUnitId = $this->unitId;
-        if ($resolvedUnitId === null && $isOfficialArchive) {
-            $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId($this->sourceModule, $this->sourceId, $this->userId);
-        }
-
-        $archiveFolder = ($isOfficialArchive && $resolvedUnitId !== null)
-            ? DriveAccess::ensureArchiveFolder($resolvedUnitId, $this->sourceModule, $year)
-            : null;
-
-        // 7. Create or update DriveFile record
-        $attributes = [
-            'unit_id' => $resolvedUnitId,
-            'folder_id' => $archiveFolder?->id,
-            'user_id' => $isOfficialArchive ? null : $this->userId,
-            'name' => $cleanFilename,
-            's3_key' => $targetKey,
-            'size_bytes' => $sizeBytes,
-            'mime_type' => $mimeType,
-            'is_locked_archive' => $isOfficialArchive,
-            'archive_owner_office_id' => $isOfficialArchive ? $resolvedUnitId : null,
-            'archive_review_status' => ($isOfficialArchive && $resolvedUnitId === null) ? 'MANUAL_REVIEW_REQUIRED' : null,
-            'content_sha256' => $contentSha256,
-        ];
-
-        if ($existing) {
-            if ($existing->trashed()) {
-                $existing->restore();
-            }
-            $existing->update($attributes);
-        } else {
-            DriveFile::create(array_merge([
-                'source_module' => $this->sourceModule,
-                'source_id' => $this->sourceId,
-            ], $attributes));
-        }
-
-        Log::info("AutoArchive: Successfully archived {$this->sourceModule} #{$this->sourceId} to {$targetKey}.");
     }
 
     private function handleDelete(): void
@@ -288,10 +318,16 @@ class ArchiveOfficialDocument implements ShouldQueue
             return;
         }
 
-        // Skip stale delete if the cuti row currently points to an active non-deleted scan.
+        // Opsi A retensi arsip resmi: arsip resmi terkunci tidak pernah dihapus otomatis ketika data sumber dibatalkan/dihapus.
+        if ($file->is_locked_archive) {
+            Log::info("AutoArchive: Retained locked official archive {$this->sourceModule} #{$this->sourceId} (DriveFile #{$file->id}).");
+            return;
+        }
+
+        // Skip stale delete if the cuti row currently points to an active non-deleted scan or is DISETUJUI.
         if ($this->sourceModule === 'cuti' && ctype_digit($this->sourceId)) {
             $req = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::withTrashed()->find((int) $this->sourceId);
-            if ($req && ! $req->trashed() && ! empty($req->scan_surat_izin_path ?: $req->scan_surat_path)) {
+            if ($req && ($req->shouldRetainOfficialArchive() || (! $req->trashed() && ! empty($req->scan_surat_izin_path ?: $req->scan_surat_path)))) {
                 return;
             }
         }
@@ -306,7 +342,7 @@ class ArchiveOfficialDocument implements ShouldQueue
         $deletedKey = $file->s3_key;
         $file->forceDelete();
 
-        Log::info("AutoArchive: Purged archive {$this->sourceModule} #{$this->sourceId} ({$deletedKey}).");
+        Log::info("AutoArchive: Purged non-official draft archive {$this->sourceModule} #{$this->sourceId} ({$deletedKey}).");
     }
 
     private function isStaleCutiArchive(): bool

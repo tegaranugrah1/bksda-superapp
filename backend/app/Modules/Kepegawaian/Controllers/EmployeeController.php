@@ -2,6 +2,7 @@
 
 namespace App\Modules\Kepegawaian\Controllers;
 
+use App\Events\UserAccessChanged;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
@@ -10,6 +11,7 @@ use App\Modules\Kepegawaian\Models\MealAllowanceItem;
 use App\Modules\Kepegawaian\Requests\EmployeeRequest;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
+use App\Support\Security\DriveAccess;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -284,75 +286,85 @@ class EmployeeController extends Controller
      */
     public function update(EmployeeRequest $request, $id): JsonResponse
     {
-        $employee = Employee::findOrFail($id);
         $currentUser = $request->user();
-
-        // Mencegah akun admin non-super_admin mengubah profil pegawai super_admin
-        $oldNip = trim((string) $employee->nip);
-        $targetUser = $oldNip !== '' ? User::where('username', $oldNip)->first() : null;
-        if ($targetUser && $targetUser->role === 'super_admin' && $currentUser?->role !== 'super_admin') {
-            return response()->json([
-                'message' => 'Hanya Super Admin yang dapat mengubah data pegawai Super Admin.',
-            ], 403);
-        }
-
         $validated = $request->validated();
-        if ($currentUser
-            && ($currentUser->username === $oldNip || (int) ($currentUser->employee_id ?? 0) === (int) $employee->id)
-            && array_key_exists('is_active', $validated)
-            && ! $validated['is_active']) {
-            return response()->json([
-                'message' => 'Anda tidak dapat menonaktifkan data pegawai akun Anda sendiri.',
-            ], 403);
-        }
-
-        $oldEmail = strtolower(trim((string) $employee->email));
-        $newEmail = isset($validated['email']) ? strtolower(trim((string) $validated['email'])) : '';
-        if ($targetUser && $newEmail !== '' && $newEmail !== $oldEmail) {
-            $emailConflict = User::whereRaw('LOWER(email) = ?', [$newEmail])
-                ->where('id', '!=', $targetUser->id)
-                ->exists();
-            if ($emailConflict) {
-                return response()->json([
-                    'message' => 'Alamat email sudah digunakan oleh akun pengguna lain.',
-                    'errors' => ['email' => ['Alamat email sudah digunakan oleh akun pengguna lain.']],
-                ], 422);
-            }
-        }
-
         $trackedFields = ['nama_lengkap', 'nip', 'jabatan', 'pangkat_golongan', 'satuan_kerja', 'resor', 'location_id', 'masa_kerja', 'nama_bank', 'nomor_rekening', 'telepon', 'email', 'is_active'];
-        $employee->loadMissing('location.parent');
-        $oldPlacement = [
-            'location_id' => $employee->location_id,
-            'satuan_kerja' => $employee->satuan_kerja,
-            'resor' => $employee->resor,
-            'drive_unit_id' => $employee->location?->effectiveDriveUnitId(),
-        ];
 
-        $oldValues = [];
-        foreach ($trackedFields as $field) {
-            $oldValues[$field] = $employee->$field;
-        }
-        $oldNip = trim((string) $employee->nip);
+        $txOutcome = DB::transaction(function () use ($id, $currentUser, $validated, $trackedFields): array {
+            [$employee, $targetUser] = Employee::lockEmployeeAndUser((int) $id);
+            if (! $employee || $employee->trashed()) {
+                return ['error' => response()->json(['message' => 'Data pegawai tidak ditemukan.'], 404)];
+            }
 
-        // Jika user mengganti foto lama dengan foto baru
-        if ($request->hasFile('foto')) {
-            $employee->replaceProfilePhoto($request->file('foto'));
-        }
+            $oldNip = trim((string) $employee->nip);
+            if ($targetUser && $targetUser->role === 'super_admin' && $currentUser?->role !== 'super_admin') {
+                return ['error' => response()->json([
+                    'message' => 'Hanya Super Admin yang dapat mengubah data pegawai Super Admin.',
+                ], 403)];
+            }
 
-        DB::transaction(function () use ($employee, $validated, $trackedFields, $oldValues, $oldNip, $oldPlacement, $targetUser, $currentUser) {
+            if ($currentUser
+                && ($currentUser->username === $oldNip || (int) ($currentUser->employee_id ?? 0) === (int) $employee->id)
+                && array_key_exists('is_active', $validated)
+                && ! $validated['is_active']) {
+                return ['error' => response()->json([
+                    'message' => 'Anda tidak dapat menonaktifkan data pegawai akun Anda sendiri.',
+                ], 403)];
+            }
+
+            $oldEmail = strtolower(trim((string) $employee->email));
+            $newEmail = isset($validated['email']) ? strtolower(trim((string) $validated['email'])) : '';
+            if ($targetUser && $newEmail !== '' && $newEmail !== $oldEmail) {
+                $emailConflict = User::whereRaw('LOWER(email) = ?', [$newEmail])
+                    ->where('id', '!=', $targetUser->id)
+                    ->exists();
+                if ($emailConflict) {
+                    return ['error' => response()->json([
+                        'message' => 'Alamat email sudah digunakan oleh akun pengguna lain.',
+                        'errors' => ['email' => ['Alamat email sudah digunakan oleh akun pengguna lain.']],
+                    ], 422)];
+                }
+            }
+
+            $employee->loadMissing('location.parent');
+            $oldPlacement = [
+                'location_id' => $employee->location_id,
+                'satuan_kerja' => $employee->satuan_kerja,
+                'resor' => $employee->resor,
+                'drive_unit_id' => $employee->location?->effectiveDriveUnitId(),
+            ];
+
+            $oldValues = [];
+            foreach ($trackedFields as $field) {
+                $oldValues[$field] = $employee->$field;
+            }
+
             $employee->update($validated);
             $newNip = trim((string) $employee->nip);
 
             // Sinkronisasi email ke akun User jika ada (reset verifikasi + sesi bila email berubah)
-            if ($targetUser && ! empty($employee->email)) {
-                $emailChanged = strtolower(trim((string) $targetUser->email)) !== strtolower(trim((string) $employee->email));
-                $targetUser->email = $employee->email;
-                if ($emailChanged) {
-                    $targetUser->email_verified_at = null;
+            $userMutated = false;
+            if ($targetUser) {
+                if ($oldNip !== '' && $newNip !== '' && $newNip !== $oldNip) {
+                    $targetUser->username = $newNip;
+                    $targetUser->name = $employee->nama_lengkap;
                     $targetUser->tokens()->delete();
+                    $userMutated = true;
                 }
-                $targetUser->save();
+
+                if (! empty($employee->email)) {
+                    $emailChanged = strtolower(trim((string) $targetUser->email)) !== strtolower(trim((string) $employee->email));
+                    $targetUser->email = $employee->email;
+                    if ($emailChanged) {
+                        $targetUser->email_verified_at = null;
+                        $targetUser->tokens()->delete();
+                        $userMutated = true;
+                    }
+                }
+
+                if ($userMutated) {
+                    $targetUser->save();
+                }
             }
 
             // Catat riwayat audit jika ada field biodata yang berubah
@@ -378,37 +390,39 @@ class EmployeeController extends Controller
                 ]);
             }
 
-            if ($oldNip !== '' && $newNip !== '' && $newNip !== $oldNip) {
-                User::where('username', $oldNip)->update([
-                    'username' => $newNip,
-                    'name' => $employee->nama_lengkap,
-                ]);
-            }
-
             $freshEmployee = $employee->fresh(['location.parent']);
-            $resolvedUser = ($newNip !== '' && $newNip !== $oldNip)
-                ? User::where('username', $newNip)->first()
-                : ($targetUser ?: ($newNip !== '' ? User::where('username', $newNip)->first() : null));
+            $resolvedUser = $targetUser ?: ($newNip !== '' ? User::where('username', $newNip)->lockForUpdate()->first() : null);
 
-            if ($resolvedUser) {
-                if ($oldNip !== '' && $newNip !== '' && $newNip !== $oldNip) {
-                    $resolvedUser->tokens()->delete();
+            if ($resolvedUser && $freshEmployee && ! $freshEmployee->isEffectiveActive()) {
+                if ($resolvedUser->is_active) {
+                    $resolvedUser->update(['is_active' => false]);
                 }
-
-                if ($freshEmployee && ! $freshEmployee->isEffectiveActive()) {
-                    if ($resolvedUser->is_active) {
-                        $resolvedUser->update(['is_active' => false]);
-                    }
-                    $resolvedUser->tokens()->delete();
-                }
+                $resolvedUser->tokens()->delete();
+                DriveAccess::revokeInactiveUserAccess($resolvedUser, downgradeIam: true, actor: $currentUser);
+                $userMutated = true;
             }
 
-            \App\Support\Security\DriveAccess::syncEmployeePlacement($freshEmployee, $oldPlacement, $resolvedUser);
+            DriveAccess::syncEmployeePlacement($freshEmployee, $oldPlacement, $resolvedUser);
+
+            if ($resolvedUser && ($userMutated || isset($changes['location_id']) || isset($changes['satuan_kerja']) || isset($changes['resor']))) {
+                UserAccessChanged::dispatch((int) $resolvedUser->id);
+            }
+
+            return ['employee' => $freshEmployee];
         });
+
+        if (isset($txOutcome['error'])) {
+            return $txOutcome['error'];
+        }
+
+        $freshEmployee = $txOutcome['employee'];
+        if ($request->hasFile('foto') && $freshEmployee) {
+            $freshEmployee->replaceProfilePhoto($request->file('foto'));
+        }
 
         return response()->json([
             'message' => 'Data pegawai berhasil diperbarui.',
-            'data' => $employee->fresh(['location.parent']),
+            'data' => $freshEmployee?->fresh(['location.parent']),
         ]);
     }
 
@@ -466,37 +480,46 @@ class EmployeeController extends Controller
      */
     public function destroy(Request $request, $id): JsonResponse
     {
-        $employee = Employee::findOrFail($id);
-
         $currentUser = $request->user();
-        if ($currentUser && ($currentUser->username === $employee->nip || (int) $currentUser->employee_id === (int) $employee->id)) {
-            return response()->json([
-                'message' => 'Anda tidak dapat menghapus data pegawai akun Anda sendiri.',
-            ], 403);
-        }
 
-        // Mencegah admin non-super_admin menghapus akun pegawai super_admin
-        $nip = trim((string) $employee->nip);
-        $targetUser = $nip !== '' ? User::where('username', $nip)->first() : null;
-        if ($targetUser && $targetUser->role === 'super_admin' && $currentUser?->role !== 'super_admin') {
-            return response()->json([
-                'message' => 'Hanya Super Admin yang dapat menghapus data akun Super Admin.',
-            ], 403);
-        }
+        $txOutcome = DB::transaction(function () use ($id, $currentUser): array {
+            [$employee, $targetUser] = Employee::lockEmployeeAndUser((int) $id);
+            if (! $employee || $employee->trashed()) {
+                return ['error' => response()->json(['message' => 'Data pegawai tidak ditemukan.'], 404)];
+            }
 
-        DB::transaction(function () use ($employee, $nip) {
+            if ($currentUser && ($currentUser->username === $employee->nip || (int) $currentUser->employee_id === (int) $employee->id)) {
+                return ['error' => response()->json([
+                    'message' => 'Anda tidak dapat menghapus data pegawai akun Anda sendiri.',
+                ], 403)];
+            }
+
+            // Mencegah admin non-super_admin menghapus akun pegawai super_admin
+            if ($targetUser && $targetUser->role === 'super_admin' && $currentUser?->role !== 'super_admin') {
+                return ['error' => response()->json([
+                    'message' => 'Hanya Super Admin yang dapat menghapus data akun Super Admin.',
+                ], 403)];
+            }
+
             // Operasi ini otomatis menjadi Soft Delete karena Trait SoftDeletes di Model (Issue #23)
             $employee->delete();
 
             // Deactivate associated user account and revoke existing tokens to prevent orphaned login
-            if ($nip !== '' && ($user = User::where('username', $nip)->first())) {
-                $user->update(['is_active' => false]);
-                $user->tokens()->delete();
-                \App\Support\Security\DriveAccess::revokeInactiveUserAccess($user);
+            if ($targetUser) {
+                $targetUser->update(['is_active' => false]);
+                $targetUser->tokens()->delete();
+                DriveAccess::revokeInactiveUserAccess($targetUser, downgradeIam: true, actor: $currentUser);
+                UserAccessChanged::dispatch((int) $targetUser->id);
             }
+
+            return ['employee' => $employee->fresh()];
         });
 
-        app(\App\Modules\Bmn\Services\AssetService::class)->notifyEmployeeBmnClearance($employee, 'penghapusan data pegawai');
+        if (isset($txOutcome['error'])) {
+            return $txOutcome['error'];
+        }
+
+        app(\App\Modules\Bmn\Services\AssetService::class)->notifyEmployeeBmnClearance($txOutcome['employee'], 'penghapusan data pegawai');
 
         return response()->json([
             'message' => 'Data pegawai berhasil dihapus (soft delete).',
@@ -509,26 +532,42 @@ class EmployeeController extends Controller
      */
     public function restore(Request $request, $id): JsonResponse
     {
-        $employee = Employee::onlyTrashed()->findOrFail($id);
         $currentUser = $request->user();
 
-        $nip = trim((string) $employee->nip);
-        $targetUser = $nip !== '' ? User::withTrashed()->where('username', $nip)->first() : null;
-        if ($targetUser && $targetUser->role === 'super_admin' && $currentUser?->role !== 'super_admin') {
-            return response()->json([
-                'message' => 'Hanya Super Admin yang dapat memulihkan data akun Super Admin.',
-            ], 403);
+        $txOutcome = DB::transaction(function () use ($id, $currentUser): array {
+            [$employee, $targetUser] = Employee::lockEmployeeAndUser((int) $id, withTrashedUser: true);
+            if (! $employee || ! $employee->trashed()) {
+                return ['error' => response()->json(['message' => 'Data pegawai yang dihapus tidak ditemukan.'], 404)];
+            }
+
+            if ($targetUser && $targetUser->role === 'super_admin' && $currentUser?->role !== 'super_admin') {
+                return ['error' => response()->json([
+                    'message' => 'Hanya Super Admin yang dapat memulihkan data akun Super Admin.',
+                ], 403)];
+            }
+
+            $shouldBeActive = $employee->inactive_reason === null
+                || ($employee->inactive_effective_date && $employee->inactive_effective_date->toDateString() > now()->toDateString());
+
+            $employee->restore();
+            $employee->update(['is_active' => $shouldBeActive]);
+
+            if ($targetUser && ! $targetUser->is_active) {
+                $targetUser->tokens()->delete();
+                DriveAccess::revokeInactiveUserAccess($targetUser, downgradeIam: true, actor: $currentUser);
+                UserAccessChanged::dispatch((int) $targetUser->id);
+            }
+
+            return ['employee' => $employee->fresh()];
+        });
+
+        if (isset($txOutcome['error'])) {
+            return $txOutcome['error'];
         }
-
-        $shouldBeActive = $employee->inactive_reason === null
-            || ($employee->inactive_effective_date && $employee->inactive_effective_date->toDateString() > now()->toDateString());
-
-        $employee->restore();
-        $employee->update(['is_active' => $shouldBeActive]);
 
         return response()->json([
             'message' => 'Data pegawai berhasil dipulihkan.',
-            'data' => $employee->fresh(),
+            'data' => $txOutcome['employee'],
         ]);
     }
 
@@ -538,46 +577,70 @@ class EmployeeController extends Controller
      */
     public function forceDestroy(Request $request, $id): JsonResponse
     {
-        $employee = Employee::withTrashed()->findOrFail($id);
-
         $currentUser = $request->user();
-        if ($currentUser && ($currentUser->username === $employee->nip || (int) $currentUser->employee_id === (int) $employee->id)) {
-            return response()->json([
-                'message' => 'Anda tidak dapat menghapus permanen data pegawai akun Anda sendiri.',
-            ], 403);
-        }
 
-        $nip = trim((string) $employee->nip);
-        $targetUser = $nip !== '' ? User::withTrashed()->where('username', $nip)->first() : null;
-        if ($targetUser && $targetUser->role === 'super_admin' && $currentUser?->role !== 'super_admin') {
-            return response()->json([
-                'message' => 'Hanya Super Admin yang dapat menghapus permanen akun Super Admin.',
-            ], 403);
-        }
+        $txOutcome = DB::transaction(function () use ($id, $currentUser): array {
+            [$employee, $targetUser] = Employee::lockEmployeeAndUser((int) $id, withTrashedUser: true);
+            if (! $employee) {
+                return ['error' => response()->json(['message' => 'Data pegawai tidak ditemukan.'], 404)];
+            }
 
-        // doc.md §8 & HIST-01: Pegawai pensiun/keluar dan pegawai yang memiliki riwayat operasional tidak boleh dihapus permanen
-        if ($employee->hasOperationalHistory() || $employee->inactive_reason !== null) {
-            return response()->json([
-                'message' => 'Pegawai memiliki riwayat operasional atau berstatus purna tugas/keluar sehingga tidak dapat dihapus permanen. Gunakan penonaktifan status untuk mengarsipkan pegawai.',
-            ], 422);
-        }
+            if ($currentUser && ($currentUser->username === $employee->nip || (int) $currentUser->employee_id === (int) $employee->id)) {
+                return ['error' => response()->json([
+                    'message' => 'Anda tidak dapat menghapus permanen data pegawai akun Anda sendiri.',
+                ], 403)];
+            }
 
-        $filesToDelete = [];
-        $leaveRequests = EmployeeLeaveRequest::withTrashed()
-            ->where('employee_id', $employee->id)
-            ->get(['scan_surat_path', 'scan_formulir_path', 'scan_surat_izin_path']);
-        foreach ($leaveRequests as $lr) {
-            foreach (['scan_surat_path', 'scan_formulir_path', 'scan_surat_izin_path'] as $col) {
-                if (! empty($lr->{$col})) {
-                    $filesToDelete[] = $lr->{$col};
+            if ($targetUser && $targetUser->role === 'super_admin' && $currentUser?->role !== 'super_admin') {
+                return ['error' => response()->json([
+                    'message' => 'Hanya Super Admin yang dapat menghapus permanen akun Super Admin.',
+                ], 403)];
+            }
+
+            // doc.md §8 & HIST-01: Pegawai pensiun/keluar dan pegawai yang memiliki riwayat operasional tidak boleh dihapus permanen
+            if ($employee->hasOperationalHistory() || $employee->inactive_reason !== null) {
+                return ['error' => response()->json([
+                    'message' => 'Pegawai memiliki riwayat operasional atau berstatus purna tugas/keluar sehingga tidak dapat dihapus permanen. Gunakan penonaktifan status untuk mengarsipkan pegawai.',
+                ], 422)];
+            }
+
+            $filesToDelete = [];
+            $leaveRequests = EmployeeLeaveRequest::withTrashed()
+                ->where('employee_id', $employee->id)
+                ->get(['scan_surat_path', 'scan_formulir_path', 'scan_surat_izin_path']);
+            foreach ($leaveRequests as $lr) {
+                foreach (['scan_surat_path', 'scan_formulir_path', 'scan_surat_izin_path'] as $col) {
+                    if (! empty($lr->{$col})) {
+                        $filesToDelete[] = $lr->{$col};
+                    }
                 }
             }
+
+            $driveUploads = $targetUser
+                ? \App\Models\DriveUpload::where('user_id', $targetUser->id)->get(['s3_key', 'upload_id'])
+                : collect();
+            $fotoProfil = $employee->foto_profil;
+
+            if ($targetUser && $targetUser->role !== 'super_admin') {
+                DriveAccess::revokeInactiveUserAccess($targetUser, downgradeIam: true, actor: $currentUser);
+                $targetUser->tokens()->delete();
+                $targetUser->forceDelete();
+            }
+            $employee->forceDelete();
+
+            return [
+                'filesToDelete' => $filesToDelete,
+                'driveUploads' => $driveUploads,
+                'fotoProfil' => $fotoProfil,
+            ];
+        });
+
+        if (isset($txOutcome['error'])) {
+            return $txOutcome['error'];
         }
 
-        $driveUploads = $targetUser
-            ? \App\Models\DriveUpload::where('user_id', $targetUser->id)->get()
-            : collect();
-        foreach ($driveUploads as $upload) {
+        // Jalankan pembersihan storage S3 & file lokal hanya setelah DB commit sukses.
+        foreach ($txOutcome['driveUploads'] as $upload) {
             if ($upload->upload_id) {
                 try {
                     Storage::disk('drive')->getClient()->abortMultipartUpload([
@@ -596,17 +659,8 @@ class EmployeeController extends Controller
             }
         }
 
-        DB::transaction(function () use ($employee, $targetUser) {
-            if ($targetUser && $targetUser->role !== 'super_admin') {
-                \App\Support\Security\DriveAccess::revokeInactiveUserAccess($targetUser);
-                $targetUser->tokens()->delete();
-                $targetUser->forceDelete();
-            }
-            $employee->forceDelete();
-        });
-
-        Employee::deleteUnreferencedProfilePhoto($employee->foto_profil);
-        $localFiles = array_values(array_unique(array_filter($filesToDelete)));
+        Employee::deleteUnreferencedProfilePhoto($txOutcome['fotoProfil']);
+        $localFiles = array_values(array_unique(array_filter($txOutcome['filesToDelete'])));
         if ($localFiles !== []) {
             Storage::disk('local')->delete($localFiles);
         }

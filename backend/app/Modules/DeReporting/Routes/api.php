@@ -16,14 +16,14 @@ use Illuminate\Support\Facades\Route;
 */
 
 // 1. Ekstraktor Dropdown (Rate limited 120 req/menit)
-Route::get('/master/{type}', [MasterDataController::class, 'index'])->middleware('throttle:120,1');
+Route::get('/master/{type}', [MasterDataController::class, 'index'])->middleware('throttle:120,1,dereporting_master');
 
 // 2. Lubang Penerima Formulir Masyarakat (Rate Limiting 10 req/menit)
-Route::post('/eksternals/public', [EksternalController::class, 'storePublic'])->middleware('throttle:10,1');
+Route::post('/eksternals/public', [EksternalController::class, 'storePublic'])->middleware('throttle:10,1,dereporting_eksternal_public');
 
 // 3. Formulir Dinamis Publik (Google Forms Style)
-Route::get('/public-forms/{slug}', [FormBuilderController::class, 'showPublic'])->middleware('throttle:120,1');
-Route::post('/public-forms/{slug}/submit', [FormBuilderController::class, 'submitPublic'])->middleware('throttle:15,1');
+Route::get('/public-forms/{slug}', [FormBuilderController::class, 'showPublic'])->middleware('throttle:120,1,dereporting_public_show');
+Route::post('/public-forms/{slug}/submit', [FormBuilderController::class, 'submitPublic'])->middleware('throttle:15,1,dereporting_public_submit');
 
 /*
 |--------------------------------------------------------------------------
@@ -54,7 +54,7 @@ Route::middleware(['auth:sanctum', 'module.access:dereporting'])->group(function
     Route::get('/forms/{id}/responses/export', [FormBuilderController::class, 'exportCsv']);
     Route::get('/forms/{id}/summary', [FormBuilderController::class, 'summary']);
     Route::get('/forms/responses/{responseId}/download/{fieldId}', [FormBuilderController::class, 'downloadAttachment']);
-    Route::post('/forms/responses/{id}/share', [FormBuilderController::class, 'shareResponseFolder'])->middleware('throttle:30,1');
+    Route::post('/forms/responses/{id}/share', [FormBuilderController::class, 'shareResponseFolder'])->middleware('throttle:30,1,dereporting_share_folder');
 
     /*
     |--------------------------------------------------------------------------

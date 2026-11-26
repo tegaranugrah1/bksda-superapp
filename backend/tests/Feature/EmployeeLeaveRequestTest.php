@@ -308,27 +308,43 @@ class EmployeeLeaveRequestTest extends TestCase
         $this->assertTrue($driveDisk->exists($secondArchive->s3_key));
         $this->assertEquals(1, \App\Models\DriveFile::withTrashed()->where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->count());
 
-        // 3. Delete surat_izin -> purges DriveFile permanently & deletes S3 object
+        // 3. Delete surat_izin pada cuti DISETUJUI (Workstream 6C Opsi A): slot berkas dibersihkan, namun arsip resmi terkunci tetap dipertahankan
         $revisiKey = $secondArchive->s3_key;
         $this->actingAs($admin, 'sanctum')
             ->deleteJson('/api/kepegawaian/leave-requests/' . $leaveReq->id . '/scan?type=surat_izin')
             ->assertOk();
 
-        $this->assertFalse($driveDisk->exists($revisiKey));
-        $this->assertEquals(0, \App\Models\DriveFile::withTrashed()->where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->count());
+        $this->assertTrue($driveDisk->exists($revisiKey));
+        $retainedArchive = \App\Models\DriveFile::where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->sole();
+        $this->assertTrue((bool) $retainedArchive->is_locked_archive);
+        $this->assertNull($leaveReq->fresh()->scan_surat_izin_path);
 
-        // 4. Delete still succeeds even if S3/Drive throws on purge
+        // 4. Delete surat_izin pada cuti PENGAJUAN tetap membersihkan arsip draft dan bertahan meski S3/Drive melempar error
+        $draftLeave = EmployeeLeaveRequest::create([
+            'employee_id' => $this->employee->id,
+            'nomor_pengajuan' => 'CUTI/2026/005-DRAFT',
+            'tanggal_pengajuan' => '2026-11-16',
+            'jenis_cuti' => 'Cuti Tahunan',
+            'alasan_cuti' => 'Tes Purging Draft',
+            'jumlah_hari' => 1,
+            'tanggal_mulai' => '2026-11-19',
+            'tanggal_selesai' => '2026-11-19',
+            'alamat_menjalankan_cuti' => 'Samarinda',
+            'telepon' => '081234567890',
+            'status' => 'PENGAJUAN',
+        ]);
         $brokenPath = \Illuminate\Http\UploadedFile::fake()->create('fail-s3.pdf', 30, 'application/pdf')->store('cuti_scans/surat_izin', 'local');
         \App\Models\DriveFile::create([
             'source_module' => 'cuti',
-            'source_id' => (string) $leaveReq->id,
+            'source_id' => (string) $draftLeave->id,
             'user_id' => $admin->id,
             'name' => 'fail-s3.pdf',
             's3_key' => 'system_archive/2026/cuti/fail.pdf',
             'size_bytes' => 100,
             'mime_type' => 'application/pdf',
+            'is_locked_archive' => false,
         ]);
-        $leaveReq->update([
+        $draftLeave->update([
             'scan_surat_izin_path' => $brokenPath,
             'scan_surat_izin_nama' => 'fail-s3.pdf',
         ]);
@@ -341,10 +357,10 @@ class EmployeeLeaveRequestTest extends TestCase
         \Illuminate\Support\Facades\Storage::forgetDisk('drive');
 
         $this->actingAs($admin, 'sanctum')
-            ->deleteJson('/api/kepegawaian/leave-requests/' . $leaveReq->id . '/scan?type=surat_izin')
+            ->deleteJson('/api/kepegawaian/leave-requests/' . $draftLeave->id . '/scan?type=surat_izin')
             ->assertOk();
 
-        $this->assertNull($leaveReq->fresh()->scan_surat_izin_path);
+        $this->assertNull($draftLeave->fresh()->scan_surat_izin_path);
     }
 
     public function test_admin_delete_cleans_stale_notifications_notifies_employee_safely_and_marks_orphans_unavailable(): void
@@ -407,12 +423,17 @@ class EmployeeLeaveRequestTest extends TestCase
         $this->assertNotNull($oldNotif);
         $this->assertNotNull($orphanNotif);
 
-        // 1. Admin deletes leave request -> old notification for that leave is removed & safe removal notice is created
+        // 1. Admin deletes leave request -> historical notification preserves status while revoking link reference & marking unavailable; removal notice is created
         $this->actingAs($admin, 'sanctum')
             ->deleteJson('/api/kepegawaian/leave-requests/' . $leaveReq->id)
             ->assertOk();
 
-        $this->assertDatabaseMissing('portal_notifications', ['id' => $oldNotif->id]);
+        $oldFresh = $oldNotif->fresh();
+        $this->assertNotNull($oldFresh);
+        $this->assertNull($oldFresh->reference_id);
+        $this->assertNull($oldFresh->action_tab);
+        $this->assertSame('DISETUJUI', $oldFresh->data['status'] ?? null);
+        $this->assertSame('unavailable', $oldFresh->data['availability'] ?? null);
 
         $removalNotif = \App\Models\PortalNotification::where('user_id', $this->user->id)
             ->where('type', 'cuti')
@@ -432,6 +453,8 @@ class EmployeeLeaveRequestTest extends TestCase
         $listedOrphan = $items->firstWhere('id', $orphanNotif->id);
         $this->assertNotNull($listedOrphan);
         $this->assertSame('unavailable', $listedOrphan['data']['availability'] ?? null);
-        $this->assertNull($items->firstWhere('id', $oldNotif->id));
+        $listedHistorical = $items->firstWhere('id', $oldNotif->id);
+        $this->assertNotNull($listedHistorical);
+        $this->assertSame('unavailable', $listedHistorical['data']['availability'] ?? null);
     }
 }

@@ -210,17 +210,18 @@ class Stage3cCommandsMigrationAndCrossModuleTest extends TestCase
             }
 
             $this->assertNull(DriveShare::find($mgrShareId));
-            $this->assertSame('editor', DB::table('drive_unit_members')->where('drive_unit_id', $skw1UnitId)->where('user_id', $uSkw1['user_id'])->value('role'));
+            $this->assertNull(DB::table('drive_unit_members')->where('drive_unit_id', $skw1UnitId)->where('user_id', $uSkw1['user_id'])->first());
+            $this->assertSame('editor', DriveAccess::unitRole(User::findOrFail($uSkw1['user_id']), \App\Models\DriveUnit::findOrFail($skw1UnitId)));
             $this->assertSame($skw1UnitId, (int) $drUnownedForm->fresh()->owning_unit_id);
             $this->assertSame($activePersonal['content_sha256'], (string) DriveFile::findOrFail($activePersonal['id'])->content_sha256);
 
-            // Audit perilaku drive:migrate-stage3b terhadap legacy pre-addendum `office_admin` tanpa grant IAM (dibiarkan -> temuan Stage 6)
+            // Stage 6 6E: Legacy pre-addendum `office_admin` tanpa grant IAM otomatis dibersihkan saat --apply
             $legacyOfficeAdminStillInDb = DB::table('drive_unit_members')
                 ->where('drive_unit_id', $balaiUnitId)
                 ->where('user_id', $uSpare['user_id'])
                 ->where('role', DriveAccess::ROLE_OFFICE_ADMIN)
                 ->exists();
-            $this->assertTrue($legacyOfficeAdminStillInDb, 'Sesuai scope Stage 3C (tanpa ubah MigrateDriveStage3bCommand), row legacy office_admin teraudit tetap ada di DB.');
+            $this->assertFalse($legacyOfficeAdminStillInDb, 'Workstream 6E: legacy office_admin tanpa grant IAM wajib dibersihkan oleh drive:migrate-stage3b.');
 
             // Idempotensi & --rollback non-resurrection
             $this->assertSame(0, Artisan::call('drive:migrate-stage3b', ['--apply' => true]));

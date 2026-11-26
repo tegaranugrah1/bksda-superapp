@@ -136,13 +136,38 @@ class DriveCentralizedIamAuthorizationTest extends TestCase
             ->assertJsonPath('data.drive_admin_scope.eligible_unit_id', $balaiUnitId)
             ->assertJsonPath('data.drive_admin_scope.consistent', true);
 
-        // Token aktif yang sama memperoleh hak admin Balai, terisolasi dari SKW I & modul lain
+        // Token aktif yang sama memperoleh hak admin Balai (mutasi public share 201, monitoring kuota 200, PUT kuota 403 khusus Super Admin), terisolasi dari SKW I & modul lain
         $origQuota = (int) DriveUnit::whereKey($balaiUnitId)->value('storage_quota_bytes');
+        $balaiUnitFile = DriveFile::create([
+            'unit_id' => $balaiUnitId,
+            'user_id' => $userStaff->id,
+            'name' => 'unit-iam-probe.txt',
+            's3_key' => 'units/balai-samarinda/unit-iam-probe-' . uniqid('', true) . '.txt',
+            'size_bytes' => 128,
+            'mime_type' => 'text/plain',
+        ]);
+
+        $this->withBearer($balaiToken)->getJson("/api/drive?space={$balaiUnitId}")
+            ->assertOk()
+            ->assertJsonPath('capabilities.can_manage_quota', false)
+            ->assertJsonPath('capabilities.can_view_office_quota', true);
+        $this->withBearer($balaiToken)->getJson('/api/drive/admin/quotas')
+            ->assertOk()
+            ->assertJsonCount(1, 'data')
+            ->assertJsonPath('data.0.id', $balaiUnitId)
+            ->assertJsonPath('data.0.can_edit', false);
         $this->withBearer($balaiToken)->putJson("/api/drive/admin/units/{$balaiUnitId}/quota", [
             'storage_quota_bytes' => $origQuota + 2048,
+        ])->assertForbidden();
+        $this->withBearer($saToken)->putJson("/api/drive/admin/units/{$balaiUnitId}/quota", [
+            'storage_quota_bytes' => $origQuota + 2048,
         ])->assertOk();
+        $this->withBearer($balaiToken)->postJson("/api/drive/files/{$balaiUnitFile->id}/shares", [
+            'share_type' => 'public',
+        ])->assertCreated();
         $this->withBearer($balaiToken)->getJson('/api/drive/admin/audit-logs')->assertOk();
 
+        $this->withBearer($balaiToken)->getJson("/api/drive/admin/quotas?unit_id={$skw1UnitId}")->assertForbidden();
         $this->withBearer($balaiToken)->putJson("/api/drive/admin/units/{$skw1UnitId}/quota", [
             'storage_quota_bytes' => $origQuota + 2048,
         ])->assertForbidden();
@@ -184,14 +209,22 @@ class DriveCentralizedIamAuthorizationTest extends TestCase
             ->assertJsonPath('data.drive_admin_scope.consistent', true)
             ->assertJsonPath('data.drive_admin_scope.assigned_unit_id', null);
 
-        // Token lama user yang sama TIDAK mempertahankan privilege admin, namun tetap berfungsi sebagai User sah
+        // Token lama user yang sama TIDAK mempertahankan privilege admin (termasuk mutasi share publik & monitoring kuota), namun tetap berfungsi sebagai User sah
+        $this->withBearer($balaiToken)->postJson("/api/drive/files/{$balaiUnitFile->id}/shares", [
+            'share_type' => 'public',
+        ])->assertForbidden();
+        $this->withBearer($balaiToken)->getJson('/api/drive/admin/quotas')->assertForbidden();
         $this->withBearer($balaiToken)->putJson("/api/drive/admin/units/{$balaiUnitId}/quota", [
             'storage_quota_bytes' => $origQuota,
         ])->assertForbidden();
+        $this->withBearer($saToken)->putJson("/api/drive/admin/units/{$balaiUnitId}/quota", [
+            'storage_quota_bytes' => $origQuota,
+        ])->assertOk();
         $this->withBearer($balaiToken)->getJson('/api/drive/admin/audit-logs')->assertForbidden();
         $this->withBearer($balaiToken)->getJson('/api/drive?space=my')
             ->assertOk()
-            ->assertJsonPath('capabilities.organization_role', 'user');
+            ->assertJsonPath('capabilities.organization_role', 'user')
+            ->assertJsonPath('capabilities.can_view_office_quota', false);
         $this->withBearer($balaiToken)->getJson("/api/drive?space={$balaiUnitId}")->assertOk();
 
         $this->assertDatabaseMissing('drive_unit_members', [

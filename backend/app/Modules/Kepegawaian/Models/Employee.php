@@ -2,7 +2,9 @@
 
 namespace App\Modules\Kepegawaian\Models;
 
+use App\Events\UserAccessChanged;
 use App\Models\User;
+use App\Support\Security\DriveAccess;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -101,6 +103,35 @@ class Employee extends Model
         LeaveType::lockCatalog();
 
         return static::withTrashed()->lockForUpdate()->findOrFail($employeeId);
+    }
+
+    /**
+     * Canonical deadlock-free lock order: Employee (1) -> User (2).
+     *
+     * @return array{0: ?self, 1: ?User}
+     */
+    public static function lockEmployeeAndUser(?int $employeeId = null, ?string $username = null, bool $withTrashedUser = false): array
+    {
+        $cleanUsername = $username !== null ? trim($username) : '';
+
+        $employee = null;
+        if ($employeeId !== null) {
+            $employee = static::withTrashed()->lockForUpdate()->find((int) $employeeId);
+        } elseif ($cleanUsername !== '') {
+            $employee = static::withTrashed()->where('nip', $cleanUsername)->lockForUpdate()->first();
+        }
+
+        $lookupUsername = $employee ? trim((string) $employee->nip) : $cleanUsername;
+        $user = null;
+        if ($lookupUsername !== '') {
+            $userQuery = User::query();
+            if ($withTrashedUser) {
+                $userQuery->withTrashed();
+            }
+            $user = $userQuery->where('username', $lookupUsername)->lockForUpdate()->first();
+        }
+
+        return [$employee, $user];
     }
 
     /**
@@ -689,14 +720,14 @@ class Employee extends Model
         ?User $actor = null
     ): self {
         return DB::transaction(function () use ($action, $reason, $effectiveDate, $notes, $actor) {
-            $locked = static::lockForUpdate()->findOrFail($this->id);
+            [$locked, $user] = static::lockEmployeeAndUser((int) $this->id);
+            if (! $locked || $locked->trashed()) {
+                abort(404, 'Data pegawai tidak ditemukan.');
+            }
             $oldActive = $locked->is_active;
             $oldReason = $locked->inactive_reason;
             $oldDate = $locked->inactive_effective_date?->toDateString();
             $oldNotes = $locked->inactive_notes;
-
-            $nip = trim((string) $locked->nip);
-            $user = $nip !== '' ? User::where('username', $nip)->lockForUpdate()->first() : null;
 
             if ($action === 'deactivate') {
                 $effDateCarbon = $effectiveDate ? Carbon::parse($effectiveDate) : now();
@@ -712,11 +743,8 @@ class Employee extends Model
                 if ($isEffectiveNow && $user) {
                     $user->update(['is_active' => false]);
                     $user->tokens()->delete();
-                    \App\Support\Security\DriveAccess::syncEmployeePlacement($locked, [
-                        'location_id' => $locked->location_id,
-                        'satuan_kerja' => $locked->satuan_kerja,
-                        'resor' => $locked->resor,
-                    ], $user);
+                    DriveAccess::revokeInactiveUserAccess($user, downgradeIam: true, actor: $actor);
+                    UserAccessChanged::dispatch((int) $user->id);
                 }
 
                 EmployeeHistory::create([
@@ -761,6 +789,15 @@ class Employee extends Model
                 ]);
 
                 // Sesuai doc.md: Pengaktifan kembali pegawai TIDAK otomatis mengaktifkan akun user
+                if ($user) {
+                    if ($user->is_active) {
+                        $user->update(['is_active' => false]);
+                    }
+                    $user->tokens()->delete();
+                    DriveAccess::revokeInactiveUserAccess($user, downgradeIam: true, actor: $actor);
+                    UserAccessChanged::dispatch((int) $user->id);
+                }
+
                 EmployeeHistory::create([
                     'employee_id' => $locked->id,
                     'user_id' => $actor?->id,

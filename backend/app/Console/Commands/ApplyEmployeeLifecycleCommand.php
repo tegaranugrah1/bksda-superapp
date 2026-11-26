@@ -26,6 +26,12 @@ class ApplyEmployeeLifecycleCommand extends Command
      */
     public function handle(): int
     {
+        if (\App\Support\Security\DrRecoveryGate::isLocked()) {
+            $this->error('FAIL-CLOSED: employee:apply-lifecycle ditolak selama DR Recovery Gate terkunci.');
+
+            return Command::FAILURE;
+        }
+
         $today = now()->toDateString();
         $this->info("Memeriksa jadwal penonaktifan pegawai per tanggal: {$today} (WITA)...");
 
@@ -46,23 +52,21 @@ class ApplyEmployeeLifecycleCommand extends Command
         foreach ($dueEmployees as $employee) {
             try {
                 $applied = DB::transaction(function () use ($employee, $today): bool {
-                    $locked = Employee::lockForUpdate()->find($employee->id);
-                    if (! $locked || ! $locked->is_active || ! $locked->inactive_effective_date
+                    [$locked, $user] = Employee::lockEmployeeAndUser($employee->id);
+                    if (! $locked || $locked->trashed() || ! $locked->is_active || ! $locked->inactive_effective_date
                         || $locked->inactive_effective_date->toDateString() > $today) {
                         return false; // Worker lain/admin dapat mengubah jadwal setelah daftar dibaca.
                     }
-
-                    $nip = trim((string) $locked->nip);
-                    $user = $nip !== '' ? User::where('username', $nip)->lockForUpdate()->first() : null;
 
                     $locked->update([
                         'is_active' => false,
                     ]);
 
-                    if ($user) {
+                    if ($user && ! $user->trashed()) {
                         $user->update(['is_active' => false]);
                         $user->tokens()->delete();
                         \App\Support\Security\DriveAccess::revokeInactiveUserAccess($user);
+                        \App\Events\UserAccessChanged::dispatch((int) $user->id);
                     }
 
                     EmployeeHistory::create([

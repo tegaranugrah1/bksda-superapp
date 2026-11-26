@@ -2,17 +2,20 @@
 
 namespace App\Providers;
 
+use App\Listeners\LogSentEmail;
+use App\Support\Security\DrRecoveryGate;
 use Illuminate\Auth\Notifications\ResetPassword;
 use Illuminate\Auth\Notifications\VerifyEmail;
 use Illuminate\Cache\RateLimiting\Limit;
 use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSent;
+use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
 use Illuminate\Support\Str;
 use Illuminate\Support\ServiceProvider;
-use App\Listeners\LogSentEmail;
 
 class AppServiceProvider extends ServiceProvider
 {
@@ -77,5 +80,14 @@ class AppServiceProvider extends ServiceProvider
 
         // Audit log pengiriman email
         Event::listen(MessageSent::class, LogSentEmail::class);
+
+        // Fail-closed guard untuk queue jobs selama DR Recovery Gate terkunci
+        Queue::before(function (JobProcessing $event): void {
+            if (DrRecoveryGate::isLocked()) {
+                throw new \RuntimeException(
+                    sprintf('FAIL-CLOSED: Eksekusi queue job "%s" diblokir saat DR Recovery Gate aktif.', $event->job->resolveName())
+                );
+            }
+        });
     }
 }

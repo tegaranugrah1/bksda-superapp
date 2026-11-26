@@ -2,6 +2,7 @@
 
 namespace App\Modules\Kepegawaian\Controllers;
 
+use App\Events\UserAccessChanged;
 use App\Http\Controllers\Controller;
 use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
@@ -63,33 +64,15 @@ class EmployeeAccessController extends Controller
      */
     public function update(EmployeeAccessRequest $request, $id): JsonResponse
     {
-        $employee = Employee::with('location.parent')->findOrFail($id);
+        $employee = Employee::withTrashed()->find($id);
+        if (! $employee) {
+            return response()->json(['message' => 'Data pegawai tidak ditemukan.'], 404);
+        }
 
         try {
-            $nip = trim((string) $employee->nip);
-            if ($nip === '') {
-                return response()->json([
-                    'error' => 'Bad Request',
-                    'message' => 'Pegawai tidak memiliki NIP yang valid untuk dibuatkan akun akses.',
-                ], 422);
-            }
-
             $validated = $request->validated();
             if (array_key_exists('is_active', $validated)) {
                 $validated['is_active'] = (bool) $validated['is_active'];
-            }
-
-            // Try to find user by NIP (trim whitespace for safety)
-            $user = User::where('username', $nip)->first();
-            $effectiveActive = array_key_exists('is_active', $validated)
-                ? (bool) $validated['is_active']
-                : ($user ? (bool) $user->is_active : true);
-
-            if (! $employee->isEffectiveActive() && $effectiveActive) {
-                return response()->json([
-                    'error' => 'Unprocessable Entity',
-                    'message' => 'Tidak dapat mengaktifkan akun untuk pegawai yang berstatus nonaktif atau telah melewati TMT.',
-                ], 422);
             }
 
             $selectedModules = array_values(array_unique(array_filter(
@@ -120,37 +103,62 @@ class EmployeeAccessController extends Controller
             }
             $validated['role'] = $effectiveRole;
 
-            // Prevent self-demotion / lockout
-            if ($user && $user->id === $request->user()?->id
-                && ($effectiveRole !== 'super_admin' || $effectiveActive === false)) {
-                return response()->json([
-                    'error' => 'Forbidden',
-                    'message' => 'Anda tidak dapat menurunkan peran atau menonaktifkan akun Anda sendiri.',
-                ], 403);
-            }
-
-            if (! $user && empty($validated['password'])) {
-                return response()->json([
-                    'error' => 'Unprocessable Entity',
-                    'message' => 'Password wajib diisi saat membuat akun baru (minimal 8 karakter).',
-                ], 422);
-            }
-
             $requestedDriveUnitId = isset($validated['drive_admin_unit_id']) ? (int) $validated['drive_admin_unit_id'] : null;
 
-            [$user, $message, $driveSync] = DB::transaction(function () use (
+            $txOutcome = DB::transaction(function () use (
                 $employee,
-                $nip,
                 $validated,
                 $effectiveRole,
-                $effectiveActive,
                 $selectedModules,
                 $sanitizedModuleRoles,
                 $requestedDriveUnitId,
                 $request
             ): array {
-                $lockedEmployee = Employee::with('location.parent')->lockForUpdate()->findOrFail($employee->id);
-                $user = User::where('username', $nip)->lockForUpdate()->first();
+                // Canonical deadlock-free lock order: Employee (1) -> User (2). Re-validate all invariants under lock.
+                [$lockedEmployee, $user] = Employee::lockEmployeeAndUser((int) $employee->id, withTrashedUser: true);
+
+                if (! $lockedEmployee || $lockedEmployee->trashed()) {
+                    return ['error' => response()->json(['message' => 'Data pegawai sudah dihapus atau tidak ditemukan.'], 422)];
+                }
+
+                $nip = trim((string) $lockedEmployee->nip);
+                if ($nip === '') {
+                    return ['error' => response()->json([
+                        'error' => 'Bad Request',
+                        'message' => 'Pegawai tidak memiliki NIP yang valid untuk dibuatkan akun akses.',
+                    ], 422)];
+                }
+
+                if ($user && $user->trashed()) {
+                    throw ValidationException::withMessages([
+                        'is_active' => ['Akun pengguna telah dihapus permanen atau dinonaktifkan.'],
+                    ]);
+                }
+
+                $effectiveActive = array_key_exists('is_active', $validated)
+                    ? (bool) $validated['is_active']
+                    : ($user ? (bool) $user->is_active : true);
+
+                // Prevent self-demotion / lockout under locked user state
+                if ($user && $user->id === $request->user()?->id
+                    && ($effectiveRole !== 'super_admin' || $effectiveActive === false)) {
+                    return ['error' => response()->json([
+                        'error' => 'Forbidden',
+                        'message' => 'Anda tidak dapat menurunkan peran atau menonaktifkan akun Anda sendiri.',
+                    ], 403)];
+                }
+
+                if (! $lockedEmployee->isEffectiveActive() && $effectiveActive) {
+                    throw ValidationException::withMessages([
+                        'is_active' => ['Tidak dapat mengaktifkan akun untuk pegawai yang berstatus nonaktif atau telah melewati TMT.'],
+                    ]);
+                }
+
+                if (! $user && empty($validated['password'])) {
+                    throw ValidationException::withMessages([
+                        'password' => ['Password wajib diisi saat membuat akun baru (minimal 8 karakter).'],
+                    ]);
+                }
 
                 $requestedExplicitDriveAdmin = ($effectiveRole !== 'super_admin')
                     && in_array('drive', $selectedModules, true)
@@ -198,7 +206,6 @@ class EmployeeAccessController extends Controller
                         $request
                     );
 
-                    // Ponytail: Catat riwayat audit
                     EmployeeHistory::create([
                         'employee_id' => $lockedEmployee->id,
                         'user_id' => $request->user()?->id,
@@ -214,14 +221,15 @@ class EmployeeAccessController extends Controller
                         'created_at' => now(),
                     ]);
 
-                    return [$user, 'Akun akses berhasil diterbitkan.', $driveSync];
+                    UserAccessChanged::dispatch((int) $user->id);
+
+                    return ['user' => $user, 'employee' => $lockedEmployee, 'message' => 'Akun akses berhasil diterbitkan.', 'driveSync' => $driveSync];
                 }
 
                 $oldRole = $user->role;
                 $oldModules = $user->access_modules ?? [];
                 $oldModuleRoles = $user->module_roles ?? [];
                 $oldPerms = $user->permissions ?? [];
-                $oldActive = $user->is_active;
 
                 $updateData = [
                     'role' => $effectiveRole,
@@ -231,14 +239,11 @@ class EmployeeAccessController extends Controller
                     'permissions' => $validated['permissions'] ?? [],
                 ];
 
-                // Jika dikirimi password (berarti admin ingin mereset password stafnya)
                 if (! empty($validated['password'])) {
                     $updateData['password'] = $validated['password'];
                     $user->tokens()->delete();
                 }
 
-                // Permissions are read from the user on every request; ordinary IAM edits keep sessions alive.
-                // Deactivation and password resets still revoke credentials.
                 if (! $updateData['is_active']) {
                     $user->tokens()->delete();
                 }
@@ -253,7 +258,10 @@ class EmployeeAccessController extends Controller
                     $request
                 );
 
-                // Ponytail: Catat riwayat audit
+                if (! $updateData['is_active']) {
+                    DriveAccess::revokeInactiveUserAccess($user->fresh(), downgradeIam: true, actor: $request->user(), request: $request);
+                }
+
                 $oldDriveUnitId = count($driveSync['before_unit_ids']) === 1 ? $driveSync['before_unit_ids'][0] : ($driveSync['before_unit_ids'] ?: null);
                 EmployeeHistory::create([
                     'employee_id' => $lockedEmployee->id,
@@ -271,14 +279,21 @@ class EmployeeAccessController extends Controller
                     'created_at' => now(),
                 ]);
 
-                return [$user, 'Data hak akses berhasil diperbarui.', $driveSync];
+                UserAccessChanged::dispatch((int) $user->id);
+
+                return ['user' => $user, 'employee' => $lockedEmployee, 'message' => 'Data hak akses berhasil diperbarui.', 'driveSync' => $driveSync];
             });
 
-            $freshUser = $user->fresh();
-            $freshEmployee = $employee->fresh(['location.parent']);
+            if (isset($txOutcome['error'])) {
+                return $txOutcome['error'];
+            }
+
+            $freshUser = $txOutcome['user']->fresh();
+            $freshEmployee = $txOutcome['employee']->fresh(['location.parent']);
+            $driveSync = $txOutcome['driveSync'];
 
             return response()->json([
-                'message' => $message,
+                'message' => $txOutcome['message'],
                 'data' => [
                     'username' => $freshUser->username,
                     'role' => $freshUser->role,

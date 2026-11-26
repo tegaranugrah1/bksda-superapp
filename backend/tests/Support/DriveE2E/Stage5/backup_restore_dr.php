@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Support\DriveE2E\Stage5;
 
+use App\Support\Security\DrRecoveryGate;
 use Aws\S3\S3Client;
 use PDO;
 
@@ -284,170 +285,136 @@ SQL;
         }
         $s3RestoreMs = round((microtime(true) - $tS3Start) * 1000, 2);
 
+        // Fail-closed 6D: pg_restore tidak boleh membuka layanan secara otomatis -> langsung kunci Recovery Gate
+        $this->clearDrGateStateFiles();
+        $enterGate = $this->runDrArtisanCommand('drive:dr-reconcile', [
+            '--enter-recovery' => true,
+            '--operator' => 'dr-restore-pipeline',
+            '--target-env' => (string) ($drEnv['APP_ENV'] ?? 'e2e'),
+            '--target-db' => (string) $drEnv['DB_DATABASE'],
+        ]);
+        if (($enterGate['status'] ?? 1) !== 0) {
+            throw new \RuntimeException('FAIL-CLOSED: Gagal mengunci DR Recovery Gate pasca pg_restore: ' . json_encode($enterGate));
+        }
+
         return [
             'ok' => true,
             'db_restore_ms' => $dbRestoreMs,
             's3_restore_ms' => $s3RestoreMs,
             'restored_objects' => $restoredObjects,
+            'recovery_gate_locked' => true,
         ];
     }
 
+    public function clearDrGateStateFiles(): void
+    {
+        $drAppDir = $this->backendRoot . '/storage/e2e/dr/app';
+        if (! is_dir($drAppDir)) {
+            return;
+        }
+        foreach (glob($drAppDir . '/dr-recovery-gate-*.json*') ?: [] as $f) {
+            if (is_file($f)) {
+                @unlink($f);
+            }
+        }
+    }
+
     /**
-     * Terapkan rekonsiliasi keamanan DR dari snapshot otoritatif sintetis (post-backup primary mutations).
-     * Fail-closed apabila sumber otoritatif tidak ada / tidak lengkap.
-     *
-     * @param  array<string, mixed>|null  $authoritativeState
+     * @param  array<string, mixed>  $authoritativeState
+     * @param  array<string, mixed>  $overrides
      * @return array<string, mixed>
      */
-    public function applySyntheticDrSecurityReconciliation(?array $authoritativeState): array
+    public function buildSignedDrManifest(
+        array $authoritativeState,
+        string $signingKey,
+        int $sequence,
+        string $manifestId,
+        array $overrides = []
+    ): array {
+        $drEnv = $this->parseEnvFile($this->backendRoot . '/.env.e2e.dr');
+        $nowIso = gmdate('c');
+        $expIso = gmdate('c', time() + 3600);
+
+        $payload = array_merge([
+            'manifest_version' => DrRecoveryGate::MANIFEST_VERSION,
+            'manifest_id' => $manifestId,
+            'sequence' => $sequence,
+            'source_env' => 'e2e_primary',
+            'target_env' => (string) ($drEnv['APP_ENV'] ?? 'e2e'),
+            'target_db_identity' => (string) $drEnv['DB_DATABASE'],
+            'generated_at' => $nowIso,
+            'expires_at' => $expIso,
+            'token_revocation_cutoff' => $authoritativeState['captured_at'] ?? $nowIso,
+            'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint((string) $drEnv['APP_KEY']),
+            'users' => $authoritativeState['users'] ?? [],
+            'unit_members' => $authoritativeState['unit_members'] ?? [],
+            'unit_member_user_ids' => $authoritativeState['unit_member_user_ids'] ?? [],
+            'unit_member_removals' => $authoritativeState['unit_member_removals'] ?? [],
+            'employees' => $authoritativeState['employees'] ?? [],
+            'deleted_share_ids' => $authoritativeState['deleted_share_ids'] ?? [],
+            'restricted_folder_ids' => $authoritativeState['restricted_folder_ids'] ?? [],
+            'deactivated_location_ids' => $authoritativeState['deactivated_location_ids'] ?? [],
+            'handed_over_folders' => $authoritativeState['handed_over_folders'] ?? [],
+            'handed_over_files' => $authoritativeState['handed_over_files'] ?? [],
+            'force_deleted_files' => $authoritativeState['force_deleted_files'] ?? [],
+        ], $overrides);
+
+        return DrRecoveryGate::signManifest($payload, $signingKey);
+    }
+
+    /**
+     * Eksekusi command Artisan secara langsung pada profil terisolasi DISASTER_RECOVERY_E2E (:5446 / :9022).
+     *
+     * @param  array<string, mixed>  $args
+     * @param  array<string, string>  $envOverrides
+     * @return array<string, mixed>
+     */
+    public function runDrArtisanCommand(string $command, array $args = [], array $envOverrides = []): array
     {
-        if (! is_array($authoritativeState) || empty($authoritativeState['captured_at'])) {
-            throw new \RuntimeException('FAIL-CLOSED RECONCILIATION ABORT: Sumber otoritatif IAM/Lokasi/Share tidak tersedia untuk sinkronisasi DR.');
+        $workerScript = $this->backendRoot . '/tests/Support/DriveE2E/Stage5/concurrency_worker.php';
+        $minEnv = [];
+        foreach (['SystemRoot', 'WINDIR', 'COMSPEC', 'TEMP', 'TMP', 'PATH', 'PATHEXT'] as $k) {
+            $v = getenv($k);
+            if ($v !== false && $v !== '') {
+                $minEnv[$k] = $v;
+            }
         }
 
-        $t0 = microtime(true);
-        $pdo = $this->connectDrAppPdo();
-        $pdo->beginTransaction();
-        $actions = [];
+        $specJson = json_encode([
+            'label' => 'dr-artisan-' . $command,
+            'profile' => 'DISASTER_RECOVERY_E2E',
+            'action' => 'artisan',
+            'command' => $command,
+            'args' => $args,
+            'env_overrides' => $envOverrides,
+        ], JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
 
-        try {
-            // 1 & 10. Inactive users & module revocation -> revoke tokens & enforce IAM state
-            foreach ($authoritativeState['users'] ?? [] as $u) {
-                $stmt = $pdo->prepare('UPDATE users SET is_active = :active, role = :role, access_modules = :mods, module_roles = :mroles, password = :pw WHERE id = :id');
-                $stmt->execute([
-                    ':active' => ! empty($u['is_active']) ? 'true' : 'false',
-                    ':role' => (string) $u['role'],
-                    ':mods' => json_encode($u['access_modules'] ?? []),
-                    ':mroles' => $u['module_roles'] !== null ? json_encode($u['module_roles']) : null,
-                    ':pw' => (string) $u['password'],
-                    ':id' => (int) $u['id'],
-                ]);
-                if (empty($u['is_active']) || ! empty($u['revoke_tokens'])) {
-                    $delTok = $pdo->prepare('DELETE FROM personal_access_tokens WHERE tokenable_type = :type AND tokenable_id = :uid');
-                    $delTok->execute([':type' => 'App\\Models\\User', ':uid' => (int) $u['id']]);
-                }
-            }
-            $actions[] = 'reconciled_users_and_revoked_tokens';
-
-            // 2. DriveUnitMember memberships (termasuk office_admin & mutasi SKW)
-            $unitMemberUserIds = array_values(array_unique(array_map('intval', $authoritativeState['unit_member_user_ids'] ?? [])));
-            if ($unitMemberUserIds !== []) {
-                $delMember = $pdo->prepare('DELETE FROM drive_unit_members WHERE user_id = :uid');
-                foreach ($unitMemberUserIds as $uid) {
-                    $delMember->execute([':uid' => $uid]);
-                }
-                $upsertMember = $pdo->prepare(
-                    'INSERT INTO drive_unit_members (drive_unit_id, user_id, role, created_at, updated_at)
-                     VALUES (:unit, :uid, :role, NOW(), NOW())
-                     ON CONFLICT (drive_unit_id, user_id) DO UPDATE SET role = EXCLUDED.role, updated_at = NOW()'
-                );
-                foreach ($authoritativeState['unit_members'] ?? [] as $m) {
-                    $upsertMember->execute([
-                        ':unit' => (int) $m['drive_unit_id'],
-                        ':uid' => (int) $m['user_id'],
-                        ':role' => (string) $m['role'],
-                    ]);
-                }
-            }
-            foreach ($authoritativeState['unit_member_removals'] ?? [] as $rem) {
-                $pdo->prepare('DELETE FROM drive_unit_members WHERE user_id = :uid AND role = :role')->execute([
-                    ':uid' => (int) $rem['user_id'],
-                    ':role' => (string) $rem['role'],
-                ]);
-            }
-            $actions[] = 'reconciled_unit_memberships';
-
-            // 3. Employee mutations
-            foreach ($authoritativeState['employees'] ?? [] as $emp) {
-                $pdo->prepare('UPDATE kpg_employees SET location_id = :loc, satuan_kerja = :sk, resor = :resor, is_active = :act, inactive_reason = :reason, inactive_effective_date = :eff_date, deleted_at = :del WHERE id = :id')->execute([
-                    ':loc' => $emp['location_id'],
-                    ':sk' => $emp['satuan_kerja'],
-                    ':resor' => $emp['resor'] ?? null,
-                    ':act' => ! empty($emp['is_active']) ? 'true' : 'false',
-                    ':reason' => $emp['inactive_reason'] ?? null,
-                    ':eff_date' => $emp['inactive_effective_date'] ?? null,
-                    ':del' => $emp['deleted_at'] ?? null,
-                    ':id' => (int) $emp['id'],
-                ]);
-            }
-            $actions[] = 'reconciled_employee_placements_and_lifecycle';
-
-            // 4 & 5. Deleted public & internal shares
-            foreach ($authoritativeState['deleted_share_ids'] ?? [] as $sid) {
-                $pdo->prepare('DELETE FROM drive_shares WHERE id = :id')->execute([':id' => (int) $sid]);
-            }
-            $actions[] = 'reconciled_revoked_shares';
-
-            // 6. Folder restricted flag
-            foreach ($authoritativeState['restricted_folder_ids'] ?? [] as $fid) {
-                $pdo->prepare('UPDATE drive_folders SET is_restricted = true WHERE id = :id')->execute([':id' => (int) $fid]);
-            }
-            $actions[] = 'reconciled_folder_restrictions';
-
-            // 7. Deactivated locations + linked drive_folders
-            foreach ($authoritativeState['deactivated_location_ids'] ?? [] as $lid) {
-                $pdo->prepare('UPDATE bmn_locations SET is_active = false WHERE id = :id')->execute([':id' => (string) $lid]);
-                $pdo->prepare('UPDATE drive_folders SET is_restricted = true WHERE location_id = :id')->execute([':id' => (string) $lid]);
-            }
-            $actions[] = 'reconciled_location_deactivations';
-
-            // 8. Personal drive handover folders & files
-            $upsertFolder = $pdo->prepare(
-                'INSERT INTO drive_folders (id, unit_id, user_id, parent_id, name, is_restricted, is_system_managed, folder_scope, created_at, updated_at)
-                 VALUES (:id, :unit, :uid, :parent, :name, :restricted, :sys, :scope, NOW(), NOW())
-                 ON CONFLICT (id) DO UPDATE SET
-                     unit_id = EXCLUDED.unit_id,
-                     user_id = EXCLUDED.user_id,
-                     parent_id = EXCLUDED.parent_id,
-                     name = EXCLUDED.name,
-                     is_restricted = EXCLUDED.is_restricted,
-                     updated_at = NOW()'
-            );
-            foreach ($authoritativeState['handed_over_folders'] ?? [] as $folder) {
-                $upsertFolder->execute([
-                    ':id' => (int) $folder['id'],
-                    ':unit' => $folder['unit_id'] ?? null,
-                    ':uid' => (int) $folder['user_id'],
-                    ':parent' => $folder['parent_id'] ?? null,
-                    ':name' => (string) $folder['name'],
-                    ':restricted' => ! empty($folder['is_restricted']) ? 'true' : 'false',
-                    ':sys' => ! empty($folder['is_system_managed']) ? 'true' : 'false',
-                    ':scope' => $folder['folder_scope'] ?? 'general',
-                ]);
-            }
-            foreach ($authoritativeState['handed_over_files'] ?? [] as $hf) {
-                $pdo->prepare('UPDATE drive_files SET user_id = :uid, unit_id = :unit, folder_id = :fid WHERE id = :id')->execute([
-                    ':uid' => $hf['user_id'],
-                    ':unit' => $hf['unit_id'],
-                    ':fid' => $hf['folder_id'],
-                    ':id' => (int) $hf['id'],
-                ]);
-            }
-            $actions[] = 'reconciled_personal_handover_ownership';
-
-            // 11. Force-deleted sensitive files (metadata + DR RustFS object removal)
-            $drEnv = $this->parseEnvFile($this->backendRoot . '/.env.e2e.dr');
-            $drS3 = $this->buildS3Client($drEnv);
-            foreach ($authoritativeState['force_deleted_files'] ?? [] as $fdf) {
-                $pdo->prepare('DELETE FROM drive_shares WHERE file_id = :id')->execute([':id' => (int) $fdf['id']]);
-                $pdo->prepare('DELETE FROM drive_files WHERE id = :id')->execute([':id' => (int) $fdf['id']]);
-                if (! empty($fdf['s3_key'])) {
-                    $drS3->deleteObject(['Bucket' => (string) $drEnv['DRIVE_BUCKET'], 'Key' => (string) $fdf['s3_key']]);
-                }
-            }
-            $actions[] = 'reconciled_force_deleted_sensitive_files';
-
-            $pdo->commit();
-        } catch (\Throwable $e) {
-            $pdo->rollBack();
-            throw $e;
+        $proc = proc_open(
+            [PHP_BINARY, '-d', 'variables_order=EGPCS', $workerScript],
+            [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']],
+            $pipes,
+            $this->backendRoot,
+            $minEnv
+        );
+        if (! is_resource($proc)) {
+            throw new \RuntimeException("Gagal menjalankan worker DR artisan untuk {$command}.");
         }
 
-        return [
-            'reconciled' => true,
-            'duration_ms' => round((microtime(true) - $t0) * 1000, 2),
-            'actions' => $actions,
-        ];
+        fwrite($pipes[0], $specJson);
+        fclose($pipes[0]);
+        $out = (string) stream_get_contents($pipes[1]);
+        $err = (string) stream_get_contents($pipes[2]);
+        fclose($pipes[1]);
+        fclose($pipes[2]);
+        $exit = proc_close($proc);
+
+        $lines = array_values(array_filter(array_map('trim', explode("\n", trim($out))), static fn (string $l): bool => $l !== ''));
+        $decoded = $lines !== [] ? json_decode($lines[count($lines) - 1], true) : null;
+        if (! is_array($decoded)) {
+            throw new \RuntimeException("Worker DR artisan {$command} output tidak valid (exit={$exit}): {$err} {$out}");
+        }
+
+        return $decoded;
     }
 
     public function connectDrAppPdo(): PDO

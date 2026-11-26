@@ -14,9 +14,18 @@ if ($repoRoot === false) {
     exit(1);
 }
 
+$opts = getopt('', ['name::', 'stage::']);
+$snapshotName = is_string($opts['name'] ?? null) && $opts['name'] !== ''
+    ? basename($opts['name'])
+    : 'stage4-post-reacceptance-snapshot';
+$stageMode = is_string($opts['stage'] ?? null) && $opts['stage'] !== ''
+    ? $opts['stage']
+    : 'stage5';
+$patchBaseName = str_replace('-snapshot', '', $snapshotName) . '-tracked.patch';
+
 $snapshotDir = $repoRoot . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'storage'
     . DIRECTORY_SEPARATOR . 'e2e' . DIRECTORY_SEPARATOR . 'baselines'
-    . DIRECTORY_SEPARATOR . 'stage4-post-reacceptance-snapshot';
+    . DIRECTORY_SEPARATOR . $snapshotName;
 
 if (is_dir($snapshotDir)) {
     fwrite(STDERR, "Snapshot sudah ada: {$snapshotDir}\n");
@@ -37,7 +46,7 @@ $headSha = $runGit('rev-parse HEAD');
 
 // 1. Tracked patch (excluding graphify-out)
 $patchRaw = shell_exec('git -C ' . escapeshellarg($repoRoot) . ' diff --binary HEAD -- ":!graphify-out"') ?? '';
-$patchFile = $snapshotDir . DIRECTORY_SEPARATOR . 'stage4-post-reacceptance-tracked.patch';
+$patchFile = $snapshotDir . DIRECTORY_SEPARATOR . $patchBaseName;
 file_put_contents($patchFile, $patchRaw, LOCK_EX);
 $patchSha = hash_file('sha256', $patchFile) ?: '';
 
@@ -119,6 +128,16 @@ $explicitFiles = [
     'backend/app/Support/Security/DriveFileValidator.php',
     'backend/app/Modules/DeReporting/Controllers/FormBuilderController.php',
     'backend/app/Modules/Kepegawaian/Controllers/EmployeeAccessController.php',
+    'backend/app/Modules/Kepegawaian/Controllers/EmployeeController.php',
+    'backend/app/Modules/Kepegawaian/Controllers/EmployeeLeaveController.php',
+    'backend/app/Modules/Kepegawaian/Controllers/EmployeeLeaveRequestController.php',
+    'backend/app/Modules/Kepegawaian/Models/Employee.php',
+    'backend/app/Modules/Kepegawaian/Models/EmployeeLeaveRequest.php',
+    'backend/app/Modules/SuratTugas/Controllers/AssignmentLetterController.php',
+    'backend/app/Modules/SuratTugas/Services/AssignmentLetterConflictService.php',
+    'backend/app/Modules/Bmn/Resources/PowerOfAttorneyResource.php',
+    'backend/app/Http/Controllers/Api/AuthController.php',
+    'backend/app/Events/UserAccessChanged.php',
     'backend/app/Modules/Bmn/Controllers/LocationController.php',
     'backend/app/Jobs/ArchiveOfficialDocument.php',
     'backend/app/Console/Commands/CleanupDriveUploadsCommand.php',
@@ -126,8 +145,11 @@ $explicitFiles = [
     'backend/app/Console/Commands/ApplyEmployeeLifecycleCommand.php',
     'backend/app/Console/Commands/MigrateDriveStage3bCommand.php',
     'backend/app/Console/Commands/BackfillArchiveDocuments.php',
+    'backend/.env.e2e.dr.example',
     'frontend/.env.e2e.example',
     'frontend/AGENTS.md',
+    '.agents/AGENTS.md',
+    'GEMINI.md',
     'frontend/next.config.ts',
     'frontend/package.json',
     'frontend/package-lock.json',
@@ -158,13 +180,18 @@ foreach ([
     $copyDirectoryTree($dir, 'source-archive');
 }
 
-// 5. Arsipkan penuh Stage 4 Initial Evidence & Stage 4 Re-Acceptance Evidence
-foreach ([
+// 5. Arsipkan bukti historis Stage 4 & Stage 5
+$evidenceDirs = [
     'backend/storage/e2e/runs/stage4-evidence-initial-20261126080022',
     'backend/storage/e2e/runs/stage4_reaccept_20261126175800',
     'backend/storage/e2e/runs/stage4-evidence',
-] as $evDir) {
-    $copyDirectoryTree($evDir, 'stage4-evidence-archive');
+];
+if ($stageMode === 'stage6') {
+    $evidenceDirs[] = 'backend/storage/e2e/runs/stage5-evidence';
+}
+foreach ($evidenceDirs as $evDir) {
+    $targetEvSub = ($evDir === 'backend/storage/e2e/runs/stage5-evidence') ? 'stage5-evidence-archive' : 'stage4-evidence-archive';
+    $copyDirectoryTree($evDir, $targetEvSub);
 }
 
 // 6. Effective E2E Config tanpa secret
@@ -195,6 +222,7 @@ $redactEnvFile = static function (string $absPath): array {
 $effectiveConfig = [
     'captured_at' => date('c'),
     'primary_backend_env_e2e' => $redactEnvFile($repoRoot . '/backend/.env.e2e'),
+    'dr_backend_env_e2e' => $redactEnvFile($repoRoot . '/backend/.env.e2e.dr'),
     'primary_frontend_env_e2e' => $redactEnvFile($repoRoot . '/frontend/.env.e2e.local'),
     'docker_e2e_env_keys' => array_keys($redactEnvFile($repoRoot . '/docker/e2e/.env.e2e.docker')['vars']),
 ];
@@ -318,7 +346,7 @@ foreach ($checksumEntries as $snapRel => $info) {
     }
     $checksumLines[] = "{$info['snapshot_sha256']}  {$snapRel}";
 }
-$checksumLines[] = $patchSha . '  stage4-post-reacceptance-tracked.patch';
+$checksumLines[] = $patchSha . '  ' . $patchBaseName;
 $checksumLines[] = (hash_file('sha256', $effCfgPath) ?: '') . '  effective-e2e-config.json';
 $checksumLines[] = (hash_file('sha256', $snapshotDir . '/schema-version.json') ?: '') . '  schema-version.json';
 $checksumLines[] = (hash_file('sha256', $graphifyManifestPath) ?: '') . '  graphify-out-manifest.json';
@@ -345,11 +373,11 @@ $initialSummary = json_decode((string) file_get_contents($repoRoot . '/backend/s
 
 $metadata = [
     'captured_at' => date('c'),
-    'snapshot_name' => 'stage4-post-reacceptance-snapshot',
-    'stage' => 'stage4-post-reacceptance-baseline',
+    'snapshot_name' => $snapshotName,
+    'stage' => $stageMode === 'stage6' ? 'stage5-post-execution-baseline' : 'stage4-post-reacceptance-baseline',
     'branch' => $branch,
     'head_commit' => $headSha,
-    'tracked_patch_file' => 'stage4-post-reacceptance-tracked.patch',
+    'tracked_patch_file' => $patchBaseName,
     'tracked_patch_sha256' => $patchSha,
     'tracked_patch_bytes' => strlen($patchRaw),
     'untracked_archived_files' => $untrackedArchived,
@@ -361,6 +389,7 @@ $metadata = [
         'backend/composer.json' => hash_file('sha256', $repoRoot . '/backend/composer.json'),
         'DESIGN.md' => hash_file('sha256', $repoRoot . '/DESIGN.md'),
         'frontend/AGENTS.md' => hash_file('sha256', $repoRoot . '/frontend/AGENTS.md'),
+        '.agents/AGENTS.md' => hash_file('sha256', $repoRoot . '/.agents/AGENTS.md'),
     ],
     'schema_version' => $schemaInfo,
     'stage4_initial_run' => [
@@ -373,7 +402,14 @@ $metadata = [
         'all_suites_passed' => $reacceptSummary['all_suites_passed'] ?? true,
         'counts' => $reacceptSummary['counts'] ?? [],
     ],
-    'baseline_regression' => [
+    'baseline_regression' => $stageMode === 'stage6' ? [
+        'full_default_phpunit' => ['total' => 684, 'passed' => 678, 'failed' => 4, 'skipped' => 2, 'new_regressions' => 0],
+        'phase01_preflight' => ['passed' => 20, 'total' => 20],
+        'stage3c_e2e_pg' => ['passed' => 5, 'total' => 5],
+        'drive_integration_e2e_pg' => ['passed' => 9, 'total' => 9],
+        'surattugas_pg_concurrency' => ['passed' => 2, 'total' => 2],
+        'stage5_layer4_e2e_pg' => ['passed' => 4, 'total' => 4, 'concurrency_scenarios' => '35/36'],
+    ] : [
         'full_default_phpunit' => ['total' => 676, 'passed' => 670, 'failed' => 4, 'skipped' => 2, 'new_regressions' => 0],
         'stage3c_e2e_pg' => ['passed' => 5, 'total' => 5],
         'drive_integration_e2e_pg' => ['passed' => 9, 'total' => 9],

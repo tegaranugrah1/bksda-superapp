@@ -186,10 +186,43 @@ class AutoArchiveTest extends TestCase
         ArchiveOfficialDocument::deleteBestEffort('cuti', $leaveReq->id);
         $this->assertTrue(Storage::disk('drive')->exists($archive->s3_key));
 
-        // Once DB scan_surat_izin_path is cleared, delete purges archive + S3 object
+        // Policy Opsi A: Arsip resmi terkunci (DISETUJUI) WAJIB dipertahankan meski path sumber dibersihkan
         $leaveReq->update(['scan_surat_izin_path' => null, 'scan_surat_izin_nama' => null]);
         ArchiveOfficialDocument::deleteBestEffort('cuti', $leaveReq->id);
-        $this->assertFalse(Storage::disk('drive')->exists($archive->s3_key));
-        $this->assertEquals(0, DriveFile::withTrashed()->where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->count());
+        $this->assertTrue(Storage::disk('drive')->exists($archive->s3_key));
+        $this->assertEquals(1, DriveFile::where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->where('is_locked_archive', true)->count());
+
+        // Draft non-resmi (is_locked_archive = false & bukan DISETUJUI) tetap boleh dibersihkan saat scan dihapus
+        $draftPath = 'cuti_scans/surat_izin/draft.pdf';
+        Storage::disk('local')->put($draftPath, 'DRAFT');
+        $draftReq = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::create([
+            'employee_id' => $emp->id,
+            'nomor_pengajuan' => 'CUTI/DRAFT/02',
+            'tanggal_pengajuan' => now()->toDateString(),
+            'jenis_cuti' => 'Cuti Tahunan',
+            'alasan_cuti' => 'Draft test',
+            'jumlah_hari' => 1,
+            'tanggal_mulai' => now()->toDateString(),
+            'tanggal_selesai' => now()->toDateString(),
+            'alamat_menjalankan_cuti' => 'Samarinda',
+            'telepon' => '081234567890',
+            'status' => 'PENGAJUAN',
+            'scan_surat_izin_path' => $draftPath,
+            'scan_surat_izin_nama' => 'draft.pdf',
+        ]);
+        Storage::disk('drive')->put('draft/temp.pdf', 'DRAFT');
+        $draftFile = DriveFile::create([
+            'source_module' => 'cuti',
+            'source_id' => (string) $draftReq->id,
+            'name' => 'draft.pdf',
+            's3_key' => 'draft/temp.pdf',
+            'size_bytes' => 5,
+            'mime_type' => 'application/pdf',
+            'is_locked_archive' => false,
+        ]);
+        $draftReq->update(['scan_surat_izin_path' => null, 'scan_surat_izin_nama' => null]);
+        ArchiveOfficialDocument::deleteBestEffort('cuti', $draftReq->id);
+        $this->assertFalse(Storage::disk('drive')->exists($draftFile->s3_key));
+        $this->assertEquals(0, DriveFile::withTrashed()->where('source_module', 'cuti')->where('source_id', (string) $draftReq->id)->count());
     }
 }

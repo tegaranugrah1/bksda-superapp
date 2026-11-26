@@ -376,7 +376,8 @@ class Stage3bSharingStorageDeReportingAndMigrationTest extends TestCase
             $this->assertFileExists($manifestPath);
 
             $this->assertSame(0, DB::table('drive_shares')->where('id', $legacyShareId)->count());
-            $this->assertSame('editor', DB::table('drive_unit_members')->where('id', $resortLegacyMemberId)->value('role'));
+            $this->assertNull(DB::table('drive_unit_members')->where('id', $resortLegacyMemberId)->first());
+            $this->assertSame('editor', DriveAccess::unitRole(User::findOrFail($skw1ResortUser['user_id']), \App\Models\DriveUnit::findOrFail($skw1UnitId)));
             $this->assertSame(DriveAccess::ROLE_OFFICE_ADMIN, DB::table('drive_unit_members')->where('id', $officeLegacyMemberId)->value('role'));
             $this->assertSame('admin', User::findOrFail($uSkw1['user_id'])->module_roles['drive'] ?? null);
             $this->assertNotSame('admin', User::findOrFail($skw1ResortUser['user_id'])->module_roles['drive'] ?? 'user');

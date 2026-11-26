@@ -239,7 +239,8 @@ export function DriveUploadDialog({
           </DialogTitle>
           <DialogDescription className="text-xs text-[var(--ds-fg-muted)]">
             Seret berkas ke sini atau pilih dokumen langsung dari komputer Anda.
-            Mendukung video dan dokumen besar hingga 5 GB.
+            Mendukung video dan dokumen umum hingga 5 GB (inspeksi arsip/GIS
+            seperti ZIP, Office, KML, GPKG maks. 50 MiB; JSON/GeoJSON maks. 10 MiB).
           </DialogDescription>
         </DialogHeader>
 
@@ -275,8 +276,9 @@ export function DriveUploadDialog({
           <p className="text-xs font-semibold text-[var(--ds-fg)]">
             Klik untuk memilih berkas atau seret ke sini
           </p>
-          <p className="text-[11px] text-[var(--ds-fg-muted)] mt-1">
-            PDF, Dokumen Kantor, Gambar, Audio/Video, Arsip & GIS
+          <p className="text-[11px] text-[var(--ds-fg-muted)] mt-1 text-center">
+            PDF, Dokumen Kantor (maks. 50 MiB), Gambar, Audio/Video (hingga 5 GB),
+            Arsip/GIS (KML/GPKG/KMZ maks. 50 MiB, JSON/GeoJSON maks. 10 MiB)
           </p>
         </div>
 

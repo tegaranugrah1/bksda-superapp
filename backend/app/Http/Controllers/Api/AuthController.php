@@ -2,6 +2,7 @@
 
 namespace App\Http\Controllers\Api;
 
+use App\Events\UserAccessChanged;
 use App\Http\Controllers\Controller;
 use App\Http\Requests\Auth\ChangePasswordRequest;
 use App\Http\Requests\Auth\LoginRequest;
@@ -20,6 +21,7 @@ use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Mail;
 use Illuminate\Support\Facades\Password;
@@ -47,47 +49,82 @@ class AuthController extends Controller
             ]);
         }
 
-        $employee = $user->employee;
-        $isInactiveByEmployee = $employee && ! $employee->isEffectiveActive();
+        $outcome = DB::transaction(function () use ($request, $user): array {
+            [$employee, $lockedUser] = Employee::lockEmployeeAndUser(null, $request->username);
 
-        if (! $user->is_active || $isInactiveByEmployee) {
-            if ($user->is_active && $isInactiveByEmployee) {
-                $user->update(['is_active' => false]);
-                $user->tokens()->delete();
+            // Re-verify active state and credential stability under canonical lock.
+            if (! $lockedUser || ! hash_equals((string) $user->password, (string) $lockedUser->password)) {
+                return ['invalid_credentials' => true];
             }
+
+            $isInactiveByEmployee = $employee && (! $employee->isEffectiveActive() || $employee->trashed());
+
+            if (! $lockedUser->is_active || $isInactiveByEmployee) {
+                if ($lockedUser->is_active && $isInactiveByEmployee) {
+                    $lockedUser->update(['is_active' => false]);
+                    $lockedUser->tokens()->delete();
+                    \App\Support\Security\DriveAccess::revokeInactiveUserAccess($lockedUser);
+                    UserAccessChanged::dispatch((int) $lockedUser->id);
+                }
+
+                return ['inactive' => true];
+            }
+
+            // Jika 2FA aktif, berikan challenge token (design §5.5)
+            if ($lockedUser->two_factor_confirmed_at !== null) {
+                $challengeToken = Str::random(64);
+                \Illuminate\Support\Facades\Cache::put("2fa_challenge:{$challengeToken}", [
+                    'user_id' => $lockedUser->id,
+                    'ip' => $request->ip(),
+                    'credentials' => hash('sha256', $lockedUser->password.$lockedUser->two_factor_secret),
+                ], now()->addMinutes(5));
+
+                return [
+                    'requires_2fa' => true,
+                    'challenge_token' => $challengeToken,
+                ];
+            }
+
+            $token = $this->createBoundedAuthToken($lockedUser);
+
+            return [
+                'user' => $lockedUser->fresh(),
+                'token' => $token,
+            ];
+        });
+
+        if (! empty($outcome['invalid_credentials'])) {
+            throw ValidationException::withMessages([
+                'username' => ['Username atau password salah.'],
+            ]);
+        }
+
+        if (! empty($outcome['inactive'])) {
             throw ValidationException::withMessages([
                 'username' => ['Akun Anda sudah dinonaktifkan.'],
             ]);
         }
 
-        // Jika 2FA aktif, berikan challenge token (design §5.5)
-        if ($user->two_factor_confirmed_at !== null) {
-            $challengeToken = Str::random(64);
-            \Illuminate\Support\Facades\Cache::put("2fa_challenge:{$challengeToken}", [
-                'user_id' => $user->id,
-                'ip' => $request->ip(),
-                'credentials' => hash('sha256', $user->password.$user->two_factor_secret),
-            ], now()->addMinutes(5));
-
+        if (! empty($outcome['requires_2fa'])) {
             return response()->json([
                 'requires_2fa' => true,
-                'challenge_token' => $challengeToken,
+                'challenge_token' => $outcome['challenge_token'],
                 'message' => 'Silakan masukkan kode 6-digit dari aplikasi authenticator Anda.',
             ]);
         }
 
-        $token = $this->createBoundedAuthToken($user);
+        $authenticatedUser = $outcome['user'];
 
         // Login user secara session-based (HttpOnly Cookie)
-        \Illuminate\Support\Facades\Auth::guard('web')->login($user, true);
+        \Illuminate\Support\Facades\Auth::guard('web')->login($authenticatedUser, true);
         if ($request->hasSession()) {
             $request->session()->regenerate();
         }
 
         // Return sesuai format Rule 5.1
         return response()->json([
-            'data' => new UserResource($user),
-            'token' => $token,
+            'data' => new UserResource($authenticatedUser),
+            'token' => $outcome['token'],
             'message' => 'Login berhasil',
         ]);
     }
@@ -311,15 +348,21 @@ class AuthController extends Controller
      */
     public function changePassword(ChangePasswordRequest $request): JsonResponse
     {
-        $user = $request->user();
+        $authUser = $request->user();
 
-        $user->update([
-            'password' => Hash::make($request->new_password),
-            'must_change_password' => false,
-        ]);
+        DB::transaction(function () use ($authUser, $request): void {
+            [, $lockedUser] = Employee::lockEmployeeAndUser(null, $authUser->username);
+            $targetUser = $lockedUser ?? $authUser;
 
-        // Password change is a credential reset event; revoke every issued token.
-        $user->tokens()->delete();
+            $targetUser->update([
+                'password' => Hash::make($request->new_password),
+                'must_change_password' => false,
+            ]);
+
+            // Password change is a credential reset event; revoke every issued token under canonical lock.
+            $targetUser->tokens()->delete();
+            UserAccessChanged::dispatch((int) $targetUser->id);
+        });
 
         // Invalidate session cookie for web guard if active
         \Illuminate\Support\Facades\Auth::guard('web')->logout();
@@ -710,26 +753,34 @@ class AuthController extends Controller
                 'token' => $request->input('token'),
             ],
             function (User $user, string $password) {
-                $user->forceFill([
-                    'password' => Hash::make($password),
-                ])->setRememberToken(Str::random(60));
+                $freshTarget = DB::transaction(function () use ($user, $password): User {
+                    [, $lockedUser] = Employee::lockEmployeeAndUser(null, $user->username);
+                    $target = $lockedUser ?? $user;
 
-                if (isset($user->must_change_password)) {
-                    $user->must_change_password = false;
-                }
+                    $target->forceFill([
+                        'password' => Hash::make($password),
+                    ])->setRememberToken(Str::random(60));
 
-                $user->save();
+                    if (isset($target->must_change_password)) {
+                        $target->must_change_password = false;
+                    }
 
-                // Cabut semua token sesi aktif
-                $user->tokens()->delete();
+                    $target->save();
+
+                    // Cabut semua token sesi aktif secara atomik di bawah canonical lock.
+                    $target->tokens()->delete();
+                    UserAccessChanged::dispatch((int) $target->id);
+
+                    return $target->fresh();
+                });
 
                 // Security alert via email jika terverifikasi
-                if ($user->hasDeliverableEmail() && NotificationSetting::emailEnabled('mail.security_alert')) {
+                if ($freshTarget->hasDeliverableEmail() && NotificationSetting::emailEnabled('mail.security_alert')) {
                     try {
                         Mail::raw(
-                            "Halo {$user->name},\n\nKata sandi akun Portal BKSDA Kaltim Anda baru saja berhasil diatur ulang (reset). Jika Anda tidak melakukan tindakan ini, segera hubungi admin SIM BKSDA.",
-                            function ($m) use ($user) {
-                                $m->to($user->email)->subject('[Keamanan Akun] Kata Sandi Akun BKSDA Anda Berhasil Direset');
+                            "Halo {$freshTarget->name},\n\nKata sandi akun Portal BKSDA Kaltim Anda baru saja berhasil diatur ulang (reset). Jika Anda tidak melakukan tindakan ini, segera hubungi admin SIM BKSDA.",
+                            function ($m) use ($freshTarget) {
+                                $m->to($freshTarget->email)->subject('[Keamanan Akun] Kata Sandi Akun BKSDA Anda Berhasil Direset');
                             }
                         );
                     } catch (\Throwable $e) {
@@ -917,13 +968,84 @@ class AuthController extends Controller
             ]);
         }
 
-        $user = User::findOrFail($data['user_id']);
-        $employee = $user->employee;
-        if (! $user->is_active || ($employee && ! $employee->isEffectiveActive())) {
-            if ($user->is_active && $employee && ! $employee->isEffectiveActive()) {
-                $user->update(['is_active' => false]);
+        $targetUsername = User::whereKey($data['user_id'])->value('username');
+        if (! $targetUsername) {
+            Cache::forget($challengeKey);
+            throw ValidationException::withMessages([
+                'challenge_token' => ['Sesi verifikasi 2FA telah kedaluwarsa. Silakan login kembali.'],
+            ]);
+        }
+
+        $rawCode = trim(str_replace([' ', '-'], '', (string) $request->code));
+        $attemptKey = $challengeKey.':attempts';
+
+        $outcome = DB::transaction(function () use ($targetUsername, $data, $rawCode, $challengeKey, $attemptKey): array {
+            [$employee, $lockedUser] = Employee::lockEmployeeAndUser(null, (string) $targetUsername);
+
+            if (! $lockedUser) {
+                return ['status' => 'expired'];
             }
-            $user->tokens()->delete();
+
+            if (! $lockedUser->is_active || ($employee && (! $employee->isEffectiveActive() || $employee->trashed()))) {
+                if ($lockedUser->is_active && $employee && (! $employee->isEffectiveActive() || $employee->trashed())) {
+                    $lockedUser->update(['is_active' => false]);
+                    \App\Support\Security\DriveAccess::revokeInactiveUserAccess($lockedUser);
+                }
+                $lockedUser->tokens()->delete();
+                UserAccessChanged::dispatch((int) $lockedUser->id);
+
+                return ['status' => 'inactive'];
+            }
+
+            // A password reset or authenticator replacement invalidates the first factor.
+            if ($lockedUser->two_factor_confirmed_at === null
+                || ! hash_equals($data['credentials'] ?? '', hash('sha256', $lockedUser->password.$lockedUser->two_factor_secret))) {
+                return ['status' => 'credentials_changed'];
+            }
+
+            $valid = false;
+
+            // 1. Cek kode 6-digit TOTP dengan anti-replay 90 detik
+            $replayKey = "totp_used:{$lockedUser->id}:{$rawCode}";
+            if ($lockedUser->two_factor_secret && \App\Support\Security\Totp::verify($lockedUser->two_factor_secret, $rawCode)) {
+                $valid = Cache::add($replayKey, true, 90);
+            }
+
+            // 2. Cek Recovery Code jika TOTP tidak cocok (hanya bisa dipakai sekali di bawah row lock + CAS guard)
+            if (! $valid && ! empty($lockedUser->two_factor_recovery_codes)) {
+                $hashedAttempt = hash('sha256', strtoupper($rawCode));
+                $recoveryCodes = (array) $lockedUser->two_factor_recovery_codes;
+                $idx = array_search($hashedAttempt, $recoveryCodes, true);
+                if ($idx !== false) {
+                    unset($recoveryCodes[$idx]);
+                    $lockedUser->two_factor_recovery_codes = array_values($recoveryCodes);
+                    $valid = User::whereKey($lockedUser->id)
+                        ->where('password', $lockedUser->getRawOriginal('password'))
+                        ->where('two_factor_secret', $lockedUser->getRawOriginal('two_factor_secret'))
+                        ->where('two_factor_recovery_codes', $lockedUser->getRawOriginal('two_factor_recovery_codes'))
+                        ->update(['two_factor_recovery_codes' => $lockedUser->getAttributes()['two_factor_recovery_codes']]) === 1;
+                }
+            }
+
+            if (! $valid) {
+                return ['status' => 'invalid_code'];
+            }
+
+            return [
+                'status' => 'ok',
+                'user' => $lockedUser->fresh(),
+                'token' => $this->createBoundedAuthToken($lockedUser),
+            ];
+        });
+
+        if ($outcome['status'] === 'expired') {
+            Cache::forget($challengeKey);
+            throw ValidationException::withMessages([
+                'challenge_token' => ['Sesi verifikasi 2FA telah kedaluwarsa. Silakan login kembali.'],
+            ]);
+        }
+
+        if ($outcome['status'] === 'inactive') {
             Cache::forget($challengeKey);
 
             return response()->json([
@@ -932,42 +1054,14 @@ class AuthController extends Controller
             ], 403);
         }
 
-        // A password reset or authenticator replacement invalidates the first factor.
-        if ($user->two_factor_confirmed_at === null
-            || ! hash_equals($data['credentials'] ?? '', hash('sha256', $user->password.$user->two_factor_secret))) {
+        if ($outcome['status'] === 'credentials_changed') {
             Cache::forget($challengeKey);
             throw ValidationException::withMessages([
                 'challenge_token' => ['Kredensial akun telah berubah. Silakan login kembali.'],
             ]);
         }
 
-        $rawCode = trim(str_replace([' ', '-'], '', (string) $request->code));
-        $attemptKey = $challengeKey.':attempts';
-        $valid = false;
-
-        // 1. Cek kode 6-digit TOTP dengan anti-replay 90 detik
-        $replayKey = "totp_used:{$user->id}:{$rawCode}";
-        if ($user->two_factor_secret && \App\Support\Security\Totp::verify($user->two_factor_secret, $rawCode)) {
-            $valid = Cache::add($replayKey, true, 90);
-        }
-
-        // 2. Cek Recovery Code jika TOTP tidak cocok (hanya bisa dipakai sekali)
-        if (! $valid && ! empty($user->two_factor_recovery_codes)) {
-            $hashedAttempt = hash('sha256', strtoupper($rawCode));
-            $recoveryCodes = (array) $user->two_factor_recovery_codes;
-            $idx = array_search($hashedAttempt, $recoveryCodes, true);
-            if ($idx !== false) {
-                unset($recoveryCodes[$idx]);
-                $user->two_factor_recovery_codes = array_values($recoveryCodes);
-                $valid = User::whereKey($user->id)
-                    ->where('password', $user->getRawOriginal('password'))
-                    ->where('two_factor_secret', $user->getRawOriginal('two_factor_secret'))
-                    ->where('two_factor_recovery_codes', $user->getRawOriginal('two_factor_recovery_codes'))
-                    ->update(['two_factor_recovery_codes' => $user->getAttributes()['two_factor_recovery_codes']]) === 1;
-            }
-        }
-
-        if (! $valid) {
+        if ($outcome['status'] === 'invalid_code') {
             // Count failures separately so the original challenge TTL never slides.
             if (RateLimiter::hit($attemptKey, 300) >= 5) {
                 \Illuminate\Support\Facades\Cache::forget($challengeKey);
@@ -978,11 +1072,12 @@ class AuthController extends Controller
             ]);
         }
 
-        // Hapus token challenge agar tidak bisa dipakai ulang
-        \Illuminate\Support\Facades\Cache::forget($challengeKey);
+        // Hapus challenge token & attempt counter hanya setelah transaksi commit sukses.
+        Cache::forget($challengeKey);
         RateLimiter::clear($attemptKey);
 
-        $token = $this->createBoundedAuthToken($user);
+        $user = $outcome['user'];
+        $token = $outcome['token'];
 
         \Illuminate\Support\Facades\Auth::guard('web')->login($user, true);
         if ($request->hasSession()) {

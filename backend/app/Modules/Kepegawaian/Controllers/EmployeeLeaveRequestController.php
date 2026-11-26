@@ -489,6 +489,10 @@ class EmployeeLeaveRequestController extends Controller
                 'catatan_atasan' => $catatanUpdate,
             ]);
 
+            if ($isNewApproved) {
+                $leaveReq->promoteDraftArchiveToOfficial();
+            }
+
             DB::commit();
 
             try {
@@ -604,6 +608,7 @@ class EmployeeLeaveRequestController extends Controller
             $leaveReq->fill($updateData);
             $notificationChanged = $leaveReq->isDirty(array_keys($updateData));
             $leaveReq->save();
+            $leaveReq->promoteDraftArchiveToOfficial();
 
             DB::commit();
 
@@ -752,6 +757,7 @@ class EmployeeLeaveRequestController extends Controller
                 return response()->json(['message' => 'Berkas scan belum tersedia untuk dihapus.'], 404);
             }
 
+            $retainOfficialArchive = $leaveReq->shouldRetainOfficialArchive();
             $updateData = $leaveReq->clearScanSlot($type);
             $otherRemains = $type === 'formulir'
                 ? ! empty($leaveReq->scan_surat_izin_path ?: $leaveReq->scan_surat_path)
@@ -765,7 +771,7 @@ class EmployeeLeaveRequestController extends Controller
             $leaveReq->update($updateData);
             DB::commit();
 
-            if ($type === 'surat_izin') {
+            if ($type === 'surat_izin' && ! $retainOfficialArchive) {
                 $leaveReq->purgeSuratIzinArchive();
             }
 
@@ -1176,11 +1182,13 @@ class EmployeeLeaveRequestController extends Controller
             Employee::lockForLeaveUpdate($leaveReq->employee_id);
             $leaveReq = EmployeeLeaveRequest::lockForUpdate()->findOrFail($id);
             $isTahunan = $leaveReq->isAnnual();
+            $retainOfficialArchive = $leaveReq->shouldRetainOfficialArchive();
 
             if ($isTahunan && in_array(strtoupper($leaveReq->status), ['DISETUJUI', 'APPROVED'], true)) {
                 $year = Carbon::parse($leaveReq->tanggal_mulai)->year;
                 $leaveBalance = EmployeeLeave::where('employee_id', $leaveReq->employee_id)
                     ->where('year', $year)
+                    ->lockForUpdate()
                     ->first();
                 if ($leaveBalance) {
                     $leaveBalance->update(['cuti_terpakai_n0' => max(0, (int) $leaveBalance->cuti_terpakai_n0 - $leaveReq->jumlah_hari)]);
@@ -1196,7 +1204,7 @@ class EmployeeLeaveRequestController extends Controller
             $leaveReq->delete();
             DB::commit();
 
-            if ($hadSuratIzin) {
+            if ($hadSuratIzin && ! $retainOfficialArchive) {
                 $leaveReq->purgeSuratIzinArchive();
             }
 
@@ -1243,9 +1251,19 @@ class EmployeeLeaveRequestController extends Controller
 
     private function cleanupLeaveNotifications(string $leaveId): void
     {
-        \App\Models\PortalNotification::where('type', 'cuti')
+        $notices = \App\Models\PortalNotification::where('type', 'cuti')
             ->where('reference_id', $leaveId)
-            ->delete();
+            ->get();
+
+        foreach ($notices as $notice) {
+            $meta = is_array($notice->data) ? $notice->data : [];
+            $meta['availability'] = 'unavailable';
+            $notice->update([
+                'reference_id' => null,
+                'action_tab' => null,
+                'data' => $meta,
+            ]);
+        }
     }
 
     private function getAtasanLangsung(string $satuanKerja, ?string $resor = null): array

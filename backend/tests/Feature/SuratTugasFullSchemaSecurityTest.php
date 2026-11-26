@@ -155,9 +155,10 @@ class SuratTugasFullSchemaSecurityTest extends TestCase
         $this->putJson('/api/kepegawaian/employees/'.$employee->id.'/access', [
             'role' => 'admin', 'access_modules' => ['keuangan'], 'permissions' => ['surat_tugas.approve'],
         ])->assertOk();
-        $this->assertSame(0, $admin->tokens()->count());
+        // Final IAM Session Policy: pencabutan hak per-modul untuk akun aktif mempertahankan sesi login, namun rute modul langsung ditolak 403 real-time
+        $this->assertSame(1, $admin->tokens()->count());
         $this->app['auth']->forgetGuards();
-        $this->withToken($oldToken)->getJson('/api/surat-tugas')->assertUnauthorized();
+        $this->withToken($oldToken)->getJson('/api/surat-tugas')->assertForbidden();
         $this->flushHeaders();
         $this->app['auth']->forgetGuards();
         $login = $this->postJson('/api/login', ['username' => $admin->username, 'password' => 'DummyPassword123!'])->assertOk();
@@ -168,9 +169,13 @@ class SuratTugasFullSchemaSecurityTest extends TestCase
         $this->withToken($token)->getJson('/api/surat-tugas')->assertForbidden();
         $this->app['auth']->forgetGuards();
         $payload = ['employees' => [$other->id], 'tanggal_mulai' => '2026-11-22', 'tanggal_selesai' => '2026-11-23'];
-        $response = $this->withToken($token)->postJson('/api/surat-tugas/check-conflicts', $payload)->assertOk();
-        $response->assertJsonPath('conflicts.0.keterangan', 'Cuti Aktif');
-        $this->assertStringNotContainsString($marker, $response->getContent());
+        foreach ([$oldToken, $token] as $probeTok) {
+            $this->app['auth']->forgetGuards();
+            $response = $this->withToken($probeTok)->postJson('/api/surat-tugas/check-conflicts', $payload)->assertOk();
+            $this->assertNull($response->json('conflicts.0.keterangan'));
+            $this->assertSame(['message'], array_keys($response->json('conflicts.0')));
+            $this->assertStringNotContainsString($marker, $response->getContent());
+        }
     }
 
     public function test_qr_status_aliases_and_deleted_restored_document_projection(): void
@@ -289,24 +294,33 @@ class SuratTugasFullSchemaSecurityTest extends TestCase
             'alamat_menjalankan_cuti' => 'Dummy address',
         ]);
         $payload = ['employees' => [$employee->id], 'tanggal_mulai' => '2026-11-22', 'tanggal_selesai' => '2026-11-23'];
-        $this->postJson('/api/surat-tugas/check-conflicts', $payload)->assertOk()->assertJsonPath('conflicts.0.keterangan', 'Cuti Aktif');
+        $anonRes = $this->postJson('/api/surat-tugas/check-conflicts', $payload)->assertOk();
+        $this->assertTrue($anonRes->json('has_conflict'));
+        $this->assertSame(['message'], array_keys($anonRes->json('conflicts.0')));
+        $this->assertStringNotContainsString($marker, $anonRes->getContent());
+
         foreach ([
-            ['user', [], null, false],
-            ['user', ['surat_tugas'], [], false],
-            ['user', ['surat_tugas'], ['surat_tugas.approve'], true],
-            ['admin', ['surat_tugas'], null, true],
-            ['admin', ['kepegawaian'], [], true],
-            ['admin', ['surat_tugas'], ['surat_tugas.view'], true],
-            ['admin', ['keuangan'], ['surat_tugas.approve'], false],
-            ['admin', [], [], false],
-            ['super_admin', [], [], true],
-        ] as [$role, $modules, $permissions, $details]) {
+            ['user', [], null, false, false],
+            ['user', ['surat_tugas'], [], false, true],
+            ['user', ['surat_tugas'], ['surat_tugas.approve'], true, true],
+            ['admin', ['surat_tugas'], null, true, true],
+            ['admin', ['kepegawaian'], [], true, true],
+            ['admin', ['surat_tugas'], ['surat_tugas.view'], true, true],
+            ['admin', ['keuangan'], ['surat_tugas.approve'], false, false],
+            ['admin', [], [], false, false],
+            ['super_admin', [], [], true, true],
+        ] as [$role, $modules, $permissions, $details, $canSeeSchedule]) {
             [$user] = $this->actor($role, $modules, $permissions ?? []);
             $user->update(['permissions' => $permissions]);
             $token = $user->createToken('dummy-matrix')->plainTextToken;
             $this->app['auth']->forgetGuards();
             $response = $this->withToken($token)->postJson('/api/surat-tugas/check-conflicts', $payload)->assertOk();
-            $response->assertJsonPath('conflicts.0.keterangan', $details ? $marker : 'Cuti Aktif');
+            if (! $canSeeSchedule) {
+                $this->assertSame(['message'], array_keys($response->json('conflicts.0')));
+                $this->assertNull($response->json('conflicts.0.keterangan'));
+            } else {
+                $response->assertJsonPath('conflicts.0.keterangan', $details ? $marker : 'Cuti Aktif');
+            }
         }
         [$expired] = $this->actor('admin', ['surat_tugas']);
         $token = $expired->createToken('dummy-expired', ['*'], now()->subMinute())->plainTextToken;

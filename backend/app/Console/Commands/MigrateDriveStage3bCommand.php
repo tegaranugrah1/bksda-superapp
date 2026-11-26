@@ -9,6 +9,7 @@ use App\Models\DriveUnit;
 use App\Models\User;
 use App\Modules\Bmn\Models\Location;
 use App\Modules\DeReporting\Models\DynamicForm;
+use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -22,6 +23,7 @@ class MigrateDriveStage3bCommand extends Command
                             {--apply : Terapkan migrasi Stage 3B secara atomik dan tulis manifest}
                             {--rollback= : Path file manifest JSON untuk rollback aman tanpa menghidupkan kembali privilege legacy}
                             {--office-admin-map= : JSON string atau path file JSON pemetaan unit (slug/id => array user_id/username)}
+                            {--keep-access-map= : JSON string atau path file JSON bukti akses sah non-admin (unit => {user: viewer|editor})}
                             {--confirm-production : Konfirmasi eksplisit jika dijalankan pada APP_ENV=production}';
 
     protected $description = 'Migrasi aman & idempoten BKSDA Drive menuju model 3-role Stage 3B (tanpa menyentuh berkas Drive Saya pribadi).';
@@ -38,6 +40,12 @@ class MigrateDriveStage3bCommand extends Command
             return self::FAILURE;
         }
 
+        if (DrRecoveryGate::isLocked()) {
+            $this->error('FAIL-CLOSED: drive:migrate-stage3b diblokir saat DR Recovery Gate aktif.');
+
+            return self::FAILURE;
+        }
+
         if (app()->environment('production') && ! $this->option('confirm-production')) {
             $this->error('FAIL-CLOSED: Jalankan --confirm-production untuk mengeksekusi migrasi pada lingkungan production.');
 
@@ -48,17 +56,19 @@ class MigrateDriveStage3bCommand extends Command
             return $this->handleRollback((string) $rollbackPath);
         }
 
-        $adminMap = $this->parseOfficeAdminMap($this->option('office-admin-map'));
-        if ($adminMap === null) {
+        $adminMap = $this->parseUnitUserMap($this->option('office-admin-map'), '--office-admin-map');
+        $keepMap = $this->parseUnitUserMap($this->option('keep-access-map'), '--keep-access-map');
+        if ($adminMap === null || $keepMap === null) {
             return self::FAILURE;
         }
 
         $manifest = [
-            'version' => 'stage3b-migration-v1',
+            'version' => 'stage3b-migration-v2',
             'executed_at' => now()->toIso8601String(),
             'mode' => $isDryRun ? 'dry_run' : 'apply',
             'removed_manager_shares' => [],
             'unit_member_changes' => [],
+            'manual_review_items' => [],
             'archive_file_changes' => [],
             'created_archive_folder_ids' => [],
             'form_changes' => [],
@@ -66,7 +76,11 @@ class MigrateDriveStage3bCommand extends Command
                 'legacy_manager_shares_removed' => 0,
                 'unit_members_promoted_office_admin' => 0,
                 'unit_members_downgraded_editor' => 0,
+                'unit_members_removed_redundant' => 0,
                 'unit_members_removed_inactive' => 0,
+                'office_admins_verified_valid' => 0,
+                'office_admins_cleaned' => 0,
+                'manual_review_required' => 0,
                 'official_archives_migrated' => 0,
                 'official_archives_manual_review' => 0,
                 'forms_backfilled' => 0,
@@ -74,7 +88,7 @@ class MigrateDriveStage3bCommand extends Command
             ],
         ];
 
-        $runAction = function () use ($isDryRun, $adminMap, &$manifest): void {
+        $runAction = function () use ($isDryRun, $adminMap, $keepMap, &$manifest): void {
             // 1. Legacy drive_shares.role = 'manager' -> cabut tanpa pernah dipulihkan saat rollback
             if (Schema::hasTable('drive_shares')) {
                 $legacyShares = DriveShare::where('role', 'manager')->get();
@@ -94,32 +108,99 @@ class MigrateDriveStage3bCommand extends Command
                 }
             }
 
-            // 2. Legacy drive_unit_members.role = 'manager'
+            // 2. Audit drive_unit_members role `manager` DAN `office_admin` terhadap IAM & Master Lokasi
             if (Schema::hasTable('drive_unit_members')) {
                 $unitsById = DriveUnit::all()->keyBy('id');
                 $legacyMembers = DB::table('drive_unit_members')
-                    ->where('role', 'manager')
+                    ->whereIn('role', ['manager', DriveAccess::ROLE_OFFICE_ADMIN])
+                    ->orderBy('id')
                     ->get();
 
                 foreach ($legacyMembers as $member) {
                     $unitId = (int) $member->drive_unit_id;
                     $userId = (int) $member->user_id;
+                    $beforeRole = (string) $member->role;
                     $unit = $unitsById->get($unitId);
                     $user = User::withTrashed()->find($userId);
 
-                    $mappedForUnit = false;
-                    if ($unit) {
-                        $candidates = array_merge(
-                            $adminMap[(string) $unit->slug] ?? [],
-                            $adminMap[(string) $unitId] ?? []
-                        );
-                        foreach ($candidates as $cand) {
-                            if ((string) $cand === (string) $userId || ($user && strcasecmp((string) $cand, (string) $user->username) === 0)) {
-                                $mappedForUnit = true;
-                                break;
+                    $keepRole = $this->resolveKeepAccessRole($keepMap, $unit, $unitId, $userId, $user);
+
+                    if ($beforeRole === DriveAccess::ROLE_OFFICE_ADMIN) {
+                        if ($user && $unit && DriveAccess::isOfficeAdministrator($user, $unitId)) {
+                            $manifest['summary']['office_admins_verified_valid']++;
+                            continue;
+                        }
+
+                        if (! $user || ! DriveAccess::isEffectiveActiveUser($user)) {
+                            $action = 'removed_inactive_office_admin';
+                            $newRole = null;
+                            $manifest['summary']['unit_members_removed_inactive']++;
+                            $manifest['summary']['office_admins_cleaned']++;
+                            if (! $isDryRun) {
+                                DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                                if ($user) {
+                                    DriveAccess::downgradeIamDriveAdminRole($user, 'migration_removed_inactive_office_admin');
+                                }
+                                DriveAccess::recordAudit(null, $user, 'Drive Migration Stale Office Admin Removed', [
+                                    'target_user_id' => $userId,
+                                    'office_scope' => $unitId,
+                                    'result' => 'deleted_inactive',
+                                ]);
+                            }
+                        } elseif ($keepRole !== null) {
+                            $action = "downgraded_office_admin_to_{$keepRole}";
+                            $newRole = $keepRole;
+                            $manifest['summary']['office_admins_cleaned']++;
+                            $manifest['summary']['unit_members_downgraded_editor']++;
+                            if (! $isDryRun) {
+                                DB::table('drive_unit_members')->where('id', $member->id)->update(['role' => $keepRole, 'updated_at' => now()]);
+                                DriveAccess::downgradeIamDriveAdminRole($user, 'migration_cleaned_ineligible_office_admin');
+                                DriveAccess::recordAudit(null, null, 'Drive Migration Legacy Office Admin Downgraded', [
+                                    'target_user_id' => $userId,
+                                    'office_scope' => $unitId,
+                                    'after_role' => $keepRole,
+                                    'result' => 'downgraded_with_evidence',
+                                ]);
+                            }
+                        } else {
+                            $coveredByPlacement = $unit && DriveAccess::hasActiveStandardPlacementInUnit($user, $unit);
+                            $action = $coveredByPlacement ? 'removed_legacy_office_admin' : 'removed_legacy_office_admin_manual_review';
+                            $newRole = null;
+                            $manifest['summary']['office_admins_cleaned']++;
+                            if (! $coveredByPlacement) {
+                                $manifest['summary']['manual_review_required']++;
+                                $manifest['manual_review_items'][] = [
+                                    'type' => 'legacy_office_admin_without_iam_grant',
+                                    'status' => 'MANUAL_REVIEW_REQUIRED',
+                                    'drive_unit_id' => $unitId,
+                                    'user_id' => $userId,
+                                ];
+                            }
+                            if (! $isDryRun) {
+                                DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                                DriveAccess::downgradeIamDriveAdminRole($user, 'migration_removed_legacy_office_admin');
+                                DriveAccess::recordAudit(null, null, 'Drive Migration Legacy Office Admin Removed', [
+                                    'target_user_id' => $userId,
+                                    'office_scope' => $unitId,
+                                    'covered_by_placement' => $coveredByPlacement,
+                                    'result' => $action,
+                                ]);
                             }
                         }
+
+                        $manifest['unit_member_changes'][] = [
+                            'id' => (int) $member->id,
+                            'drive_unit_id' => $unitId,
+                            'user_id' => $userId,
+                            'before_role' => $beforeRole,
+                            'after_role' => $newRole,
+                            'action' => $action,
+                        ];
+                        continue;
                     }
+
+                    // Role === 'manager'
+                    $mappedForUnit = $this->isUserMappedForUnit($adminMap, $unit, $unitId, $userId, $user);
 
                     if ($mappedForUnit && $user && DriveAccess::isEligibleOfficeAdminForUnit($user, $unitId)) {
                         $action = 'promoted_to_office_admin';
@@ -161,24 +242,7 @@ class MigrateDriveStage3bCommand extends Command
                                 'result' => 'promoted',
                             ]);
                         }
-                    } elseif ($user && DriveAccess::isEffectiveActiveUser($user)) {
-                        $action = 'downgraded_to_editor';
-                        $newRole = 'editor';
-                        $manifest['summary']['unit_members_downgraded_editor']++;
-                        if (! $isDryRun) {
-                            $reason = $mappedForUnit ? 'ineligible_office_admin_placement' : 'unmapped_legacy_manager';
-                            DB::table('drive_unit_members')
-                                ->where('id', $member->id)
-                                ->update(['role' => $newRole, 'updated_at' => now()]);
-                            DriveAccess::downgradeIamDriveAdminRole($user, $reason);
-                            DriveAccess::recordAudit(null, null, 'Drive Migration Legacy Manager Downgraded', [
-                                'target_user_id' => $userId,
-                                'office_scope' => $unitId,
-                                'reason' => $reason,
-                                'result' => 'downgraded_to_editor',
-                            ]);
-                        }
-                    } else {
+                    } elseif (! $user || ! DriveAccess::isEffectiveActiveUser($user)) {
                         $action = 'removed_inactive';
                         $newRole = null;
                         $manifest['summary']['unit_members_removed_inactive']++;
@@ -193,13 +257,64 @@ class MigrateDriveStage3bCommand extends Command
                                 'result' => 'deleted',
                             ]);
                         }
+                    } elseif ($keepRole !== null) {
+                        $action = "downgraded_approved_{$keepRole}";
+                        $newRole = $keepRole;
+                        $manifest['summary']['unit_members_downgraded_editor']++;
+                        if (! $isDryRun) {
+                            DB::table('drive_unit_members')
+                                ->where('id', $member->id)
+                                ->update(['role' => $newRole, 'updated_at' => now()]);
+                            DriveAccess::downgradeIamDriveAdminRole($user, 'migration_approved_non_admin');
+                            DriveAccess::recordAudit(null, null, 'Drive Migration Legacy Manager Downgraded', [
+                                'target_user_id' => $userId,
+                                'office_scope' => $unitId,
+                                'after_role' => $newRole,
+                                'result' => $action,
+                            ]);
+                        }
+                    } elseif ($unit && DriveAccess::hasActiveStandardPlacementInUnit($user, $unit)) {
+                        // Penempatan lokasi aktif sudah memberi akses standar kantor ini -> hapus baris legacy manager yang redundan
+                        $action = 'removed_redundant_manager';
+                        $newRole = null;
+                        $manifest['summary']['unit_members_removed_redundant']++;
+                        if (! $isDryRun) {
+                            $reason = $mappedForUnit ? 'ineligible_office_admin_placement' : 'redundant_legacy_manager_covered_by_placement';
+                            DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                            DriveAccess::downgradeIamDriveAdminRole($user, $reason);
+                            DriveAccess::recordAudit(null, null, 'Drive Migration Redundant Legacy Manager Removed', [
+                                'target_user_id' => $userId,
+                                'office_scope' => $unitId,
+                                'reason' => $reason,
+                                'result' => 'deleted_redundant',
+                            ]);
+                        }
+                    } else {
+                        $action = 'removed_unmapped_manual_review';
+                        $newRole = null;
+                        $manifest['summary']['manual_review_required']++;
+                        $manifest['manual_review_items'][] = [
+                            'type' => 'unmapped_cross_office_legacy_manager',
+                            'status' => 'MANUAL_REVIEW_REQUIRED',
+                            'drive_unit_id' => $unitId,
+                            'user_id' => $userId,
+                        ];
+                        if (! $isDryRun) {
+                            DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                            DriveAccess::downgradeIamDriveAdminRole($user, 'unmapped_cross_office_legacy_manager');
+                            DriveAccess::recordAudit(null, null, 'Drive Migration Unmapped Legacy Manager Removed', [
+                                'target_user_id' => $userId,
+                                'office_scope' => $unitId,
+                                'result' => 'MANUAL_REVIEW_REQUIRED',
+                            ]);
+                        }
                     }
 
                     $manifest['unit_member_changes'][] = [
                         'id' => (int) $member->id,
                         'drive_unit_id' => $unitId,
                         'user_id' => $userId,
-                        'before_role' => 'manager',
+                        'before_role' => $beforeRole,
                         'after_role' => $newRole,
                         'action' => $action,
                     ];
@@ -456,9 +571,9 @@ class MigrateDriveStage3bCommand extends Command
     }
 
     /**
-     * @return array<string, list<string|int>>|null
+     * @return array<string, array<mixed>>|null
      */
-    private function parseOfficeAdminMap(mixed $raw): ?array
+    private function parseUnitUserMap(mixed $raw, string $flag): ?array
     {
         if ($raw === null || $raw === '') {
             return [];
@@ -471,17 +586,51 @@ class MigrateDriveStage3bCommand extends Command
 
         $decoded = json_decode($str, true);
         if (! is_array($decoded)) {
-            $this->error('Option --office-admin-map harus berupa JSON valid atau path file JSON.');
+            $this->error("Option {$flag} harus berupa JSON valid atau path file JSON.");
 
             return null;
         }
 
         $normalized = [];
-        foreach ($decoded as $unitKey => $users) {
-            $normalized[(string) $unitKey] = is_array($users) ? array_values($users) : [$users];
+        foreach ($decoded as $unitKey => $entries) {
+            $normalized[(string) $unitKey] = is_array($entries) ? $entries : [$entries];
         }
 
         return $normalized;
+    }
+
+    private function isUserMappedForUnit(array $map, ?DriveUnit $unit, int $unitId, int $userId, ?User $user): bool
+    {
+        $candidates = array_merge(
+            $unit ? (array) ($map[(string) $unit->slug] ?? []) : [],
+            (array) ($map[(string) $unitId] ?? [])
+        );
+        foreach ($candidates as $cand) {
+            if ((string) $cand === (string) $userId || ($user && strcasecmp((string) $cand, (string) $user->username) === 0)) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private function resolveKeepAccessRole(array $keepMap, ?DriveUnit $unit, int $unitId, int $userId, ?User $user): ?string
+    {
+        $entries = array_replace(
+            $unit ? (array) ($keepMap[(string) $unit->slug] ?? []) : [],
+            (array) ($keepMap[(string) $unitId] ?? [])
+        );
+        foreach ($entries as $key => $val) {
+            $isAssocRole = in_array($val, ['viewer', 'editor'], true);
+            $targetUserRef = $isAssocRole ? (string) $key : (string) $val;
+            $role = $isAssocRole ? (string) $val : 'editor';
+
+            if ($targetUserRef === (string) $userId || ($user && strcasecmp($targetUserRef, (string) $user->username) === 0)) {
+                return $role;
+            }
+        }
+
+        return null;
     }
 
     private function computeStorageSha256(\Illuminate\Contracts\Filesystem\Filesystem $disk, string $key): ?string

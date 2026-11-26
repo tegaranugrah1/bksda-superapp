@@ -603,7 +603,8 @@ class DriveAccess
             'can_manage_unit' => $canAdminScope,
             'can_manage_permissions' => $canAdminScope,
             'can_manage_sharing' => $canAdminScope,
-            'can_manage_quota' => $canAdminScope,
+            'can_manage_quota' => $isGlobal,
+            'can_view_office_quota' => $isGlobal || $inManagedUnit,
             'can_view_audit' => $canAdminScope,
             'can_handover' => $isGlobal || $managed !== [],
             'can_publish_public_link' => $canAdminScope,
@@ -613,7 +614,18 @@ class DriveAccess
 
     public static function canManageOfficeQuota(User $user, int $unitId): bool
     {
-        return self::canAdministerUnit($user, $unitId);
+        return self::isGlobalDriveAdmin($user);
+    }
+
+    public static function canViewOfficeQuota(User $user, ?int $unitId = null): bool
+    {
+        if (self::isGlobalDriveAdmin($user)) {
+            return true;
+        }
+
+        return $unitId !== null
+            ? self::isOfficeAdministrator($user, $unitId)
+            : self::managedUnitIds($user) !== [];
     }
 
     public static function unitRole(User $user, DriveUnit $unit): ?string
@@ -649,20 +661,32 @@ class DriveAccess
             return 'editor';
         }
 
-        $employee = self::getEmployee($user);
-        if ($employee && ! $unitInactive && ! self::isEmployeePlacementLocationInactive($employee)) {
-            $empUnitId = self::resolveEmployeeDriveUnitId($employee);
-            if ($empUnitId && (int) $empUnitId === (int) $unit->id) {
-                return 'editor';
-            }
-
-            $empSlug = self::resolveEmployeeUnitSlug($employee);
-            if ($empSlug !== null && strtolower((string) $unit->slug) === $empSlug) {
-                return 'editor';
-            }
+        if (self::hasActiveStandardPlacementInUnit($user, $unit)) {
+            return 'editor';
         }
 
         return null;
+    }
+
+    public static function hasActiveStandardPlacementInUnit(User $user, DriveUnit $unit): bool
+    {
+        if (! self::isEffectiveActiveUser($user) || self::isUnitRootLocationInactive((int) $unit->id)) {
+            return false;
+        }
+
+        $employee = self::getEmployee($user);
+        if (! $employee || self::isEmployeePlacementLocationInactive($employee)) {
+            return false;
+        }
+
+        $empUnitId = self::resolveEmployeeDriveUnitId($employee);
+        if ($empUnitId && (int) $empUnitId === (int) $unit->id) {
+            return true;
+        }
+
+        $empSlug = self::resolveEmployeeUnitSlug($employee);
+
+        return $empSlug !== null && strtolower((string) $unit->slug) === $empSlug;
     }
 
     public static function canRead(User $user, DriveUnit $unit): bool

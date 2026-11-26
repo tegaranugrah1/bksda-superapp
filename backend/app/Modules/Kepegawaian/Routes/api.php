@@ -9,11 +9,11 @@ use Illuminate\Support\Facades\Route;
 
 // Public routes for Surat Tugas form (personnel select, templates, task types)
 Route::get('/employees/select', [EmployeeController::class, 'select'])
-    ->middleware('throttle:120,1');
+    ->middleware('throttle:120,1,kpg_employees_select');
 Route::get('/st-expense-templates/public', [\App\Modules\Kepegawaian\Controllers\StExpenseTemplateController::class, 'index'])
-    ->middleware('throttle:120,1');
+    ->middleware('throttle:120,1,kpg_st_expense_public');
 Route::get('/st-task-types/public', [\App\Modules\Kepegawaian\Controllers\StTaskTypeController::class, 'publicList'])
-    ->middleware('throttle:120,1');
+    ->middleware('throttle:120,1,kpg_st_task_public');
 
 // Protected routes for master cuti (requires login)
 Route::middleware(['auth:sanctum'])->group(function () {
@@ -96,13 +96,13 @@ Route::middleware(['auth:sanctum', 'module.access:kepegawaian'])->group(function
         // --- HITUNG UANG MAKAN & REKONSILIASI PRESENSI SIKADIR ---
         Route::get('/uang-makan/calendar', [\App\Modules\Kepegawaian\Controllers\MealAllowanceController::class, 'getCalendar']);
         Route::post('/uang-makan/reconcile', [\App\Modules\Kepegawaian\Controllers\MealAllowanceController::class, 'reconcile'])
-            ->middleware('throttle:60,1');
+            ->middleware('throttle:60,1,kpg_uang_makan_reconcile');
         Route::post('/uang-makan/batches', [\App\Modules\Kepegawaian\Controllers\MealAllowanceController::class, 'storeBatch']);
         Route::get('/uang-makan/batches', [\App\Modules\Kepegawaian\Controllers\MealAllowanceController::class, 'indexBatches']);
         Route::get('/uang-makan/batches/{id}', [\App\Modules\Kepegawaian\Controllers\MealAllowanceController::class, 'showBatch'])->whereNumber('id');
         Route::delete('/uang-makan/batches/{id}', [\App\Modules\Kepegawaian\Controllers\MealAllowanceController::class, 'destroyBatch'])->whereNumber('id');
         Route::post('/uang-makan/export-excel', [\App\Modules\Kepegawaian\Controllers\MealAllowanceController::class, 'exportExcel'])
-            ->middleware('throttle:60,1');
+            ->middleware('throttle:60,1,kpg_uang_makan_export');
     });
 
     // --- KONFIGURASI SETTING KEPEGAWAIAN, HAPUS PERMANEN, & MANAJEMEN HAK AKSES (IAM) ---

@@ -981,11 +981,24 @@ class DriveController extends Controller
             }
         }
 
+        $tTotal0 = microtime(true);
+        $timings = [
+            'multipart_complete_ms' => 0.0,
+            'head_size_ms' => 0.0,
+            'stream_hash_ms' => 0.0,
+            'validator_ms' => 0.0,
+            'promote_ms' => 0.0,
+            'db_commit_ms' => 0.0,
+            'cleanup_ms' => 0.0,
+            'total_ms' => 0.0,
+        ];
+
         $disk = Storage::disk('drive');
         $sourceKey = $upload->staging_s3_key ?: $upload->s3_key;
         $finalKey = $upload->s3_key;
 
         if ($upload->upload_id && ! empty($validated['parts'])) {
+            $tMultipart0 = microtime(true);
             try {
                 $client = $disk->getClient();
                 $bucket = config('filesystems.disks.drive.bucket', 'bksda-drive');
@@ -1006,8 +1019,10 @@ class DriveController extends Controller
                         : 'Gagal menyelesaikan multipart upload.',
                 ], 500);
             }
+            $timings['multipart_complete_ms'] = round((microtime(true) - $tMultipart0) * 1000, 2);
         }
 
+        $tHead0 = microtime(true);
         if (! $disk->exists($sourceKey)) {
             $upload->update(['status' => 'aborted']);
 
@@ -1015,21 +1030,34 @@ class DriveController extends Controller
         }
 
         $actualSize = (int) $disk->size($sourceKey);
+        $timings['head_size_ms'] = round((microtime(true) - $tHead0) * 1000, 2);
+
         if ($actualSize <= 0) {
             $this->cleanupFailedUpload($upload);
 
             return response()->json(['message' => 'Ukuran berkas di storage tidak valid.'], 422);
         }
 
+        $uploadExt = strtolower(pathinfo((string) $upload->filename, PATHINFO_EXTENSION));
+        if (in_array($uploadExt, ['json', 'geojson'], true) && $actualSize > DriveFileValidator::MAX_JSON_INSPECT_BYTES) {
+            $this->cleanupFailedUpload($upload);
+
+            return response()->json([
+                'message' => 'Ukuran berkas JSON/GeoJSON melebihi batas inspeksi aman 10 MiB.',
+            ], 422);
+        }
+
         $detectedMime = 'application/octet-stream';
         $headerBytes = '';
         $contentSha256 = null;
-        $needsTempFile = DriveFileValidator::requiresTempFile((string) $upload->filename) && $actualSize <= 52428800;
+        $needsTempFile = DriveFileValidator::requiresTempFile((string) $upload->filename)
+            && $actualSize <= DriveFileValidator::maxInspectBytesForExtension((string) $upload->filename);
         $tempPath = null;
         $tempHandle = null;
         $validation = null;
 
         try {
+            $tStream0 = microtime(true);
             if ($needsTempFile) {
                 $candidateTemp = tempnam(sys_get_temp_dir(), 'drvval_');
                 if ($candidateTemp !== false) {
@@ -1069,7 +1097,9 @@ class DriveController extends Controller
                 $detectedMime = ($tempPath && is_file($tempPath) ? finfo_file($finfo, $tempPath) : finfo_buffer($finfo, $headerBytes)) ?: 'application/octet-stream';
                 finfo_close($finfo);
             }
+            $timings['stream_hash_ms'] = round((microtime(true) - $tStream0) * 1000, 2);
 
+            $tVal0 = microtime(true);
             $validation = DriveFileValidator::validate(
                 (string) $upload->filename,
                 $headerBytes,
@@ -1077,6 +1107,7 @@ class DriveController extends Controller
                 $actualSize,
                 $tempPath
             );
+            $timings['validator_ms'] = round((microtime(true) - $tVal0) * 1000, 2);
         } catch (\Throwable $e) {
             $validation = [
                 'valid' => false,
@@ -1106,6 +1137,7 @@ class DriveController extends Controller
 
         $promotedToFinal = false;
         if ($sourceKey !== $finalKey) {
+            $tPromote0 = microtime(true);
             try {
                 if (! $disk->copy($sourceKey, $finalKey)) {
                     $readStream = $disk->readStream($sourceKey);
@@ -1126,10 +1158,12 @@ class DriveController extends Controller
 
                 return response()->json(['message' => 'Gagal memfinalisasi objek unggahan ke penyimpanan akhir.'], 500);
             }
+            $timings['promote_ms'] = round((microtime(true) - $tPromote0) * 1000, 2);
         }
 
         $file = null;
         $quotaExceeded = false;
+        $tDb0 = microtime(true);
         DB::transaction(function () use ($upload, $finalKey, $actualSize, $detectedMime, $contentSha256, &$file, &$quotaExceeded) {
             if ($this->exceedsQuota($upload->unit_id, (int) $upload->user_id, $actualSize, $upload->id, lockForUpdate: true)) {
                 $quotaExceeded = true;
@@ -1150,6 +1184,7 @@ class DriveController extends Controller
 
             $upload->update(['status' => 'completed']);
         });
+        $timings['db_commit_ms'] = round((microtime(true) - $tDb0) * 1000, 2);
 
         if ($quotaExceeded) {
             if ($promotedToFinal) {
@@ -1161,13 +1196,28 @@ class DriveController extends Controller
         }
 
         if ($promotedToFinal) {
+            $tClean0 = microtime(true);
             $this->deleteStorageObjectSafely($sourceKey);
+            $timings['cleanup_ms'] = round((microtime(true) - $tClean0) * 1000, 2);
         }
 
-        return response()->json([
+        $timings['total_ms'] = round((microtime(true) - $tTotal0) * 1000, 2);
+        \Illuminate\Support\Facades\Log::debug('drive.complete_upload.timings', [
+            'size_bytes' => $actualSize,
+            'ext' => $uploadExt,
+            'timings' => $timings,
+        ]);
+
+        $response = response()->json([
             'message' => 'Berkas berhasil diunggah.',
             'file' => $file,
         ], 201);
+
+        if (app()->environment(['testing', 'e2e']) || app()->runningUnitTests()) {
+            $response->header('X-Drive-Complete-Timings', (string) json_encode($timings, JSON_UNESCAPED_SLASHES));
+        }
+
+        return $response;
     }
 
     private function cleanupFailedUpload(DriveUpload $upload): void
@@ -1882,8 +1932,64 @@ class DriveController extends Controller
     }
 
     /**
+     * GET /api/drive/admin/quotas
+     * Monitoring kuota ruang penyimpanan kantor: seluruh unit untuk Super Admin, scope kantor sendiri (read-only) untuk Admin Kantor.
+     */
+    public function listAdminQuotas(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $isGlobal = DriveAccess::isGlobalDriveAdmin($actor);
+        $managedUnitIds = DriveAccess::managedUnitIds($actor);
+        $unitFilter = $request->query('unit_id') !== null && $request->query('unit_id') !== ''
+            ? (int) $request->query('unit_id')
+            : null;
+
+        if (! DriveAccess::canViewOfficeQuota($actor, $unitFilter)) {
+            return response()->json(['message' => 'Akses monitoring kuota kantor ditolak.'], 403);
+        }
+
+        $query = DriveUnit::query()->orderBy('id');
+        if (! $isGlobal) {
+            $query->whereIn('id', $managedUnitIds);
+        }
+        if ($unitFilter !== null) {
+            $query->where('id', $unitFilter);
+        }
+
+        $items = $query->get()->map(function (DriveUnit $unit) use ($actor, $isGlobal): array {
+            [$used, $reserved, $quota] = $this->resolveQuotaState((int) $unit->id, (int) $actor->id);
+            $effectiveQuota = max(0, (int) $quota);
+            $available = max(0, $effectiveQuota - $used - $reserved);
+            $usagePercent = $effectiveQuota > 0
+                ? round(min(100, (($used + $reserved) / $effectiveQuota) * 100), 2)
+                : 0.0;
+
+            return [
+                'id' => (int) $unit->id,
+                'name' => (string) $unit->name,
+                'slug' => (string) $unit->slug,
+                'storage_quota_bytes' => $effectiveQuota,
+                'used_bytes' => (int) $used,
+                'reserved_bytes' => (int) $reserved,
+                'available_bytes' => (int) $available,
+                'usage_percent' => $usagePercent,
+                'can_edit' => $isGlobal,
+            ];
+        })->values();
+
+        return response()->json([
+            'data' => $items,
+            'scope' => [
+                'is_global' => $isGlobal,
+                'can_manage_quota' => $isGlobal,
+                'managed_unit_ids' => $managedUnitIds,
+            ],
+        ]);
+    }
+
+    /**
      * GET /api/drive/admin/audit-logs
-     * Audit administratif Drive: Global untuk Super Admin, Scoped per kantor untuk Admin Kantor, ditolak untuk User.
+     * Audit administratif Drive: filter SQL sebelum paginasi, bebas kebocoran Drive Saya pribadi, & redaksi field sensitif.
      */
     public function listAdminAuditLogs(Request $request): JsonResponse
     {
@@ -1895,39 +2001,142 @@ class DriveController extends Controller
             return response()->json(['message' => 'Akses audit administratif Drive ditolak.'], 403);
         }
 
-        $unitFilter = $request->query('unit_id') ? (int) $request->query('unit_id') : null;
+        $validated = $request->validate([
+            'unit_id' => ['nullable', 'integer', 'min:1'],
+            'action' => ['nullable', 'string', 'max:100'],
+            'actor_id' => ['nullable', 'integer', 'min:1'],
+            'date_from' => ['nullable', 'date'],
+            'date_to' => ['nullable', 'date'],
+            'per_page' => ['nullable', 'integer', 'min:1', 'max:100'],
+            'page' => ['nullable', 'integer', 'min:1'],
+        ]);
+
+        $unitFilter = isset($validated['unit_id']) ? (int) $validated['unit_id'] : null;
         if (! $isGlobal && $unitFilter !== null && ! in_array($unitFilter, $managedUnitIds, true)) {
             return response()->json(['message' => 'Anda tidak berhak melihat log audit kantor lain.'], 403);
         }
 
-        $logs = AuditLog::query()
-            ->latest('id')
-            ->limit(200)
-            ->get()
-            ->filter(function (AuditLog $log) use ($isGlobal, $managedUnitIds, $unitFilter): bool {
-                $payload = is_array($log->payload) ? $log->payload : [];
-                $action = (string) ($payload['_action'] ?? '');
-                if (! str_starts_with($action, 'Drive')) {
-                    return false;
-                }
-                $scope = isset($payload['office_scope']) ? (int) $payload['office_scope'] : null;
-                if ($unitFilter !== null && $scope !== $unitFilter) {
-                    return false;
-                }
-                if ($isGlobal) {
-                    return true;
-                }
+        $isPgsql = DB::getDriverName() === 'pgsql';
+        $jsonText = static fn (string $key): string => $isPgsql
+            ? "(payload->>'{$key}')"
+            : "CAST(json_extract(payload, '$.{$key}') AS TEXT)";
 
-                return $scope !== null && in_array($scope, $managedUnitIds, true);
-            })
-            ->take(100)
-            ->values();
+        $actionCol = $jsonText('_action');
+        $scopeCol = $jsonText('office_scope');
+        $personalCol = $jsonText('personal_scope');
+        $reasonCol = $jsonText('reason');
+        $likeOp = $isPgsql ? 'ilike' : 'like';
 
-        return response()->json(['data' => $logs]);
+        $query = AuditLog::query()->with('user:id,name,username');
+
+        $query->whereRaw("{$actionCol} LIKE ?", ['Drive%'])
+            ->whereRaw("COALESCE({$personalCol}, 'false') NOT IN ('true', '1')")
+            ->whereRaw("COALESCE({$reasonCol}, '') <> ?", ['personal_privacy_denied']);
+
+        if ($isGlobal) {
+            // Super Admin hanya melihat event unit kantor & event administratif global (tidak pernah event Drive Saya pribadi)
+            $globalAdminActions = [
+                'Drive Stage3B Migration%',
+                'Drive DeReporting Legacy%',
+                'Drive Org Folders Reconciled',
+                'Drive Office Admin%',
+                'Drive Unit Quota Updated',
+                'Drive Personal Archive Handover%',
+                'Drive Office Last Admin Warning',
+            ];
+            $query->where(function ($q) use ($scopeCol, $actionCol, $globalAdminActions): void {
+                $q->whereRaw("({$scopeCol} IS NOT NULL AND {$scopeCol} <> '')")
+                    ->orWhere(function ($q2) use ($actionCol, $globalAdminActions): void {
+                        foreach ($globalAdminActions as $idx => $pat) {
+                            $idx === 0
+                                ? $q2->whereRaw("{$actionCol} LIKE ?", [$pat])
+                                : $q2->orWhereRaw("{$actionCol} LIKE ?", [$pat]);
+                        }
+                    });
+            });
+        } else {
+            $scopeStrs = array_map('strval', $managedUnitIds);
+            $placeholders = implode(', ', array_fill(0, count($scopeStrs), '?'));
+            $query->whereRaw("{$scopeCol} IN ({$placeholders})", $scopeStrs);
+        }
+
+        if ($unitFilter !== null) {
+            $query->whereRaw("{$scopeCol} = ?", [(string) $unitFilter]);
+        }
+
+        if (! empty($validated['action'])) {
+            $query->whereRaw("{$actionCol} {$likeOp} ?", ['%' . trim((string) $validated['action']) . '%']);
+        }
+
+        if (! empty($validated['actor_id'])) {
+            $query->where('user_id', (int) $validated['actor_id']);
+        }
+
+        if (! empty($validated['date_from'])) {
+            $query->where('created_at', '>=', \Illuminate\Support\Carbon::parse((string) $validated['date_from'])->startOfDay());
+        }
+
+        if (! empty($validated['date_to'])) {
+            $query->where('created_at', '<=', \Illuminate\Support\Carbon::parse((string) $validated['date_to'])->endOfDay());
+        }
+
+        $perPage = (int) ($validated['per_page'] ?? 25);
+        $paginator = $query->orderByDesc('id')->paginate($perPage);
+
+        $unitNames = DriveUnit::pluck('name', 'id')->all();
+        $allowedKeys = [
+            '_action', 'actor_id', 'actor_role', 'correlation_id', 'office_scope',
+            'old_quota_bytes', 'new_quota_bytes', 'result', 'reason', 'source',
+            'target_user_id', 'last_admin_user_id', 'destination_unit_id', 'unit_slug',
+            'share_type', 'role', 'resource_type', 'resource_id', 'file_id', 'folder_id',
+            'share_id', 'transferred_files', 'transferred_folders', 'deleted_folders',
+            'deleted_files', 'reverted', 'after_role', 'covered_by_placement', 'old_role',
+            'new_role', 'summary', 'manifest',
+        ];
+
+        $items = collect($paginator->items())->map(function (AuditLog $log) use ($allowedKeys, $unitNames): array {
+            $rawPayload = is_array($log->payload) ? $log->payload : [];
+            $safePayload = [];
+            foreach ($allowedKeys as $k) {
+                if (array_key_exists($k, $rawPayload)) {
+                    $safePayload[$k] = $rawPayload[$k];
+                }
+            }
+            $scopeId = isset($safePayload['office_scope']) ? (int) $safePayload['office_scope'] : null;
+
+            return [
+                'id' => (int) $log->id,
+                'user_id' => $log->user_id ? (int) $log->user_id : null,
+                'actor_name' => $log->user?->name ?: ($log->user?->username ?: 'Sistem / Anonim'),
+                'action' => (string) ($safePayload['_action'] ?? 'Drive Event'),
+                'office_scope' => $scopeId,
+                'office_name' => $scopeId ? ($unitNames[$scopeId] ?? "Unit #{$scopeId}") : 'Global / Lintas Unit',
+                'method' => (string) $log->method,
+                'url' => (string) (parse_url((string) $log->url, PHP_URL_PATH) ?: '/drive'),
+                'status_code' => (int) $log->status_code,
+                'payload' => $safePayload,
+                'created_at' => $log->created_at?->toIso8601String(),
+            ];
+        })->values();
+
+        return response()->json([
+            'data' => $items,
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+            'scope' => [
+                'is_global' => $isGlobal,
+                'managed_unit_ids' => $managedUnitIds,
+            ],
+        ]);
     }
 
     /**
      * PUT /api/drive/admin/units/{unitId}/quota
+     * Hanya Super Admin yang dapat mengubah alokasi kuota kantor; dikunci atomic dan menolak nilai di bawah terpakai + tereservasi.
      */
     public function updateUnitQuota(Request $request, int $unitId): JsonResponse
     {
@@ -1935,27 +2144,60 @@ class DriveController extends Controller
         $unit = DriveUnit::findOrFail($unitId);
 
         if (! DriveAccess::canManageOfficeQuota($actor, (int) $unit->id)) {
-            return response()->json(['message' => 'Anda tidak berhak mengelola kuota unit ini.'], 403);
+            return response()->json(['message' => 'Hanya Super Admin yang berhak mengubah alokasi kuota kantor.'], 403);
         }
 
         $validated = $request->validate([
             'storage_quota_bytes' => ['required', 'integer', 'min:1048576', 'max:10995116277760'],
         ]);
 
-        $oldQuota = (int) $unit->storage_quota_bytes;
         $newQuota = (int) $validated['storage_quota_bytes'];
-        $unit->update(['storage_quota_bytes' => $newQuota]);
+        $outcome = DB::transaction(function () use ($unitId, $actor, $newQuota): array {
+            [$used, $reserved, $oldQuota] = $this->resolveQuotaState($unitId, (int) $actor->id, null, true);
+            $minAllowed = $used + $reserved;
+            if ($newQuota < $minAllowed) {
+                return [
+                    'ok' => false,
+                    'used' => $used,
+                    'reserved' => $reserved,
+                    'min_allowed' => $minAllowed,
+                ];
+            }
+
+            $lockedUnit = DriveUnit::whereKey($unitId)->lockForUpdate()->firstOrFail();
+            $lockedUnit->update(['storage_quota_bytes' => $newQuota]);
+
+            return [
+                'ok' => true,
+                'old_quota' => (int) $oldQuota,
+                'used' => $used,
+                'reserved' => $reserved,
+                'unit' => $lockedUnit->fresh(),
+            ];
+        });
+
+        if (! $outcome['ok']) {
+            return response()->json([
+                'message' => sprintf(
+                    'Kuota baru tidak boleh lebih kecil dari total pemakaian + reservasi aktif (%s bytes).',
+                    number_format((int) $outcome['min_allowed'])
+                ),
+                'used_bytes' => (int) $outcome['used'],
+                'reserved_bytes' => (int) $outcome['reserved'],
+                'min_allowed_bytes' => (int) $outcome['min_allowed'],
+            ], 422);
+        }
 
         DriveAccess::recordAudit($request, $actor, 'Drive Unit Quota Updated', [
             'office_scope' => $unit->id,
-            'old_quota_bytes' => $oldQuota,
+            'old_quota_bytes' => $outcome['old_quota'],
             'new_quota_bytes' => $newQuota,
             'result' => 'updated',
         ], 200);
 
         return response()->json([
             'message' => 'Kuota Drive Unit berhasil diperbarui.',
-            'unit' => $unit->fresh(),
+            'unit' => $outcome['unit'],
         ]);
     }
 

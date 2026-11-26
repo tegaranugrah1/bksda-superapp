@@ -17,6 +17,12 @@ class BmnNotifyDeadlinesCommand extends Command
 
     public function handle(PortalNotificationService $notifier): int
     {
+        if (\App\Support\Security\DrRecoveryGate::isLocked()) {
+            $this->error('FAIL-CLOSED: bmn:notify-deadlines ditolak selama DR Recovery Gate terkunci.');
+
+            return self::FAILURE;
+        }
+
         $today = now()->startOfDay();
         $todayStr = $today->toDateString();
 

@@ -8,8 +8,10 @@ Artisan::command('inspire', function () {
 })->purpose('Display an inspiring quote');
 
 // Jadwal Pemeliharaan & Monitoring Infrastruktur (Fase 0B.5 & Fase 2.7)
+$notInDrRecovery = static fn (): bool => ! \App\Support\Security\DrRecoveryGate::isLocked();
+
 Illuminate\Support\Facades\Schedule::command('app:monitor-health')->everyFiveMinutes()->withoutOverlapping();
-Illuminate\Support\Facades\Schedule::command('drive:cleanup-uploads')->hourly()->withoutOverlapping();
-Illuminate\Support\Facades\Schedule::command('drive:purge-trash')->dailyAt('02:00')->withoutOverlapping();
-Illuminate\Support\Facades\Schedule::command('employee:apply-lifecycle')->dailyAt('00:01')->withoutOverlapping();
-Illuminate\Support\Facades\Schedule::command('bmn:notify-deadlines')->dailyAt('07:30')->withoutOverlapping();
+Illuminate\Support\Facades\Schedule::command('drive:cleanup-uploads')->hourly()->withoutOverlapping()->when($notInDrRecovery);
+Illuminate\Support\Facades\Schedule::command('drive:purge-trash')->dailyAt('02:00')->withoutOverlapping()->when($notInDrRecovery);
+Illuminate\Support\Facades\Schedule::command('employee:apply-lifecycle')->dailyAt('00:01')->withoutOverlapping()->when($notInDrRecovery);
+Illuminate\Support\Facades\Schedule::command('bmn:notify-deadlines')->dailyAt('07:30')->withoutOverlapping()->when($notInDrRecovery);

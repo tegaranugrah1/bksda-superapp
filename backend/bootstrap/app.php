@@ -3,6 +3,7 @@
 use App\Http\Middleware\AuditLogMiddleware;
 use App\Http\Middleware\CheckModuleAccess;
 use App\Http\Middleware\CheckRole;
+use App\Http\Middleware\EnforceDrRecoveryGate;
 use Illuminate\Auth\AuthenticationException;
 use Illuminate\Foundation\Application;
 use Illuminate\Foundation\Configuration\Exceptions;
@@ -22,6 +23,8 @@ return Application::configure(basePath: dirname(__DIR__))
         'middleware' => ['api', 'auth:sanctum'],
     ])
     ->withMiddleware(function (Middleware $middleware): void {
+        $middleware->prepend(EnforceDrRecoveryGate::class);
+
         // Percayai reverse proxy internal/konfigurasi agar X-Forwarded-For eksternal tidak bisa di-spoof
         $trustedProxies = env('TRUSTED_PROXIES', '127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16');
         $middleware->trustProxies(at: $trustedProxies === '*' ? '*' : array_map('trim', explode(',', (string) $trustedProxies)));

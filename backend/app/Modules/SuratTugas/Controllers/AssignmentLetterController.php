@@ -1502,6 +1502,9 @@ $count = 0;
 
         $authUser = auth('sanctum')->user() ?: $request->user();
         $canViewDetails = $this->canViewConflictDetails($authUser);
+        $canViewSchedule = $authUser !== null
+            && $authUser->is_active
+            && ($authUser->role === 'super_admin' || ! empty(array_intersect(['surat_tugas', 'kepegawaian'], $authUser->access_modules ?? [])));
 
         $result = $this->conflictService->checkConflicts(
             $employees,
@@ -1509,7 +1512,7 @@ $count = 0;
             $request->input('tanggal_selesai'),
             $authUser?->is_active ? $request->input('exclude_id') : null,
             $canViewDetails,
-            $authUser !== null && $authUser->is_active
+            $canViewSchedule
         );
 
         return response()->json($result);

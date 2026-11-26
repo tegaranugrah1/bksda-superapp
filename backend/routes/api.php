@@ -117,6 +117,7 @@ Route::middleware('auth:sanctum')->group(function () {
     Route::get('/drive/admin/inactive-owners', [\App\Http\Controllers\Api\DriveController::class, 'listInactivePersonalOwners'])->middleware('throttle:30,1,drive_admin_inactive');
     Route::post('/drive/admin/handover-personal', [\App\Http\Controllers\Api\DriveController::class, 'handoverPersonalDrive'])->middleware('throttle:10,1,drive_admin_handover');
     Route::get('/drive/admin/office-admins', [\App\Http\Controllers\Api\DriveController::class, 'listOfficeAdmins'])->middleware('throttle:60,1,drive_admin_office');
+    Route::get('/drive/admin/quotas', [\App\Http\Controllers\Api\DriveController::class, 'listAdminQuotas'])->middleware('throttle:60,1,drive_admin_quotas');
     Route::get('/drive/admin/audit-logs', [\App\Http\Controllers\Api\DriveController::class, 'listAdminAuditLogs'])->middleware('throttle:60,1,drive_admin_audit');
     Route::put('/drive/admin/units/{unitId}/quota', [\App\Http\Controllers\Api\DriveController::class, 'updateUnitQuota'])->whereNumber('unitId')->middleware('throttle:30,1,drive_admin_quota');
 

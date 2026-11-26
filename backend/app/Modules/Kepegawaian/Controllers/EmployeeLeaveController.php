@@ -575,6 +575,7 @@ class EmployeeLeaveController extends Controller
             $leaveReq = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::where('employee_id', $employeeId)->lockForUpdate()->findOrFail($requestId);
             $year = (int) date('Y', strtotime($leaveReq->tanggal_mulai));
             $hadSuratIzin = ! empty($leaveReq->scan_surat_izin_path ?: $leaveReq->scan_surat_path);
+            $retainOfficialArchive = $leaveReq->shouldRetainOfficialArchive();
             $leaveReq->delete();
 
             $approvedDays = (int) \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::where('employee_id', $employeeId)
@@ -590,7 +591,7 @@ class EmployeeLeaveController extends Controller
 
             DB::commit();
 
-            if ($hadSuratIzin) {
+            if ($hadSuratIzin && ! $retainOfficialArchive) {
                 $leaveReq->purgeSuratIzinArchive();
             }
 

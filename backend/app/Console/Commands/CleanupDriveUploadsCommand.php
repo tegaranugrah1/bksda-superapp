@@ -24,6 +24,12 @@ class CleanupDriveUploadsCommand extends Command
      */
     public function handle(): int
     {
+        if (\App\Support\Security\DrRecoveryGate::isLocked()) {
+            $this->error('FAIL-CLOSED: drive:cleanup-uploads ditolak selama DR Recovery Gate terkunci.');
+
+            return Command::FAILURE;
+        }
+
         $expiredUploads = DriveUpload::where('status', 'initiated')
             ->where('expires_at', '<', now())
             ->get();

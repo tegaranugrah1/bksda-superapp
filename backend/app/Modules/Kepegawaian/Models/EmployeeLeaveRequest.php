@@ -166,11 +166,49 @@ class EmployeeLeaveRequest extends Model
         );
     }
 
+    public function hasLockedOfficialArchive(): bool
+    {
+        if ($this->id === null) {
+            return false;
+        }
+
+        return \App\Models\DriveFile::withTrashed()
+            ->where('source_module', 'cuti')
+            ->where('source_id', (string) $this->id)
+            ->where('is_locked_archive', true)
+            ->exists();
+    }
+
+    public function shouldRetainOfficialArchive(): bool
+    {
+        if (in_array(strtoupper((string) $this->status), ['DISETUJUI', 'APPROVED'], true)) {
+            return true;
+        }
+
+        return $this->hasLockedOfficialArchive();
+    }
+
+    public function promoteDraftArchiveToOfficial(): void
+    {
+        if ($this->id === null) {
+            return;
+        }
+
+        \App\Models\DriveFile::withTrashed()
+            ->where('source_module', 'cuti')
+            ->where('source_id', (string) $this->id)
+            ->update(['is_locked_archive' => true, 'user_id' => null]);
+    }
+
     /**
-     * Dispatch non-blocking background purge of the Drive archive copy for this leave request.
+     * Dispatch non-blocking background purge of the Drive archive copy only for non-official drafts.
      */
     public function purgeSuratIzinArchive(): void
     {
+        if ($this->shouldRetainOfficialArchive()) {
+            return;
+        }
+
         ArchiveOfficialDocument::deleteBestEffort('cuti', $this->id);
     }
 }

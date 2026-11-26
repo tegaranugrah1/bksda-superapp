@@ -145,3 +145,13 @@ Seluruh **12 metode test (70 assertions)** di [Phase01EnvironmentPreflightTest.p
   - Router Laravel DR on-demand: `127.0.0.1:8002` ([e2e-dr-server-router.php](file:///e:/bksda-superapp/backend/tests/Support/DriveE2E/e2e-dr-server-router.php)) memaksa env dari `backend/.env.e2e.dr`, `LARAVEL_STORAGE_PATH=backend/storage/e2e/dr`, dan `E2eSafetyGuard::enforceOrFail('DISASTER_RECOVERY_E2E')`.
 - **Revalidasi `Phase01EnvironmentPreflightTest` Stage 5:** Memperluas suite dari `12` menjadi **`20/20 PASS` (`99` assertions)** dengan `8` tes DR baru (lolos 22/22 `DISASTER_RECOVERY_E2E`, blokir cross-profile Primary<->DR, blokir mismatch bucket/endpoint/kredensial/URL/marker DR, dan blokir profil tak dikenal / `.env.e2e.dr` hilang).
 - **Restore Guard 8 Lapis & Cleanup:** Tooling [backup_restore_dr.php](file:///e:/bksda-superapp/backend/tests/Support/DriveE2E/Stage5/backup_restore_dr.php) menegakkan 8 validasi fail-closed sebelum `pg_restore` / sinkronisasi S3, dan container DR + port `:8002` berhenti bersih sesudah eksekusi.
+
+---
+
+## 10. DR Recovery Gate Non-DB State & Pengaman Eksekusi Stage 6
+
+- **DR Recovery Gate Persisten di Luar Database (`DrRecoveryGate`):** State recovery gate disimpan terpisah dari DB restore di `storage/e2e/dr/framework/dr-recovery-gate/<sha1(databaseIdentityKey)>.json` (atau path runtime terisolasi pada production) dengan checksum SHA-256, secara otomatis terkunci fail-closed setelah `pg_restore` di `backup_restore_dr.php` dan bertahan melewati restart runtime PHP hingga `php artisan drive:dr-reconcile` (`--dry-run`, `--apply` + checkpoint anti-rollback, `--reopen` + `--storage-isolated --confirm-manual-review --target-env --target-db`) selesai bersih.
+- **Verifikasi Kebersihan Infrastruktur Pasca-Stage 6H:**
+  - `bksda-e2e-db` (`:5445`) & `bksda-e2e-rustfs` (`:9012`) **`Up (healthy)`**; container DR `bksda-e2e-db-dr` & `bksda-e2e-rustfs-dr` **`Exited` (mati bersih)**.
+  - Port uji `:8001`, `:8002`, `:3001`, `:5446`, `:9022` **`0` listener aktif**; container dev `:5435` / `:9002` tetap tidak tersentuh.
+  - `IntegrityAndCleanupService::scanIntegrity()` (`clean: true`, `0` orphan DB/RustFS/multipart, `26/26` org folder) & `reconcileQuotas()` (`consistent: true`).

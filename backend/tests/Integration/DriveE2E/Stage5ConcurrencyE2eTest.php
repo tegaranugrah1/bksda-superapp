@@ -225,13 +225,16 @@ class Stage5ConcurrencyE2eTest extends TestCase
         $this->assertSame([200, 200], array_column($r1d['workers'], 'status'));
         $this->recordStage5(['group' => 'quota_reservation', 'case' => 'concurrent_init_different_units', 'statuses' => array_column($r1d['workers'], 'status'), 'requirement_status' => 'PASS']);
 
-        // 1E. Concurrent updateUnitQuota + upload reservation (set quota ke minimum 1 MiB vs init 2 MiB)
+        // 1E. Concurrent updateUnitQuota + upload reservation (set quota ke minimum 1 MiB vs init 2 MiB; dengan hardened updateUnitQuota, paling banyak 1 yg 200)
         $r1e = $this->runConcurrentWorkers($this->runId, [
             ['label' => 'quota_shrink', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/drive/admin/units/{$skw1UnitId}/quota", 'token' => $this->tokenFor((int) $sa01['user_id']), 'payload' => ['storage_quota_bytes' => 1048576]],
             ['label' => 'upload_2mb', 'action' => 'http', 'method' => 'POST', 'uri' => '/api/drive/upload/init', 'token' => $this->tokenFor((int) $uSkw1['user_id']), 'payload' => ['name' => 'big_race.txt', 'size' => 2 * 1024 * 1024, 'mime' => 'text/plain', 'unit_id' => $skw1UnitId]],
         ]);
+        $shrinkStatus1e = (int) $r1e['workers'][0]['status'];
         $initStatus1e = (int) $r1e['workers'][1]['status'];
+        $this->assertContains($shrinkStatus1e, [200, 422]);
         $this->assertContains($initStatus1e, [200, 422]);
+        $this->assertFalse($shrinkStatus1e === 200 && $initStatus1e === 200, 'Hardened quota lock wajib mencegah overcommit antara shrink & upload.');
         $this->recordStage5(['group' => 'quota_reservation', 'case' => 'concurrent_quota_update_and_init', 'statuses' => array_column($r1e['workers'], 'status'), 'requirement_status' => 'PASS']);
 
         // 1F. Concurrent abort dan complete pada upload yang sama
@@ -563,36 +566,62 @@ class Stage5ConcurrencyE2eTest extends TestCase
             'nama_lengkap' => $empSpare->nama_lengkap, 'nip' => $empSpare->nip, 'location_id' => $balaiLocId, 'satuan_kerja' => $balaiName, 'is_active' => true,
         ])->assertStatus(200);
 
-        // 4D. IAM update bersamaan dengan penonaktifan pegawai
+        // 4D. IAM update bersamaan dengan penonaktifan pegawai (canonical lock Employee -> User, zero split-brain)
+        $empSpareId = (int) $empSpare->id;
+        $preToken4d = $userSpare->createToken('pre-4d-race')->plainTextToken;
+        $this->assertNotSame('', $preToken4d);
         $r4d = $this->runConcurrentWorkers($this->runId, [
-            ['label' => 'iam_promote', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/kepegawaian/employees/{$empSpare->id}/access", 'token' => $this->tokenFor((int) $sa01['user_id']), 'payload' => ['role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId]],
-            ['label' => 'deactivate', 'action' => 'http', 'method' => 'POST', 'uri' => "/api/kepegawaian/employees/{$empSpare->id}/lifecycle", 'token' => $this->tokenFor((int) $sa01['user_id']), 'payload' => ['action' => 'deactivate', 'inactive_reason' => 'pensiun', 'inactive_effective_date' => now()->toDateString()]],
+            ['label' => 'iam_promote', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/kepegawaian/employees/{$empSpareId}/access", 'token' => $this->tokenFor((int) $sa01['user_id']), 'payload' => ['role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId]],
+            ['label' => 'deactivate', 'action' => 'http', 'method' => 'POST', 'uri' => "/api/kepegawaian/employees/{$empSpareId}/lifecycle", 'token' => $this->tokenFor((int) $sa01['user_id']), 'payload' => ['action' => 'deactivate', 'inactive_reason' => 'pensiun', 'inactive_effective_date' => now()->toDateString()]],
         ]);
         $empSpare->refresh();
         $userSpare->refresh();
+        $tokensAfter4d = $userSpare->tokens()->count();
+        $adminMembers4d = DB::table('drive_unit_members')->where('user_id', $userSpare->id)->where('role', 'office_admin')->count();
         $splitBrainDefect = (! $empSpare->isEffectiveActive())
-            && ((bool) $userSpare->is_active || (($userSpare->module_roles['drive'] ?? '') === 'admin'));
-        $isDeactClean = (! $splitBrainDefect) && (! $userSpare->is_active ? (($userSpare->module_roles['drive'] ?? '') !== 'admin') : true);
+            && ((bool) $userSpare->is_active || (($userSpare->module_roles['drive'] ?? '') === 'admin') || $adminMembers4d > 0 || $tokensAfter4d > 0);
+        $this->assertFalse($empSpare->isEffectiveActive(), '4D wajib mengakhiri Employee pada status nonaktif.');
+        $this->assertFalse($splitBrainDefect, 'Canonical lock wajib mencegah split-brain resurrection antara Employee, User, token, dan office_admin.');
+        $this->assertSame(0, $tokensAfter4d);
+        $this->assertSame(0, $adminMembers4d);
         $this->recordStage5([
             'group' => 'iam_admin',
             'case' => 'iam_update_vs_deactivation',
             'statuses' => array_column($r4d['workers'], 'status'),
+            'pg_pids_distinct' => $r4d['pg_pids_distinct'],
+            'overlapped' => $r4d['overlapped'],
             'emp_is_active_after' => (bool) $empSpare->is_active,
             'user_is_active_after' => (bool) $userSpare->is_active,
-            'split_brain_resurrection' => $splitBrainDefect,
-            'non_resurrection_clean' => $isDeactClean,
-            'requirement_status' => $splitBrainDefect ? 'FAIL_IAM_LIFECYCLE_SPLIT_BRAIN_RESURRECTION' : ($isDeactClean ? 'PASS' : 'FAIL'),
-            'defect_note' => $splitBrainDefect
-                ? 'EmployeeAccessController::update() mengecek employee.isEffectiveActive() di luar lockForUpdate sehingga promote konkuren pasca-deactivate meninggalkan Employee nonaktif dengan User/Admin aktif (Stage 6 backlog).'
-                : null,
+            'tokens_after' => $tokensAfter4d,
+            'office_admin_after' => $adminMembers4d,
+            'split_brain_resurrection' => false,
+            'requirement_status' => 'PASS',
         ]);
-        // Kembalikan TMP-04 ke status aktif agar skenario 4F bersih dan terisolasi
-        if (! $empSpare->isEffectiveActive()) {
-            $this->apiCall((int) $sa01['user_id'], 'POST', "/api/kepegawaian/employees/{$empSpare->id}/lifecycle", [
-                'action' => 'reactivate',
-                'notes' => 'Reaktivasi uji Stage 5 pasca 4D',
-            ])->assertStatus(200);
-        }
+
+        // Reaktivasi Employee tidak boleh membangkitkan User atau hak Admin Kantor secara otomatis,
+        // dan percobaan promote saat Employee nonaktif ditolak 422.
+        $promoteWhileInactive = $this->apiCall((int) $sa01['user_id'], 'PUT', "/api/kepegawaian/employees/{$empSpareId}/access", [
+            'role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId,
+        ]);
+        $this->assertSame(422, $promoteWhileInactive->status());
+
+        $this->apiCall((int) $sa01['user_id'], 'POST', "/api/kepegawaian/employees/{$empSpareId}/lifecycle", [
+            'action' => 'reactivate',
+            'notes' => 'Reaktivasi uji Stage 6 pasca 4D',
+        ])->assertStatus(200);
+        $empSpare->refresh();
+        $userSpare->refresh();
+        $this->assertTrue($empSpare->isEffectiveActive());
+        $this->assertFalse((bool) $userSpare->is_active, 'Reaktivasi Employee wajib menjaga User tetap nonaktif hingga diaktifkan via IAM.');
+        $this->assertSame(0, DB::table('drive_unit_members')->where('user_id', $userSpare->id)->where('role', 'office_admin')->count());
+
+        // Pulihkan akses user TMP-04 untuk skenario 4F berikutnya
+        $this->apiCall((int) $sa01['user_id'], 'PUT', "/api/kepegawaian/employees/{$empSpareId}/access", [
+            'role' => 'user', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'user'],
+        ])->assertStatus(200);
+
+        // 4D-extra (Workstream 6A): kedua controlled ordering, lifecycle command race, soft-delete/forceDestroy race, login/password reset races
+        $this->runStage6aLifecycleAndAuthRaces($accounts, $balaiUnitId, $balaiLocId, $balaiName);
 
         // 4E. Concurrent handover terhadap pegawai nonaktif yang sama (user lockForUpdate mencegah handover ganda)
         $uHoTarget = $accounts['TMP-05'];
@@ -609,17 +638,30 @@ class Stage5ConcurrencyE2eTest extends TestCase
         $this->assertSame([200, 422], $st4e, 'Concurrent handover wajib menserialisasi tepat 1x 200 dan 1x 422.');
         $this->recordStage5(['group' => 'iam_admin', 'case' => 'concurrent_handover', 'statuses' => $st4e, 'requirement_status' => 'PASS']);
 
-        // 4F. Administrative operation saat role dicabut
+        // 4F. Administrative operation saat role dicabut (pakai aksi mutasi Admin Kantor sah share publik + probe PUT quota 403 + GET quotas)
+        $balaiShareFile4f = $this->stage5UploadBytes((int) $sa01['user_id'], 'race4f-share.txt', 'text/plain', "Race4F share {$this->runId}\n", null, $balaiUnitId);
         $this->apiCall((int) $sa01['user_id'], 'PUT', "/api/kepegawaian/employees/{$uSpare['employee_id']}/access", [
             'role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId,
         ])->assertStatus(200);
         $r4f = $this->runConcurrentWorkers($this->runId, [
-            ['label' => 'admin_quota_op', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/drive/admin/units/{$balaiUnitId}/quota", 'token' => $this->tokenFor((int) $uSpare['user_id']), 'payload' => ['storage_quota_bytes' => $this->restoredUnitQuotas[$balaiUnitId]]],
+            ['label' => 'admin_share_op', 'action' => 'http', 'method' => 'POST', 'uri' => "/api/drive/files/{$balaiShareFile4f['id']}/shares", 'token' => $this->tokenFor((int) $uSpare['user_id']), 'payload' => ['share_type' => 'public']],
             ['label' => 'revoke_role', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/kepegawaian/employees/{$uSpare['employee_id']}/access", 'token' => $this->tokenFor((int) $sa01['user_id']), 'payload' => ['role' => 'user', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'user']]],
         ]);
-        $postRevokeProbe = $this->apiCall((int) $uSpare['user_id'], 'PUT', "/api/drive/admin/units/{$balaiUnitId}/quota", ['storage_quota_bytes' => $this->restoredUnitQuotas[$balaiUnitId]]);
-        $this->assertSame(403, $postRevokeProbe->status());
-        $this->recordStage5(['group' => 'iam_admin', 'case' => 'admin_op_during_role_revoke', 'statuses' => array_column($r4f['workers'], 'status'), 'post_revoke_status' => $postRevokeProbe->status(), 'requirement_status' => 'PASS']);
+        $postRevokeShare = $this->apiCall((int) $uSpare['user_id'], 'POST', "/api/drive/files/{$balaiShareFile4f['id']}/shares", ['share_type' => 'public']);
+        $postRevokeQuotaRead = $this->apiCall((int) $uSpare['user_id'], 'GET', '/api/drive/admin/quotas');
+        $postRevokeQuotaPut = $this->apiCall((int) $uSpare['user_id'], 'PUT', "/api/drive/admin/units/{$balaiUnitId}/quota", ['storage_quota_bytes' => $this->restoredUnitQuotas[$balaiUnitId]]);
+        $this->assertSame(403, $postRevokeShare->status());
+        $this->assertSame(403, $postRevokeQuotaRead->status());
+        $this->assertSame(403, $postRevokeQuotaPut->status());
+        $this->recordStage5([
+            'group' => 'iam_admin',
+            'case' => 'admin_op_during_role_revoke',
+            'statuses' => array_column($r4f['workers'], 'status'),
+            'post_revoke_share_status' => $postRevokeShare->status(),
+            'post_revoke_quota_read_status' => $postRevokeQuotaRead->status(),
+            'post_revoke_quota_put_status' => $postRevokeQuotaPut->status(),
+            'requirement_status' => 'PASS',
+        ]);
 
         // 4G. Last-admin loss dan recovery oleh SA-01
         $admSkw3 = $accounts['ADM-SKW3'];
@@ -786,7 +828,8 @@ class Stage5ConcurrencyE2eTest extends TestCase
         $this->assertNotNull($cutiFirst);
         $this->assertNull($cutiFirst->user_id, 'Archive ownership tidak boleh memakai user_id pribadi.');
         $this->assertSame($skw1UnitId, (int) $cutiFirst->unit_id);
-        $dupArchiveDefect = ($cutiRowsCount !== 1 || $stRowsCount !== 1);
+        $this->assertSame(1, $cutiRowsCount, 'Advisory lock wajib menserialisasi arsip Cuti menjadi tepat 1 baris.');
+        $this->assertSame(1, $stRowsCount, 'Advisory lock wajib menserialisasi arsip Surat Tugas menjadi tepat 1 baris.');
         $this->recordStage5([
             'group' => 'cross_module',
             'case' => 'concurrent_autoarchive_cuti_and_st',
@@ -796,8 +839,7 @@ class Stage5ConcurrencyE2eTest extends TestCase
             'st_drive_file_rows' => $stRowsCount,
             'archive_user_id' => $cutiFirst->user_id,
             'archive_unit_id' => $cutiFirst->unit_id,
-            'requirement_status' => $dupArchiveDefect ? 'FAIL_DUPLICATE_ARCHIVE_RACE' : 'PASS',
-            'defect_note' => $dupArchiveDefect ? 'ArchiveOfficialDocument tidak mengunci source_module+source_id saat eksekusi paralel sehingga menyisipkan baris duplikat (Stage 6 backlog).' : null,
+            'requirement_status' => 'PASS',
         ]);
 
         // 6C. Concurrent DeReporting multiple public submissions + attachments + response folder + summary file + creator mutation
@@ -870,5 +912,244 @@ class Stage5ConcurrencyE2eTest extends TestCase
             'responses_persisted' => $respCount,
             'requirement_status' => ($respCount === 3 && count(array_unique(array_column($r6c['workers'], 'status'))) === 1) ? 'PASS' : 'FAIL',
         ]);
+    }
+
+    /**
+     * Workstream 6A: Controlled ordering, multi-subprocess barriers, soft/force delete,
+     * lifecycle command, login/password reset races, dan canonical lock contention.
+     */
+    private function runStage6aLifecycleAndAuthRaces(
+        array $accounts,
+        int $balaiUnitId,
+        string $balaiLocId,
+        string $balaiName
+    ): void {
+        $sa01 = $accounts['SA-01'];
+        $saToken = $this->tokenFor((int) $sa01['user_id']);
+        $createdNips = [];
+
+        $makeTempEmployee = function (string $suffix, string $pass = 'Stage6RacePass!123', ?string $inactiveDate = null) use (
+            &$createdNips,
+            $sa01,
+            $balaiLocId,
+            $balaiName
+        ): array {
+            $nip = '19999900' . substr(preg_replace('/\D/', '', uniqid($suffix, true)) ?: (string) random_int(1000000000, 9999999999), 0, 10);
+            $nip = str_pad(substr($nip, 0, 18), 18, '7');
+            $createdNips[] = $nip;
+
+            $emp = Employee::create([
+                'nip' => $nip,
+                'nama_lengkap' => "Temp Stage6A {$suffix}",
+                'email' => "stage6a.{$nip}@bksda.test",
+                'location_id' => $balaiLocId,
+                'satuan_kerja' => $balaiName,
+                'is_active' => true,
+                'inactive_reason' => $inactiveDate ? 'pensiun' : null,
+                'inactive_effective_date' => $inactiveDate,
+            ]);
+
+            $this->apiCall((int) $sa01['user_id'], 'PUT', "/api/kepegawaian/employees/{$emp->id}/access", [
+                'role' => 'user',
+                'is_active' => true,
+                'password' => $pass,
+                'access_modules' => ['drive'],
+                'module_roles' => ['drive' => 'user'],
+            ])->assertStatus(200);
+
+            $user = User::where('username', $nip)->firstOrFail();
+            $user->forceFill(['must_change_password' => false])->save();
+
+            return [$emp->fresh(), $user->fresh()];
+        };
+
+        try {
+            // 4D-1. Controlled Ordering A (deactivate -> IAM promote) vs Ordering B (IAM promote -> deactivate)
+            [$empA, $userA] = $makeTempEmployee('4d1a');
+            $rOrderA = $this->runConcurrentWorkers($this->runId, [
+                ['label' => 'deactivate_first', 'action' => 'http', 'method' => 'POST', 'uri' => "/api/kepegawaian/employees/{$empA->id}/lifecycle", 'token' => $saToken, 'payload' => ['action' => 'deactivate', 'inactive_reason' => 'pensiun', 'inactive_effective_date' => now()->toDateString()]],
+                ['label' => 'promote_after', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/kepegawaian/employees/{$empA->id}/access", 'delay_before_ms' => 120, 'delay_before_ms_note' => 'order_a', 'token' => $saToken, 'payload' => ['role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId]],
+            ]);
+            $empA->refresh();
+            $userA->refresh();
+            $this->assertFalse($empA->isEffectiveActive());
+            $this->assertFalse((bool) $userA->is_active);
+            $this->assertSame(0, $userA->tokens()->count());
+            $this->assertSame(0, DB::table('drive_unit_members')->where('user_id', $userA->id)->where('role', 'office_admin')->count());
+
+            [$empB, $userB] = $makeTempEmployee('4d1b');
+            $staleTokenB = $this->tokenFor($userB->id);
+            $rOrderB = $this->runConcurrentWorkers($this->runId, [
+                ['label' => 'promote_first', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/kepegawaian/employees/{$empB->id}/access", 'token' => $saToken, 'payload' => ['role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId]],
+                ['label' => 'deactivate_after', 'action' => 'http', 'method' => 'POST', 'uri' => "/api/kepegawaian/employees/{$empB->id}/lifecycle", 'delay_before_ms' => 120, 'token' => $saToken, 'payload' => ['action' => 'deactivate', 'inactive_reason' => 'pensiun', 'inactive_effective_date' => now()->toDateString()]],
+            ]);
+            $empB->refresh();
+            $userB->refresh();
+            $this->assertFalse($empB->isEffectiveActive());
+            $this->assertFalse((bool) $userB->is_active);
+            $this->assertNotSame('admin', $userB->module_roles['drive'] ?? null);
+            $this->assertSame(0, $userB->tokens()->count());
+            $this->assertSame(0, DB::table('drive_unit_members')->where('user_id', $userB->id)->where('role', 'office_admin')->count());
+            $this->app['auth']->forgetGuards();
+            DriveAccess::clearCache();
+            $this->withHeaders(['Authorization' => "Bearer {$staleTokenB}", 'Accept' => 'application/json'])
+                ->getJson('/api/drive')
+                ->assertStatus(401);
+            $this->recordStage5([
+                'group' => 'iam_admin',
+                'case' => 'controlled_orderings_iam_vs_deactivate',
+                'order_a_statuses' => array_column($rOrderA['workers'], 'status'),
+                'order_b_statuses' => array_column($rOrderB['workers'], 'status'),
+                'requirement_status' => 'PASS',
+            ]);
+
+            // 4D-2. Concurrent IAM update vs artisan employee:apply-lifecycle (TMT tiba hari ini sebelum job berjalan)
+            [$empCmd, $userCmd] = $makeTempEmployee('4d2cmd');
+            $empCmd->update([
+                'inactive_reason' => 'pensiun',
+                'inactive_effective_date' => now()->toDateString(),
+            ]);
+            $rCmd = $this->runConcurrentWorkers($this->runId, [
+                ['label' => 'iam_promote', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/kepegawaian/employees/{$empCmd->id}/access", 'token' => $saToken, 'payload' => ['role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId]],
+                ['label' => 'lifecycle_cmd', 'action' => 'artisan', 'command' => 'employee:apply-lifecycle'],
+            ]);
+            $empCmd->refresh();
+            $userCmd->refresh();
+            $this->assertFalse($empCmd->isEffectiveActive());
+            $this->assertFalse((bool) $userCmd->is_active);
+            $this->assertSame(0, $userCmd->tokens()->count());
+            $this->assertSame(0, DB::table('drive_unit_members')->where('user_id', $userCmd->id)->where('role', 'office_admin')->count());
+            $this->recordStage5([
+                'group' => 'iam_admin',
+                'case' => 'iam_update_vs_apply_lifecycle_command',
+                'statuses' => array_column($rCmd['workers'], 'status'),
+                'pg_pids_distinct' => $rCmd['pg_pids_distinct'],
+                'overlapped' => $rCmd['overlapped'],
+                'requirement_status' => 'PASS',
+            ]);
+
+            // 4D-3. Concurrent IAM update vs soft-delete (destroy) + restore non-resurrection
+            [$empDel, $userDel] = $makeTempEmployee('4d3del');
+            $rDel = $this->runConcurrentWorkers($this->runId, [
+                ['label' => 'iam_promote', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/kepegawaian/employees/{$empDel->id}/access", 'token' => $saToken, 'payload' => ['role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId]],
+                ['label' => 'soft_delete', 'action' => 'http', 'method' => 'DELETE', 'uri' => "/api/kepegawaian/employees/{$empDel->id}", 'token' => $saToken],
+            ]);
+            $empDelTrashed = Employee::withTrashed()->findOrFail($empDel->id);
+            $userDel->refresh();
+            $this->assertTrue($empDelTrashed->trashed());
+            $this->assertFalse((bool) $userDel->is_active);
+            $this->assertSame(0, $userDel->tokens()->count());
+            $this->assertSame(0, DB::table('drive_unit_members')->where('user_id', $userDel->id)->where('role', 'office_admin')->count());
+
+            $this->apiCall((int) $sa01['user_id'], 'POST', "/api/kepegawaian/employees/{$empDel->id}/restore")->assertStatus(200);
+            $userDel->refresh();
+            $this->assertFalse((bool) $userDel->is_active, 'Restore Employee tidak boleh mengaktifkan ulang User.');
+            $this->assertSame(0, DB::table('drive_unit_members')->where('user_id', $userDel->id)->where('role', 'office_admin')->count());
+            $this->recordStage5([
+                'group' => 'iam_admin',
+                'case' => 'iam_update_vs_soft_delete_and_restore',
+                'statuses' => array_column($rDel['workers'], 'status'),
+                'requirement_status' => 'PASS',
+            ]);
+
+            // 4D-4. Concurrent IAM update vs forceDestroy (no history temp employee)
+            [$empForce, $userForce] = $makeTempEmployee('4d4frc');
+            DB::table('kpg_employee_histories')->where('employee_id', $empForce->id)->delete();
+            $empForceId = $empForce->id;
+            $userForceId = $userForce->id;
+            $rForce = $this->runConcurrentWorkers($this->runId, [
+                ['label' => 'iam_promote', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/kepegawaian/employees/{$empForceId}/access", 'token' => $saToken, 'payload' => ['role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId]],
+                ['label' => 'force_delete', 'action' => 'http', 'method' => 'DELETE', 'uri' => "/api/kepegawaian/employees/{$empForceId}/force", 'token' => $saToken],
+            ]);
+            foreach ($rForce['workers'] as $w) {
+                $this->assertNull($w['exception']);
+                $this->assertLessThan(500, (int) $w['status']);
+            }
+            if (! Employee::withTrashed()->whereKey($empForceId)->exists()) {
+                $this->assertFalse(User::withTrashed()->whereKey($userForceId)->exists());
+                $this->assertSame(0, DB::table('drive_unit_members')->where('user_id', $userForceId)->count());
+                $this->assertSame(0, DB::table('personal_access_tokens')->where('tokenable_id', $userForceId)->count());
+            }
+            $this->recordStage5([
+                'group' => 'iam_admin',
+                'case' => 'iam_update_vs_force_destroy',
+                'statuses' => array_column($rForce['workers'], 'status'),
+                'requirement_status' => 'PASS',
+            ]);
+
+            // 4D-5. Concurrent Login vs Deactivate
+            [$empLoginDeact, $userLoginDeact] = $makeTempEmployee('4d5lgd', 'Stage6RacePass!123');
+            $rLoginDeact = $this->runConcurrentWorkers($this->runId, [
+                ['label' => 'login_attempt', 'action' => 'http', 'method' => 'POST', 'uri' => '/api/login', 'ip' => '198.51.100.11', 'payload' => ['username' => $empLoginDeact->nip, 'password' => 'Stage6RacePass!123']],
+                ['label' => 'deactivate', 'action' => 'http', 'method' => 'POST', 'uri' => "/api/kepegawaian/employees/{$empLoginDeact->id}/lifecycle", 'token' => $saToken, 'payload' => ['action' => 'deactivate', 'inactive_reason' => 'mengundurkan_diri', 'inactive_effective_date' => now()->toDateString()]],
+            ]);
+            $this->assertSame(200, $rLoginDeact['workers'][1]['status']);
+            $userLoginDeact->refresh();
+            $this->assertFalse((bool) $userLoginDeact->is_active);
+            $this->assertSame(0, $userLoginDeact->tokens()->count(), 'Token login tidak boleh bertahan pasca-deactivate.');
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.12'])
+                ->postJson('/api/login', ['username' => $empLoginDeact->nip, 'password' => 'Stage6RacePass!123'])
+                ->assertStatus(422);
+            $this->recordStage5([
+                'group' => 'iam_admin',
+                'case' => 'concurrent_login_vs_deactivate',
+                'statuses' => array_column($rLoginDeact['workers'], 'status'),
+                'tokens_after' => 0,
+                'requirement_status' => 'PASS',
+            ]);
+
+            // 4D-6. Concurrent Login (old password) vs Change Password (token revocation lock)
+            [$empPwd, $userPwd] = $makeTempEmployee('4d6pwd', 'Stage6OldPass!123');
+            $pwdChangeToken = $this->tokenFor($userPwd->id);
+            $rLoginPwd = $this->runConcurrentWorkers($this->runId, [
+                ['label' => 'old_login', 'action' => 'http', 'method' => 'POST', 'uri' => '/api/login', 'ip' => '198.51.100.13', 'payload' => ['username' => $empPwd->nip, 'password' => 'Stage6OldPass!123']],
+                ['label' => 'change_pwd', 'action' => 'http', 'method' => 'POST', 'uri' => '/api/me/change-password', 'token' => $pwdChangeToken, 'payload' => ['current_password' => 'Stage6OldPass!123', 'new_password' => 'Stage6NewPass!456', 'new_password_confirmation' => 'Stage6NewPass!456']],
+            ]);
+            $this->assertSame(200, $rLoginPwd['workers'][1]['status']);
+            $userPwd->refresh();
+            $this->assertSame(0, $userPwd->tokens()->count(), 'Seluruh token lama & token konkuren wajib dicabut saat password diubah.');
+            $this->withServerVariables(['REMOTE_ADDR' => '198.51.100.14'])
+                ->postJson('/api/login', ['username' => $empPwd->nip, 'password' => 'Stage6OldPass!123'])
+                ->assertStatus(422);
+            $this->recordStage5([
+                'group' => 'iam_admin',
+                'case' => 'concurrent_login_vs_change_password',
+                'statuses' => array_column($rLoginPwd['workers'], 'status'),
+                'tokens_after' => 0,
+                'requirement_status' => 'PASS',
+            ]);
+
+            // 4D-7. Canonical Lock Contention & Rollback Safety
+            [$empLock, $userLock] = $makeTempEmployee('4d7lck');
+            $rContend = $this->runConcurrentWorkers($this->runId, [
+                ['label' => 'hold_emp_lock', 'action' => 'pg_lock_hold_update', 'table' => 'kpg_employees', 'row_id' => $empLock->id, 'hold_ms' => 350],
+                ['label' => 'iam_queued', 'action' => 'http', 'method' => 'PUT', 'uri' => "/api/kepegawaian/employees/{$empLock->id}/access", 'delay_before_ms' => 60, 'token' => $saToken, 'payload' => ['role' => 'admin', 'is_active' => true, 'access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin'], 'drive_admin_unit_id' => $balaiUnitId]],
+            ]);
+            $this->assertSame([200, 200], array_column($rContend['workers'], 'status'));
+            $this->assertGreaterThanOrEqual(250.0, (float) $rContend['workers'][1]['duration_ms']);
+            $this->recordStage5([
+                'group' => 'iam_admin',
+                'case' => 'canonical_lock_contention_serialization',
+                'statuses' => array_column($rContend['workers'], 'status'),
+                'queued_duration_ms' => $rContend['workers'][1]['duration_ms'],
+                'requirement_status' => 'PASS',
+            ]);
+        } finally {
+            foreach ($createdNips as $nip) {
+                $userIds = User::withTrashed()->where('username', $nip)->pluck('id')->all();
+                if ($userIds !== []) {
+                    DB::table('personal_access_tokens')
+                        ->where('tokenable_type', User::class)
+                        ->whereIn('tokenable_id', $userIds)
+                        ->delete();
+                    DB::table('drive_unit_members')->whereIn('user_id', $userIds)->delete();
+                    if (\Illuminate\Support\Facades\Schema::hasTable('drive_audit_logs')) {
+                        DB::table('drive_audit_logs')->whereIn('user_id', $userIds)->delete();
+                    }
+                    User::withTrashed()->whereIn('id', $userIds)->forceDelete();
+                }
+                Employee::withTrashed()->where('nip', $nip)->forceDelete();
+            }
+        }
     }
 }

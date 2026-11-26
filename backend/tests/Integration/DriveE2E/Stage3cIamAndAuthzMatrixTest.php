@@ -379,9 +379,23 @@ class Stage3cIamAndAuthzMatrixTest extends TestCase
 
             $origBalaiQuota = (int) DriveUnit::whereKey($balaiUnitId)->value('storage_quota_bytes');
             $this->restoredUnitQuotas[$balaiUnitId] = $origBalaiQuota;
-            $this->apiCall((int) $admBalai['user_id'], 'PUT', "/api/drive/admin/units/{$balaiUnitId}/quota", [
+            // Policy Opsi A: mutasi PUT quota khusus Super Admin (200), Admin Kantor monitoring read-only (GET quotas 200, PUT quota 403), mutasi sah Admin Kantor (public share) tetap 201
+            $this->apiCall((int) $sa01['user_id'], 'PUT', "/api/drive/admin/units/{$balaiUnitId}/quota", [
                 'storage_quota_bytes' => $origBalaiQuota + 4096,
             ])->assertStatus(200);
+            $this->apiCall((int) $admBalai['user_id'], 'PUT', "/api/drive/admin/units/{$balaiUnitId}/quota", [
+                'storage_quota_bytes' => $origBalaiQuota + 8192,
+            ])->assertStatus(403);
+            $this->apiCall((int) $admBalai['user_id'], 'GET', '/api/drive/admin/quotas')
+                ->assertStatus(200)
+                ->assertJsonPath('data.0.can_edit', false);
+            $shareRes = $this->apiCall((int) $admBalai['user_id'], 'POST', "/api/drive/files/{$unitFile['id']}/shares", [
+                'share_type' => 'public',
+            ])->assertStatus(201);
+            if ($shareId = $shareRes->json('share.id')) {
+                IntegrityAndCleanupService::appendPendingResource($this->runId, 'drive_share_id', (int) $shareId);
+            }
+            $this->apiCall((int) $uBalai1['user_id'], 'GET', '/api/drive/admin/quotas')->assertStatus(403);
             $this->apiCall((int) $uBalai1['user_id'], 'PUT', "/api/drive/admin/units/{$balaiUnitId}/quota", [
                 'storage_quota_bytes' => $origBalaiQuota + 4096,
             ])->assertStatus(403);

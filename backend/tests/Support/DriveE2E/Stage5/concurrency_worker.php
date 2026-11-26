@@ -33,8 +33,16 @@ require_once $backendRoot . '/tests/Support/DriveE2E/E2eSafetyGuard.php';
 \Tests\Support\DriveE2E\E2eSafetyGuard::loadE2eEnvOrFail($backendRoot, $profile);
 
 if (! empty($spec['env_overrides']) && is_array($spec['env_overrides'])) {
+    $allowedOverrides = [
+        'DRIVE_PUBLIC_SHARE',
+        'TWO_FACTOR_ENFORCE',
+        'DRIVE_DR_RECOVERY_MODE',
+        'DRIVE_REQUIRE_RECOVERY_STATE_FILE',
+        'DRIVE_DR_MANIFEST_HMAC_KEY',
+        'DRIVE_DR_RECOVERY_STATE_PATH',
+    ];
     foreach ($spec['env_overrides'] as $k => $v) {
-        if (in_array($k, ['DRIVE_PUBLIC_SHARE', 'TWO_FACTOR_ENFORCE'], true)) {
+        if (in_array($k, $allowedOverrides, true)) {
             $sv = (string) $v;
             putenv("{$k}={$sv}");
             $_ENV[$k] = $sv;

@@ -28,6 +28,12 @@ class PurgeDriveTrashCommand extends Command
      */
     public function handle(): int
     {
+        if (\App\Support\Security\DrRecoveryGate::isLocked()) {
+            $this->error('FAIL-CLOSED: drive:purge-trash ditolak selama DR Recovery Gate terkunci.');
+
+            return Command::FAILURE;
+        }
+
         $days = (int) $this->option('days');
         $cutoff = now()->subDays($days);
 

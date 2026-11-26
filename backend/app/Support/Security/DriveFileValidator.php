@@ -25,6 +25,8 @@ final class DriveFileValidator
     ];
 
     private const MAX_INSPECT_BYTES = 52428800; // 50 MiB cap for seekable container/GIS inspection
+    // ponytail: 10 MiB cap via native json_validate() keeps memory_limit=128M peak <= 48 MiB; streaming token parser deferred to Stage 7 if larger JSON needed.
+    public const MAX_JSON_INSPECT_BYTES = 10485760; // 10 MiB safe inspection cap under memory_limit=128M
     private const MAX_ZIP_ENTRIES = 2000;
     private const MAX_ZIP_UNCOMPRESSED = 268435456; // 256 MiB
     private const ZIP_DANGEROUS_INNER_EXTS = [
@@ -58,6 +60,15 @@ final class DriveFileValidator
         $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
 
         return in_array($ext, self::TEMP_FILE_EXTS, true);
+    }
+
+    public static function maxInspectBytesForExtension(string $filename): int
+    {
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+
+        return in_array($ext, ['json', 'geojson'], true)
+            ? self::MAX_JSON_INSPECT_BYTES
+            : self::MAX_INSPECT_BYTES;
     }
 
     /**
@@ -127,11 +138,11 @@ final class DriveFileValidator
             'doc' => self::validateOleOffice($localTempPath, $headerBytes, $mime, 'application/msword', ['WordDocument']),
             'xls' => self::validateOleOffice($localTempPath, $headerBytes, $mime, 'application/vnd.ms-excel', ['Workbook', 'Book']),
             'ppt' => self::validateOleOffice($localTempPath, $headerBytes, $mime, 'application/vnd.ms-powerpoint', ['PowerPoint Document']),
-            'kml' => self::validateXmlGis($localTempPath, $headerBytes, $mime, 'kml', 'application/vnd.google-earth.kml+xml'),
-            'gpx' => self::validateXmlGis($localTempPath, $headerBytes, $mime, 'gpx', 'application/gpx+xml'),
-            'gml' => self::validateXmlGis($localTempPath, $headerBytes, $mime, 'gml', 'application/gml+xml'),
-            'json' => self::validateJsonFile($localTempPath, $headerBytes, $mime, false),
-            'geojson' => self::validateJsonFile($localTempPath, $headerBytes, $mime, true),
+            'kml' => self::validateXmlGis($localTempPath, $headerBytes, $mime, $actualSize, 'kml', 'application/vnd.google-earth.kml+xml'),
+            'gpx' => self::validateXmlGis($localTempPath, $headerBytes, $mime, $actualSize, 'gpx', 'application/gpx+xml'),
+            'gml' => self::validateXmlGis($localTempPath, $headerBytes, $mime, $actualSize, 'gml', 'application/gml+xml'),
+            'json' => self::validateJsonFile($localTempPath, $headerBytes, $mime, $actualSize, false),
+            'geojson' => self::validateJsonFile($localTempPath, $headerBytes, $mime, $actualSize, true),
             'shp', 'shx' => self::validateShapefile($localTempPath, $headerBytes, $mime, $actualSize),
             'dbf' => self::validateDbf($localTempPath, $headerBytes, $mime, $actualSize),
             'prj' => self::validatePrj($localTempPath, $headerBytes, $mime),
@@ -460,7 +471,7 @@ final class DriveFileValidator
                 }
                 if ($ext === 'kml' && ! $foundValidKml) {
                     $kmlBytes = $zip->getFromIndex($i, 10485760);
-                    if (is_string($kmlBytes) && self::validateXmlPayload($kmlBytes, 'kml')) {
+                    if (is_string($kmlBytes) && self::validateXmlStringStreaming($kmlBytes, 'kml')) {
                         $foundValidKml = true;
                     } else {
                         return self::fail('kmz_invalid_kml_entry', true);
@@ -509,21 +520,44 @@ final class DriveFileValidator
         if (! str_starts_with($headerBytes, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1") || ! in_array($mime, $allowedMimes, true)) {
             return self::fail('ole_mime_or_magic_mismatch', false);
         }
-        if ($localTempPath === null || ! is_file($localTempPath) || filesize($localTempPath) > self::MAX_INSPECT_BYTES) {
+        $size = ($localTempPath !== null && is_file($localTempPath)) ? @filesize($localTempPath) : false;
+        if ($size === false || $size > self::MAX_INSPECT_BYTES) {
             return self::fail('ole_temp_missing_or_too_large', false);
         }
-
-        $raw = @file_get_contents($localTempPath);
-        if (! is_string($raw) || strlen($raw) < 512) {
+        if ($size < 512) {
             return self::fail('ole_unreadable', false);
         }
 
-        // Legacy Office OLE containers store UTF-16LE directory entry names (e.g. WordDocument, Workbook, PowerPoint Document).
+        $targets = [];
         foreach ($expectedStreams as $streamName) {
             $utf16 = mb_convert_encoding($streamName, 'UTF-16LE', 'UTF-8');
-            if (is_string($utf16) && str_contains($raw, $utf16)) {
-                return self::ok($canonicalMime);
+            if (is_string($utf16) && $utf16 !== '') {
+                $targets[] = $utf16;
             }
+        }
+
+        // Legacy Office OLE containers store UTF-16LE directory entry names; stream with boundary overlap.
+        $handle = @fopen((string) $localTempPath, 'rb');
+        if (! is_resource($handle)) {
+            return self::fail('ole_unreadable', false);
+        }
+        try {
+            $tail = '';
+            while (! feof($handle)) {
+                $chunk = fread($handle, 65536);
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                $window = $tail . $chunk;
+                foreach ($targets as $target) {
+                    if (str_contains($window, $target)) {
+                        return self::ok($canonicalMime);
+                    }
+                }
+                $tail = strlen($window) > 128 ? substr($window, -128) : $window;
+            }
+        } finally {
+            fclose($handle);
         }
 
         return self::fail('ole_stream_signature_mismatch', false);
@@ -533,6 +567,7 @@ final class DriveFileValidator
         ?string $localTempPath,
         string $headerBytes,
         string $mime,
+        int $actualSize,
         string $kind,
         string $canonicalMime
     ): array {
@@ -543,45 +578,144 @@ final class DriveFileValidator
         if (! in_array($mime, $allowedMimes, true)) {
             return self::fail('gis_xml_mime_mismatch', false);
         }
-        $content = self::readBoundedText($localTempPath, $headerBytes);
-        if ($content === null) {
+        if ($actualSize <= 0 || $actualSize > self::MAX_INSPECT_BYTES) {
+            return self::fail('gis_xml_too_large', false);
+        }
+        if (str_contains($headerBytes, "\0")) {
             return self::fail('gis_xml_unreadable', false);
         }
-        if (preg_match('/<!\s*(?:doctype|entity)\b/i', $content) === 1 || self::hasDangerousMarkup($content)) {
+
+        if ($localTempPath !== null && is_file($localTempPath)) {
+            $diskSize = @filesize($localTempPath);
+            if ($diskSize === false || $diskSize > self::MAX_INSPECT_BYTES) {
+                return self::fail('gis_xml_too_large', false);
+            }
+
+            $danger = self::scanFileForDangerousXml($localTempPath);
+            if ($danger !== null) {
+                return self::fail($danger, $danger === 'gis_xml_dangerous_construct');
+            }
+
+            return self::validateXmlFileStreaming($localTempPath, $kind)
+                ? self::ok($canonicalMime)
+                : self::fail('gis_xml_schema_mismatch', false);
+        }
+
+        if ($actualSize > strlen($headerBytes)) {
+            return self::fail('gis_xml_unreadable', false);
+        }
+        if (preg_match('/<!\s*(?:doctype|entity)\b/i', $headerBytes) === 1 || self::hasDangerousMarkup($headerBytes)) {
             return self::fail('gis_xml_dangerous_construct', true);
         }
 
-        return self::validateXmlPayload($content, $kind)
+        return self::validateXmlStringStreaming($headerBytes, $kind)
             ? self::ok($canonicalMime)
             : self::fail('gis_xml_schema_mismatch', false);
     }
 
-    private static function validateXmlPayload(string $xml, string $kind): bool
+    private static function scanFileForDangerousXml(string $path): ?string
     {
-        if (preg_match('/<!\s*(?:doctype|entity)\b/i', $xml) === 1 || self::hasDangerousMarkup($xml)) {
+        $handle = @fopen($path, 'rb');
+        if (! is_resource($handle)) {
+            return 'gis_xml_unreadable';
+        }
+        try {
+            $tail = '';
+            while (! feof($handle)) {
+                $chunk = fread($handle, 65536);
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                if (str_contains($chunk, "\0")) {
+                    return 'gis_xml_unreadable';
+                }
+                $window = $tail . $chunk;
+                if (preg_match('/<!\s*(?:doctype|entity)\b/i', $window) === 1 || self::hasDangerousMarkup($window)) {
+                    return 'gis_xml_dangerous_construct';
+                }
+                $tail = strlen($window) > 512 ? substr($window, -512) : $window;
+            }
+        } finally {
+            fclose($handle);
+        }
+
+        return null;
+    }
+
+    private static function validateXmlFileStreaming(string $path, string $kind): bool
+    {
+        if (! class_exists(\XMLReader::class)) {
             return false;
         }
         $prev = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+        $reader = null;
         try {
-            $dom = new \DOMDocument('1.0', 'UTF-8');
-            if (! @$dom->loadXML($xml, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_COMPACT) || ! $dom->documentElement) {
+            // DOCTYPE & ENTITY sudah ditolak di scanFileForDangerousXml(); LIBXML_PARSEHUGE membolehkan node teks KML besar (<= 50 MiB) tetap streaming tanpa entitas/XXE.
+            $reader = \XMLReader::open($path, null, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_COMPACT | LIBXML_PARSEHUGE);
+            if (! $reader instanceof \XMLReader) {
                 return false;
             }
-            $root = strtolower((string) $dom->documentElement->localName);
-            $ns = strtolower((string) ($dom->documentElement->namespaceURI ?? ''));
 
-            return match ($kind) {
-                'kml' => $root === 'kml',
-                'gpx' => $root === 'gpx',
-                'gml' => str_contains($ns, 'opengis.net/gml') || in_array($root, [
-                    'featurecollection', 'dictionary', 'coverage', 'topology', 'geometrycollection', 'abstractfeature',
-                ], true),
-                default => false,
-            };
+            return self::consumeXmlReaderRoot($reader, $kind);
         } finally {
+            if ($reader instanceof \XMLReader) {
+                @$reader->close();
+            }
             libxml_clear_errors();
             libxml_use_internal_errors($prev);
         }
+    }
+
+    private static function validateXmlStringStreaming(string $xml, string $kind): bool
+    {
+        if (! class_exists(\XMLReader::class) || preg_match('/<!\s*(?:doctype|entity)\b/i', $xml) === 1 || self::hasDangerousMarkup($xml)) {
+            return false;
+        }
+        $prev = libxml_use_internal_errors(true);
+        libxml_clear_errors();
+        $reader = null;
+        try {
+            $reader = \XMLReader::XML($xml, null, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_COMPACT);
+            if (! $reader instanceof \XMLReader) {
+                return false;
+            }
+
+            return self::consumeXmlReaderRoot($reader, $kind);
+        } finally {
+            if ($reader instanceof \XMLReader) {
+                @$reader->close();
+            }
+            libxml_clear_errors();
+            libxml_use_internal_errors($prev);
+        }
+    }
+
+    private static function consumeXmlReaderRoot(\XMLReader $reader, string $kind): bool
+    {
+        $root = '';
+        $ns = '';
+        while (@$reader->read()) {
+            if ($reader->nodeType === \XMLReader::DOC_TYPE || $reader->nodeType === \XMLReader::ENTITY_REF) {
+                return false;
+            }
+            if ($root === '' && $reader->nodeType === \XMLReader::ELEMENT) {
+                $root = strtolower((string) $reader->localName);
+                $ns = strtolower((string) ($reader->namespaceURI ?? ''));
+            }
+        }
+        if (libxml_get_errors() !== [] || $root === '') {
+            return false;
+        }
+
+        return match ($kind) {
+            'kml' => $root === 'kml',
+            'gpx' => $root === 'gpx',
+            'gml' => str_contains($ns, 'opengis.net/gml') || in_array($root, [
+                'featurecollection', 'dictionary', 'coverage', 'topology', 'geometrycollection', 'abstractfeature',
+            ], true),
+            default => false,
+        };
     }
 
     private static function hasDangerousMarkup(string $text): bool
@@ -594,26 +728,46 @@ final class DriveFileValidator
         ?string $localTempPath,
         string $headerBytes,
         string $mime,
+        int $actualSize,
         bool $requireGeoJson
     ): array {
         $allowedMimes = ['application/json', 'application/geo+json', 'text/plain'];
         if (! in_array($mime, $allowedMimes, true) || str_contains($headerBytes, "\0")) {
             return self::fail('json_mime_mismatch', false);
         }
-        $content = self::readBoundedText($localTempPath, $headerBytes);
-        if ($content === null) {
+        if ($actualSize <= 0 || $actualSize > self::MAX_JSON_INSPECT_BYTES) {
+            return self::fail('json_inspect_limit_exceeded', false, 'Ukuran berkas JSON/GeoJSON melebihi batas inspeksi aman 10 MiB.');
+        }
+
+        $content = null;
+        if ($localTempPath !== null && is_file($localTempPath)) {
+            $diskSize = @filesize($localTempPath);
+            if ($diskSize === false || $diskSize > self::MAX_JSON_INSPECT_BYTES) {
+                return self::fail('json_inspect_limit_exceeded', false, 'Ukuran berkas JSON/GeoJSON melebihi batas inspeksi aman 10 MiB.');
+            }
+            $content = self::readBoundedBytes($localTempPath, self::MAX_JSON_INSPECT_BYTES);
+        } elseif ($actualSize <= strlen($headerBytes)) {
+            $content = $headerBytes;
+        }
+
+        if (! is_string($content) || $content === '' || str_contains($content, "\0")) {
             return self::fail('json_unreadable', false);
         }
-        $decoded = json_decode($content, true);
-        if (json_last_error() !== JSON_ERROR_NONE) {
-            return self::fail('json_invalid_syntax', false);
+
+        if (! json_validate($content, 128)) {
+            return self::fail(
+                json_last_error() === JSON_ERROR_DEPTH ? 'json_max_depth_exceeded' : 'json_invalid_syntax',
+                false
+            );
         }
+
         if ($requireGeoJson) {
             $geoTypes = [
                 'FeatureCollection', 'Feature', 'Point', 'MultiPoint',
                 'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection',
             ];
-            if (! is_array($decoded) || ! isset($decoded['type']) || ! in_array($decoded['type'], $geoTypes, true)) {
+            $topType = self::extractTopLevelJsonType($content);
+            if ($topType === null || ! in_array($topType, $geoTypes, true)) {
                 return self::fail('geojson_invalid_structure', false);
             }
 
@@ -621,6 +775,111 @@ final class DriveFileValidator
         }
 
         return self::ok('application/json');
+    }
+
+    /**
+     * Ekstrak nilai properti `"type"` pada level root objek JSON yang SUDAH lolos `json_validate()`,
+     * tanpa membangun pohon array PHP di memori.
+     */
+    private static function extractTopLevelJsonType(string $validJson): ?string
+    {
+        $len = strlen($validJson);
+        $i = strspn($validJson, " \t\r\n");
+        if ($i >= $len || $validJson[$i] !== '{') {
+            return null;
+        }
+
+        $depth = 0;
+        $expectingKey = false;
+
+        while ($i < $len) {
+            $i += strcspn($validJson, '{}[]":,', $i);
+            if ($i >= $len) {
+                break;
+            }
+            $ch = $validJson[$i];
+
+            if ($ch === '{' || $ch === '[') {
+                $depth++;
+                if ($depth === 1 && $ch === '{') {
+                    $expectingKey = true;
+                }
+                $i++;
+                continue;
+            }
+            if ($ch === '}' || $ch === ']') {
+                $depth--;
+                if ($depth <= 0) {
+                    break;
+                }
+                $i++;
+                continue;
+            }
+            if ($ch === ',') {
+                if ($depth === 1) {
+                    $expectingKey = true;
+                }
+                $i++;
+                continue;
+            }
+            if ($ch === ':') {
+                $i++;
+                continue;
+            }
+
+            // Token string literal dimulai pada indeks $i.
+            $strStart = $i;
+            $i++;
+            while ($i < $len) {
+                $i += strcspn($validJson, '"\\', $i);
+                if ($i >= $len) {
+                    return null;
+                }
+                if ($validJson[$i] === '\\') {
+                    $i += 2;
+                    continue;
+                }
+                break;
+            }
+            $strEnd = $i;
+            $i++; // lewati kutip penutup
+
+            if ($depth === 1 && $expectingKey) {
+                $expectingKey = false;
+                $rawKey = substr($validJson, $strStart, $strEnd - $strStart + 1);
+                $isTypeKey = ($rawKey === '"type"')
+                    || (str_contains($rawKey, '\\') && json_decode($rawKey, false, 2) === 'type');
+                if ($isTypeKey) {
+                    $j = $i + strspn($validJson, " \t\r\n", $i);
+                    if ($j >= $len || $validJson[$j] !== ':') {
+                        return null;
+                    }
+                    $j++;
+                    $j += strspn($validJson, " \t\r\n", $j);
+                    if ($j >= $len || $validJson[$j] !== '"') {
+                        return null;
+                    }
+                    $vStart = $j;
+                    $j++;
+                    while ($j < $len) {
+                        $j += strcspn($validJson, '"\\', $j);
+                        if ($j >= $len) {
+                            return null;
+                        }
+                        if ($validJson[$j] === '\\') {
+                            $j += 2;
+                            continue;
+                        }
+                        break;
+                    }
+                    $decodedVal = json_decode(substr($validJson, $vStart, $j - $vStart + 1), false, 2);
+
+                    return is_string($decodedVal) ? $decodedVal : null;
+                }
+            }
+        }
+
+        return null;
     }
 
     private static function validateShapefile(
@@ -657,9 +916,29 @@ final class DriveFileValidator
         if (! in_array($mime, ['application/x-dbf', 'application/dbase', 'application/octet-stream'], true) || $actualSize < 33) {
             return self::fail('dbf_mime_or_size_mismatch', false);
         }
-        $data = self::readBoundedBytes($localTempPath, self::MAX_INSPECT_BYTES) ?? $headerBytes;
+        if ($actualSize > self::MAX_INSPECT_BYTES) {
+            return self::fail('dbf_unverifiable_or_too_large', false);
+        }
+
+        $data = null;
+        if ($localTempPath !== null && is_file($localTempPath)) {
+            $handle = @fopen($localTempPath, 'rb');
+            if (is_resource($handle)) {
+                try {
+                    $buf = fread($handle, 65536);
+                    if (is_string($buf)) {
+                        $data = $buf;
+                    }
+                } finally {
+                    fclose($handle);
+                }
+            }
+        } elseif (strlen($headerBytes) >= min($actualSize, 65536)) {
+            $data = $headerBytes;
+        }
+
         if (! is_string($data) || strlen($data) < 33) {
-            return self::fail('dbf_unreadable', false);
+            return self::fail('dbf_unverifiable_or_too_large', false);
         }
         $versionByte = ord($data[0]);
         $validVersions = [0x02, 0x03, 0x04, 0x05, 0x30, 0x31, 0x32, 0x43, 0x63, 0x83, 0x8B, 0x8E, 0xB3, 0xCB, 0xF5, 0xFB];
@@ -709,10 +988,43 @@ final class DriveFileValidator
         if (! str_starts_with($headerBytes, "SQLite format 3\0") || ! in_array($mime, $allowedMimes, true)) {
             return self::fail('gpkg_mime_or_magic_mismatch', false);
         }
-        if ($localTempPath === null || ! is_file($localTempPath) || ! extension_loaded('pdo_sqlite')) {
+        $diskSize = ($localTempPath !== null && is_file($localTempPath)) ? @filesize($localTempPath) : false;
+        if ($diskSize === false || $diskSize > self::MAX_INSPECT_BYTES) {
             return self::fail('gpkg_unverifiable', false);
         }
 
+        if (extension_loaded('sqlite3') && class_exists(\SQLite3::class)) {
+            $sqlite = null;
+            try {
+                $sqlite = new \SQLite3((string) $localTempPath, SQLITE3_OPEN_READONLY);
+                $res = @$sqlite->query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('gpkg_contents','gpkg_spatial_ref_sys')");
+                if (! $res instanceof \SQLite3Result) {
+                    return self::fail('gpkg_corrupt_sqlite', false);
+                }
+                $rows = [];
+                while (($row = $res->fetchArray(SQLITE3_NUM)) !== false) {
+                    $rows[] = (string) ($row[0] ?? '');
+                }
+                $res->finalize();
+                if (count(array_unique(array_filter($rows))) < 2) {
+                    return self::fail('gpkg_missing_ogc_tables', false);
+                }
+            } catch (\Throwable) {
+                return self::fail('gpkg_corrupt_sqlite', false);
+            } finally {
+                if ($sqlite instanceof \SQLite3) {
+                    @$sqlite->close();
+                }
+            }
+
+            return self::ok('application/geopackage+sqlite3');
+        }
+
+        if (! extension_loaded('pdo_sqlite')) {
+            return self::fail('gpkg_unverifiable', false);
+        }
+
+        $pdo = null;
         try {
             $pdo = new \PDO('sqlite:' . $localTempPath, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
             $rows = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('gpkg_contents','gpkg_spatial_ref_sys')")?->fetchAll(\PDO::FETCH_COLUMN) ?: [];
@@ -721,6 +1033,8 @@ final class DriveFileValidator
             }
         } catch (\Throwable) {
             return self::fail('gpkg_corrupt_sqlite', false);
+        } finally {
+            $pdo = null;
         }
 
         return self::ok('application/geopackage+sqlite3');
@@ -739,8 +1053,11 @@ final class DriveFileValidator
         return $raw;
     }
 
-    private static function readBoundedBytes(string $path, int $maxBytes): ?string
+    private static function readBoundedBytes(?string $path, int $maxBytes): ?string
     {
+        if ($path === null || $path === '' || ! is_file($path)) {
+            return null;
+        }
         $size = @filesize($path);
         if ($size === false || $size > $maxBytes) {
             return null;

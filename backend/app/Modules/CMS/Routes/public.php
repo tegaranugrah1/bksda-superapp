@@ -13,7 +13,7 @@ use Illuminate\Support\Facades\Route;
 | ATURAN EMAS: Hanya GET. Tidak ada POST/PUT/DELETE di zona ini.
 */
 
-Route::middleware('throttle:120,1')->group(function () {
+Route::middleware('throttle:120,1,cms_public')->group(function () {
     // ── KONFIGURASI & NAVIGASI ──
     Route::get('/home', [PublicController::class, 'home']);
     Route::get('/page/{slug}', [PublicController::class, 'pageShow']);

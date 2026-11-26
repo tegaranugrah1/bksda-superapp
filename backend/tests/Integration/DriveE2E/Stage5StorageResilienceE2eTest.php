@@ -222,6 +222,7 @@ class Stage5StorageResilienceE2eTest extends TestCase
                 'init_ms' => $uploaded['init_ms'],
                 's3_put_ms' => $uploaded['put_ms'],
                 'complete_ms' => $uploaded['complete_ms'],
+                'stage_timings' => $uploaded['stage_timings'] ?? null,
                 'total_ms' => round($totalSec * 1000, 2),
                 'sha256_verified' => true,
                 'range_206_head_tail_verified' => true,
@@ -390,104 +391,220 @@ class Stage5StorageResilienceE2eTest extends TestCase
             'requirement_status' => 'PASS',
         ]);
 
-        // Negative defect probe 1: DriveFileValidator::validate('over50.dbf', ..., null) -> TypeError di line 660
-        $dbfTypeErrorCaught = null;
-        try {
-            DriveFileValidator::validate('over50.dbf', $samples['dbf']['bytes'], 'application/x-dbf', 52428801, null);
-        } catch (\TypeError $e) {
-            $dbfTypeErrorCaught = basename($e->getFile()) . ':' . $e->getLine() . ' - ' . $e->getMessage();
-        }
-        $this->assertNotNull($dbfTypeErrorCaught, 'Expected TypeError pada DriveFileValidator::validateDbf() dengan localTempPath=null (>50 MiB).');
+        // Stage 6B 1: DBF null localTempPath (>50 MiB) tidak boleh melempar TypeError
+        $dbfCheck = DriveFileValidator::validate('over50.dbf', $samples['dbf']['bytes'], 'application/x-dbf', 52428801, null);
+        $this->assertFalse($dbfCheck['valid'], 'DBF >50 MiB tanpa temp file wajib ditolak secara terkontrol.');
+        $this->assertSame('dbf_unverifiable_or_too_large', $dbfCheck['reason_code']);
         $this->recordStage5([
             'group' => 'validator_47_and_50mb',
-            'case' => 'dbf_null_local_temp_typeerror_defect',
-            'error' => $dbfTypeErrorCaught,
-            'requirement_status' => 'DEFECT_VALIDATOR_DBF_NULL_TEMP_TYPEERROR',
-            'defect_note' => 'DriveFileValidator::validateDbf() memanggil readBoundedBytes(?string) dengan null saat >50 MiB sehingga melempar TypeError (Stage 6 backlog).',
+            'case' => 'dbf_null_local_temp_controlled_rejection',
+            'reason_code' => $dbfCheck['reason_code'],
+            'requirement_status' => 'PASS',
         ]);
 
-        // Defect probe 2: Reproduksi OOM pada default PHP memory_limit=128M saat completeUpload 49 MiB GeoJSON
+        // Helper ringkas subprocess HTTP -d memory_limit=128M untuk lengkap upload
+        $runComplete128M = function (string $fname, string $mime, string $path, int $size) use ($runDir, $userId, $unitId): array {
+            $init = $this->apiCall($userId, 'POST', '/api/drive/upload/init', [
+                'name' => $fname,
+                'size' => $size,
+                'mime' => $mime,
+                'unit_id' => $unitId,
+            ])->assertStatus(200);
+            $upId = (string) $init->json('upload_id');
+            $stagingKey = (string) $init->json('staging_s3_key');
+            IntegrityAndCleanupService::appendPendingResource($this->runId, 'drive_upload_id', $upId);
+            IntegrityAndCleanupService::appendPendingResource($this->runId, 's3_key', $stagingKey);
+
+            if ((bool) $init->json('is_multipart')) {
+                $partSize = (int) $init->json('part_size');
+                $parts = (array) $init->json('parts');
+                $completed = [];
+                foreach ($parts as $p) {
+                    $pn = (int) $p['part_number'];
+                    $offset = ($pn - 1) * $partSize;
+                    $len = min($partSize, $size - $offset);
+                    $put = $this->curlStreamPutSlice((string) $p['url'], $path, $offset, $len);
+                    $this->assertSame(200, $put['status']);
+                    $completed[] = ['PartNumber' => $pn, 'ETag' => $put['etag']];
+                }
+                $completePayload = ['upload_id' => $upId, 'parts' => $completed];
+            } else {
+                $put = $this->curlStreamPutSlice((string) $init->json('presigned_url'), $path, 0, $size);
+                $this->assertSame(200, $put['status']);
+                $completePayload = ['upload_id' => $upId];
+            }
+
+            $specFile = $runDir . DIRECTORY_SEPARATOR . 'spec128_' . bin2hex(random_bytes(4)) . '.json';
+            $outFile = $runDir . DIRECTORY_SEPARATOR . 'out128_' . bin2hex(random_bytes(4)) . '.log';
+            $errFile = $runDir . DIRECTORY_SEPARATOR . 'err128_' . bin2hex(random_bytes(4)) . '.log';
+            $this->localTmpPaths[] = $specFile;
+            $this->localTmpPaths[] = $outFile;
+            $this->localTmpPaths[] = $errFile;
+
+            file_put_contents($specFile, json_encode([
+                'label' => $fname,
+                'action' => 'http',
+                'method' => 'POST',
+                'uri' => '/api/drive/upload/complete',
+                'token' => $this->tokenFor($userId),
+                'payload' => $completePayload,
+            ], JSON_UNESCAPED_SLASHES), LOCK_EX);
+
+            $workerScript = str_replace('\\', '/', dirname(__DIR__, 2) . '/Support/DriveE2E/Stage5/concurrency_worker.php');
+            $proc = proc_open(
+                [PHP_BINARY, '-d', 'memory_limit=128M', '-d', 'variables_order=EGPCS', $workerScript],
+                [0 => ['pipe', 'r'], 1 => ['file', $outFile, 'w'], 2 => ['file', $errFile, 'w']],
+                $pipes,
+                str_replace('\\', '/', base_path()),
+                array_merge($this->buildMinimalWindowsEnv(), ['E2E_WORKER_INPUT_FILE' => str_replace('\\', '/', $specFile)])
+            );
+            fclose($pipes[0]);
+            $deadline = microtime(true) + 45.0;
+            while (microtime(true) < $deadline) {
+                $st = proc_get_status($proc);
+                if (! $st['running']) {
+                    break;
+                }
+                usleep(50000);
+            }
+            $stEnd = proc_get_status($proc);
+            if ($stEnd['running']) {
+                @shell_exec('taskkill /T /F /PID ' . (int) $stEnd['pid'] . ' >NUL 2>&1');
+            }
+            $exit = proc_close($proc);
+            $stdout = is_file($outFile) ? trim((string) file_get_contents($outFile)) : '';
+            $stderr = is_file($errFile) ? trim((string) file_get_contents($errFile)) : '';
+            $decoded = json_decode($stdout, true);
+            @unlink($specFile);
+            @unlink($outFile);
+            @unlink($errFile);
+
+            $status = is_array($decoded) ? (int) ($decoded['status'] ?? 0) : 0;
+            if ($status === 201 && ! empty($decoded['body']['file']['id'])) {
+                $fid = (int) $decoded['body']['file']['id'];
+                IntegrityAndCleanupService::appendPendingResource($this->runId, 'drive_file_id', $fid);
+                $this->apiCall($userId, 'DELETE', "/api/drive/file/{$fid}")->assertStatus(200);
+                $this->apiCall($userId, 'DELETE', "/api/drive/file/{$fid}/force")->assertStatus(200);
+            } elseif ($status !== 422) {
+                $this->apiCall($userId, 'POST', "/api/drive/upload/{$upId}/abort");
+            }
+
+            return [
+                'exit' => $exit,
+                'status' => $status,
+                'oom' => str_contains($stdout . $stderr, 'Allowed memory size'),
+                'upload_id' => $upId,
+                'staging_s3_key' => $stagingKey,
+                'body' => $decoded['body'] ?? null,
+            ];
+        };
+
+        // Stage 6B 2: GeoJSON 49 MiB & 50 MiB di bawah memory_limit=128M ditolak HTTP 422 terkontrol tanpa OOM
         $oom49Path = $runDir . DIRECTORY_SEPARATOR . 'oom_49mib.geojson';
         $this->localTmpPaths[] = $oom49Path;
         $oom49Size = $this->buildCompliantTempFileForBoundary($oom49Path, 'geojson', 49 * 1024 * 1024);
-        $oomInit = $this->apiCall($userId, 'POST', '/api/drive/upload/init', [
-            'name' => 'oom_49mib.geojson',
-            'size' => $oom49Size,
-            'mime' => 'application/geo+json',
-            'unit_id' => $unitId,
-        ])->assertStatus(200);
-        $oomUpId = (string) $oomInit->json('upload_id');
-        IntegrityAndCleanupService::appendPendingResource($this->runId, 'drive_upload_id', $oomUpId);
-        IntegrityAndCleanupService::appendPendingResource($this->runId, 's3_key', (string) $oomInit->json('staging_s3_key'));
-        $putOom = $this->curlStreamPutSlice((string) $oomInit->json('presigned_url'), $oom49Path, 0, $oom49Size);
-        $this->assertSame(200, $putOom['status']);
-
-        $oomSpec = $runDir . DIRECTORY_SEPARATOR . 'oom_spec.json';
-        $this->localTmpPaths[] = $oomSpec;
-        file_put_contents($oomSpec, json_encode([
-            'label' => 'oom_128m',
-            'action' => 'http',
-            'method' => 'POST',
-            'uri' => '/api/drive/upload/complete',
-            'token' => $this->tokenFor($userId),
-            'payload' => ['upload_id' => $oomUpId],
-        ], JSON_UNESCAPED_SLASHES), LOCK_EX);
-        $oomOutFile = $runDir . DIRECTORY_SEPARATOR . 'oom_out.log';
-        $oomErrFile = $runDir . DIRECTORY_SEPARATOR . 'oom_err.log';
-        $this->localTmpPaths[] = $oomOutFile;
-        $this->localTmpPaths[] = $oomErrFile;
-        $workerScript = str_replace('\\', '/', dirname(__DIR__, 2) . '/Support/DriveE2E/Stage5/concurrency_worker.php');
-        $proc = proc_open(
-            [PHP_BINARY, '-d', 'memory_limit=128M', '-d', 'variables_order=EGPCS', $workerScript],
-            [0 => ['pipe', 'r'], 1 => ['file', $oomOutFile, 'w'], 2 => ['file', $oomErrFile, 'w']],
-            $pipes,
-            str_replace('\\', '/', base_path()),
-            array_merge($this->buildMinimalWindowsEnv(), ['E2E_WORKER_INPUT_FILE' => str_replace('\\', '/', $oomSpec)])
-        );
-        fclose($pipes[0]);
-        $oomDeadline = microtime(true) + 30.0;
-        while (microtime(true) < $oomDeadline) {
-            $st = proc_get_status($proc);
-            if (! $st['running']) {
-                break;
-            }
-            usleep(50000);
-        }
-        $stEnd = proc_get_status($proc);
-        if ($stEnd['running']) {
-            @shell_exec('taskkill /T /F /PID ' . (int) $stEnd['pid'] . ' >NUL 2>&1');
-        }
-        $oomExit = proc_close($proc);
-        $oomStdout = is_file($oomOutFile) ? (string) file_get_contents($oomOutFile) : '';
-        $oomStderr = is_file($oomErrFile) ? (string) file_get_contents($oomErrFile) : '';
-        $this->apiCall($userId, 'POST', "/api/drive/upload/{$oomUpId}/abort")->assertStatus(200);
+        $resGeo49 = $runComplete128M('oom_49mib.geojson', 'application/geo+json', $oom49Path, $oom49Size);
         @unlink($oom49Path);
-        @unlink($oomSpec);
-        @unlink($oomOutFile);
-        @unlink($oomErrFile);
-        $oomHit = ($oomExit !== 0) || str_contains($oomStdout . $oomStderr, 'Allowed memory size');
-        $this->assertTrue($oomHit, "Subprocess -d memory_limit=128M seharusnya OOM pada GeoJSON 49 MiB: exit={$oomExit}");
+        $this->assertSame(0, $resGeo49['exit']);
+        $this->assertFalse($resGeo49['oom']);
+        $this->assertSame(422, $resGeo49['status']);
+        $up49Row = DriveUpload::find($resGeo49['upload_id']);
+        $this->assertSame('aborted', $up49Row?->status);
+        $this->assertFalse(Storage::disk('drive')->exists($resGeo49['staging_s3_key']));
+
+        // Stage 6B 3: 10 MiB many-objects GeoJSON PASS di bawah memory_limit=128M via native json_validate(), 10 MiB + 1 B => 422
+        $jsonManyPath = $runDir . DIRECTORY_SEPARATOR . 'many_9_5mib.geojson';
+        $this->localTmpPaths[] = $jsonManyPath;
+        $this->writeManyObjectsGeoJsonFile($jsonManyPath, 9 * 1024 * 1024);
+        $resMany = $runComplete128M('many_9_5mib.geojson', 'application/geo+json', $jsonManyPath, (int) filesize($jsonManyPath));
+        @unlink($jsonManyPath);
+        $this->assertSame(0, $resMany['exit']);
+        $this->assertFalse($resMany['oom']);
+        $this->assertSame(201, $resMany['status']);
+
+        // Stage 6B 4: KML 49 MiB PASS di bawah memory_limit=128M via streaming XMLReader
+        $kml49Path = $runDir . DIRECTORY_SEPARATOR . 'stream_49mib.kml';
+        $this->localTmpPaths[] = $kml49Path;
+        $kml49Size = $this->buildCompliantTempFileForBoundary($kml49Path, 'kml', 49 * 1024 * 1024);
+        $resKml49 = $runComplete128M('stream_49mib.kml', 'application/vnd.google-earth.kml+xml', $kml49Path, $kml49Size);
+        @unlink($kml49Path);
+        $this->assertSame(0, $resKml49['exit']);
+        $this->assertFalse($resKml49['oom']);
+        $this->assertSame(201, $resKml49['status']);
+
+        // Stage 6B 5: Malformed JSON, deep nesting > 128, nested-only "type" invalid GeoJSON
+        $deepPath = $runDir . DIRECTORY_SEPARATOR . 'deep_135.json';
+        $this->localTmpPaths[] = $deepPath;
+        file_put_contents($deepPath, str_repeat('[', 135) . '1' . str_repeat(']', 135));
+        $deepVal = DriveFileValidator::validate('deep_135.json', substr((string) file_get_contents($deepPath), 0, 200), 'application/json', (int) filesize($deepPath), $deepPath);
+        $this->assertFalse($deepVal['valid']);
+        $this->assertSame('json_max_depth_exceeded', $deepVal['reason_code']);
+        @unlink($deepPath);
+
+        $badJsonVal = DriveFileValidator::validate('broken.json', '{"broken":', 'application/json', 10, null);
+        $this->assertFalse($badJsonVal['valid']);
+        $this->assertSame('json_invalid_syntax', $badJsonVal['reason_code']);
+
+        $nestedOnlyType = '{"meta":{"type":"FeatureCollection"},"features":[]}';
+        $nestedVal = DriveFileValidator::validate('fake.geojson', $nestedOnlyType, 'application/geo+json', strlen($nestedOnlyType), null);
+        $this->assertFalse($nestedVal['valid']);
+        $this->assertSame('geojson_invalid_structure', $nestedVal['reason_code']);
+
+        // Stage 6B 6: Concurrent JSON validations (3 parallel HTTP -d memory_limit=128M)
+        $concJsonPath = $runDir . DIRECTORY_SEPARATOR . 'conc_2mib.geojson';
+        $this->localTmpPaths[] = $concJsonPath;
+        $this->writeManyObjectsGeoJsonFile($concJsonPath, 2 * 1024 * 1024);
+        $concJsonBytes = (int) filesize($concJsonPath);
+        $concSpecs = [];
+        $concUpIds = [];
+        for ($ci = 0; $ci < 3; $ci++) {
+            $initC = $this->apiCall($userId, 'POST', '/api/drive/upload/init', [
+                'name' => "conc_{$ci}.geojson", 'size' => $concJsonBytes, 'mime' => 'application/geo+json', 'unit_id' => $unitId,
+            ])->assertStatus(200);
+            $cUpId = (string) $initC->json('upload_id');
+            $concUpIds[] = $cUpId;
+            IntegrityAndCleanupService::appendPendingResource($this->runId, 'drive_upload_id', $cUpId);
+            IntegrityAndCleanupService::appendPendingResource($this->runId, 's3_key', (string) $initC->json('staging_s3_key'));
+            $this->assertSame(200, $this->curlStreamPutSlice((string) $initC->json('presigned_url'), $concJsonPath, 0, $concJsonBytes)['status']);
+            $concSpecs[] = ['label' => "json_c_{$ci}", 'action' => 'http', 'method' => 'POST', 'uri' => '/api/drive/upload/complete', 'token' => $this->tokenFor($userId), 'payload' => ['upload_id' => $cUpId]];
+        }
+        $rConcJson = $this->runConcurrentWorkers($this->runId, $concSpecs);
+        @unlink($concJsonPath);
+        $this->assertSame([201, 201, 201], array_column($rConcJson['workers'], 'status'));
+        foreach ($rConcJson['workers'] as $cw) {
+            if (! empty($cw['body']['file']['id'])) {
+                $fid = (int) $cw['body']['file']['id'];
+                $this->apiCall($userId, 'DELETE', "/api/drive/file/{$fid}")->assertStatus(200);
+                $this->apiCall($userId, 'DELETE', "/api/drive/file/{$fid}/force")->assertStatus(200);
+            }
+        }
+
         $this->recordStage5([
             'group' => 'validator_47_and_50mb',
-            'case' => 'geojson_49mib_default_128m_memory_limit_oom',
-            'subprocess_memory_limit' => '128M',
-            'exit_code' => $oomExit,
-            'oom_reproduced' => $oomHit,
-            'abort_cleanup_verified' => true,
-            'requirement_status' => 'DEFECT_VALIDATOR_128M_OOM_UNDER_50MIB',
-            'defect_note' => 'DriveFileValidator::readBoundedBytes() memuat 49-50 MiB file_get_contents + json_decode/DOMDocument sehingga PHP memory_limit=128M OOM; diperlukan >= 512M atau streaming/cap lebih kecil (Stage 6 backlog).',
+            'case' => 'json_128m_validation_and_kml_streaming',
+            'geojson_49mib_128m_status' => $resGeo49['status'],
+            'geojson_9mib_many_objects_128m_status' => $resMany['status'],
+            'kml_49mib_128m_status' => $resKml49['status'],
+            'concurrent_json_statuses' => array_column($rConcJson['workers'], 'status'),
+            'requirement_status' => 'PASS_WITH_LIMITATION',
+            'operational_limitation' => 'JSON/GeoJSON melebihi 10 MiB (10.485.760 B) ditolak HTTP 422 terkontrol (json_inspect_limit_exceeded) demi menjaga PHP memory_limit=128M bebas OOM; KML/GML/GPX divalidasi streaming hingga 50 MiB.',
         ]);
 
-        // Test batas 50 MiB pada TEMP_FILE_EXTS end-to-end melalui DriveController (ZIP, DOCX, XLSX, KMZ, GPKG, GeoJSON, KML, SHP)
+        // Test batas inspeksi pada TEMP_FILE_EXTS end-to-end melalui DriveController:
+        // GeoJSON batas aman 10 MiB (10.485.760 B), GIS XML & container lainnya 50 MiB (52.428.800 B), SHP header-only > 50 MiB PASS.
         $exact50 = 52428800; // 50 MiB
         $overBy1 = 52428801; // 50 MiB + 1 B
         $size49 = 49 * 1024 * 1024;
         $size51 = 51 * 1024 * 1024;
+        $jsonBelow = DriveFileValidator::MAX_JSON_INSPECT_BYTES - 1024;
+        $jsonExact = DriveFileValidator::MAX_JSON_INSPECT_BYTES;
+        $jsonOver1 = DriveFileValidator::MAX_JSON_INSPECT_BYTES + 1;
 
         $exactBoundaryTargets = [
-            ['ext' => 'geojson', 'mime' => 'application/geo+json', 'size' => $size49, 'expect' => 201],
-            ['ext' => 'geojson', 'mime' => 'application/geo+json', 'size' => $exact50, 'expect' => 201],
-            ['ext' => 'geojson', 'mime' => 'application/geo+json', 'size' => $overBy1, 'expect' => 422],
+            ['ext' => 'geojson', 'mime' => 'application/geo+json', 'size' => $jsonBelow, 'expect' => 201],
+            ['ext' => 'geojson', 'mime' => 'application/geo+json', 'size' => $jsonExact, 'expect' => 201],
+            ['ext' => 'geojson', 'mime' => 'application/geo+json', 'size' => $jsonOver1, 'expect' => 422],
+            ['ext' => 'geojson', 'mime' => 'application/geo+json', 'size' => $exact50, 'expect' => 422],
             ['ext' => 'kml', 'mime' => 'application/vnd.google-earth.kml+xml', 'size' => $exact50, 'expect' => 201],
             ['ext' => 'kml', 'mime' => 'application/vnd.google-earth.kml+xml', 'size' => $overBy1, 'expect' => 422],
             ['ext' => 'shp', 'mime' => 'application/octet-stream', 'size' => $exact50, 'expect' => 201],
@@ -517,7 +634,7 @@ class Stage5StorageResilienceE2eTest extends TestCase
                 $upRow = DriveUpload::find($res['upload_id']);
                 $this->assertNotNull($upRow);
                 $this->assertSame('aborted', $upRow->status);
-                $this->assertFalse(Storage::disk('drive')->exists($upRow->staging_s3_key), 'Staging S3 harus terhapus pasca penolakan > 50 MiB.');
+                $this->assertFalse(Storage::disk('drive')->exists($upRow->staging_s3_key), 'Staging S3 harus terhapus pasca penolakan batas inspeksi.');
             } else {
                 $this->apiCall($userId, 'DELETE', "/api/drive/file/{$res['file']['id']}")->assertStatus(200);
                 $this->apiCall($userId, 'DELETE', "/api/drive/file/{$res['file']['id']}/force")->assertStatus(200);
@@ -530,7 +647,7 @@ class Stage5StorageResilienceE2eTest extends TestCase
             'group' => 'validator_47_and_50mb',
             'case' => 'temp_file_exts_50mib_boundary',
             'results' => $boundarySummary,
-            'operational_limitation' => 'LARGE CONTAINER/GIS FILE OPERATIONAL LIMITATION: ZIP/DOCX/XLSX/KMZ/GPKG/GeoJSON/KML > 50 MiB (52.428.800 B) ditolak 422 oleh DriveController + DriveFileValidator sementara staging & reservasi kuota dibersihkan (SHP tetap 201 via validasi header 100-byte).',
+            'operational_limitation' => 'LARGE CONTAINER/GIS FILE OPERATIONAL LIMITATION: ZIP/DOCX/XLSX/KMZ/GPKG/KML > 50 MiB (52.428.800 B) dan JSON/GeoJSON > 10 MiB (10.485.760 B) ditolak HTTP 422 terkontrol sementara staging S3 & reservasi kuota dibersihkan (SHP tetap 201 via validasi header 100-byte).',
             'requirement_status' => 'PASS_WITH_LIMITATION',
         ]);
     }
@@ -695,8 +812,10 @@ class Stage5StorageResilienceE2eTest extends TestCase
         $tComp = microtime(true);
         $comp = $this->apiCall($userId, 'POST', '/api/drive/upload/complete', $completePayload);
         $compMs = round((microtime(true) - $tComp) * 1000, 2);
+        $timingsRaw = (string) ($comp->headers->get('X-Drive-Complete-Timings') ?? '');
+        $stageTimings = $timingsRaw !== '' ? json_decode($timingsRaw, true) : null;
         if ($expectValidationFail && $comp->status() === 422) {
-            return ['ok' => true, 'upload_id' => $uploadId, 'status' => 422, 'is_multipart' => $isMultipart, 'parts_count' => $partsCount, 'init_ms' => $initMs, 'put_ms' => $putMs, 'complete_ms' => $compMs];
+            return ['ok' => true, 'upload_id' => $uploadId, 'status' => 422, 'is_multipart' => $isMultipart, 'parts_count' => $partsCount, 'init_ms' => $initMs, 'put_ms' => $putMs, 'complete_ms' => $compMs, 'stage_timings' => $stageTimings];
         }
         if ($comp->status() !== 201) {
             return ['ok' => false, 'upload_id' => $uploadId, 'status' => $comp->status(), 'error' => (string) $comp->json('message')];
@@ -714,6 +833,7 @@ class Stage5StorageResilienceE2eTest extends TestCase
             'init_ms' => $initMs,
             'put_ms' => $putMs,
             'complete_ms' => $compMs,
+            'stage_timings' => $stageTimings,
         ];
     }
 
@@ -958,6 +1078,23 @@ class Stage5StorageResilienceE2eTest extends TestCase
             $rem -= $take;
         }
         fwrite($fh, $tail);
+        fclose($fh);
+    }
+
+    private function writeManyObjectsGeoJsonFile(string $path, int $approxTargetSize): void
+    {
+        $head = '{"type":"FeatureCollection","features":[';
+        $item = '{"type":"Feature","geometry":{"type":"Point","coordinates":[117.1,-0.5]},"properties":{"k":1}},';
+        $last = '{"type":"Feature","geometry":{"type":"Point","coordinates":[117.1,-0.5]},"properties":{"k":1}}]}';
+        $fh = fopen($path, 'wb');
+        fwrite($fh, $head);
+        $written = strlen($head);
+        $iLen = strlen($item);
+        while ($written + $iLen + strlen($last) < $approxTargetSize) {
+            fwrite($fh, $item);
+            $written += $iLen;
+        }
+        fwrite($fh, $last);
         fclose($fh);
     }
 

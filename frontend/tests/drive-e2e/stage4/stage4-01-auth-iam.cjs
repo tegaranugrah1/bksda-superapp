@@ -434,6 +434,34 @@ async function runSuite(sharedCtx = null) {
         await pageAdm.goto(`${servers.frontendUrl}/drive?space=${skw1UnitId}`, { waitUntil: "domcontentloaded" });
         await pageAdm.getByRole("button", { name: "Keluar Sistem" }).waitFor({ state: "visible", timeout: 15000 });
 
+        // Upload file kantor SKW I milik SA (bukan admSkw1) untuk probe aksi mutasi administratif (public share) sebelum & sesudah demosi
+        const probeBytes = Buffer.from(`STAGE401-IAM-PROBE-${ctx.runId}\n`, "utf8");
+        const initProbe = await apiJson(servers.backendUrl, freshSaToken, "POST", "/api/drive/upload/init", {
+          name: "iam-revoke-probe.txt",
+          size: probeBytes.length,
+          mime: "text/plain",
+          folder_id: null,
+          unit_id: skw1UnitId,
+        });
+        assert.strictEqual(initProbe.status, 200);
+        const putProbe = await fetch(initProbe.json.presigned_url, {
+          method: "PUT",
+          headers: { "Content-Type": "text/plain" },
+          body: probeBytes,
+        });
+        assert(putProbe.ok);
+        const compProbe = await apiJson(servers.backendUrl, freshSaToken, "POST", "/api/drive/upload/complete", {
+          upload_id: initProbe.json.upload_id,
+        });
+        assert.strictEqual(compProbe.status, 201);
+        const skw1ProbeFileId = Number(compProbe.json.file.id);
+
+        assert.strictEqual((await apiJson(servers.backendUrl, admLogin.token, "POST", `/api/drive/files/${skw1ProbeFileId}/shares`, { share_type: "public" })).status, 201);
+        assert.strictEqual((await apiJson(servers.backendUrl, admLogin.token, "GET", "/api/drive/admin/quotas")).status, 200);
+        assert.strictEqual(
+          (await apiJson(servers.backendUrl, admLogin.token, "PUT", `/api/drive/admin/units/${skw1UnitId}/quota`, { storage_quota_bytes: 53687091200 })).status,
+          403
+        );
         assert.strictEqual((await apiJson(servers.backendUrl, admLogin.token, "GET", "/api/drive/admin/audit-logs")).status, 200);
         assert.strictEqual((await apiJson(servers.backendUrl, admLogin.token, "GET", "/api/drive/admin/inactive-owners")).status, 200);
 
@@ -445,6 +473,8 @@ async function runSuite(sharedCtx = null) {
         });
         assert.strictEqual(demoteRes.status, 200);
 
+        assert.strictEqual((await apiJson(servers.backendUrl, admLogin.token, "POST", `/api/drive/files/${skw1ProbeFileId}/shares`, { share_type: "public" })).status, 403);
+        assert.strictEqual((await apiJson(servers.backendUrl, admLogin.token, "GET", "/api/drive/admin/quotas")).status, 403);
         assert.strictEqual((await apiJson(servers.backendUrl, admLogin.token, "GET", "/api/drive/admin/audit-logs")).status, 403);
         assert.strictEqual((await apiJson(servers.backendUrl, admLogin.token, "GET", "/api/drive/admin/inactive-owners")).status, 403);
         assert.strictEqual(

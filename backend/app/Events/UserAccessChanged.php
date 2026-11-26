@@ -7,9 +7,12 @@ use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
 use Illuminate\Contracts\Events\ShouldDispatchAfterCommit;
+use Illuminate\Foundation\Events\Dispatchable;
 
 class UserAccessChanged implements ShouldBroadcastNow, ShouldDispatchAfterCommit, ShouldRescue
 {
+    use Dispatchable;
+
     public function __construct(public int $userId) {}
 
     public function broadcastOn(): array

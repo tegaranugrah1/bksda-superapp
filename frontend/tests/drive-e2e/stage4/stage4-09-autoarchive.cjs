@@ -159,7 +159,7 @@ async function runSuite(sharedCtx = null) {
 
       recorder.addCase("TC-409-02", "Phase 15", "AutoArchive Surat Tugas + deteksi lintas SKW menjadi MANUAL_REVIEW_REQUIRED", "PASS");
 
-      // TC-409-03: Empirical reproduction of KNOWN_DEFECT — penghapusan cuti DISETUJUI menghapus arsip resmi via deleteBestEffort/purgeSuratIzinArchive
+      // TC-409-03: Retensi Arsip Resmi (Opsi A) — penghapusan cuti DISETUJUI tetap mempertahankan arsip resmi terkunci
       const delCutiRes = await apiJson(servers.backendUrl, admSkw1Tok, "DELETE", `/api/kepegawaian/leave-requests/${cutiId}`);
       assert.strictEqual(delCutiRes.status, 200);
       const afterDelFiles = runStage4Bridge("query_state", {
@@ -167,16 +167,16 @@ async function runSuite(sharedCtx = null) {
         source_module: "cuti",
         source_id: String(cutiId),
       }).data;
-      const archiveStillExists = afterDelFiles.some((f) => !f.deleted_at);
+      const archiveStillExists = afterDelFiles.some((f) => !f.deleted_at && Boolean(f.is_locked_archive));
+      assert.strictEqual(archiveStillExists, true, "Arsip resmi cuti DISETUJUI wajib dipertahankan setelah soft-delete data cuti (Opsi A).");
       recorder.addCase(
         "TC-409-03",
         "Phase 14",
-        "Reproduksi KNOWN_DEFECT: penghapusan data cuti DISETUJUI memicu penghapusan arsip resmi terkunci",
-        archiveStillExists ? "PASS" : "KNOWN_DEFECT",
+        "Retensi arsip resmi cuti DISETUJUI tetap dipertahankan saat data cuti dihapus",
+        "PASS",
         {
           leave_request_id: cutiId,
-          archive_deleted_on_disetujui_delete: !archiveStillExists,
-          note: "Temuan konsisten dengan Stage 3C: controller Kepegawaian memanggil deleteBestEffort/purgeSuratIzinArchive saat menghapus cuti berstatus DISETUJUI.",
+          archive_retained_on_disetujui_delete: archiveStillExists,
         }
       );
 

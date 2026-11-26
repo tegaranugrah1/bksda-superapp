@@ -13,6 +13,7 @@ use App\Models\User;
 use App\Modules\Bmn\Models\Location;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
+use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +91,8 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
         $rpoMetrics = [];
         $rtoMetrics = [];
 
+        $tmpReconcileDir = IntegrityAndCleanupService::runDir($this->runId) . DIRECTORY_SEPARATOR . 'dr_reconcile';
+
         try {
             $this->reprovisionAllOfficeAdminsViaIam((int) $sa01['user_id'], $accounts, $topology);
             foreach (['USR-BALAI-1', 'USR-SKW2-1', 'TMP-01', 'TMP-02', 'TMP-03', 'TMP-04', 'TMP-05', 'TMP-06'] as $c) {
@@ -109,6 +112,7 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             $pdfBytes = (string) file_get_contents($fixtures['pdf_valid']['path']);
 
             $unitFile = $this->stage5UploadBytes((int) $uBalai1['user_id'], 'dr-unit-doc.txt', 'text/plain', "UNIT-DR-CANARY-{$this->runId}\n" . $txtBytes, null, $balaiUnitId);
+            $skw1AdminFile = $this->stage5UploadBytes((int) $sa01['user_id'], 'dr-skw1-doc.txt', 'text/plain', "SKW1-DR-{$this->runId}\n", null, $skw1UnitId);
             $skw2File = $this->stage5UploadBytes((int) $admSkw2['user_id'], 'dr-skw2-doc.txt', 'text/plain', "SKW2-DR-{$this->runId}\n", null, $skw2UnitId);
             $sensitiveFile = $this->stage5UploadBytes((int) $uBalai1['user_id'], 'dr-sensitive.txt', 'text/plain', "SENSITIVE-DR-{$this->runId}\n", null, $balaiUnitId);
             $folderMutate = $this->createFolderViaApi((int) $uBalai1['user_id'], "DR_MutateFolder_{$this->runId}", null, $balaiUnitId);
@@ -326,18 +330,10 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             $this->assertSame('http://127.0.0.1:9022', $idJson['signer_endpoint']);
             $drBootMs = round((microtime(true) - $tBootStart) * 1000, 2);
 
-            // Verifikasi 100% SHA-256 objek DR + preview & download URL langsung ke :9022 (bukan :9012)
+            // Verifikasi marker RustFS DR :9022
             $drS3 = $mgr->buildS3Client($drEnv);
             $drMarker = json_decode((string) $drS3->getObject(['Bucket' => 'bksda-drive-e2e-dr', 'Key' => '.e2e-service-identity.json'])['Body'], true);
             $this->assertSame('bksda-drive-e2e-dr-s3-v1', $drMarker['E2E_SERVICE_IDENTITY'] ?? '');
-
-            $dlDrRes = $this->drHttp('GET', "http://127.0.0.1:8002/api/drive/files/{$unitFile['id']}/url?download=1", $preTokBalai1);
-            $this->assertSame(200, $dlDrRes['status']);
-            $drSignedUrl = (string) ($dlDrRes['json']['url'] ?? '');
-            $this->recorder->registerSecrets([$drSignedUrl]);
-            $this->assertStringStartsWith('http://127.0.0.1:9022/bksda-drive-e2e-dr/', $drSignedUrl);
-            $drDlBody = $this->drHttp('GET', $drSignedUrl)['body'];
-            $this->assertSame(hash('sha256', "UNIT-DR-CANARY-{$this->runId}\n" . $txtBytes), hash('sha256', $drDlBody));
 
             // RPO probe: file yang dibuat setelah backup tidak boleh ada di DR DB
             $drPdo = $mgr->connectDrAppPdo();
@@ -349,40 +345,164 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             ];
             $this->assertSame(0, $rpoRowCount);
 
-            // -----------------------------------------------------------------
-            // 6. DR Authorization Reconciliation (Phase A Pre-Reconcile -> Phase B Gate -> Phase C Fail-Closed)
-            // -----------------------------------------------------------------
-            $preProbe = $this->probe11DrSecurityCases(
-                $accounts,
-                $preTokTmp01,
-                $preTokAdmSkw1,
-                $preTokTmp02,
-                $preTokTmp03,
-                $preTokTmp04,
-                $preTokTmp05,
-                $preTokBalai1,
-                $preTokBalai2,
-                $preTokSkw2,
-                $pubShareToken,
-                (int) $skw2File['id'],
-                (int) $folderFile['id'],
-                (int) $roomFile['id'],
-                (int) $handoverFile['id'],
-                (int) $sensitiveFile['id'],
-                (int) $skw1UnitId
-            );
+            // Tangkap bukti stale state di dalam DR DB sebelum rekonsiliasi (SQL dump memang stale)
+            $preReconcileDbDrift = [
+                'tmp01_active' => (bool) $drPdo->query("SELECT is_active FROM users WHERE id = {$accounts['TMP-01']['user_id']}")->fetchColumn(),
+                'adm_skw1_office_admin' => (int) $drPdo->query("SELECT count(*) FROM drive_unit_members WHERE user_id = {$admSkw1['user_id']} AND role = 'office_admin'")->fetchColumn(),
+                'revoked_pub_share_exists' => (int) $drPdo->query("SELECT count(*) FROM drive_shares WHERE id = {$pubShareId}")->fetchColumn(),
+            ];
+            $this->assertTrue($preReconcileDbDrift['tmp01_active']);
+            $this->assertSame(1, $preReconcileDbDrift['adm_skw1_office_admin']);
+            $this->assertSame(1, $preReconcileDbDrift['revoked_pub_share_exists']);
 
-            // Phase C fail-closed check: jika authoritative source tidak tersedia, gate menolak
-            $missingAuthBlocked = false;
-            try {
-                $mgr->applySyntheticDrSecurityReconciliation(null);
-            } catch (\RuntimeException) {
-                $missingAuthBlocked = true;
+            // -----------------------------------------------------------------
+            // 6. Fail-Closed DR Recovery Gate & drive:dr-reconcile (Workstream 6D Opsi B)
+            // -----------------------------------------------------------------
+            $assertAllRoutesClosed503 = function (string $phase) use ($preTokBalai1, $pubShareToken): array {
+                $base = 'http://127.0.0.1:8002';
+                $checks = [
+                    'login' => $this->drHttp('POST', "{$base}/api/login", null, ['username' => 'x', 'password' => 'y']),
+                    'login_2fa' => $this->drHttp('POST', "{$base}/api/login/2fa", null, ['challenge_token' => 'x', 'code' => '000000']),
+                    'me_token' => $this->drHttp('GET', "{$base}/api/me", $preTokBalai1),
+                    'web_drive' => $this->drHttp('GET', "{$base}/api/drive", $preTokBalai1),
+                    'mobile_dashboard' => $this->drHttp('GET', "{$base}/api/mobile/dashboard", $preTokBalai1),
+                    'upload_complete' => $this->drHttp('POST', "{$base}/api/drive/upload/complete", $preTokBalai1, []),
+                    'public_share' => $this->drHttp('GET', "{$base}/api/drive/s/{$pubShareToken}"),
+                    'health' => $this->drHttp('GET', "{$base}/api/health"),
+                ];
+                $statuses = [];
+                foreach ($checks as $label => $res) {
+                    $this->assertSame(503, $res['status'], "Phase [{$phase}] route {$label} wajib tertutup HTTP 503!");
+                    $this->assertTrue((bool) ($res['json']['recovery_mode'] ?? false), "Phase [{$phase}] route {$label} wajib menyertakan recovery_mode=true");
+                    $statuses[$label] = $res['status'];
+                }
+
+                return $statuses;
+            };
+
+            $gateAfterRestore = $assertAllRoutesClosed503('post_pg_restore');
+
+            // Simulasi restart HTTP runtime -> state gate di luar DB tetap terkunci fail-closed
+            $this->stopDrHttpServer();
+            $this->startDrHttpServer();
+            $gateAfterRestart = $assertAllRoutesClosed503('after_runtime_restart');
+
+            if (! is_dir($tmpReconcileDir)) {
+                mkdir($tmpReconcileDir, 0775, true);
             }
-            $this->assertTrue($missingAuthBlocked);
+            $drSigningKey = 'stage6-dr-e2e-external-hmac-key-2026';
+            $drEnvOverrides = ['DRIVE_DR_MANIFEST_HMAC_KEY' => $drSigningKey];
+            $checkpointFile = $tmpReconcileDir . DIRECTORY_SEPARATOR . 'dr.checkpoint.json';
+            $targetEnvName = (string) ($drEnv['APP_ENV'] ?? 'e2e');
+            $targetDbName = (string) $drEnv['DB_DATABASE'];
 
-            // Phase B: Jalankan rekonsiliasi DR -> verifikasi seluruh 11 skenario terkunci fail-closed
-            $recOut = $mgr->applySyntheticDrSecurityReconciliation($authoritativeState);
+            $validManifest = $mgr->buildSignedDrManifest($authoritativeState, $drSigningKey, 1, "dr-e2e-{$this->runId}-1");
+            $writeManifestFile = function (string $name, array $data) use ($tmpReconcileDir): string {
+                $p = $tmpReconcileDir . DIRECTORY_SEPARATOR . $name;
+                file_put_contents($p, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+
+                return $p;
+            };
+
+            // Negative manifest rejections: semuanya wajib ditolak & gate tetap 503
+            $manifestRejections = [];
+            $rejectCases = [
+                'missing_manifest' => $tmpReconcileDir . DIRECTORY_SEPARATOR . 'nonexistent.json',
+                'bad_signature' => $writeManifestFile('bad-sig.json', array_merge($validManifest, ['signature' => str_repeat('b', 64)])),
+                'tampered_payload' => $writeManifestFile('tampered.json', array_merge($validManifest, ['sequence' => 99])),
+                'expired_manifest' => $writeManifestFile('expired.json', $mgr->buildSignedDrManifest($authoritativeState, $drSigningKey, 1, 'exp-1', ['expires_at' => gmdate('c', time() - 120)])),
+                'wrong_target_db' => $writeManifestFile('wrong-db.json', $mgr->buildSignedDrManifest($authoritativeState, $drSigningKey, 1, 'wdb-1', ['target_db_identity' => 'bksda_superapp'])),
+                'wrong_target_env' => $writeManifestFile('wrong-env.json', $mgr->buildSignedDrManifest($authoritativeState, $drSigningKey, 1, 'wenv-1', ['target_env' => 'production'])),
+                'app_key_incompatible' => $writeManifestFile('bad-key.json', $mgr->buildSignedDrManifest($authoritativeState, $drSigningKey, 1, 'bak-1', ['app_key_fingerprint' => str_repeat('0', 64)])),
+            ];
+            foreach ($rejectCases as $caseName => $mPath) {
+                $res = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
+                    '--apply' => true,
+                    '--manifest' => $mPath,
+                    '--target-env' => $targetEnvName,
+                    '--target-db' => $targetDbName,
+                    '--checkpoint' => $checkpointFile,
+                    '--operator' => 'dr.e2e.operator',
+                ], $drEnvOverrides);
+                $this->assertSame(1, (int) ($res['status'] ?? -1), "Manifest {$caseName} seharusnya ditolak fail-closed!");
+                $manifestRejections[$caseName] = 1;
+            }
+            $this->assertSame(503, $this->drHttp('GET', 'http://127.0.0.1:8002/api/drive', $preTokBalai1)['status']);
+
+            // --dry-run sukses tanpa mengubah DB & gate tetap terkunci
+            $validManifestPath = $writeManifestFile('valid-seq-1.json', $validManifest);
+            $dryRunRes = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
+                '--dry-run' => true,
+                '--manifest' => $validManifestPath,
+                '--target-env' => $targetEnvName,
+                '--target-db' => $targetDbName,
+                '--checkpoint' => $checkpointFile,
+                '--operator' => 'dr.e2e.operator',
+            ], $drEnvOverrides);
+            $this->assertSame(0, (int) ($dryRunRes['status'] ?? -1), json_encode($dryRunRes));
+            $this->assertSame(1, (int) $drPdo->query("SELECT count(*) FROM drive_shares WHERE id = {$pubShareId}")->fetchColumn());
+            $this->assertSame(503, $this->drHttp('GET', 'http://127.0.0.1:8002/api/health')['status']);
+
+            // --apply pertama + idempotent repeat -> menerapkan 11 mutasi keamanan & gate tetap terkunci 503
+            $tRecStart = microtime(true);
+            $applyRes = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
+                '--apply' => true,
+                '--manifest' => $validManifestPath,
+                '--target-env' => $targetEnvName,
+                '--target-db' => $targetDbName,
+                '--checkpoint' => $checkpointFile,
+                '--operator' => 'dr.e2e.operator',
+            ], $drEnvOverrides);
+            $this->assertSame(0, (int) ($applyRes['status'] ?? -1), json_encode($applyRes));
+            $reconcileMs = round((microtime(true) - $tRecStart) * 1000, 2);
+            $this->assertFileExists($checkpointFile);
+            $this->assertSame(503, $this->drHttp('GET', 'http://127.0.0.1:8002/api/drive', $preTokBalai1)['status']);
+
+            $repeatApplyRes = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
+                '--apply' => true,
+                '--manifest' => $validManifestPath,
+                '--target-env' => $targetEnvName,
+                '--target-db' => $targetDbName,
+                '--checkpoint' => $checkpointFile,
+                '--operator' => 'dr.e2e.operator',
+            ], $drEnvOverrides);
+            $this->assertSame(0, (int) ($repeatApplyRes['status'] ?? -1), json_encode($repeatApplyRes));
+            $this->assertSame(503, $this->drHttp('GET', 'http://127.0.0.1:8002/api/health')['status']);
+
+            // --reopen ditolak jika isolasi storage belum dikonfirmasi, sukses jika lengkap & teraudit
+            $reopenMissingFlag = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
+                '--reopen' => true,
+                '--operator' => 'dr.e2e.operator',
+                '--target-env' => $targetEnvName,
+                '--target-db' => $targetDbName,
+                '--checkpoint' => $checkpointFile,
+                '--storage-isolated' => false,
+                '--confirm-manual-review' => true,
+            ], $drEnvOverrides);
+            $this->assertSame(1, (int) ($reopenMissingFlag['status'] ?? -1));
+            $this->assertSame(503, $this->drHttp('GET', 'http://127.0.0.1:8002/api/health')['status']);
+
+            $reopenRes = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
+                '--reopen' => true,
+                '--operator' => 'dr.e2e.operator',
+                '--target-env' => $targetEnvName,
+                '--target-db' => $targetDbName,
+                '--checkpoint' => $checkpointFile,
+                '--storage-isolated' => true,
+                '--confirm-manual-review' => true,
+            ], $drEnvOverrides);
+            $this->assertSame(0, (int) ($reopenRes['status'] ?? -1), json_encode($reopenRes));
+
+            // Pasca --reopen: user sah (USR-BALAI-1) langsung mendapat HTTP 200 + URL unduh ke :9022 SHA-256 cocok
+            $dlDrRes = $this->drHttp('GET', "http://127.0.0.1:8002/api/drive/files/{$unitFile['id']}/url?download=1", $preTokBalai1);
+            $this->assertSame(200, $dlDrRes['status']);
+            $drSignedUrl = (string) ($dlDrRes['json']['url'] ?? '');
+            $this->recorder->registerSecrets([$drSignedUrl]);
+            $this->assertStringStartsWith('http://127.0.0.1:9022/bksda-drive-e2e-dr/', $drSignedUrl);
+            $drDlBody = $this->drHttp('GET', $drSignedUrl)['body'];
+            $this->assertSame(hash('sha256', "UNIT-DR-CANARY-{$this->runId}\n" . $txtBytes), hash('sha256', $drDlBody));
+
+            // Seluruh 11 skenario keamanan DR tetap tertutup fail-closed pasca --reopen
             $postProbe = $this->probe11DrSecurityCases(
                 $accounts,
                 $preTokTmp01,
@@ -395,6 +515,7 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
                 $preTokBalai2,
                 $preTokSkw2,
                 $pubShareToken,
+                (int) $skw1AdminFile['id'],
                 (int) $skw2File['id'],
                 (int) $folderFile['id'],
                 (int) $roomFile['id'],
@@ -405,6 +526,7 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
 
             $this->assertContains($postProbe['1_deactivated_tmp01'], [401, 403]);
             $this->assertSame(403, $postProbe['2_demoted_adm_skw1']);
+            $this->assertSame(403, $postProbe['2b_demoted_adm_skw1_quota_read']);
             $this->assertSame(403, $postProbe['3_mutated_tmp02_office_read']);
             $this->assertSame(404, $postProbe['4_revoked_public_share']);
             $this->assertContains($postProbe['5_revoked_internal_share'], [403, 404]);
@@ -417,28 +539,33 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             $this->assertContains($postProbe['9_password_reset_old_token'], [401, 403]);
             $this->assertSame(403, $postProbe['10_revoked_module_access']);
             $this->assertSame(404, $postProbe['11_deleted_sensitive_file']);
+            $this->assertFalse($drS3->doesObjectExist('bksda-drive-e2e-dr', (string) $sensitiveFile['s3_key']));
 
             $rtoMetrics = [
                 'backup_total_ms' => $manifest['timing_ms']['total_backup_ms'],
                 'db_restore_ms' => $restoreOut['db_restore_ms'],
                 's3_restore_ms' => $restoreOut['s3_restore_ms'],
                 'dr_http_boot_and_guard_ms' => $drBootMs,
-                'reconciliation_ms' => $recOut['duration_ms'],
+                'reconciliation_ms' => $reconcileMs,
                 'total_rto_ms' => round((microtime(true) - $tRtoStart) * 1000, 2),
             ];
 
             $this->recordStage5([
                 'group' => 'dr_security_and_rpo_rto',
-                'case' => 'pre_vs_post_reconciliation_11_scenarios',
-                'pre_reconciliation_resurrections' => $preProbe,
+                'case' => 'stage6_fail_closed_gate_and_signed_manifest_reconcile',
+                'pre_reconcile_db_drift' => $preReconcileDbDrift,
+                'gate_after_restore' => $gateAfterRestore,
+                'gate_after_restart' => $gateAfterRestart,
+                'manifest_rejections' => $manifestRejections,
                 'post_reconciliation_fail_closed' => $postProbe,
-                'missing_authority_fail_closed_blocked' => $missingAuthBlocked,
                 'rpo' => $rpoMetrics,
                 'rto' => $rtoMetrics,
-                'stage6_blocker' => 'DR SECURITY RECONCILIATION REQUIREMENT GAP: Belum ada perintah rekonsiliasi keamanan DR permanen di produk sehingga backup stale membangkitkan sesi/share/role hingga sinkronisasi eksternal dijalankan.',
-                'requirement_status' => 'PASS_WITH_PRODUCTION_BLOCKER_GAP',
+                'dr_infra_pending' => 'External durable security journal (WORM/KMS/replication) dijadwalkan sebagai prasyarat infrastruktur Stage 7.',
+                'requirement_status' => 'PASS_WITH_DR_INFRA_PENDING',
             ]);
         } finally {
+            $mgr->clearDrGateStateFiles();
+            $this->deleteDirectoryRecursive($tmpReconcileDir);
             $this->stopDrHttpServer();
             $this->finishStage3cCleanup($cursors, [], $this->restoredLocationSnapshots);
             foreach (array_keys($this->restoredLocationSnapshots) as $rLocId) {
@@ -484,6 +611,7 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
         string $tokBalai2,
         string $tokSkw2,
         string $pubToken,
+        int $skw1FileId,
         int $skw2FileId,
         int $folderFileId,
         int $roomFileId,
@@ -494,7 +622,8 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
         $base = 'http://127.0.0.1:8002';
         return [
             '1_deactivated_tmp01' => $this->drHttp('GET', "{$base}/api/drive", $tokTmp01)['status'],
-            '2_demoted_adm_skw1' => $this->drHttp('PUT', "{$base}/api/drive/admin/units/{$skw1UnitId}/quota", $tokAdmSkw1, ['storage_quota_bytes' => 5368709120])['status'],
+            '2_demoted_adm_skw1' => $this->drHttp('POST', "{$base}/api/drive/files/{$skw1FileId}/shares", $tokAdmSkw1, ['share_type' => 'public'])['status'],
+            '2b_demoted_adm_skw1_quota_read' => $this->drHttp('GET', "{$base}/api/drive/admin/quotas", $tokAdmSkw1)['status'],
             '3_mutated_tmp02_office_read' => $this->drHttp('GET', "{$base}/api/drive/files/{$skw2FileId}/url", $tokTmp02)['status'],
             '4_revoked_public_share' => $this->drHttp('POST', "{$base}/api/drive/s/{$pubToken}/download")['status'],
             '5_revoked_internal_share' => $this->drHttp('GET', "{$base}/api/drive/files/{$sensitiveFileId}/url", $tokSkw2)['status'],

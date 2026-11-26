@@ -52,6 +52,8 @@ import {
   DriveShareTarget,
 } from "./_components/DriveShareDialog";
 import { DriveMoveDialog } from "./_components/DriveMoveDialog";
+import { DriveQuotaModal } from "./_components/DriveQuotaModal";
+import { DriveAuditLogModal } from "./_components/DriveAuditLogModal";
 
 function getErrMessage(err: unknown, fallback: string): string {
   const e = err as { response?: { data?: { message?: string } } };
@@ -68,6 +70,7 @@ interface DriveCapabilities {
   can_manage_permissions: boolean;
   can_manage_sharing: boolean;
   can_manage_quota: boolean;
+  can_view_office_quota?: boolean;
   can_view_audit: boolean;
   can_handover: boolean;
   can_publish_public_link: boolean;
@@ -84,6 +87,7 @@ const DEFAULT_CAPABILITIES: DriveCapabilities = {
   can_manage_permissions: false,
   can_manage_sharing: false,
   can_manage_quota: false,
+  can_view_office_quota: false,
   can_view_audit: false,
   can_handover: false,
   can_publish_public_link: false,
@@ -155,6 +159,8 @@ function DriveDashboard() {
   const [hasMore, setHasMore] = useState<boolean>(false);
   const [loadingMore, setLoadingMore] = useState<boolean>(false);
   const [handoverOpen, setHandoverOpen] = useState<boolean>(false);
+  const [quotaModalOpen, setQuotaModalOpen] = useState<boolean>(false);
+  const [auditModalOpen, setAuditModalOpen] = useState<boolean>(false);
   const [loadingInactiveOwners, setLoadingInactiveOwners] =
     useState<boolean>(false);
   const [inactiveOwners, setInactiveOwners] = useState<
@@ -634,6 +640,40 @@ function DriveDashboard() {
                 </Button>
               )}
 
+              {(capabilities.can_manage_quota ||
+                capabilities.can_view_office_quota) &&
+                currentFilter !== "trash" && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    data-testid="drive-btn-quota-modal"
+                    onClick={() => setQuotaModalOpen(true)}
+                    className="min-h-10 rounded-xl text-xs font-semibold gap-1.5"
+                  >
+                    <HardDrive
+                      className="w-4 h-4 text-[var(--module-primary)]"
+                      aria-hidden="true"
+                    />
+                    Kuota Kantor
+                  </Button>
+                )}
+
+              {capabilities.can_view_audit && currentFilter !== "trash" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  data-testid="drive-btn-audit-modal"
+                  onClick={() => setAuditModalOpen(true)}
+                  className="min-h-10 rounded-xl text-xs font-semibold gap-1.5"
+                >
+                  <Shield
+                    className="w-4 h-4 text-[var(--module-primary)]"
+                    aria-hidden="true"
+                  />
+                  Log Audit
+                </Button>
+              )}
+
               {currentFilter === "trash" &&
                 canWrite &&
                 (folders.length > 0 || files.length > 0) && (
@@ -1058,6 +1098,20 @@ function DriveDashboard() {
         currentFolderId={currentFolderId}
         units={units}
         onMove={handleMoveSubmit}
+      />
+
+      <DriveQuotaModal
+        open={quotaModalOpen}
+        onOpenChange={setQuotaModalOpen}
+        onQuotaUpdated={() => loadDriveData(true, 1, false)}
+      />
+
+      <DriveAuditLogModal
+        open={auditModalOpen}
+        onOpenChange={setAuditModalOpen}
+        units={units}
+        isGlobal={capabilities.organization_role === "super_admin"}
+        managedUnitIds={capabilities.managed_unit_ids}
       />
     </OperationalModuleShell>
   );

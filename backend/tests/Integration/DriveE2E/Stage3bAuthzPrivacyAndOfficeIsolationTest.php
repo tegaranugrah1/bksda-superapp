@@ -135,6 +135,8 @@ class Stage3bAuthzPrivacyAndOfficeIsolationTest extends TestCase
             $this->assertFalse((bool) $saIdx->json('capabilities.can_assign_office_admin'));
             $this->assertTrue((bool) $saIdx->json('capabilities.can_view_office_admins'));
             $this->assertSame('iam_kepegawaian', $saIdx->json('capabilities.office_admin_managed_via'));
+            $this->assertTrue((bool) $saIdx->json('capabilities.can_manage_quota'));
+            $this->assertTrue((bool) $saIdx->json('capabilities.can_view_office_quota'));
             $this->assertTrue((bool) $saIdx->json('capabilities.can_handover'));
 
             $admIdx = $this->apiCall((int) $admSkw1['user_id'], 'GET', "/api/drive?space={$skw1UnitId}");
@@ -143,7 +145,8 @@ class Stage3bAuthzPrivacyAndOfficeIsolationTest extends TestCase
             $this->assertSame([$skw1UnitId], $admIdx->json('capabilities.managed_unit_ids'));
             $this->assertFalse((bool) $admIdx->json('capabilities.can_assign_office_admin'));
             $this->assertTrue((bool) $admIdx->json('capabilities.can_handover'));
-            $this->assertTrue((bool) $admIdx->json('capabilities.can_manage_quota'));
+            $this->assertFalse((bool) $admIdx->json('capabilities.can_manage_quota'));
+            $this->assertTrue((bool) $admIdx->json('capabilities.can_view_office_quota'));
             $this->assertTrue((bool) $admIdx->json('capabilities.can_view_audit'));
 
             $usrIdx = $this->apiCall((int) $uSkw1['user_id'], 'GET', "/api/drive?space={$skw1UnitId}");
@@ -153,6 +156,7 @@ class Stage3bAuthzPrivacyAndOfficeIsolationTest extends TestCase
             $this->assertFalse((bool) $usrIdx->json('capabilities.can_assign_office_admin'));
             $this->assertFalse((bool) $usrIdx->json('capabilities.can_handover'));
             $this->assertFalse((bool) $usrIdx->json('capabilities.can_manage_quota'));
+            $this->assertFalse((bool) $usrIdx->json('capabilities.can_view_office_quota'));
             $this->assertFalse((bool) $usrIdx->json('capabilities.can_view_audit'));
 
             // 3. FND-03 Basic-Service Confirmation: pegawai aktif tanpa 'drive' di access_modules tetap berakses
@@ -216,20 +220,36 @@ class Stage3bAuthzPrivacyAndOfficeIsolationTest extends TestCase
             $this->apiCall((int) $admSkw1['user_id'], 'POST', "/api/drive/files/{$skw2File['id']}/shares", [
                 'share_type' => 'public',
             ])->assertStatus(403);
+            $this->apiCall((int) $admSkw1['user_id'], 'GET', "/api/drive/admin/quotas?unit_id={$skw2UnitId}")->assertStatus(403);
             $this->apiCall((int) $admSkw1['user_id'], 'PUT', "/api/drive/admin/units/{$skw2UnitId}/quota", [
                 'storage_quota_bytes' => 53687091200,
             ])->assertStatus(403);
             $this->apiCall((int) $admSkw1['user_id'], 'GET', "/api/drive/admin/audit-logs?unit_id={$skw2UnitId}")->assertStatus(403);
 
-            // Admin Kantor mengelola kuota & audit kantor sendiri -> 200 (kemudian pulihkan kuota semula)
+            // Policy Opsi A: hanya Super Admin yang boleh mengubah kuota; Admin Kantor memantau kuota sendiri (200 read-only, PUT 403) & melakukan mutasi public share (201)
             $origSkw1Quota = (int) DriveUnit::whereKey($skw1UnitId)->value('storage_quota_bytes');
             $this->restoredUnitQuotas[$skw1UnitId] = $origSkw1Quota;
+            $skw1ProbeFile = $this->uploadRealFileViaApi((int) $uSkw1['user_id'], $fixtures['txt_valid']['path'], 'skw1-iam-probe.txt', null, $skw1UnitId);
+            $this->apiCall((int) $admSkw1['user_id'], 'GET', '/api/drive/admin/quotas')
+                ->assertStatus(200)
+                ->assertJsonCount(1, 'data')
+                ->assertJsonPath('data.0.id', $skw1UnitId)
+                ->assertJsonPath('data.0.can_edit', false);
             $this->apiCall((int) $admSkw1['user_id'], 'PUT', "/api/drive/admin/units/{$skw1UnitId}/quota", [
                 'storage_quota_bytes' => $origSkw1Quota + 1048576,
+            ])->assertStatus(403);
+            $this->apiCall((int) $sa01['user_id'], 'PUT', "/api/drive/admin/units/{$skw1UnitId}/quota", [
+                'storage_quota_bytes' => $origSkw1Quota + 1048576,
             ])->assertStatus(200);
-            $this->apiCall((int) $admSkw1['user_id'], 'PUT', "/api/drive/admin/units/{$skw1UnitId}/quota", [
+            $this->apiCall((int) $sa01['user_id'], 'PUT', "/api/drive/admin/units/{$skw1UnitId}/quota", [
                 'storage_quota_bytes' => $origSkw1Quota,
             ])->assertStatus(200);
+            $pubShareSkw1Res = $this->apiCall((int) $admSkw1['user_id'], 'POST', "/api/drive/files/{$skw1ProbeFile['id']}/shares", [
+                'share_type' => 'public',
+            ])->assertStatus(201);
+            if ($pid = $pubShareSkw1Res->json('share.id')) {
+                IntegrityAndCleanupService::appendPendingResource($this->runId, 'drive_share_id', (int) $pid);
+            }
 
             $admAuditRes = $this->apiCall((int) $admSkw1['user_id'], 'GET', '/api/drive/admin/audit-logs');
             $admAuditRes->assertStatus(200);
@@ -321,6 +341,10 @@ class Stage3bAuthzPrivacyAndOfficeIsolationTest extends TestCase
             ]);
             $revFirst->assertStatus(200);
             $this->assertFalse((bool) $revFirst->json('data.last_admin_warning'));
+            $this->apiCall((int) $admSkw1['user_id'], 'POST', "/api/drive/files/{$skw1ProbeFile['id']}/shares", [
+                'share_type' => 'public',
+            ])->assertStatus(403);
+            $this->apiCall((int) $admSkw1['user_id'], 'GET', '/api/drive/admin/quotas')->assertStatus(403);
             $this->apiCall((int) $admSkw1['user_id'], 'PUT', "/api/drive/admin/units/{$skw1UnitId}/quota", [
                 'storage_quota_bytes' => $origSkw1Quota + 1048576,
             ])->assertStatus(403);
@@ -370,6 +394,8 @@ class Stage3bAuthzPrivacyAndOfficeIsolationTest extends TestCase
                 'updated_at' => now(),
             ]);
             DriveAccess::clearCache();
+            $this->apiCall((int) $uSkw1Spare['user_id'], 'GET', '/api/drive/admin/quotas')->assertStatus(403);
+            $this->apiCall((int) $uSkw1Spare['user_id'], 'GET', '/api/drive/admin/audit-logs')->assertStatus(403);
             $this->apiCall((int) $uSkw1Spare['user_id'], 'PUT', "/api/drive/admin/units/{$skw1UnitId}/quota", [
                 'storage_quota_bytes' => $origSkw1Quota + 1048576,
             ])->assertStatus(403);
