@@ -88,7 +88,7 @@ class DriveSecurityAndIntegrityTest extends TestCase
             ]);
             $init->assertStatus(200);
 
-            Storage::disk('drive')->put($init->json('s3_key'), str_repeat('P', 128));
+            Storage::disk('drive')->put($init->json('s3_key'), "%PDF-1.4\n" . str_repeat('P', 119));
 
             $complete = $this->postJson('/api/drive/upload/complete', [
                 'upload_id' => $init->json('upload_id'),
@@ -340,12 +340,18 @@ class DriveSecurityAndIntegrityTest extends TestCase
             'mime_type' => 'application/pdf',
         ]);
 
-        // Moving 4 KB folder to Unit B (1 KB quota) -> 422
+        // Non-Super-Admin dilarang memindahkan folder lintas kantor Unit A -> Unit B -> 403
+        $this->postJson("/api/drive/folders/{$parent->id}/move", [
+            'destination_unit_id' => $this->unitB->id,
+        ])->assertStatus(403);
+
+        // Super Admin: Moving 4 KB folder to Unit B (1 KB quota) -> 422
+        $this->actingAs($this->admin);
         $this->postJson("/api/drive/folders/{$parent->id}/move", [
             'destination_unit_id' => $this->unitB->id,
         ])->assertStatus(422);
 
-        // Increase Unit B quota -> move succeeds and updates child & file unit_id
+        // Increase Unit B quota -> Super Admin move succeeds and updates child & file unit_id
         $this->unitB->update(['storage_quota_bytes' => 10485760]);
         $this->postJson("/api/drive/folders/{$parent->id}/move", [
             'destination_unit_id' => $this->unitB->id,

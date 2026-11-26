@@ -58,6 +58,7 @@ export function DrivePreviewModal({ file, onClose }: DrivePreviewModalProps) {
   const isImage = mime.startsWith("image/");
   const isPdf = mime === "application/pdf";
   const isVideo = mime.startsWith("video/");
+  const isAudio = mime.startsWith("audio/");
 
   const handleDownload = () => {
     if (!file) return;
@@ -145,6 +146,13 @@ export function DrivePreviewModal({ file, onClose }: DrivePreviewModalProps) {
               src={urlData.url}
               className="max-h-[70vh] max-w-full rounded-lg border border-[var(--ds-border-subtle)]"
             />
+          ) : isAudio ? (
+            <div className="flex flex-col items-center gap-4 p-6 bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl shadow-xs w-full max-w-md">
+              <p className="text-xs font-semibold text-[var(--ds-fg)] truncate max-w-full">
+                {file.name}
+              </p>
+              <audio controls src={urlData.url} className="w-full" />
+            </div>
           ) : (
             <div className="flex flex-col items-center justify-center p-8 text-center max-w-md bg-[var(--ds-surface)] border border-[var(--ds-border-subtle)] rounded-2xl shadow-xs">
               <div className="flex h-14 w-14 items-center justify-center rounded-2xl bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] mb-4">

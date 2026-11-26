@@ -26,10 +26,14 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { DriveFileItem } from "./DriveFileList";
+import { DriveFileItem, DriveFolderItem } from "./DriveFileList";
+
+export type DriveShareTarget =
+  | { type: "file"; item: DriveFileItem }
+  | { type: "folder"; item: DriveFolderItem };
 
 interface DriveShareDialogProps {
-  file: DriveFileItem | null;
+  target: DriveShareTarget | null;
   open: boolean;
   units?: Array<{ id: number; name: string }>;
   onOpenChange: (open: boolean) => void;
@@ -60,11 +64,12 @@ function getErrMessage(err: unknown, fallback: string): string {
 }
 
 export function DriveShareDialog({
-  file,
+  target,
   open,
   units = [],
   onOpenChange,
 }: DriveShareDialogProps) {
+  const isFolder = target?.type === "folder";
   const [tab, setTab] = useState<"public" | "internal">("public");
   const [loading, setLoading] = useState(false);
   const [shares, setShares] = useState<ShareItem[]>([]);
@@ -82,28 +87,32 @@ export function DriveShareDialog({
   const [submittingInternal, setSubmittingInternal] = useState(false);
   const [availableUsers, setAvailableUsers] = useState<ShareCandidate[]>([]);
 
-  const loadShares = useCallback(async (fileId: number) => {
-    setLoading(true);
-    try {
-      const res = await api.get(`/drive/files/${fileId}/shares`);
-      setShares(res.data.shares || []);
-    } catch (err: unknown) {
-      toast.error(getErrMessage(err, "Gagal memuat data berbagi."));
-    } finally {
-      setLoading(false);
-    }
-  }, []);
+  const loadShares = useCallback(
+    async (itemType: "file" | "folder", itemId: number) => {
+      setLoading(true);
+      try {
+        const segment = itemType === "folder" ? "folders" : "files";
+        const res = await api.get(`/drive/${segment}/${itemId}/shares`);
+        setShares(res.data.shares || []);
+      } catch (err: unknown) {
+        toast.error(getErrMessage(err, "Gagal memuat data berbagi."));
+      } finally {
+        setLoading(false);
+      }
+    },
+    []
+  );
 
   /* eslint-disable react-hooks/set-state-in-effect */
   useEffect(() => {
-    if (open && file) {
+    if (open && target) {
       setPassword("");
       setTargetId("");
       setInternalRole("viewer");
       setTargetType("user");
       setCopied(false);
-      setTab("public");
-      loadShares(file.id);
+      setTab(target.type === "folder" ? "internal" : "public");
+      loadShares(target.type, target.item.id);
       api
         .get("/drive/shares/candidates")
         .then((res) => {
@@ -118,7 +127,7 @@ export function DriveShareDialog({
         })
         .catch(() => {});
     }
-  }, [open, file, loadShares]);
+  }, [open, target, loadShares]);
   /* eslint-enable react-hooks/set-state-in-effect */
 
   const publicShare = shares.find(
@@ -127,10 +136,10 @@ export function DriveShareDialog({
   const internalShares = shares.filter((s) => s.share_type === "internal");
 
   const handleCreatePublicShare = async () => {
-    if (!file) return;
+    if (!target || target.type !== "file") return;
     setSubmittingPublic(true);
     try {
-      await api.post(`/drive/files/${file.id}/shares`, {
+      await api.post(`/drive/files/${target.item.id}/shares`, {
         share_type: "public",
         password: password.trim() || undefined,
         expires_in_days:
@@ -138,7 +147,7 @@ export function DriveShareDialog({
       });
       toast.success("Tautan publik berhasil dibuat!");
       setPassword("");
-      loadShares(file.id);
+      loadShares("file", target.item.id);
     } catch (err: unknown) {
       toast.error(getErrMessage(err, "Gagal membuat tautan publik."));
     } finally {
@@ -147,11 +156,11 @@ export function DriveShareDialog({
   };
 
   const handleRevokeShare = async (shareId: number) => {
-    if (!file) return;
+    if (!target) return;
     try {
       await api.delete(`/drive/shares/${shareId}`);
       toast.success("Akses berbagi berhasil dicabut.");
-      loadShares(file.id);
+      loadShares(target.type, target.item.id);
     } catch (err: unknown) {
       toast.error(getErrMessage(err, "Gagal mencabut akses."));
     }
@@ -167,21 +176,33 @@ export function DriveShareDialog({
 
   const handleCreateInternalShare = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!file || !targetId) return;
+    if (!target || !targetId) return;
 
     setSubmittingInternal(true);
     try {
-      await api.post(`/drive/files/${file.id}/shares`, {
-        share_type: "internal",
+      const segment = target.type === "folder" ? "folders" : "files";
+      await api.post(`/drive/${segment}/${target.item.id}/shares`, {
+        ...(target.type === "file" ? { share_type: "internal" } : {}),
         target_type: targetType,
         target_id: parseInt(targetId, 10),
         role: internalRole,
       });
-      toast.success("Berkas berhasil dibagikan.");
+      toast.success(
+        target.type === "folder"
+          ? "Folder berhasil dibagikan."
+          : "Berkas berhasil dibagikan."
+      );
       setTargetId("");
-      loadShares(file.id);
+      loadShares(target.type, target.item.id);
     } catch (err: unknown) {
-      toast.error(getErrMessage(err, "Gagal membagikan berkas."));
+      toast.error(
+        getErrMessage(
+          err,
+          target.type === "folder"
+            ? "Gagal membagikan folder."
+            : "Gagal membagikan berkas."
+        )
+      );
     } finally {
       setSubmittingInternal(false);
     }
@@ -199,47 +220,49 @@ export function DriveShareDialog({
               className="w-5 h-5 text-[var(--ds-accent-fg)]"
               aria-hidden="true"
             />
-            <span>Bagikan Berkas</span>
+            <span>{isFolder ? "Bagikan Folder" : "Bagikan Berkas"}</span>
           </DialogTitle>
           <DialogDescription className="text-xs text-[var(--ds-fg-muted)] truncate">
-            {file?.name}
+            {target?.item.name}
           </DialogDescription>
         </DialogHeader>
 
-        <div
-          role="tablist"
-          aria-label="Jenis akses berbagi"
-          className="flex rounded-xl bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] p-1 mt-2"
-        >
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "public"}
-            onClick={() => setTab("public")}
-            className={`flex-1 flex items-center justify-center gap-2 min-h-9 rounded-lg text-xs font-semibold transition-colors ${
-              tab === "public"
-                ? "bg-[var(--ds-surface)] text-[var(--ds-accent-fg)] shadow-2xs"
-                : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
-            }`}
+        {!isFolder && (
+          <div
+            role="tablist"
+            aria-label="Jenis akses berbagi"
+            className="flex rounded-xl bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] p-1 mt-2"
           >
-            <Globe className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Tautan Publik</span>
-          </button>
-          <button
-            type="button"
-            role="tab"
-            aria-selected={tab === "internal"}
-            onClick={() => setTab("internal")}
-            className={`flex-1 flex items-center justify-center gap-2 min-h-9 rounded-lg text-xs font-semibold transition-colors ${
-              tab === "internal"
-                ? "bg-[var(--ds-surface)] text-[var(--ds-accent-fg)] shadow-2xs"
-                : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
-            }`}
-          >
-            <Users2 className="w-3.5 h-3.5" aria-hidden="true" />
-            <span>Akses Pegawai</span>
-          </button>
-        </div>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "public"}
+              onClick={() => setTab("public")}
+              className={`flex-1 flex items-center justify-center gap-2 min-h-9 rounded-lg text-xs font-semibold transition-colors ${
+                tab === "public"
+                  ? "bg-[var(--ds-surface)] text-[var(--ds-accent-fg)] shadow-2xs"
+                  : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
+              }`}
+            >
+              <Globe className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Tautan Publik</span>
+            </button>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={tab === "internal"}
+              onClick={() => setTab("internal")}
+              className={`flex-1 flex items-center justify-center gap-2 min-h-9 rounded-lg text-xs font-semibold transition-colors ${
+                tab === "internal"
+                  ? "bg-[var(--ds-surface)] text-[var(--ds-accent-fg)] shadow-2xs"
+                  : "text-[var(--ds-fg-muted)] hover:text-[var(--ds-fg)]"
+              }`}
+            >
+              <Users2 className="w-3.5 h-3.5" aria-hidden="true" />
+              <span>Akses Pegawai</span>
+            </button>
+          </div>
+        )}
 
         {loading ? (
           <div className="py-12 flex flex-col items-center justify-center gap-2">
@@ -248,7 +271,7 @@ export function DriveShareDialog({
               Memuat info berbagi...
             </p>
           </div>
-        ) : tab === "public" ? (
+        ) : !isFolder && tab === "public" ? (
           <div className="space-y-4 pt-2">
             {publicShare ? (
               <div className="space-y-4">
@@ -331,7 +354,7 @@ export function DriveShareDialog({
                     type="password"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    placeholder="Biarkan kosong jika tanpa sandi"
+                    placeholder="Minimal 8 karakter atau kosongkan"
                     className="text-xs rounded-xl h-10 bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)]"
                   />
                 </div>
@@ -458,11 +481,11 @@ export function DriveShareDialog({
 
             <div className="pt-2 border-t border-[var(--ds-border-subtle)] space-y-2">
               <p className="text-xs font-semibold text-[var(--ds-fg-muted)] uppercase tracking-wider tabular-nums">
-                Pegawai yang Memiliki Akses ({internalShares.length})
+                Akses Terdaftar ({internalShares.length})
               </p>
               {internalShares.length === 0 ? (
                 <p className="text-xs text-[var(--ds-fg-muted)] italic py-2">
-                  Belum ada pegawai lain yang dibagikan.
+                  Belum ada pegawai atau unit lain yang dibagikan.
                 </p>
               ) : (
                 <div className="space-y-2 max-h-40 overflow-y-auto">
@@ -476,7 +499,7 @@ export function DriveShareDialog({
                           {s.user?.name || s.unit?.name || "Pegawai"}
                         </p>
                         <p className="text-[11px] text-[var(--ds-fg-muted)] truncate">
-                          {s.user?.email || s.role}
+                          {s.user?.email ? `${s.user.email} • ${s.role}` : s.role}
                         </p>
                       </div>
                       <Button

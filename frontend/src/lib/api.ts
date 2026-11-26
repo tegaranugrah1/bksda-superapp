@@ -114,6 +114,11 @@ api.interceptors.request.use((config) => {
   return config;
 }, undefined, { synchronous: true });
 
+function isPublicDriveShareUrl(url: string): boolean {
+  const cleanUrl = url.split("?")[0];
+  return /^\/?drive\/s\//i.test(cleanUrl);
+}
+
 api.interceptors.response.use(
   (response) => {
     rejectStaleSession(response.config);
@@ -129,19 +134,29 @@ api.interceptors.response.use(
       console.warn(`[API] ${url} failed: ${detail}`);
     }
 
-    if (status === 401 && typeof window !== "undefined" && url !== "/login" && !url.includes("logout")) {
+    if (
+      status === 401 &&
+      typeof window !== "undefined" &&
+      url !== "/login" &&
+      !url.includes("logout") &&
+      !isPublicDriveShareUrl(url)
+    ) {
       authStore.logout();
       window.location.href = "/login";
     }
 
     if (status === 423 && typeof window !== "undefined") {
+      try {
+        localStorage.removeItem("bksda_portal_dashboard_cache");
+      } catch {}
       const reason = error.response?.data?.reason;
-      if (reason === "must_change_password") {
-        if (!window.location.pathname.startsWith("/portal") || !window.location.search.includes("force_password_change")) {
+      const onPortal = window.location.pathname.startsWith("/portal");
+      // Direct module routes outside /portal redirect immediately to the Portal onboarding gate.
+      // When already on /portal, let portal/page.tsx render the mandatory gate from backend 423 reason without reload loops.
+      if (!onPortal) {
+        if (reason === "must_change_password") {
           window.location.href = "/portal?force_password_change=1";
-        }
-      } else if (reason === "must_setup_2fa") {
-        if (!window.location.pathname.startsWith("/portal") || !window.location.search.includes("force_setup_2fa")) {
+        } else if (reason === "must_setup_2fa") {
           window.location.href = "/portal?force_setup_2fa=1";
         }
       }

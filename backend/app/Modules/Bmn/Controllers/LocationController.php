@@ -252,10 +252,13 @@ class LocationController extends Controller
         $newUnitKerja = $parent
             ? $parent->effectiveUnitKerja()
             : ($validated['unit_kerja'] ?? $location->unit_kerja);
+        $wasActive = (bool) $location->is_active;
 
-        DB::transaction(function () use ($request, $location, $validated, $parent, $newType, $newName, $newUnitKerja) {
+        DB::transaction(function () use ($request, $location, $validated, $parent, $newType, $newName, $newUnitKerja, $wasActive) {
             $oldName = $location->name;
             $oldDriveUnitId = $location->effectiveDriveUnitId();
+            $oldUnitKerja = $location->effectiveUnitKerja();
+            $oldResorCode = $location->derivedResorCode();
 
             $payload = [
                 'parent_id' => $parent?->id,
@@ -290,23 +293,122 @@ class LocationController extends Controller
                     'drive_unit_id' => $location->drive_unit_id,
                 ]);
                 $affectedLocIds = array_merge([$location->id], $location->children()->pluck('id')->all());
-                Employee::whereIn('location_id', $affectedLocIds)->update([
-                    'satuan_kerja' => $location->effectiveUnitKerja(),
-                ]);
+                $newDriveUnitId = $location->effectiveDriveUnitId();
+                if ($oldDriveUnitId !== $newDriveUnitId) {
+                    $affectedEmployees = Employee::with('location.parent')->whereIn('location_id', $affectedLocIds)->get();
+                    Employee::whereIn('location_id', $affectedLocIds)->update([
+                        'satuan_kerja' => $location->effectiveUnitKerja(),
+                    ]);
+                    foreach ($affectedEmployees as $emp) {
+                        $emp->satuan_kerja = $location->effectiveUnitKerja();
+                        DriveAccess::syncEmployeePlacement($emp, [
+                            'drive_unit_id' => $oldDriveUnitId,
+                            'satuan_kerja' => $oldUnitKerja,
+                        ]);
+                    }
+                    DriveAccess::clearCache();
+                } else {
+                    $affectedEmployees = $wasActive !== (bool) $location->is_active
+                        ? Employee::with('location.parent')->whereIn('location_id', $affectedLocIds)->get()
+                        : collect();
+                    Employee::whereIn('location_id', $affectedLocIds)->update([
+                        'satuan_kerja' => $location->effectiveUnitKerja(),
+                    ]);
+                    foreach ($affectedEmployees as $emp) {
+                        $emp->satuan_kerja = $location->effectiveUnitKerja();
+                        DriveAccess::syncEmployeePlacement($emp, [
+                            'drive_unit_id' => $oldDriveUnitId,
+                            'satuan_kerja' => $oldUnitKerja,
+                            'location_id' => $location->id,
+                        ]);
+                    }
+                }
             } else {
                 $location->syncDriveFolder($request->user()?->id);
                 $newDriveUnitId = $location->effectiveDriveUnitId();
+                $newResorCode = $location->derivedResorCode();
 
                 $employees = Employee::where('location_id', $location->id)->get();
                 foreach ($employees as $emp) {
                     $emp->update([
                         'satuan_kerja' => $location->effectiveUnitKerja(),
-                        'resor' => $location->derivedResorCode(),
+                        'resor' => $newResorCode,
                     ]);
-                    if ($oldDriveUnitId !== $newDriveUnitId && method_exists(DriveAccess::class, 'syncEmployeePlacement')) {
-                        DriveAccess::syncEmployeePlacement($emp, ['drive_unit_id' => $oldDriveUnitId]);
+                    if (($oldDriveUnitId !== $newDriveUnitId || $oldResorCode !== $newResorCode || $wasActive !== (bool) $location->is_active)
+                        && method_exists(DriveAccess::class, 'syncEmployeePlacement')) {
+                        DriveAccess::syncEmployeePlacement($emp, [
+                            'drive_unit_id' => $oldDriveUnitId,
+                            'satuan_kerja' => $oldUnitKerja,
+                            'resor' => $oldResorCode !== $newResorCode ? $oldResorCode : null,
+                            'location_id' => $location->id,
+                        ]);
                     }
                 }
+            }
+
+            if ($wasActive !== (bool) $location->is_active) {
+                $affectedLocIds = Location::where('id', $location->id)
+                    ->orWhere('parent_id', $location->id)
+                    ->pluck('id')
+                    ->all();
+
+                if (! $location->is_active) {
+                    $rootFolderIds = DriveFolder::withTrashed()
+                        ->whereIn('location_id', $affectedLocIds)
+                        ->pluck('id')
+                        ->all();
+
+                    if (in_array($location->location_type, [Location::TYPE_BALAI, Location::TYPE_SEKSI], true) && $location->drive_unit_id) {
+                        $unitFolderIds = DriveFolder::withTrashed()
+                            ->where('unit_id', $location->drive_unit_id)
+                            ->pluck('id')
+                            ->all();
+                        $rootFolderIds = array_values(array_unique(array_merge($rootFolderIds, $unitFolderIds)));
+                    }
+
+                    $allFolderIds = ! empty($rootFolderIds)
+                        ? array_values(array_unique(array_merge($rootFolderIds, DriveFolder::collectDescendantIds($rootFolderIds, withTrashed: true))))
+                        : [];
+
+                    $fileIds = ! empty($allFolderIds)
+                        ? DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->pluck('id')->all()
+                        : [];
+
+                    if (in_array($location->location_type, [Location::TYPE_BALAI, Location::TYPE_SEKSI], true) && $location->drive_unit_id) {
+                        $unitFileIds = DriveFile::withTrashed()
+                            ->where('unit_id', $location->drive_unit_id)
+                            ->pluck('id')
+                            ->all();
+                        $fileIds = array_values(array_unique(array_merge($fileIds, $unitFileIds)));
+                    }
+
+                    $revokedCount = 0;
+                    if (! empty($fileIds)) {
+                        $revokedCount += DriveShare::whereIn('file_id', $fileIds)
+                            ->where('share_type', 'public')
+                            ->delete();
+                    }
+                    if (! empty($allFolderIds)) {
+                        $revokedCount += DriveShare::whereIn('folder_id', $allFolderIds)
+                            ->where('share_type', 'public')
+                            ->delete();
+                    }
+
+                    DriveAccess::recordAudit($request, $request->user(), 'Drive Location Deactivated', [
+                        'location_id' => $location->id,
+                        'office_scope' => $location->effectiveDriveUnitId(),
+                        'revoked_public_shares' => $revokedCount,
+                        'result' => 'frozen',
+                    ]);
+                } else {
+                    DriveAccess::recordAudit($request, $request->user(), 'Drive Location Reactivated', [
+                        'location_id' => $location->id,
+                        'office_scope' => $location->effectiveDriveUnitId(),
+                        'result' => 'unfrozen',
+                    ]);
+                }
+
+                DriveAccess::clearCache();
             }
         });
 

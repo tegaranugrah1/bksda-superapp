@@ -25,7 +25,7 @@ class FormBuilderController extends Controller
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
-        $query = DynamicForm::withCount('responses')->latest();
+        $query = DynamicForm::with(['driveFolder:id,unit_id'])->withCount('responses')->latest();
 
         if ($user && ! $user->isAdminFor('dereporting')) {
             $query->where(fn ($q) => $q->where('is_active', true)->orWhere('created_by', $user->id));
@@ -50,10 +50,39 @@ class FormBuilderController extends Controller
         return response()->json($query->paginate(20));
     }
 
-    private function resolveDriveFormFolder(string $title, int $parentOwnerId, int $formOwnerId): ?array
+    private function resolveCreatorDefaultUnitId(?\App\Models\User $user): int
+    {
+        if ($user) {
+            if (! DriveAccess::isGlobalDriveAdmin($user)) {
+                $managed = DriveAccess::managedUnitIds($user);
+                if (count($managed) === 1) {
+                    return (int) $managed[0];
+                }
+            }
+            $emp = DriveAccess::getEmployee($user);
+            if ($emp) {
+                $unitId = $emp->location?->effectiveDriveUnitId();
+                if ($unitId) {
+                    return (int) $unitId;
+                }
+                if ($slug = \App\Modules\Bmn\Models\Location::resolveUnitSlug($emp->resor, $emp->satuan_kerja)) {
+                    $resolved = \App\Models\DriveUnit::where('slug', $slug)->value('id');
+                    if ($resolved) {
+                        return (int) $resolved;
+                    }
+                }
+            }
+        }
+
+        return (int) (\App\Models\DriveUnit::where('slug', 'balai-samarinda')->value('id') ?: (\App\Models\DriveUnit::orderBy('id')->value('id') ?: 1));
+    }
+
+    private function resolveDriveFormFolder(string $title, int $parentOwnerId, int $formOwnerId, ?int $preferredUnitId = null): ?array
     {
         try {
-            $unit = \App\Models\DriveUnit::where('slug', 'balai-samarinda')->first() ?? \App\Models\DriveUnit::find(1);
+            $unit = ($preferredUnitId ? \App\Models\DriveUnit::find($preferredUnitId) : null)
+                ?? \App\Models\DriveUnit::where('slug', 'balai-samarinda')->first()
+                ?? \App\Models\DriveUnit::find(1);
             $unitId = $unit?->id ?: 1;
             $parentFolder = \App\Models\DriveFolder::firstOrCreate([
                 'unit_id' => $unitId,
@@ -90,9 +119,31 @@ class FormBuilderController extends Controller
             'description' => 'nullable|string',
             'fields' => 'nullable|array',
             'is_active' => 'nullable|boolean',
+            'owning_unit_id' => 'nullable|integer|exists:drive_units,id',
+            'is_global_form' => 'nullable|boolean',
             'closed_at' => 'nullable|date',
             'closed_message' => 'nullable|string|max:500',
         ]);
+
+        $actor = $request->user();
+        $isGlobalActor = $actor && (DriveAccess::isGlobalDriveAdmin($actor) || $actor->isAdminFor('dereporting'));
+        $isGlobalForm = $request->boolean('is_global_form', false);
+        $creatorDefaultUnitId = $this->resolveCreatorDefaultUnitId($actor);
+        $balaiDefaultUnitId = (int) (\App\Models\DriveUnit::where('slug', 'balai-samarinda')->value('id') ?: (\App\Models\DriveUnit::orderBy('id')->value('id') ?: 1));
+        $requestedUnitId = $request->filled('owning_unit_id')
+            ? (int) $request->input('owning_unit_id')
+            : ($isGlobalForm ? $balaiDefaultUnitId : $creatorDefaultUnitId);
+
+        if (! $isGlobalActor && $requestedUnitId !== $creatorDefaultUnitId) {
+            return response()->json([
+                'message' => 'Anda tidak diperbolehkan menetapkan formulir ke unit kantor lain.',
+            ], 403);
+        }
+        if ($isGlobalForm && ! $isGlobalActor) {
+            return response()->json([
+                'message' => 'Hanya Super Admin atau Admin DeReporting yang dapat membuat formulir global.',
+            ], 403);
+        }
 
         $baseSlug = $request->filled('slug')
             ? Str::slug($request->slug)
@@ -105,9 +156,9 @@ class FormBuilderController extends Controller
             $counter++;
         }
 
-        // Siapkan folder di BKSDA Drive (Unit Balai Samarinda)
+        // Siapkan folder di BKSDA Drive sesuai unit pemilik formulir
         $superAdminId = \App\Models\User::where('role', 'super_admin')->value('id') ?: 1;
-        $driveTarget = $this->resolveDriveFormFolder($request->title, $superAdminId, $request->user()?->id ?: $superAdminId);
+        $driveTarget = $this->resolveDriveFormFolder($request->title, $superAdminId, $actor?->id ?: $superAdminId, $requestedUnitId);
         $driveFolderId = $driveTarget['folder']->id ?? null;
 
         $form = DynamicForm::create([
@@ -116,8 +167,10 @@ class FormBuilderController extends Controller
             'description' => $request->description,
             'fields' => $request->fields ?? [],
             'is_active' => $request->boolean('is_active', true),
-            'created_by' => $request->user()?->id,
+            'created_by' => $actor?->id,
             'drive_folder_id' => $driveFolderId,
+            'owning_unit_id' => $driveTarget['unit']->id ?? $requestedUnitId,
+            'is_global_form' => $isGlobalForm,
             'closed_at' => $request->closed_at,
             'closed_message' => $request->closed_message,
         ]);
@@ -171,12 +224,18 @@ class FormBuilderController extends Controller
             $payload['slug'] = Str::slug($request->slug);
         }
 
-        // Jika belum memiliki folder Drive, buatkan otomatis
+        // Jika belum memiliki folder Drive, buatkan otomatis pada unit pemilik formulir
         if (! $form->drive_folder_id) {
             $superAdminId = \App\Models\User::where('role', 'super_admin')->value('id') ?: 1;
-            $driveTarget = $this->resolveDriveFormFolder($payload['title'] ?? $form->title, $superAdminId, $form->created_by ?: $superAdminId);
+            $preferredUnitId = $form->owning_unit_id
+                ? (int) $form->owning_unit_id
+                : $this->resolveCreatorDefaultUnitId($form->created_by ? \App\Models\User::find($form->created_by) : $user);
+            $driveTarget = $this->resolveDriveFormFolder($payload['title'] ?? $form->title, $superAdminId, $form->created_by ?: $superAdminId, $preferredUnitId);
             if ($driveTarget) {
                 $payload['drive_folder_id'] = $driveTarget['folder']->id;
+                if (! $form->owning_unit_id && ! empty($driveTarget['unit']?->id)) {
+                    $payload['owning_unit_id'] = (int) $driveTarget['unit']->id;
+                }
             }
         } elseif (! empty($payload['title']) && $payload['title'] !== $form->title) {
             try {
@@ -260,13 +319,13 @@ class FormBuilderController extends Controller
      */
     public function responses(Request $request, string $id): JsonResponse
     {
-        $form = DynamicForm::findOrFail($id);
+        $form = DynamicForm::with(['driveFolder:id,unit_id'])->findOrFail($id);
         $user = $request->user();
         if ($user && ! $user->isAdminFor('dereporting') && (int)$form->created_by !== (int)$user->id) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk melihat tanggapan formulir ini.'], 403);
         }
 
-        $query = DynamicFormResponse::where('form_id', $form->id)->latest();
+        $query = DynamicFormResponse::with(['driveFolder:id,unit_id'])->where('form_id', $form->id)->latest();
 
         if ($request->boolean('all') || $request->get('paginate') === 'false') {
             return response()->json([
@@ -295,6 +354,20 @@ class FormBuilderController extends Controller
         $responses = DynamicFormResponse::where('form_id', $form->id)->oldest()->get();
         $fields = $form->fields ?? [];
 
+        $folderIds = $responses->pluck('drive_folder_id')->filter()->unique()->values()->all();
+        $folderUnitMap = $folderIds !== []
+            ? \App\Models\DriveFolder::whereIn('id', $folderIds)->pluck('unit_id', 'id')->all()
+            : [];
+        $formFolderUnitId = $form->drive_folder_id
+            ? \App\Models\DriveFolder::where('id', $form->drive_folder_id)->value('unit_id')
+            : null;
+        $fallbackUnitId = (int) (
+            $form->owning_unit_id
+            ?: $formFolderUnitId
+            ?: (\App\Models\DriveUnit::where('slug', 'balai-samarinda')->value('id')
+                ?: (\App\Models\DriveUnit::query()->value('id') ?: 1))
+        );
+
         $cleanSlug = UploadValidationRules::sanitizeFilename((string) $form->slug, 'form');
         $headers = [
             'Content-Type' => 'text/csv; charset=UTF-8',
@@ -305,7 +378,7 @@ class FormBuilderController extends Controller
             'Expires' => '0',
         ];
 
-        return response()->stream(function () use ($fields, $responses) {
+        return response()->stream(function () use ($fields, $responses, $folderUnitMap, $fallbackUnitId) {
             $handle = fopen('php://output', 'w');
             // Menulis UTF-8 BOM agar Microsoft Excel membaca karakter dengan benar
             fprintf($handle, chr(0xEF).chr(0xBB).chr(0xBF));
@@ -363,8 +436,11 @@ class FormBuilderController extends Controller
                     }
                 }
 
+                $respUnitId = ($resp->drive_folder_id && isset($folderUnitMap[$resp->drive_folder_id]))
+                    ? (int) $folderUnitMap[$resp->drive_folder_id]
+                    : $fallbackUnitId;
                 $row[] = $resp->drive_folder_id
-                    ? "{$frontendUrl}/drive?space=1&folder_id={$resp->drive_folder_id}"
+                    ? "{$frontendUrl}/drive?space={$respUnitId}&folder_id={$resp->drive_folder_id}"
                     : '-';
 
                 fputcsv($handle, $row);
@@ -659,9 +735,10 @@ class FormBuilderController extends Controller
             }
         }
 
-        // Resolusi folder BKSDA Drive untuk formulir ini (Unit Balai Samarinda)
+        // Resolusi folder BKSDA Drive untuk formulir ini sesuai owning_unit_id / folder pemilik
         $ownerId = $form->created_by ?: (\App\Models\User::where('role', 'super_admin')->value('id') ?? \App\Models\User::value('id'));
-        $driveTarget = $ownerId ? $this->resolveDriveFormFolder($form->title, $ownerId, $ownerId) : null;
+        $preferredUnitId = $form->owning_unit_id ?: ($form->drive_folder_id ? \App\Models\DriveFolder::where('id', $form->drive_folder_id)->value('unit_id') : null);
+        $driveTarget = $ownerId ? $this->resolveDriveFormFolder($form->title, $ownerId, $ownerId, $preferredUnitId ? (int) $preferredUnitId : null) : null;
         $formFolder = $driveTarget['folder'] ?? null;
         $unit = $driveTarget['unit'] ?? null;
 
@@ -709,9 +786,11 @@ class FormBuilderController extends Controller
         $submissionFolder = null;
         $response = null;
 
+        $unitSlug = $unit?->slug ?: 'balai-samarinda';
+
         try {
             foreach ($pendingFiles as $item) {
-                $s3Key = "units/balai-samarinda/dereporting/{$form->slug}/" . Str::uuid() . ".{$item['ext']}";
+                $s3Key = "units/{$unitSlug}/dereporting/{$form->slug}/" . Str::uuid() . ".{$item['ext']}";
                 $stream = fopen($item['file']->getPathname(), 'r');
                 $stored = Storage::disk('drive')->put($s3Key, $stream);
                 if (is_resource($stream)) {
@@ -858,7 +937,7 @@ class FormBuilderController extends Controller
                 $lines[] = '========================================================';
                 $txtContent = implode("\r\n", $lines);
 
-                $txtS3Key = "units/balai-samarinda/dereporting/{$form->slug}/summary_{$submissionFolder->id}_{$responseId}.txt";
+                $txtS3Key = "units/{$unitSlug}/dereporting/{$form->slug}/summary_{$submissionFolder->id}_{$responseId}.txt";
                 Storage::disk('drive')->put($txtS3Key, $txtContent);
 
                 \App\Models\DriveFile::create([
@@ -911,16 +990,29 @@ class FormBuilderController extends Controller
      */
     public function shareResponseFolder(Request $request, string $id): JsonResponse
     {
-        $response = DynamicFormResponse::with('form')->findOrFail($id);
+        $response = DynamicFormResponse::with('form.driveFolder')->findOrFail($id);
         $user = $request->user();
-
-        // Otorisasi: Pembuat form atau Admin Drive/Superadmin
-        if (! DriveAccess::isDriveAdmin($user) && (int) $response->form?->created_by !== (int) $user->id) {
-            return response()->json(['message' => 'Anda tidak memiliki hak untuk membagikan folder tanggapan ini.'], 403);
-        }
 
         if (! $response->drive_folder_id) {
             return response()->json(['message' => 'Tanggapan ini belum memiliki folder Drive.'], 422);
+        }
+
+        $folder = \App\Models\DriveFolder::findOrFail($response->drive_folder_id);
+        $owningUnitId = $response->form?->owning_unit_id ?: ($folder->unit_id ?: $response->form?->driveFolder?->unit_id);
+        $isScopedOfficeAdmin = $owningUnitId !== null && DriveAccess::isOfficeAdministrator($user, (int) $owningUnitId);
+        $isActiveCreator = (int) $response->form?->created_by === (int) $user->id && DriveAccess::isEffectiveActiveUser($user);
+
+        // Otorisasi: Super Admin, Admin Kantor pemilik form, atau pembuat form aktif
+        if (! DriveAccess::isGlobalDriveAdmin($user) && ! $isScopedOfficeAdmin && ! $isActiveCreator) {
+            DriveAccess::recordAudit($request, $user, 'DeReporting Share Denied', [
+                'resource_type' => 'folder',
+                'resource_id' => $folder->id,
+                'office_scope' => $owningUnitId,
+                'reason' => 'unauthorized_response_share',
+                'result' => 'denied',
+            ], 403);
+
+            return response()->json(['message' => 'Anda tidak memiliki hak untuk membagikan folder tanggapan ini.'], 403);
         }
 
         $validated = $request->validate([
@@ -938,14 +1030,12 @@ class FormBuilderController extends Controller
             }
         } else {
             $targetUser = \App\Models\User::with('employee')->find($validated['target_id']);
-            if (! $targetUser || ! $targetUser->is_active || ($targetUser->employee && ! $targetUser->employee->isEffectiveActive())) {
+            if (! $targetUser || ! DriveAccess::isEffectiveActiveUser($targetUser)) {
                 return response()->json([
                     'message' => 'Pengguna tujuan tidak ditemukan atau sudah tidak aktif.',
                 ], 422);
             }
         }
-
-        $folder = \App\Models\DriveFolder::findOrFail($response->drive_folder_id);
 
         $share = \App\Models\DriveShare::updateOrCreate(
             [
@@ -959,6 +1049,16 @@ class FormBuilderController extends Controller
                 'created_by' => $user->id,
             ]
         );
+
+        DriveAccess::recordAudit($request, $user, 'DeReporting Response Folder Shared', [
+            'resource_type' => 'folder',
+            'resource_id' => $folder->id,
+            'office_scope' => $owningUnitId,
+            'target_type' => $validated['target_type'],
+            'target_id' => (int) $validated['target_id'],
+            'role' => $share->role,
+            'result' => 'shared',
+        ]);
 
         return response()->json([
             'message' => 'Folder tanggapan laporan berhasil dibagikan.',

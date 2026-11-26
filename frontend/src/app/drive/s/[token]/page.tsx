@@ -135,7 +135,11 @@ export default function PublicSharePage() {
           e?.response?.data?.message || "Kata sandi yang Anda masukkan salah."
         );
       } else if (e?.response?.status === 429) {
-        toast.error("Terlalu banyak percobaan. Harap tunggu beberapa saat.");
+        const rateMsg =
+          e?.response?.data?.message ||
+          "Terlalu banyak percobaan. Harap tunggu beberapa saat.";
+        setPasswordError(rateMsg);
+        toast.error(rateMsg);
       } else {
         toast.error(
           e?.response?.data?.message || "Gagal mengunduh berkas."

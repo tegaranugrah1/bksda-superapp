@@ -5,6 +5,7 @@ namespace App\Console\Commands;
 use App\Models\DriveFile;
 use App\Models\DriveFolder;
 use App\Models\DriveShare;
+use App\Support\Security\DriveAccess;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -39,16 +40,21 @@ class PurgeDriveTrashCommand extends Command
 
         $purgedFiles = 0;
         foreach ($trashedFiles as $file) {
+            if (DriveAccess::isProtectedOfficialArchive($file)) {
+                Log::warning("PurgeDriveTrash: Melewati arsip kedinasan terproteksi DriveFile #{$file->id}.");
+                continue;
+            }
             try {
-                // Hapus objek fisik dari disk storage drive
-                try {
-                    if (Storage::disk('drive')->exists($file->s3_key)) {
-                        Storage::disk('drive')->delete($file->s3_key);
+                // Hapus objek fisik dari disk storage drive; lewati forceDelete bila storage gagal agar tidak tercipta orphan object
+                if ($file->s3_key && Storage::disk('drive')->exists($file->s3_key)) {
+                    if (! Storage::disk('drive')->delete($file->s3_key)) {
+                        Log::warning("Gagal menghapus objek S3 {$file->s3_key}: driver mengembalikan false.");
+                        continue;
                     }
-                } catch (\Throwable $e) {
-                    Log::warning("Gagal menghapus objek S3 {$file->s3_key}: {$e->getMessage()}");
                 }
 
+                DriveShare::where('file_id', $file->id)->delete();
+                \Illuminate\Support\Facades\DB::table('drive_stars')->where('file_id', $file->id)->delete();
                 $file->forceDelete();
                 $purgedFiles++;
             } catch (\Throwable $e) {
@@ -62,31 +68,46 @@ class PurgeDriveTrashCommand extends Command
             ->get();
 
         $purgedFolders = 0;
-        // Purge folder lama beserta seluruh sub-tree & berkas turunannya secara atomik
+        // Purge folder lama beserta seluruh sub-tree & berkas turunannya secara atomik (lewati arsip resmi terproteksi)
         foreach ($trashedFolders as $folder) {
+            if (DriveAccess::isProtectedOfficialArchive($folder) || DriveAccess::folderTreeContainsProtectedArchive($folder->id)) {
+                Log::warning("PurgeDriveTrash: Melewati folder arsip kedinasan terproteksi DriveFolder #{$folder->id}.");
+                continue;
+            }
             try {
-                DB::transaction(function () use ($folder) {
-                    $allFolderIds = array_merge(
-                        [$folder->id],
-                        DriveFolder::collectDescendantIds($folder->id, withTrashed: true)
-                    );
-                    $childFiles = DriveFile::withTrashed()
-                        ->whereIn('folder_id', $allFolderIds)
-                        ->get();
+                $allFolderIds = array_merge(
+                    [$folder->id],
+                    DriveFolder::collectDescendantIds($folder->id, withTrashed: true)
+                );
+                $childFiles = DriveFile::withTrashed()
+                    ->whereIn('folder_id', $allFolderIds)
+                    ->get();
 
-                    foreach ($childFiles as $file) {
-                        try {
-                            if ($file->s3_key && Storage::disk('drive')->exists($file->s3_key)) {
-                                Storage::disk('drive')->delete($file->s3_key);
-                            }
-                        } catch (\Throwable $e) {
-                            Log::warning("Gagal menghapus objek S3 {$file->s3_key}: {$e->getMessage()}");
+                $storageFailed = false;
+                foreach ($childFiles as $file) {
+                    if ($file->s3_key && Storage::disk('drive')->exists($file->s3_key)) {
+                        if (! Storage::disk('drive')->delete($file->s3_key)) {
+                            Log::warning("Gagal menghapus objek S3 {$file->s3_key}: driver mengembalikan false.");
+                            $storageFailed = true;
                         }
-                        DriveShare::where('file_id', $file->id)->delete();
-                        $file->forceDelete();
+                    }
+                }
+
+                if ($storageFailed) {
+                    Log::warning("Lewati force delete DriveFolder #{$folder->id} karena sebagian objek S3 gagal dihapus.");
+                    continue;
+                }
+
+                DB::transaction(function () use ($allFolderIds, $childFiles) {
+                    $childFileIds = $childFiles->pluck('id')->all();
+                    if (! empty($childFileIds)) {
+                        DriveShare::whereIn('file_id', $childFileIds)->delete();
+                        DB::table('drive_stars')->whereIn('file_id', $childFileIds)->delete();
+                        DriveFile::withTrashed()->whereIn('id', $childFileIds)->forceDelete();
                     }
 
                     DriveShare::whereIn('folder_id', $allFolderIds)->delete();
+                    DB::table('drive_stars')->whereIn('folder_id', $allFolderIds)->delete();
                     foreach (array_reverse($allFolderIds) as $fid) {
                         DriveFolder::withTrashed()->where('id', $fid)->forceDelete();
                     }

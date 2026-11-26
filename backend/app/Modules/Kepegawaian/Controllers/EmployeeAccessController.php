@@ -7,8 +7,10 @@ use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Modules\Kepegawaian\Models\EmployeeHistory;
 use App\Modules\Kepegawaian\Requests\EmployeeAccessRequest;
+use App\Support\Security\DriveAccess;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Validation\ValidationException;
 
 class EmployeeAccessController extends Controller
 {
@@ -17,8 +19,8 @@ class EmployeeAccessController extends Controller
      */
     public function show($id): JsonResponse
     {
-        // Panggil pegawai
-        $employee = Employee::findOrFail($id);
+        // Panggil pegawai bersama relasi lokasi untuk informasi scope Admin Kantor Drive read-only
+        $employee = Employee::with('location.parent')->findOrFail($id);
 
         $nip = trim((string) $employee->nip);
         if ($nip === '') {
@@ -30,12 +32,14 @@ class EmployeeAccessController extends Controller
 
         // Find user by NIP (trim whitespace for safety)
         $user = User::where('username', $nip)->first();
+        $driveScope = DriveAccess::inspectIamDriveAdminState($user, $employee);
 
         // Jika pegawai ini belum punya akun untuk login
         if (! $user) {
             return response()->json([
                 'message' => 'Pegawai ini belum memiliki akses ke aplikasi.',
                 'data' => null,
+                'drive_admin_scope' => $driveScope,
             ]);
         }
 
@@ -49,6 +53,7 @@ class EmployeeAccessController extends Controller
                 'access_modules' => $user->access_modules,
                 'module_roles' => $user->moduleRolesPayload(),
                 'permissions' => $user->permissions,
+                'drive_admin_scope' => $driveScope,
             ],
         ]);
     }
@@ -58,7 +63,7 @@ class EmployeeAccessController extends Controller
      */
     public function update(EmployeeAccessRequest $request, $id): JsonResponse
     {
-        $employee = Employee::findOrFail($id);
+        $employee = Employee::with('location.parent')->findOrFail($id);
 
         try {
             $nip = trim((string) $employee->nip);
@@ -131,12 +136,52 @@ class EmployeeAccessController extends Controller
                 ], 422);
             }
 
-            [$user, $message] = DB::transaction(function () use ($employee, $user, $nip, $validated, $effectiveRole, $effectiveActive, $selectedModules, $sanitizedModuleRoles, $request): array {
+            $requestedDriveUnitId = isset($validated['drive_admin_unit_id']) ? (int) $validated['drive_admin_unit_id'] : null;
+
+            [$user, $message, $driveSync] = DB::transaction(function () use (
+                $employee,
+                $nip,
+                $validated,
+                $effectiveRole,
+                $effectiveActive,
+                $selectedModules,
+                $sanitizedModuleRoles,
+                $requestedDriveUnitId,
+                $request
+            ): array {
+                $lockedEmployee = Employee::with('location.parent')->lockForUpdate()->findOrFail($employee->id);
+                $user = User::where('username', $nip)->lockForUpdate()->first();
+
+                $requestedExplicitDriveAdmin = ($effectiveRole !== 'super_admin')
+                    && in_array('drive', $selectedModules, true)
+                    && is_array($sanitizedModuleRoles)
+                    && (($sanitizedModuleRoles['drive'] ?? null) === 'admin');
+
+                $oldActive = $user ? (bool) $user->is_active : false;
+                $oldWasDriveAdmin = $user && is_array($user->module_roles) && (($user->module_roles['drive'] ?? null) === 'admin');
+
+                if (! $effectiveActive && $requestedExplicitDriveAdmin) {
+                    if ($user && $oldActive && $oldWasDriveAdmin) {
+                        // Saat menonaktifkan Admin Kantor melalui IAM, turunkan otomatis hak Drive Admin ke User agar tidak bangkit saat reaktivasi.
+                        $sanitizedModuleRoles['drive'] = 'user';
+                        $filtered = array_intersect_key($sanitizedModuleRoles, array_flip($selectedModules));
+                        $allAdmin = $selectedModules !== []
+                            && count($filtered) === count($selectedModules)
+                            && count(array_unique(array_values($filtered))) === 1
+                            && reset($filtered) === 'admin';
+                        $effectiveRole = $allAdmin ? 'admin' : 'user';
+                    } else {
+                        throw ValidationException::withMessages([
+                            'module_roles.drive' => ['Akun pengguna harus berstatus aktif sebelum dapat ditugaskan sebagai Admin Kantor BKSDA Drive.'],
+                        ]);
+                    }
+                }
+
                 if (! $user) {
                     // Rule 6.1: Hubungkan NIP Pegawai menjadi Username Aplikasi
                     $user = User::create([
                         'username' => $nip,
-                        'name' => $employee->nama_lengkap,
+                        'name' => $lockedEmployee->nama_lengkap,
                         'password' => $validated['password'],
                         'role' => $effectiveRole,
                         'is_active' => $effectiveActive,
@@ -145,9 +190,17 @@ class EmployeeAccessController extends Controller
                         'permissions' => $validated['permissions'] ?? [],
                     ]);
 
+                    $driveSync = DriveAccess::syncIamDriveAdminAssignment(
+                        $user->fresh(),
+                        $lockedEmployee,
+                        $requestedDriveUnitId,
+                        $request->user(),
+                        $request
+                    );
+
                     // Ponytail: Catat riwayat audit
                     EmployeeHistory::create([
-                        'employee_id' => $employee->id,
+                        'employee_id' => $lockedEmployee->id,
                         'user_id' => $request->user()?->id,
                         'action' => 'CREATE_IAM_ACCOUNT',
                         'changes' => [
@@ -155,12 +208,13 @@ class EmployeeAccessController extends Controller
                             'is_active' => ['old' => null, 'new' => $user->is_active],
                             'access_modules' => ['old' => [], 'new' => $selectedModules],
                             'module_roles' => ['old' => (object) [], 'new' => $sanitizedModuleRoles ?? (object) []],
+                            'drive_admin_unit_id' => ['old' => null, 'new' => $driveSync['after_unit_id']],
                         ],
                         'notes' => 'Penerbitan akun akses aplikasi (IAM) oleh Super Admin',
                         'created_at' => now(),
                     ]);
 
-                    return [$user, 'Akun akses berhasil diterbitkan.'];
+                    return [$user, 'Akun akses berhasil diterbitkan.', $driveSync];
                 }
 
                 $oldRole = $user->role;
@@ -191,9 +245,18 @@ class EmployeeAccessController extends Controller
 
                 $user->update($updateData);
 
+                $driveSync = DriveAccess::syncIamDriveAdminAssignment(
+                    $user->fresh(),
+                    $lockedEmployee,
+                    $requestedDriveUnitId,
+                    $request->user(),
+                    $request
+                );
+
                 // Ponytail: Catat riwayat audit
+                $oldDriveUnitId = count($driveSync['before_unit_ids']) === 1 ? $driveSync['before_unit_ids'][0] : ($driveSync['before_unit_ids'] ?: null);
                 EmployeeHistory::create([
-                    'employee_id' => $employee->id,
+                    'employee_id' => $lockedEmployee->id,
                     'user_id' => $request->user()?->id,
                     'action' => 'UPDATE_IAM_ACCESS',
                     'changes' => [
@@ -202,25 +265,37 @@ class EmployeeAccessController extends Controller
                         'access_modules' => ['old' => $oldModules, 'new' => $selectedModules],
                         'module_roles' => ['old' => $oldModuleRoles ?: (object) [], 'new' => $sanitizedModuleRoles ?? (object) []],
                         'permissions' => ['old' => $oldPerms, 'new' => $validated['permissions'] ?? []],
+                        'drive_admin_unit_id' => ['old' => $oldDriveUnitId, 'new' => $driveSync['after_unit_id']],
                     ],
                     'notes' => 'Pembaruan hak akses wewenang modul (IAM) oleh Super Admin',
                     'created_at' => now(),
                 ]);
 
-                return [$user, 'Data hak akses berhasil diperbarui.'];
+                return [$user, 'Data hak akses berhasil diperbarui.', $driveSync];
             });
+
+            $freshUser = $user->fresh();
+            $freshEmployee = $employee->fresh(['location.parent']);
 
             return response()->json([
                 'message' => $message,
                 'data' => [
-                    'username' => $user->username,
-                    'role' => $user->role,
-                    'is_active' => $user->is_active,
-                    'access_modules' => $user->access_modules,
-                    'module_roles' => $user->moduleRolesPayload(),
-                    'permissions' => $user->permissions,
+                    'username' => $freshUser->username,
+                    'role' => $freshUser->role,
+                    'is_active' => $freshUser->is_active,
+                    'access_modules' => $freshUser->access_modules,
+                    'module_roles' => $freshUser->moduleRolesPayload(),
+                    'permissions' => $freshUser->permissions,
+                    'drive_admin_scope' => DriveAccess::inspectIamDriveAdminState($freshUser, $freshEmployee),
+                    'last_admin_warning' => ! empty($driveSync['last_admin_warning_unit_ids']),
                 ],
             ]);
+        } catch (ValidationException $e) {
+            return response()->json([
+                'error' => 'Unprocessable Entity',
+                'message' => $e->validator->errors()->first() ?: 'Validasi hak akses gagal.',
+                'errors' => $e->errors(),
+            ], 422);
         } catch (\Throwable $e) {
             return response()->json([
                 'error' => 'Server Error',

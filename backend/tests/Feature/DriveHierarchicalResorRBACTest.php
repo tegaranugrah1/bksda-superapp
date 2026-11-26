@@ -401,16 +401,32 @@ class DriveHierarchicalResorRBACTest extends TestCase
         ]);
         $invalidRes->assertStatus(422);
 
-        // 3. Hak Akses Modul 'drive' memberikan akses Admin ke seluruh folder
-        $user->update(['access_modules' => ['drive']]);
-        $this->assertTrue(DriveAccess::isDriveAdmin($user), 'User dengan access_modules drive harus menjadi Drive Admin');
-        $this->assertTrue(DriveAccess::canReadFolder($user, $this->folderResor01));
-        $this->assertTrue(DriveAccess::canReadFolder($user, $this->folderResor02));
-
-        // 4. module_roles ['drive' => 'user'] membatasi user ke resor penempatannya saja (bukan Drive Admin)
-        $user->update(['access_modules' => ['drive'], 'module_roles' => ['drive' => 'user']]);
+        // 3. Model 3-role: access_modules=['drive'] maupun module_roles=['drive'=>'admin'] TIDAK lagi memberi hak Super Admin/lintas resor
+        $user->update(['access_modules' => ['drive'], 'module_roles' => ['drive' => 'admin']]);
         DriveAccess::clearCache($user);
-        $this->assertFalse(DriveAccess::isDriveAdmin($user), 'User dengan module_roles drive=user tidak boleh menjadi Drive Admin');
-        $this->assertFalse(DriveAccess::canReadFolder($user, $this->folderResor01));
+        $this->assertFalse(DriveAccess::isDriveAdmin($user), 'access_modules/module_roles tidak boleh mengangkat user menjadi Global Drive Admin');
+        $this->assertFalse(DriveAccess::isGlobalDriveAdmin($user));
+        $this->assertFalse(DriveAccess::canReadFolder($user, $this->folderResor01), 'User resor 02 tetap terisolasi dari resor 01');
+
+        // 4. Pegawai kantor SKW I (tanpa penempatan resor) dengan penugasan IAM Kepegawaian mengelola kantor SKW I & resornya, namun tetap bukan Super Admin
+        $this->actingAs($this->superAdmin)->putJson("/api/kepegawaian/employees/{$employee->id}", [
+            'nama_lengkap' => $employee->nama_lengkap,
+            'nip' => $employee->nip,
+            'satuan_kerja' => 'Seksi KSDA Wilayah I Berau',
+            'resor' => null,
+            'is_active' => true,
+        ])->assertStatus(200);
+        $this->actingAs($this->superAdmin)->putJson("/api/kepegawaian/employees/{$employee->id}/access", [
+            'role' => 'admin',
+            'is_active' => true,
+            'access_modules' => ['drive'],
+            'module_roles' => ['drive' => 'admin'],
+        ])->assertStatus(200);
+        DriveAccess::clearCache($user);
+        $freshUser = $user->fresh();
+        $this->assertFalse(DriveAccess::isGlobalDriveAdmin($freshUser));
+        $this->assertTrue(DriveAccess::canAdministerUnit($freshUser, $this->unitSkw1->id));
+        $this->assertTrue(DriveAccess::canReadFolder($freshUser, $this->folderResor01));
+        $this->assertTrue(DriveAccess::canReadFolder($freshUser, $this->folderResor02));
     }
 }

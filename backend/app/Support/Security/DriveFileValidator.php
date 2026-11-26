@@ -1,0 +1,752 @@
+<?php
+
+namespace App\Support\Security;
+
+use ZipArchive;
+
+/**
+ * Validasi ketat ekstensi, MIME aktual (finfo), magic bytes, dan struktur internal
+ * dokumen/container/OLE/GIS untuk BKSDA Drive (CWE-434, CWE-611, CWE-22).
+ */
+final class DriveFileValidator
+{
+    public const BLOCKED_EXTS = [
+        'html', 'htm', 'xhtml', 'svg', 'svgz', 'xml',
+        'php', 'phtml', 'phar', 'exe', 'msi', 'bat', 'cmd',
+        'ps1', 'vbs', 'sh', 'js', 'mjs', 'dll', 'scr', 'com', 'jar', 'apk', 'iso',
+    ];
+
+    /** Ekstensi yang membutuhkan pembacaan berkas lokal utuh (ZIP, OLE, XML/GIS, JSON, SQLite). */
+    private const TEMP_FILE_EXTS = [
+        'zip', 'docx', 'xlsx', 'pptx', 'odt', 'ods', 'odp', 'kmz',
+        'doc', 'xls', 'ppt',
+        'kml', 'gpx', 'gml', 'geojson', 'json',
+        'shp', 'shx', 'dbf', 'prj', 'cpg', 'gpkg',
+    ];
+
+    private const MAX_INSPECT_BYTES = 52428800; // 50 MiB cap for seekable container/GIS inspection
+    private const MAX_ZIP_ENTRIES = 2000;
+    private const MAX_ZIP_UNCOMPRESSED = 268435456; // 256 MiB
+    private const ZIP_DANGEROUS_INNER_EXTS = [
+        'php', 'phtml', 'phar', 'exe', 'msi', 'bat', 'cmd',
+        'ps1', 'vbs', 'sh', 'js', 'mjs', 'dll', 'scr', 'com',
+        'html', 'htm', 'xhtml', 'svg', 'svgz',
+    ];
+
+    /**
+     * Format pendukung UX (attribute `accept` UI, bukan security boundary).
+     *
+     * @return list<string>
+     */
+    public static function supportedExtensions(): array
+    {
+        return [
+            'pdf', 'doc', 'docx', 'odt', 'txt', 'rtf',
+            'xls', 'xlsx', 'ods', 'csv',
+            'ppt', 'pptx', 'odp',
+            'jpg', 'jpeg', 'png', 'webp', 'gif', 'bmp', 'tif', 'tiff',
+            'mp3', 'wav', 'm4a', 'aac', 'ogg', 'flac',
+            'mp4', 'mov', 'avi', 'mkv', 'webm',
+            'zip', 'rar', '7z',
+            'kml', 'kmz', 'gpx', 'geojson', 'shp', 'shx', 'dbf', 'prj', 'cpg', 'gpkg', 'gml',
+            'json',
+        ];
+    }
+
+    public static function requiresTempFile(string $filename): bool
+    {
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+
+        return in_array($ext, self::TEMP_FILE_EXTS, true);
+    }
+
+    /**
+     * @return array{valid:bool, canonical_mime:string, reason_code:string, is_dangerous:bool, message:string}
+     */
+    public static function validate(
+        string $filename,
+        string $headerBytes,
+        string $detectedMime,
+        int $actualSize,
+        ?string $localTempPath = null
+    ): array {
+        $ext = strtolower(pathinfo($filename, PATHINFO_EXTENSION));
+        $mime = strtolower(trim($detectedMime ?: 'application/octet-stream'));
+
+        if ($ext === '' || in_array($ext, self::BLOCKED_EXTS, true)) {
+            return self::fail(
+                in_array($ext, self::BLOCKED_EXTS, true) ? 'blocked_extension' : 'missing_extension',
+                in_array($ext, self::BLOCKED_EXTS, true)
+            );
+        }
+
+        if (self::hasExecutableSignature($headerBytes)) {
+            return self::fail('executable_signature', true);
+        }
+
+        if (self::hasActiveContentTags($headerBytes)) {
+            return self::fail('active_content_tags', true);
+        }
+
+        if (! in_array($ext, self::supportedExtensions(), true)) {
+            return self::fail('unsupported_extension', false);
+        }
+
+        return match ($ext) {
+            'pdf' => self::validatePdf($headerBytes, $mime),
+            'txt' => self::validateText($headerBytes, $mime, 'text/plain'),
+            'csv' => self::validateText($headerBytes, $mime, 'text/csv', ['text/csv', 'text/plain', 'application/csv', 'application/vnd.ms-excel']),
+            'rtf' => self::validateRtf($headerBytes, $mime),
+            'jpg', 'jpeg' => self::validateMagic($headerBytes, $mime, ['image/jpeg', 'image/jpg', 'image/pjpeg'], 'image/jpeg', fn (string $h): bool => str_starts_with($h, "\xFF\xD8\xFF")),
+            'png' => self::validateMagic($headerBytes, $mime, ['image/png'], 'image/png', fn (string $h): bool => str_starts_with($h, "\x89PNG\r\n\x1A\n")),
+            'webp' => self::validateMagic($headerBytes, $mime, ['image/webp'], 'image/webp', fn (string $h): bool => substr($h, 0, 4) === 'RIFF' && substr($h, 8, 4) === 'WEBP'),
+            'gif' => self::validateMagic($headerBytes, $mime, ['image/gif'], 'image/gif', fn (string $h): bool => str_starts_with($h, 'GIF87a') || str_starts_with($h, 'GIF89a')),
+            'bmp' => self::validateBmp($headerBytes, $mime, $actualSize),
+            'tif', 'tiff' => self::validateMagic($headerBytes, $mime, ['image/tiff', 'image/x-tiff'], 'image/tiff', fn (string $h): bool => str_starts_with($h, "II*\0") || str_starts_with($h, "MM\0*")),
+            'mp3' => self::validateMp3($headerBytes, $mime),
+            'wav' => self::validateMagic($headerBytes, $mime, ['audio/wav', 'audio/x-wav', 'audio/vnd.wave', 'audio/wave'], 'audio/wav', fn (string $h): bool => substr($h, 0, 4) === 'RIFF' && substr($h, 8, 4) === 'WAVE'),
+            'm4a' => self::validateMagic($headerBytes, $mime, ['audio/mp4', 'audio/x-m4a', 'video/mp4', 'application/mp4'], 'audio/mp4', fn (string $h): bool => substr($h, 4, 4) === 'ftyp'),
+            'aac' => self::validateAac($headerBytes, $mime),
+            'ogg' => self::validateOgg($headerBytes, $mime),
+            'flac' => self::validateMagic($headerBytes, $mime, ['audio/flac', 'audio/x-flac'], 'audio/flac', fn (string $h): bool => str_starts_with($h, 'fLaC')),
+            'mp4' => self::validateMagic($headerBytes, $mime, ['video/mp4', 'application/mp4'], 'video/mp4', fn (string $h): bool => substr($h, 4, 4) === 'ftyp' && substr($h, 8, 4) !== 'qt  '),
+            'mov' => self::validateMagic($headerBytes, $mime, ['video/quicktime', 'video/mp4'], 'video/quicktime', fn (string $h): bool => in_array(substr($h, 4, 4), ['ftyp', 'moov', 'mdat', 'wide', 'free', 'skip'], true)),
+            'avi' => self::validateMagic($headerBytes, $mime, ['video/x-msvideo', 'video/avi', 'video/msvideo'], 'video/x-msvideo', fn (string $h): bool => substr($h, 0, 4) === 'RIFF' && substr($h, 8, 4) === 'AVI '),
+            'mkv' => self::validateEbml($headerBytes, $mime, ['video/x-matroska', 'application/octet-stream'], 'video/x-matroska', 'matroska'),
+            'webm' => self::validateEbml($headerBytes, $mime, ['video/webm', 'audio/webm', 'video/x-matroska', 'application/octet-stream'], 'video/webm', 'webm'),
+            'rar' => self::validateMagic($headerBytes, $mime, ['application/vnd.rar', 'application/x-rar-compressed', 'application/x-rar'], 'application/vnd.rar', fn (string $h): bool => str_starts_with($h, "Rar!\x1A\x07")),
+            '7z' => self::validateMagic($headerBytes, $mime, ['application/x-7z-compressed'], 'application/x-7z-compressed', fn (string $h): bool => str_starts_with($h, "7z\xBC\xAF\x27\x1C")),
+            'zip' => self::validateZipPackage($localTempPath, $headerBytes, $mime, $actualSize, 'application/zip', [], null),
+            'docx' => self::validateZipPackage($localTempPath, $headerBytes, $mime, $actualSize, 'application/vnd.openxmlformats-officedocument.wordprocessingml.document', ['[Content_Types].xml', 'word/document.xml'], null),
+            'xlsx' => self::validateZipPackage($localTempPath, $headerBytes, $mime, $actualSize, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', ['[Content_Types].xml', 'xl/workbook.xml'], null),
+            'pptx' => self::validateZipPackage($localTempPath, $headerBytes, $mime, $actualSize, 'application/vnd.openxmlformats-officedocument.presentationml.presentation', ['[Content_Types].xml', 'ppt/presentation.xml'], null),
+            'odt' => self::validateZipPackage($localTempPath, $headerBytes, $mime, $actualSize, 'application/vnd.oasis.opendocument.text', ['mimetype', 'content.xml'], 'application/vnd.oasis.opendocument.text'),
+            'ods' => self::validateZipPackage($localTempPath, $headerBytes, $mime, $actualSize, 'application/vnd.oasis.opendocument.spreadsheet', ['mimetype', 'content.xml'], 'application/vnd.oasis.opendocument.spreadsheet'),
+            'odp' => self::validateZipPackage($localTempPath, $headerBytes, $mime, $actualSize, 'application/vnd.oasis.opendocument.presentation', ['mimetype', 'content.xml'], 'application/vnd.oasis.opendocument.presentation'),
+            'kmz' => self::validateKmz($localTempPath, $headerBytes, $mime, $actualSize),
+            'doc' => self::validateOleOffice($localTempPath, $headerBytes, $mime, 'application/msword', ['WordDocument']),
+            'xls' => self::validateOleOffice($localTempPath, $headerBytes, $mime, 'application/vnd.ms-excel', ['Workbook', 'Book']),
+            'ppt' => self::validateOleOffice($localTempPath, $headerBytes, $mime, 'application/vnd.ms-powerpoint', ['PowerPoint Document']),
+            'kml' => self::validateXmlGis($localTempPath, $headerBytes, $mime, 'kml', 'application/vnd.google-earth.kml+xml'),
+            'gpx' => self::validateXmlGis($localTempPath, $headerBytes, $mime, 'gpx', 'application/gpx+xml'),
+            'gml' => self::validateXmlGis($localTempPath, $headerBytes, $mime, 'gml', 'application/gml+xml'),
+            'json' => self::validateJsonFile($localTempPath, $headerBytes, $mime, false),
+            'geojson' => self::validateJsonFile($localTempPath, $headerBytes, $mime, true),
+            'shp', 'shx' => self::validateShapefile($localTempPath, $headerBytes, $mime, $actualSize),
+            'dbf' => self::validateDbf($localTempPath, $headerBytes, $mime, $actualSize),
+            'prj' => self::validatePrj($localTempPath, $headerBytes, $mime),
+            'cpg' => self::validateCpg($localTempPath, $headerBytes, $mime, $actualSize),
+            'gpkg' => self::validateGeoPackage($localTempPath, $headerBytes, $mime),
+            default => self::fail('unsupported_extension', false),
+        };
+    }
+
+    private static function ok(string $canonicalMime): array
+    {
+        return [
+            'valid' => true,
+            'canonical_mime' => $canonicalMime,
+            'reason_code' => 'ok',
+            'is_dangerous' => false,
+            'message' => 'OK',
+        ];
+    }
+
+    private static function fail(string $reasonCode, bool $isDangerous, ?string $customMessage = null): array
+    {
+        return [
+            'valid' => false,
+            'canonical_mime' => 'application/octet-stream',
+            'reason_code' => $reasonCode,
+            'is_dangerous' => $isDangerous,
+            'message' => $customMessage ?: ($isDangerous
+                ? 'Berkas mengandung tipe konten berbahaya dan ditolak sistem.'
+                : 'Berkas ditolak karena format, tipe MIME, atau struktur isi tidak sesuai dengan ekstensi yang diizinkan.'),
+        ];
+    }
+
+    private static function hasExecutableSignature(string $bytes): bool
+    {
+        if (str_starts_with($bytes, "\x7FELF")) {
+            return true;
+        }
+        $prefix4 = substr($bytes, 0, 4);
+        if (in_array($prefix4, ["\xFE\xED\xFA\xCE", "\xFE\xED\xFA\xCF", "\xCE\xFA\xED\xFE", "\xCF\xFA\xED\xFE", "\xCA\xFE\xBA\xBE"], true)) {
+            return true;
+        }
+        if (preg_match('/^#!\s*\//', $bytes) === 1) {
+            return true;
+        }
+        if (str_starts_with($bytes, 'MZ')) {
+            if (strlen($bytes) >= 64) {
+                $peOffset = unpack('V', substr($bytes, 60, 4))[1] ?? 0;
+                if ($peOffset >= 64 && $peOffset <= strlen($bytes) - 4 && substr($bytes, $peOffset, 4) === "PE\0\0") {
+                    return true;
+                }
+            }
+            if (preg_match('/[\x00-\x08\x0B\x0C\x0E-\x1F]/', substr($bytes, 0, 256)) === 1) {
+                return true;
+            }
+        }
+
+        return false;
+    }
+
+    private static function hasActiveContentTags(string $bytes): bool
+    {
+        return preg_match('/<(?:!doctype\s+html|html|script|svg|foreignobject|\?php)\b/i', $bytes) === 1;
+    }
+
+    private static function validateMagic(
+        string $headerBytes,
+        string $mime,
+        array $allowedMimes,
+        string $canonicalMime,
+        callable $signatureCheck
+    ): array {
+        if (! in_array($mime, $allowedMimes, true) || ! $signatureCheck($headerBytes)) {
+            return self::fail('mime_or_magic_mismatch', false);
+        }
+
+        return self::ok($canonicalMime);
+    }
+
+    private static function validatePdf(string $headerBytes, string $mime): array
+    {
+        if (! in_array($mime, ['application/pdf', 'application/x-pdf'], true)) {
+            return self::fail('pdf_mime_mismatch', false);
+        }
+        if (preg_match('/^\s*%PDF-1\.[0-7]/', $headerBytes) !== 1 && preg_match('/^\s*%PDF-2\.[0-9]/', $headerBytes) !== 1) {
+            return self::fail('pdf_magic_mismatch', false);
+        }
+
+        return self::ok('application/pdf');
+    }
+
+    private static function validateText(
+        string $headerBytes,
+        string $mime,
+        string $canonicalMime,
+        array $allowedMimes = ['text/plain', 'text/csv', 'application/csv', 'application/json', 'inode/x-empty', 'application/x-empty']
+    ): array {
+        if (! in_array($mime, $allowedMimes, true) || str_contains($headerBytes, "\0")) {
+            return self::fail('text_mime_or_binary_mismatch', false);
+        }
+
+        return self::ok($canonicalMime);
+    }
+
+    private static function validateRtf(string $headerBytes, string $mime): array
+    {
+        if (! in_array($mime, ['text/rtf', 'application/rtf'], true) || ! str_starts_with(ltrim($headerBytes), '{\rtf')) {
+            return self::fail('rtf_mismatch', false);
+        }
+
+        return self::ok('application/rtf');
+    }
+
+    private static function validateBmp(string $headerBytes, string $mime, int $actualSize): array
+    {
+        if ($actualSize < 26 || ! str_starts_with($headerBytes, 'BM')) {
+            return self::fail('bmp_magic_mismatch', false);
+        }
+        $dibSize = strlen($headerBytes) >= 18 ? (unpack('V', substr($headerBytes, 14, 4))[1] ?? 0) : 0;
+        $validDib = in_array($dibSize, [12, 40, 52, 56, 64, 108, 124], true);
+        if (! $validDib || ! in_array($mime, ['image/bmp', 'image/x-bmp', 'image/x-ms-bmp', 'application/octet-stream'], true)) {
+            return self::fail('bmp_mime_or_dib_mismatch', false);
+        }
+
+        return self::ok('image/bmp');
+    }
+
+    private static function validateMp3(string $headerBytes, string $mime): array
+    {
+        if (in_array($mime, ['audio/mpeg', 'audio/mp3'], true) && (str_starts_with($headerBytes, 'ID3') || self::hasMpegSync($headerBytes))) {
+            return self::ok('audio/mpeg');
+        }
+        if ($mime === 'application/octet-stream' && str_starts_with($headerBytes, 'ID3') && strlen($headerBytes) >= 10) {
+            $ver = ord($headerBytes[3]);
+            $s0 = ord($headerBytes[6]);
+            $s1 = ord($headerBytes[7]);
+            $s2 = ord($headerBytes[8]);
+            $s3 = ord($headerBytes[9]);
+            if ($ver <= 4 && ($s0 | $s1 | $s2 | $s3) < 0x80) {
+                $tagSize = (($s0 & 0x7F) << 21) | (($s1 & 0x7F) << 14) | (($s2 & 0x7F) << 7) | ($s3 & 0x7F);
+                $frameOff = 10 + $tagSize;
+                if ($frameOff + 2 <= strlen($headerBytes) && self::hasMpegSync(substr($headerBytes, $frameOff))) {
+                    return self::ok('audio/mpeg');
+                }
+            }
+        }
+
+        return self::fail('mp3_mismatch', false);
+    }
+
+    private static function hasMpegSync(string $bytes): bool
+    {
+        return strlen($bytes) >= 2 && ord($bytes[0]) === 0xFF && (ord($bytes[1]) & 0xE0) === 0xE0;
+    }
+
+    private static function validateAac(string $headerBytes, string $mime): array
+    {
+        if (! in_array($mime, ['audio/aac', 'audio/x-hx-aac-adts', 'audio/adts', 'audio/mp4', 'audio/x-m4a'], true)) {
+            return self::fail('aac_mime_mismatch', false);
+        }
+        $isAdts = strlen($headerBytes) >= 2 && ord($headerBytes[0]) === 0xFF && (ord($headerBytes[1]) & 0xF0) === 0xF0;
+        if (! $isAdts && ! str_starts_with($headerBytes, 'ADIF') && substr($headerBytes, 4, 4) !== 'ftyp') {
+            return self::fail('aac_magic_mismatch', false);
+        }
+
+        return self::ok('audio/aac');
+    }
+
+    private static function validateOgg(string $headerBytes, string $mime): array
+    {
+        if (! str_starts_with($headerBytes, 'OggS')) {
+            return self::fail('ogg_magic_mismatch', false);
+        }
+        if (in_array($mime, ['audio/ogg', 'application/ogg', 'video/ogg'], true)) {
+            return self::ok('audio/ogg');
+        }
+        if ($mime === 'application/octet-stream' && preg_match('/(?:vorbis|OpusHead|Speex|fishead|theora)/', substr($headerBytes, 0, 256)) === 1) {
+            return self::ok('audio/ogg');
+        }
+
+        return self::fail('ogg_mime_mismatch', false);
+    }
+
+    private static function validateEbml(
+        string $headerBytes,
+        string $mime,
+        array $allowedMimes,
+        string $canonicalMime,
+        string $docType
+    ): array {
+        if (! str_starts_with($headerBytes, "\x1A\x45\xDF\xA3") || ! in_array($mime, $allowedMimes, true)) {
+            return self::fail('ebml_mime_or_magic_mismatch', false);
+        }
+        if (! str_contains(strtolower(substr($headerBytes, 0, 128)), $docType)) {
+            return self::fail('ebml_doctype_mismatch', false);
+        }
+
+        return self::ok($canonicalMime);
+    }
+
+    /**
+     * @param  list<string>  $requiredEntries
+     */
+    private static function validateZipPackage(
+        ?string $localTempPath,
+        string $headerBytes,
+        string $mime,
+        int $actualSize,
+        string $canonicalMime,
+        array $requiredEntries,
+        ?string $expectedOdfMimetype
+    ): array {
+        $allowedMimes = [
+            'application/zip',
+            'application/x-zip-compressed',
+            'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+            'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+            'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+            'application/vnd.oasis.opendocument.text',
+            'application/vnd.oasis.opendocument.spreadsheet',
+            'application/vnd.oasis.opendocument.presentation',
+            'application/vnd.google-earth.kmz',
+        ];
+        if (! str_starts_with($headerBytes, "PK\x03\x04") || ! in_array($mime, $allowedMimes, true)) {
+            return self::fail('zip_mime_or_magic_mismatch', false);
+        }
+        if ($localTempPath === null || ! is_file($localTempPath)) {
+            return self::fail('zip_temp_missing', false);
+        }
+
+        $zip = new ZipArchive();
+        if ($zip->open($localTempPath, ZipArchive::CHECKCONS) !== true) {
+            return self::fail('zip_corrupt_or_invalid', false);
+        }
+
+        try {
+            $numFiles = $zip->numFiles;
+            if ($numFiles <= 0 || $numFiles > self::MAX_ZIP_ENTRIES) {
+                return self::fail('zip_entry_limit_exceeded', false);
+            }
+
+            $entryNames = [];
+            $totalUncompressed = 0;
+
+            for ($i = 0; $i < $numFiles; $i++) {
+                $stat = $zip->statIndex($i);
+                if (! is_array($stat) || ! isset($stat['name'])) {
+                    return self::fail('zip_corrupt_entry', false);
+                }
+                $entryName = (string) $stat['name'];
+                if (self::isUnsafeArchivePath($entryName)) {
+                    return self::fail('zip_path_traversal', true);
+                }
+
+                $uncomp = (int) ($stat['size'] ?? 0);
+                $totalUncompressed += max(0, $uncomp);
+                if ($totalUncompressed > self::MAX_ZIP_UNCOMPRESSED) {
+                    return self::fail('zip_bomb_size_limit', true);
+                }
+                if ($actualSize > 1024 && $totalUncompressed > ($actualSize * 100)) {
+                    return self::fail('zip_bomb_ratio_limit', true);
+                }
+
+                $normName = ltrim(str_replace('\\', '/', $entryName), '/');
+                $entryExt = strtolower(pathinfo($normName, PATHINFO_EXTENSION));
+                if (($requiredEntries !== [] || $expectedOdfMimetype !== null) && in_array($entryExt, self::ZIP_DANGEROUS_INNER_EXTS, true)) {
+                    return self::fail('zip_dangerous_inner_entry', true);
+                }
+
+                $entryNames[strtolower($normName)] = $entryName;
+            }
+
+            foreach ($requiredEntries as $req) {
+                if (! isset($entryNames[strtolower($req)])) {
+                    return self::fail('zip_missing_required_structure', false);
+                }
+            }
+
+            if ($expectedOdfMimetype !== null) {
+                $mimeEntry = $zip->getFromName($entryNames['mimetype'] ?? 'mimetype', 256);
+                if ($mimeEntry === false || trim($mimeEntry) !== $expectedOdfMimetype) {
+                    return self::fail('odf_mimetype_mismatch', false);
+                }
+            }
+        } finally {
+            $zip->close();
+        }
+
+        return self::ok($canonicalMime);
+    }
+
+    private static function validateKmz(
+        ?string $localTempPath,
+        string $headerBytes,
+        string $mime,
+        int $actualSize
+    ): array {
+        $baseCheck = self::validateZipPackage(
+            $localTempPath,
+            $headerBytes,
+            $mime,
+            $actualSize,
+            'application/vnd.google-earth.kmz',
+            [],
+            null
+        );
+        if (! $baseCheck['valid']) {
+            return $baseCheck;
+        }
+
+        $zip = new ZipArchive();
+        if ($localTempPath === null || $zip->open($localTempPath, ZipArchive::CHECKCONS) !== true) {
+            return self::fail('kmz_corrupt', false);
+        }
+
+        try {
+            if ($zip->numFiles > 500) {
+                return self::fail('kmz_entry_limit', false);
+            }
+            $foundValidKml = false;
+            for ($i = 0; $i < $zip->numFiles; $i++) {
+                $name = (string) $zip->getNameIndex($i);
+                $ext = strtolower(pathinfo($name, PATHINFO_EXTENSION));
+                if (in_array($ext, self::ZIP_DANGEROUS_INNER_EXTS, true)) {
+                    return self::fail('kmz_dangerous_entry', true);
+                }
+                if ($ext === 'kml' && ! $foundValidKml) {
+                    $kmlBytes = $zip->getFromIndex($i, 10485760);
+                    if (is_string($kmlBytes) && self::validateXmlPayload($kmlBytes, 'kml')) {
+                        $foundValidKml = true;
+                    } else {
+                        return self::fail('kmz_invalid_kml_entry', true);
+                    }
+                }
+            }
+
+            return $foundValidKml
+                ? self::ok('application/vnd.google-earth.kmz')
+                : self::fail('kmz_missing_kml', false);
+        } finally {
+            $zip->close();
+        }
+    }
+
+    private static function isUnsafeArchivePath(string $entryName): bool
+    {
+        if ($entryName === '' || str_contains($entryName, "\0")) {
+            return true;
+        }
+        $norm = str_replace('\\', '/', $entryName);
+        if (str_starts_with($norm, '/') || preg_match('/^[A-Za-z]:/', $norm) === 1) {
+            return true;
+        }
+
+        return preg_match('/(?:^|\/)\.\.(?:$|\/)/', $norm) === 1;
+    }
+
+    /**
+     * @param  list<string>  $expectedStreams
+     */
+    private static function validateOleOffice(
+        ?string $localTempPath,
+        string $headerBytes,
+        string $mime,
+        string $canonicalMime,
+        array $expectedStreams
+    ): array {
+        $allowedMimes = [
+            'application/msword',
+            'application/vnd.ms-excel',
+            'application/vnd.ms-powerpoint',
+            'application/cdfv2',
+            'application/x-ole-storage',
+        ];
+        if (! str_starts_with($headerBytes, "\xD0\xCF\x11\xE0\xA1\xB1\x1A\xE1") || ! in_array($mime, $allowedMimes, true)) {
+            return self::fail('ole_mime_or_magic_mismatch', false);
+        }
+        if ($localTempPath === null || ! is_file($localTempPath) || filesize($localTempPath) > self::MAX_INSPECT_BYTES) {
+            return self::fail('ole_temp_missing_or_too_large', false);
+        }
+
+        $raw = @file_get_contents($localTempPath);
+        if (! is_string($raw) || strlen($raw) < 512) {
+            return self::fail('ole_unreadable', false);
+        }
+
+        // Legacy Office OLE containers store UTF-16LE directory entry names (e.g. WordDocument, Workbook, PowerPoint Document).
+        foreach ($expectedStreams as $streamName) {
+            $utf16 = mb_convert_encoding($streamName, 'UTF-16LE', 'UTF-8');
+            if (is_string($utf16) && str_contains($raw, $utf16)) {
+                return self::ok($canonicalMime);
+            }
+        }
+
+        return self::fail('ole_stream_signature_mismatch', false);
+    }
+
+    private static function validateXmlGis(
+        ?string $localTempPath,
+        string $headerBytes,
+        string $mime,
+        string $kind,
+        string $canonicalMime
+    ): array {
+        $allowedMimes = [
+            'text/xml', 'application/xml', 'text/plain',
+            'application/vnd.google-earth.kml+xml', 'application/gpx+xml', 'application/gml+xml',
+        ];
+        if (! in_array($mime, $allowedMimes, true)) {
+            return self::fail('gis_xml_mime_mismatch', false);
+        }
+        $content = self::readBoundedText($localTempPath, $headerBytes);
+        if ($content === null) {
+            return self::fail('gis_xml_unreadable', false);
+        }
+        if (preg_match('/<!\s*(?:doctype|entity)\b/i', $content) === 1 || self::hasDangerousMarkup($content)) {
+            return self::fail('gis_xml_dangerous_construct', true);
+        }
+
+        return self::validateXmlPayload($content, $kind)
+            ? self::ok($canonicalMime)
+            : self::fail('gis_xml_schema_mismatch', false);
+    }
+
+    private static function validateXmlPayload(string $xml, string $kind): bool
+    {
+        if (preg_match('/<!\s*(?:doctype|entity)\b/i', $xml) === 1 || self::hasDangerousMarkup($xml)) {
+            return false;
+        }
+        $prev = libxml_use_internal_errors(true);
+        try {
+            $dom = new \DOMDocument('1.0', 'UTF-8');
+            if (! @$dom->loadXML($xml, LIBXML_NONET | LIBXML_NOCDATA | LIBXML_COMPACT) || ! $dom->documentElement) {
+                return false;
+            }
+            $root = strtolower((string) $dom->documentElement->localName);
+            $ns = strtolower((string) ($dom->documentElement->namespaceURI ?? ''));
+
+            return match ($kind) {
+                'kml' => $root === 'kml',
+                'gpx' => $root === 'gpx',
+                'gml' => str_contains($ns, 'opengis.net/gml') || in_array($root, [
+                    'featurecollection', 'dictionary', 'coverage', 'topology', 'geometrycollection', 'abstractfeature',
+                ], true),
+                default => false,
+            };
+        } finally {
+            libxml_clear_errors();
+            libxml_use_internal_errors($prev);
+        }
+    }
+
+    private static function hasDangerousMarkup(string $text): bool
+    {
+        return self::hasActiveContentTags($text)
+            || preg_match('/\b(?:javascript:|on(?:load|error|click|mouseover)\s*=)/i', $text) === 1;
+    }
+
+    private static function validateJsonFile(
+        ?string $localTempPath,
+        string $headerBytes,
+        string $mime,
+        bool $requireGeoJson
+    ): array {
+        $allowedMimes = ['application/json', 'application/geo+json', 'text/plain'];
+        if (! in_array($mime, $allowedMimes, true) || str_contains($headerBytes, "\0")) {
+            return self::fail('json_mime_mismatch', false);
+        }
+        $content = self::readBoundedText($localTempPath, $headerBytes);
+        if ($content === null) {
+            return self::fail('json_unreadable', false);
+        }
+        $decoded = json_decode($content, true);
+        if (json_last_error() !== JSON_ERROR_NONE) {
+            return self::fail('json_invalid_syntax', false);
+        }
+        if ($requireGeoJson) {
+            $geoTypes = [
+                'FeatureCollection', 'Feature', 'Point', 'MultiPoint',
+                'LineString', 'MultiLineString', 'Polygon', 'MultiPolygon', 'GeometryCollection',
+            ];
+            if (! is_array($decoded) || ! isset($decoded['type']) || ! in_array($decoded['type'], $geoTypes, true)) {
+                return self::fail('geojson_invalid_structure', false);
+            }
+
+            return self::ok('application/geo+json');
+        }
+
+        return self::ok('application/json');
+    }
+
+    private static function validateShapefile(
+        ?string $localTempPath,
+        string $headerBytes,
+        string $mime,
+        int $actualSize
+    ): array {
+        if (! in_array($mime, ['application/octet-stream', 'application/x-esri-shape'], true) || $actualSize < 100) {
+            return self::fail('shp_mime_or_size_mismatch', false);
+        }
+        $buf = strlen($headerBytes) >= 100 ? $headerBytes : self::readBoundedBytes($localTempPath, 128);
+        if (! is_string($buf) || strlen($buf) < 100) {
+            return self::fail('shp_header_short', false);
+        }
+        $fileCode = unpack('N', substr($buf, 0, 4))[1] ?? 0;
+        $wordLen = unpack('N', substr($buf, 24, 4))[1] ?? 0;
+        $version = unpack('V', substr($buf, 28, 4))[1] ?? 0;
+        $shapeType = unpack('V', substr($buf, 32, 4))[1] ?? -1;
+        $validShapeTypes = [0, 1, 3, 5, 8, 11, 13, 15, 18, 21, 23, 25, 28, 31];
+        if ($fileCode !== 9994 || ($wordLen * 2) !== $actualSize || $version !== 1000 || ! in_array($shapeType, $validShapeTypes, true)) {
+            return self::fail('shp_header_invalid', false);
+        }
+
+        return self::ok('application/octet-stream');
+    }
+
+    private static function validateDbf(
+        ?string $localTempPath,
+        string $headerBytes,
+        string $mime,
+        int $actualSize
+    ): array {
+        if (! in_array($mime, ['application/x-dbf', 'application/dbase', 'application/octet-stream'], true) || $actualSize < 33) {
+            return self::fail('dbf_mime_or_size_mismatch', false);
+        }
+        $data = self::readBoundedBytes($localTempPath, self::MAX_INSPECT_BYTES) ?? $headerBytes;
+        if (! is_string($data) || strlen($data) < 33) {
+            return self::fail('dbf_unreadable', false);
+        }
+        $versionByte = ord($data[0]);
+        $validVersions = [0x02, 0x03, 0x04, 0x05, 0x30, 0x31, 0x32, 0x43, 0x63, 0x83, 0x8B, 0x8E, 0xB3, 0xCB, 0xF5, 0xFB];
+        $headerLen = unpack('v', substr($data, 8, 2))[1] ?? 0;
+        $recLen = unpack('v', substr($data, 10, 2))[1] ?? 0;
+        if (! in_array($versionByte, $validVersions, true) || $headerLen < 33 || $headerLen > $actualSize || $recLen < 1) {
+            return self::fail('dbf_header_invalid', false);
+        }
+        $hasTerminator = ($headerLen <= strlen($data) && ord($data[$headerLen - 1]) === 0x0D)
+            || ($headerLen >= 2 && $headerLen <= strlen($data) && ord($data[$headerLen - 2]) === 0x0D);
+        if (! $hasTerminator) {
+            return self::fail('dbf_terminator_missing', false);
+        }
+
+        return self::ok('application/x-dbf');
+    }
+
+    private static function validatePrj(?string $localTempPath, string $headerBytes, string $mime): array
+    {
+        if (! in_array($mime, ['text/plain', 'application/octet-stream'], true) || str_contains($headerBytes, "\0")) {
+            return self::fail('prj_mime_or_binary', false);
+        }
+        $content = self::readBoundedText($localTempPath, $headerBytes);
+        if ($content === null || preg_match('/^\s*(?:GEOGCS|PROJCS|GEOGCRS|PROJCRS|GEODCRS|VERTCRS|COMPD_CS|COMPOUNDCRS|BOUNDCRS|ENGCRS|LOCAL_CS)\s*\[/i', $content) !== 1) {
+            return self::fail('prj_invalid_wkt', false);
+        }
+
+        return self::ok('text/plain');
+    }
+
+    private static function validateCpg(?string $localTempPath, string $headerBytes, string $mime, int $actualSize): array
+    {
+        if ($actualSize <= 0 || $actualSize > 64 || ! in_array($mime, ['text/plain', 'application/octet-stream'], true) || str_contains($headerBytes, "\0")) {
+            return self::fail('cpg_invalid_size_or_mime', false);
+        }
+        $content = trim((string) (self::readBoundedText($localTempPath, $headerBytes) ?? ''));
+        if ($content === '' || preg_match('/^[A-Za-z0-9._\-\s]{1,64}$/', $content) !== 1) {
+            return self::fail('cpg_invalid_charset_label', false);
+        }
+
+        return self::ok('text/plain');
+    }
+
+    private static function validateGeoPackage(?string $localTempPath, string $headerBytes, string $mime): array
+    {
+        $allowedMimes = ['application/octet-stream', 'application/geopackage+sqlite3', 'application/vnd.sqlite3', 'application/x-sqlite3'];
+        if (! str_starts_with($headerBytes, "SQLite format 3\0") || ! in_array($mime, $allowedMimes, true)) {
+            return self::fail('gpkg_mime_or_magic_mismatch', false);
+        }
+        if ($localTempPath === null || ! is_file($localTempPath) || ! extension_loaded('pdo_sqlite')) {
+            return self::fail('gpkg_unverifiable', false);
+        }
+
+        try {
+            $pdo = new \PDO('sqlite:' . $localTempPath, null, null, [\PDO::ATTR_ERRMODE => \PDO::ERRMODE_EXCEPTION]);
+            $rows = $pdo->query("SELECT name FROM sqlite_master WHERE type='table' AND name IN ('gpkg_contents','gpkg_spatial_ref_sys')")?->fetchAll(\PDO::FETCH_COLUMN) ?: [];
+            if (count(array_unique($rows)) < 2) {
+                return self::fail('gpkg_missing_ogc_tables', false);
+            }
+        } catch (\Throwable) {
+            return self::fail('gpkg_corrupt_sqlite', false);
+        }
+
+        return self::ok('application/geopackage+sqlite3');
+    }
+
+    private static function readBoundedText(?string $localTempPath, string $fallback): ?string
+    {
+        $raw = $localTempPath !== null && is_file($localTempPath)
+            ? self::readBoundedBytes($localTempPath, self::MAX_INSPECT_BYTES)
+            : $fallback;
+
+        if (! is_string($raw) || str_contains($raw, "\0")) {
+            return null;
+        }
+
+        return $raw;
+    }
+
+    private static function readBoundedBytes(string $path, int $maxBytes): ?string
+    {
+        $size = @filesize($path);
+        if ($size === false || $size > $maxBytes) {
+            return null;
+        }
+        $bytes = @file_get_contents($path);
+
+        return is_string($bytes) ? $bytes : null;
+    }
+}

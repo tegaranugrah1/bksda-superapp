@@ -34,7 +34,7 @@ class DriveTest extends TestCase
         $unitBerau = DriveUnit::where('slug', 'skw-1-berau')->first();
         $unitTenggarong = DriveUnit::where('slug', 'skw-2-tenggarong')->first();
 
-        // 1. Super Admin is manager on both
+        // 1. Super Admin is super_admin on both
         $superAdmin = User::create([
             'name' => 'Super Admin',
             'username' => 'super',
@@ -42,8 +42,8 @@ class DriveTest extends TestCase
             'password' => Hash::make('secret'),
             'role' => 'super_admin',
         ]);
-        $this->assertEquals('manager', DriveAccess::unitRole($superAdmin, $unitBerau));
-        $this->assertEquals('manager', DriveAccess::unitRole($superAdmin, $unitTenggarong));
+        $this->assertEquals('super_admin', DriveAccess::unitRole($superAdmin, $unitBerau));
+        $this->assertEquals('super_admin', DriveAccess::unitRole($superAdmin, $unitTenggarong));
 
         // 2. Berau employee auto-matches Berau as editor, but null on Tenggarong
         $userBerau = User::create([

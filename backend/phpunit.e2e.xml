@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<phpunit xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+         xsi:noNamespaceSchemaLocation="vendor/phpunit/phpunit/phpunit.xsd"
+         bootstrap="tests/Support/DriveE2E/phpunit-e2e-bootstrap.php"
+         colors="true"
+>
+    <testsuites>
+        <testsuite name="DriveIntegrationE2E">
+            <file>tests/Integration/DriveE2E/Stage2InfraPreflightE2eTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage3bAuthzPrivacyAndOfficeIsolationTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage3bLifecycleHandoverAndArchiveProtectionTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage3bSharingStorageDeReportingAndMigrationTest.php</file>
+        </testsuite>
+        <testsuite name="Stage3cAcceptanceE2E">
+            <file>tests/Integration/DriveE2E/Stage3cIamAndAuthzMatrixTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage3cLocationsAndLifecycleTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage3cAutoArchiveAndDeReportingTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage3cSharingStorageAndPresignTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage3cCommandsMigrationAndCrossModuleTest.php</file>
+        </testsuite>
+        <testsuite name="HistoricalStage3aAsIs">
+            <file>tests/Integration/DriveE2E/Stage3aAuthzAndGapCharacterizationTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage3aCrossModuleAndAutoArchiveTest.php</file>
+            <file>tests/Integration/DriveE2E/Stage3aPresignedUrlAndLifecycleTest.php</file>
+        </testsuite>
+    </testsuites>
+    <source>
+        <include>
+            <directory>app</directory>
+        </include>
+    </source>
+</phpunit>

@@ -246,9 +246,8 @@ class SixModulesSecurityHardeningTest extends TestCase
     {
         $owner = User::factory()->create([
             'username' => 'driveowner01',
-            'role' => 'admin',
+            'role' => 'super_admin',
             'access_modules' => ['drive'],
-            'module_roles' => ['drive' => 'admin'],
             'drive_quota_bytes' => 10 * 1024 * 1024,
         ]);
         $editor = User::factory()->create([

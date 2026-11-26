@@ -45,7 +45,8 @@ export interface DriveFolderItem {
   color?: string | null;
   is_starred: boolean;
   is_restricted?: boolean;
-  folder_scope?: "resor" | "ruangan" | "submission" | "umum";
+  is_protected_archive?: boolean;
+  folder_scope?: "resor" | "ruangan" | "submission" | "umum" | "archive" | "archive_cuti" | "archive_st";
   resor_code?: string | null;
   room_code?: string | null;
   user_id?: number | null;
@@ -60,6 +61,7 @@ export interface DriveFileItem {
   size_bytes: number;
   mime_type: string;
   is_starred: boolean;
+  is_locked_archive?: boolean;
   can_write?: boolean;
   created_at: string;
   updated_at: string;
@@ -72,8 +74,6 @@ interface DriveFileListProps {
   viewMode: "grid" | "list";
   isTrash: boolean;
   canWrite: boolean;
-  isDriveAdmin?: boolean;
-  onAssignManager?: (folder: DriveFolderItem) => void;
   onTransferOwnership?: (
     type: "folder" | "file",
     item: DriveFolderItem | DriveFileItem
@@ -82,6 +82,7 @@ interface DriveFileListProps {
   onPreviewFile: (file: DriveFileItem) => void;
   onDownloadFile: (file: DriveFileItem) => void;
   onShareFile?: (file: DriveFileItem) => void;
+  onShareFolder?: (folder: DriveFolderItem) => void;
   onDownloadFolderZip?: (folder: DriveFolderItem) => void;
   onMoveItem?: (
     type: "folder" | "file",
@@ -92,7 +93,7 @@ interface DriveFileListProps {
     type: "folder" | "file",
     id: number,
     newName: string
-  ) => Promise<void>;
+  ) => Promise<string | null | void>;
   onTrash: (type: "folder" | "file", id: number) => void;
   onRestore: (type: "folder" | "file", id: number) => void;
   onForceDelete: (type: "folder" | "file", id: number) => void;
@@ -146,13 +147,12 @@ export function DriveFileList({
   viewMode,
   isTrash,
   canWrite,
-  isDriveAdmin,
-  onAssignManager,
   onTransferOwnership,
   onOpenFolder,
   onPreviewFile,
   onDownloadFile,
   onShareFile,
+  onShareFolder,
   onDownloadFolderZip,
   onMoveItem,
   onToggleStar,
@@ -168,14 +168,32 @@ export function DriveFileList({
   } | null>(null);
   const [newName, setNewName] = useState("");
   const [renaming, setRenaming] = useState(false);
+  const [renameError, setRenameError] = useState<string | null>(null);
+
+  const openRenameDialog = (
+    type: "folder" | "file",
+    id: number,
+    name: string
+  ) => {
+    setRenameItem({ type, id, name });
+    setNewName(name);
+    setRenameError(null);
+  };
 
   const handleRenameSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!renameItem || !newName.trim()) return;
+    if (!renameItem || !newName.trim() || renaming) return;
     setRenaming(true);
+    setRenameError(null);
     try {
-      await onRename(renameItem.type, renameItem.id, newName.trim());
+      const errMsg = await onRename(renameItem.type, renameItem.id, newName.trim());
+      if (typeof errMsg === "string" && errMsg.length > 0) {
+        setRenameError(errMsg);
+        return;
+      }
       setRenameItem(null);
+    } catch {
+      setRenameError("Gagal mengubah nama.");
     } finally {
       setRenaming(false);
     }
@@ -217,7 +235,9 @@ export function DriveFileList({
               )}
             >
               {folders.map((folder) => {
-                const folderCanWrite = folder.can_write ?? canWrite;
+                const isProtectedArchive = Boolean(folder.is_protected_archive);
+                const folderCanWrite =
+                  !isProtectedArchive && Boolean(folder.can_write ?? canWrite);
                 return (
                   <div
                     key={folder.id}
@@ -241,12 +261,21 @@ export function DriveFileList({
                       <span className="text-xs font-semibold text-[var(--ds-fg)] truncate">
                         {folder.name}
                       </span>
+                      {isProtectedArchive && (
+                        <span
+                          className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] border border-[var(--ds-border-subtle)] shrink-0"
+                          title="Arsip Resmi Kedinasan Terkunci"
+                        >
+                          <Shield className="w-2.5 h-2.5" aria-hidden="true" />
+                          <span>Arsip Resmi</span>
+                        </span>
+                      )}
                       {folder.is_restricted && (
                         <span
                           className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)] shrink-0"
                           title={
                             folder.folder_scope === "resor"
-                              ? "Folder Terisolasi Resor (Hanya Staf Resor & Superadmin)"
+                              ? "Folder Terisolasi Resor (Hanya Staf Resor, Admin Kantor terkait & Super Admin)"
                               : "Folder Terbatas"
                           }
                         >
@@ -324,17 +353,6 @@ export function DriveFileList({
                                 />
                                 Unduh sebagai ZIP
                               </DropdownMenuItem>
-                              {isDriveAdmin && folder.is_restricted && (
-                                <DropdownMenuItem
-                                  onClick={() => onAssignManager?.(folder)}
-                                >
-                                  <Shield
-                                    className="w-3.5 h-3.5 mr-2 text-[var(--ds-accent-fg)]"
-                                    aria-hidden="true"
-                                  />
-                                  Atur Admin Resor
-                                </DropdownMenuItem>
-                              )}
                               {folderCanWrite && (
                                 <>
                                   <DropdownMenuItem
@@ -348,15 +366,32 @@ export function DriveFileList({
                                     />
                                     Pindahkan ke...
                                   </DropdownMenuItem>
+                                  {onShareFolder && (
+                                    <DropdownMenuItem
+                                      onClick={() => onShareFolder(folder)}
+                                    >
+                                      <Share2
+                                        className="w-3.5 h-3.5 mr-2 text-[var(--ds-accent-fg)]"
+                                        aria-hidden="true"
+                                      />
+                                      Bagikan Folder
+                                    </DropdownMenuItem>
+                                  )}
+                                  {onTransferOwnership && (
+                                    <DropdownMenuItem
+                                      onClick={() =>
+                                        onTransferOwnership("folder", folder)
+                                      }
+                                    >
+                                      <Shield
+                                        className="w-3.5 h-3.5 mr-2 text-[var(--ds-status-warning-fg)]"
+                                        aria-hidden="true"
+                                      />
+                                      Alihkan Kepemilikan
+                                    </DropdownMenuItem>
+                                  )}
                                   <DropdownMenuItem
-                                    onClick={() => {
-                                      setRenameItem({
-                                        type: "folder",
-                                        id: folder.id,
-                                        name: folder.name,
-                                      });
-                                      setNewName(folder.name);
-                                    }}
+                                    onClick={() => openRenameDialog("folder", folder.id, folder.name)}
                                   >
                                     <Edit2
                                       className="w-3.5 h-3.5 mr-2"
@@ -426,7 +461,9 @@ export function DriveFileList({
               )}
             >
               {files.map((file) => {
-                const fileCanWrite = file.can_write ?? canWrite;
+                const isLockedArchive = Boolean(file.is_locked_archive);
+                const fileCanWrite =
+                  !isLockedArchive && Boolean(file.can_write ?? canWrite);
                 return (
                   <div
                     key={file.id}
@@ -444,10 +481,21 @@ export function DriveFileList({
                       className="flex items-center gap-2.5 truncate w-full text-left min-w-0"
                     >
                       {getFileIcon(file.mime_type)}
-                      <div className="truncate min-w-0">
-                        <p className="text-xs font-semibold text-[var(--ds-fg)] truncate">
-                          {file.name}
-                        </p>
+                      <div className="truncate min-w-0 flex-1">
+                        <div className="flex items-center gap-1.5 min-w-0">
+                          <p className="text-xs font-semibold text-[var(--ds-fg)] truncate">
+                            {file.name}
+                          </p>
+                          {isLockedArchive && (
+                            <span
+                              className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-md text-[10px] font-semibold bg-[var(--ds-surface-muted)] text-[var(--ds-fg-secondary)] border border-[var(--ds-border-subtle)] shrink-0"
+                              title="Arsip Resmi Kedinasan Terkunci"
+                            >
+                              <Lock className="w-2.5 h-2.5" aria-hidden="true" />
+                              <span>Arsip Resmi</span>
+                            </span>
+                          )}
+                        </div>
                         <p className="text-[11px] text-[var(--ds-fg-muted)] tabular-nums">
                           {formatBytes(file.size_bytes)}
                         </p>
@@ -552,14 +600,7 @@ export function DriveFileList({
                                     </DropdownMenuItem>
                                   )}
                                   <DropdownMenuItem
-                                    onClick={() => {
-                                      setRenameItem({
-                                        type: "file",
-                                        id: file.id,
-                                        name: file.name,
-                                      });
-                                      setNewName(file.name);
-                                    }}
+                                    onClick={() => openRenameDialog("file", file.id, file.name)}
                                   >
                                     <Edit2
                                       className="w-3.5 h-3.5 mr-2"
@@ -615,7 +656,15 @@ export function DriveFileList({
         )}
       </div>
 
-      <Dialog open={renameItem !== null} onOpenChange={() => setRenameItem(null)}>
+      <Dialog
+        open={renameItem !== null}
+        onOpenChange={(nextOpen) => {
+          if (!nextOpen && !renaming) {
+            setRenameItem(null);
+            setRenameError(null);
+          }
+        }}
+      >
         <DialogContent
           data-module="drive"
           className="sm:max-w-md rounded-2xl p-6 bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)]"
@@ -627,6 +676,12 @@ export function DriveFileList({
           </DialogHeader>
 
           <form onSubmit={handleRenameSubmit} className="space-y-4 pt-2">
+            {renameError && (
+              <div className="rounded-xl border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] p-3 text-xs text-[var(--ds-status-danger-fg)]">
+                {renameError}
+              </div>
+            )}
+
             <div className="space-y-1.5">
               <Label className="text-xs font-semibold text-[var(--ds-fg)]">
                 Nama Baru
@@ -634,7 +689,10 @@ export function DriveFileList({
               <Input
                 type="text"
                 value={newName}
-                onChange={(e) => setNewName(e.target.value)}
+                onChange={(e) => {
+                  setNewName(e.target.value);
+                  if (renameError) setRenameError(null);
+                }}
                 autoFocus
                 required
                 className="h-10 text-sm bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)]"
@@ -646,7 +704,10 @@ export function DriveFileList({
                 type="button"
                 variant="outline"
                 size="sm"
-                onClick={() => setRenameItem(null)}
+                onClick={() => {
+                  setRenameItem(null);
+                  setRenameError(null);
+                }}
                 disabled={renaming}
                 className="min-h-9 rounded-xl text-xs"
               >

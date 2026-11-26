@@ -265,6 +265,7 @@ export function DriveUploadDialog({
             ref={fileInputRef}
             type="file"
             multiple
+            accept=".pdf,.doc,.docx,.odt,.txt,.rtf,.xls,.xlsx,.ods,.csv,.ppt,.pptx,.odp,.jpg,.jpeg,.png,.webp,.gif,.bmp,.tif,.tiff,.mp3,.wav,.m4a,.aac,.ogg,.flac,.mp4,.mov,.avi,.mkv,.webm,.zip,.rar,.7z,.kml,.kmz,.gpx,.geojson,.shp,.shx,.dbf,.prj,.cpg,.gpkg,.gml,.json"
             className="hidden"
             onChange={(e) => handleFileSelect(e.target.files)}
           />
@@ -275,7 +276,7 @@ export function DriveUploadDialog({
             Klik untuk memilih berkas atau seret ke sini
           </p>
           <p className="text-[11px] text-[var(--ds-fg-muted)] mt-1">
-            PDF, Dokumen Kantor, Gambar, Video & Arsip
+            PDF, Dokumen Kantor, Gambar, Audio/Video, Arsip & GIS
           </p>
         </div>
 

@@ -43,6 +43,9 @@ interface DynamicFormDetail {
   description: string | null;
   is_active?: boolean;
   drive_folder_id?: number | null;
+  owning_unit_id?: number | null;
+  is_global_form?: boolean;
+  drive_folder?: { id: number; unit_id: number | null } | null;
   fields: FormField[];
 }
 
@@ -67,6 +70,7 @@ interface ResponseItem {
   answers: Record<string, unknown>;
   file_paths: Record<string, string | string[]>;
   drive_folder_id?: number | null;
+  drive_folder?: { id: number; unit_id: number | null } | null;
   ip_address: string | null;
   created_at: string;
 }
@@ -271,18 +275,22 @@ export default function DeReportingFormResponsesPage({
               Edit Pertanyaan
             </Link>
 
-            <Link
-              href={
-                form?.drive_folder_id
-                  ? `/drive?space=1&folder_id=${form.drive_folder_id}`
-                  : "/drive?space=1"
-              }
-              target="_blank"
-              className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 rounded-xl text-xs font-semibold border border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] hover:bg-[var(--module-accent)] transition-colors"
-            >
-              <HardDrive className="w-3.5 h-3.5" aria-hidden="true" />
-              Buka Folder di BKSDA Drive
-            </Link>
+            {(() => {
+              const formSpaceId = form?.drive_folder?.unit_id ?? form?.owning_unit_id ?? null;
+              const formDriveHref = form?.drive_folder_id
+                ? (formSpaceId ? `/drive?space=${formSpaceId}&folder_id=${form.drive_folder_id}` : `/drive?folder_id=${form.drive_folder_id}`)
+                : (formSpaceId ? `/drive?space=${formSpaceId}` : "/drive");
+              return (
+                <Link
+                  href={formDriveHref}
+                  target="_blank"
+                  className="inline-flex items-center justify-center gap-1.5 min-h-10 px-3.5 rounded-xl text-xs font-semibold border border-[var(--ds-accent-soft-border)] bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] hover:bg-[var(--module-accent)] transition-colors"
+                >
+                  <HardDrive className="w-3.5 h-3.5" aria-hidden="true" />
+                  Buka Folder di BKSDA Drive
+                </Link>
+              );
+            })()}
 
             <Button
               type="button"
@@ -955,22 +963,30 @@ export default function DeReportingFormResponsesPage({
                       </td>
                       <td className="p-3.5 text-center">
                         {resp.drive_folder_id ? (
-                          <Link
-                            href={`/drive?space=1&folder_id=${resp.drive_folder_id}`}
-                            target="_blank"
-                            className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)] border border-[var(--ds-status-info-border)] hover:opacity-90 transition-opacity"
-                            title="Buka folder tanggapan di BKSDA Drive"
-                          >
-                            <HardDrive
-                              className="w-3.5 h-3.5"
-                              aria-hidden="true"
-                            />
-                            <span>Buka Folder</span>
-                            <ExternalLink
-                              className="w-2.5 h-2.5 opacity-60"
-                              aria-hidden="true"
-                            />
-                          </Link>
+                          (() => {
+                            const respSpaceId = resp.drive_folder?.unit_id ?? form?.drive_folder?.unit_id ?? form?.owning_unit_id ?? null;
+                            const respDriveHref = respSpaceId
+                              ? `/drive?space=${respSpaceId}&folder_id=${resp.drive_folder_id}`
+                              : `/drive?folder_id=${resp.drive_folder_id}`;
+                            return (
+                              <Link
+                                href={respDriveHref}
+                                target="_blank"
+                                className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg text-[11px] font-semibold bg-[var(--ds-status-info-bg)] text-[var(--ds-status-info-fg)] border border-[var(--ds-status-info-border)] hover:opacity-90 transition-opacity"
+                                title="Buka folder tanggapan di BKSDA Drive"
+                              >
+                                <HardDrive
+                                  className="w-3.5 h-3.5"
+                                  aria-hidden="true"
+                                />
+                                <span>Buka Folder</span>
+                                <ExternalLink
+                                  className="w-2.5 h-2.5 opacity-60"
+                                  aria-hidden="true"
+                                />
+                              </Link>
+                            );
+                          })()
                         ) : (
                           <span className="text-[var(--ds-fg-muted)] italic text-[11px]">
                             -

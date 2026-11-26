@@ -159,8 +159,16 @@ export function DriveSidebar({
                         <span className="truncate">{u.name}</span>
                       </span>
                       {u.role && (
-                        <span className="text-[10px] px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] uppercase font-medium shrink-0">
-                          {u.role}
+                        <span className="text-[10px] px-1.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--ds-surface-muted)] border border-[var(--ds-border-subtle)] text-[var(--ds-fg-muted)] font-medium shrink-0">
+                          {u.role === "super_admin"
+                            ? "Super Admin"
+                            : u.role === "office_admin"
+                              ? "Admin Kantor"
+                              : u.role === "editor"
+                                ? "Editor"
+                                : u.role === "viewer"
+                                  ? "Viewer"
+                                  : u.role}
                         </span>
                       )}
                     </button>

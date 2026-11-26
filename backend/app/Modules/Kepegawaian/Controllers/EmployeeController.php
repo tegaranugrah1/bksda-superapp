@@ -492,6 +492,7 @@ class EmployeeController extends Controller
             if ($nip !== '' && ($user = User::where('username', $nip)->first())) {
                 $user->update(['is_active' => false]);
                 $user->tokens()->delete();
+                \App\Support\Security\DriveAccess::revokeInactiveUserAccess($user);
             }
         });
 
@@ -573,8 +574,31 @@ class EmployeeController extends Controller
             }
         }
 
+        $driveUploads = $targetUser
+            ? \App\Models\DriveUpload::where('user_id', $targetUser->id)->get()
+            : collect();
+        foreach ($driveUploads as $upload) {
+            if ($upload->upload_id) {
+                try {
+                    Storage::disk('drive')->getClient()->abortMultipartUpload([
+                        'Bucket' => config('filesystems.disks.drive.bucket', 'bksda-drive'),
+                        'Key' => $upload->s3_key,
+                        'UploadId' => $upload->upload_id,
+                    ]);
+                } catch (\Throwable $e) {
+                    // Best-effort abort
+                }
+            }
+            try {
+                Storage::disk('drive')->delete($upload->s3_key);
+            } catch (\Throwable $e) {
+                // Best-effort cleanup
+            }
+        }
+
         DB::transaction(function () use ($employee, $targetUser) {
             if ($targetUser && $targetUser->role !== 'super_admin') {
+                \App\Support\Security\DriveAccess::revokeInactiveUserAccess($targetUser);
                 $targetUser->tokens()->delete();
                 $targetUser->forceDelete();
             }

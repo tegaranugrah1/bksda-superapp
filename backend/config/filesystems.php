@@ -16,6 +16,11 @@ return [
     'default' => env('FILESYSTEM_DISK', 'local'),
 
     'drive_public_share_enabled' => env('DRIVE_PUBLIC_SHARE', true),
+    'drive_presign_download_ttl_minutes' => (int) env('DRIVE_PRESIGN_DOWNLOAD_TTL_MINUTES', 3),
+    'drive_presign_preview_ttl_minutes' => (int) env('DRIVE_PRESIGN_PREVIEW_TTL_MINUTES', 5),
+    'drive_presign_public_ttl_minutes' => (int) env('DRIVE_PRESIGN_PUBLIC_TTL_MINUTES', 2),
+    'drive_presign_upload_ttl_minutes' => (int) env('DRIVE_PRESIGN_UPLOAD_TTL_MINUTES', 15),
+    'drive_zip_signed_ttl_minutes' => (int) env('DRIVE_ZIP_SIGNED_TTL_MINUTES', 15),
 
     /*
     |--------------------------------------------------------------------------

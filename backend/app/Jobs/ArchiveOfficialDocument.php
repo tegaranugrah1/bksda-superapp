@@ -3,6 +3,7 @@
 namespace App\Jobs;
 
 use App\Models\DriveFile;
+use App\Support\Security\DriveAccess;
 use Illuminate\Bus\Queueable;
 use Illuminate\Contracts\Queue\ShouldQueue;
 use Illuminate\Foundation\Bus\Dispatchable;
@@ -177,7 +178,22 @@ class ArchiveOfficialDocument implements ShouldQueue
         $cleanFilename = preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', $filename);
         $targetKey = "system_archive/{$year}/{$cleanModule}/{$this->sourceId}_{$cleanFilename}";
 
-        // 3. Stream copy across disks (memory efficient, handles files of any size)
+        // 3. Hitung SHA-256 sumber secara streaming sebelum unggah ke Drive
+        $contentSha256 = null;
+        $hashStream = $srcDisk->readStream($this->sourcePath);
+        if (is_resource($hashStream)) {
+            $ctx = hash_init('sha256');
+            while (! feof($hashStream)) {
+                $chunk = fread($hashStream, 65536);
+                if ($chunk !== false && $chunk !== '') {
+                    hash_update($ctx, $chunk);
+                }
+            }
+            $contentSha256 = hash_final($ctx);
+            fclose($hashStream);
+        }
+
+        // 4. Stream copy across disks (memory efficient, handles files of any size)
         $sourceStream = $srcDisk->readStream($this->sourcePath);
         if (!$sourceStream) {
             throw new \RuntimeException("AutoArchive: Failed to open readStream from {$this->sourcePath} on disk {$this->sourceDisk}.");
@@ -205,7 +221,7 @@ class ArchiveOfficialDocument implements ShouldQueue
             }
         }
 
-        // 4. Retrieve stored metadata
+        // 5. Retrieve stored metadata
         $sizeBytes = 0;
         try {
             $sizeBytes = $destDisk->size($targetKey);
@@ -220,14 +236,30 @@ class ArchiveOfficialDocument implements ShouldQueue
             // Fallback
         }
 
-        // 5. Create or update DriveFile record
+        // 6. Tentukan unit pemilik arsip stabil, folder arsip resmi terkunci & status review
+        $isOfficialArchive = in_array($this->sourceModule, DriveAccess::OFFICIAL_ARCHIVE_MODULES, true);
+        $resolvedUnitId = $this->unitId;
+        if ($resolvedUnitId === null && $isOfficialArchive) {
+            $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId($this->sourceModule, $this->sourceId, $this->userId);
+        }
+
+        $archiveFolder = ($isOfficialArchive && $resolvedUnitId !== null)
+            ? DriveAccess::ensureArchiveFolder($resolvedUnitId, $this->sourceModule, $year)
+            : null;
+
+        // 7. Create or update DriveFile record
         $attributes = [
-            'unit_id' => $this->unitId,
-            'user_id' => $this->userId,
+            'unit_id' => $resolvedUnitId,
+            'folder_id' => $archiveFolder?->id,
+            'user_id' => $isOfficialArchive ? null : $this->userId,
             'name' => $cleanFilename,
             's3_key' => $targetKey,
             'size_bytes' => $sizeBytes,
             'mime_type' => $mimeType,
+            'is_locked_archive' => $isOfficialArchive,
+            'archive_owner_office_id' => $isOfficialArchive ? $resolvedUnitId : null,
+            'archive_review_status' => ($isOfficialArchive && $resolvedUnitId === null) ? 'MANUAL_REVIEW_REQUIRED' : null,
+            'content_sha256' => $contentSha256,
         ];
 
         if ($existing) {

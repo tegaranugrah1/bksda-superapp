@@ -160,6 +160,7 @@ export const authStore = {
     } catch {}
     
     const userJson = JSON.stringify(userData);
+    localStorage.removeItem("bksda_portal_dashboard_cache");
     localStorage.setItem("bksda_logged_in", "true");
     localStorage.setItem("bksda_user", userJson);
     if (token) {

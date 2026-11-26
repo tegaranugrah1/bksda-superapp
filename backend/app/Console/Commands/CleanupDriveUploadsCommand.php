@@ -45,12 +45,14 @@ class CleanupDriveUploadsCommand extends Command
         $aborted = 0;
         foreach ($expiredUploads as $upload) {
             try {
+                $targetKey = $upload->staging_s3_key ?: $upload->s3_key;
+
                 // 1. Abort S3 Multipart Upload jika ada upload_id
-                if ($upload->upload_id && $s3Client) {
+                if ($upload->upload_id && $s3Client && $targetKey) {
                     try {
                         $s3Client->abortMultipartUpload([
                             'Bucket' => config('filesystems.disks.drive.bucket', 'bksda-drive'),
-                            'Key' => $upload->s3_key,
+                            'Key' => $targetKey,
                             'UploadId' => $upload->upload_id,
                         ]);
                     } catch (\Throwable $e) {
@@ -58,9 +60,12 @@ class CleanupDriveUploadsCommand extends Command
                     }
                 }
 
-                // 2. Hapus file parsial jika ada di disk
+                // 2. Hapus file parsial/staging jika ada di disk
                 try {
-                    if (Storage::disk('drive')->exists($upload->s3_key)) {
+                    if ($upload->staging_s3_key && Storage::disk('drive')->exists($upload->staging_s3_key)) {
+                        Storage::disk('drive')->delete($upload->staging_s3_key);
+                    }
+                    if ($upload->s3_key && ! \App\Models\DriveFile::withTrashed()->where('s3_key', $upload->s3_key)->exists() && Storage::disk('drive')->exists($upload->s3_key)) {
                         Storage::disk('drive')->delete($upload->s3_key);
                     }
                 } catch (\Throwable $e) {

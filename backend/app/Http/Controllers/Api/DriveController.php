@@ -3,190 +3,267 @@
 namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
+use App\Models\AuditLog;
 use App\Models\DriveFile;
 use App\Models\DriveFolder;
+use App\Models\DriveShare;
 use App\Models\DriveUnit;
 use App\Models\DriveUpload;
+use App\Models\User;
+use App\Modules\Bmn\Models\Location;
+use App\Modules\Kepegawaian\Models\Employee;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\DriveFileValidator;
 use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
-use Illuminate\Validation\ValidationException;
 
 class DriveController extends Controller
 {
     /**
      * GET /api/drive
-     * Menampilkan daftar folder & berkas, statistik kuota, dan daftar unit kerja.
+     * Menampilkan daftar folder & berkas, statistik kuota, capability UI, dan daftar unit kerja.
      */
     public function index(Request $request): JsonResponse
     {
         $user = $request->user();
+        if (! DriveAccess::isEffectiveActiveUser($user)) {
+            return response()->json(['message' => 'Akun pengguna atau status kepegawaian tidak aktif.'], 403);
+        }
+
         $space = $request->query('space', 'my'); // 'my' | unitId
         $folderId = $request->query('folder_id') ? (int) $request->query('folder_id') : null;
         $search = mb_substr(trim((string) $request->query('search', '')), 0, 100);
-        $filter = $request->query('filter', 'all'); // 'all' | 'starred' | 'trash'
+        $filter = $request->query('filter', 'all'); // 'all' | 'starred' | 'trash' | 'shared_with_me'
+        $perPageParam = $request->query('per_page');
+        $perPage = $perPageParam !== null ? min(200, max(1, (int) $perPageParam)) : null;
+        $page = max(1, (int) $request->query('page', 1));
 
-        $unit = null;
-        $targetFolder = $folderId ? DriveFolder::find($folderId) : null;
-        if ($space !== 'my') {
-            $unit = DriveUnit::findOrFail((int) $space);
-            if (! DriveAccess::canRead($user, $unit)) {
-                if (! ($targetFolder && (int) $targetFolder->unit_id === (int) $unit->id && DriveAccess::canReadFolder($user, $targetFolder))) {
-                    return response()->json(['message' => 'Anda tidak memiliki akses ke Drive Unit ini.'], 403);
+        return DriveAccess::withRequestCache($user, function () use ($request, $user, $space, $folderId, $search, $filter, $perPage, $page): JsonResponse {
+            $unit = null;
+            $targetFolder = $folderId ? DriveFolder::find($folderId) : null;
+            if ($space !== 'my') {
+                $unit = DriveUnit::findOrFail((int) $space);
+                if (! DriveAccess::canRead($user, $unit)) {
+                    if (! ($targetFolder && (int) $targetFolder->unit_id === (int) $unit->id && DriveAccess::canReadFolder($user, $targetFolder))) {
+                        DriveAccess::recordAudit($request, $user, 'Drive Unit Access Denied', [
+                            'resource_type' => 'unit',
+                            'resource_id' => $unit->id,
+                            'office_scope' => $unit->id,
+                            'reason' => 'unauthorized_unit',
+                            'result' => 'denied',
+                        ], 403);
+
+                        return response()->json(['message' => 'Anda tidak memiliki akses ke Drive Unit ini.'], 403);
+                    }
                 }
             }
-        }
 
-        // Pengecekan akses ke folder spesifik (Anti-IDOR)
-        if ($targetFolder && ! DriveAccess::canReadFolder($user, $targetFolder)) {
-            return response()->json(['message' => 'Anda tidak memiliki akses ke folder ini.'], 403);
-        }
+            if ($targetFolder && ! DriveAccess::canReadFolder($user, $targetFolder)) {
+                DriveAccess::recordAudit($request, $user, 'Drive Folder Access Denied', [
+                    'resource_type' => 'folder',
+                    'resource_id' => $targetFolder->id,
+                    'office_scope' => $targetFolder->unit_id,
+                    'reason' => $targetFolder->unit_id === null ? 'personal_privacy_denied' : 'unauthorized_folder',
+                    'result' => 'denied',
+                ], 403);
 
-        // Folder Query
-        $folderQuery = DriveFolder::query();
-        $fileQuery = DriveFile::query();
-
-        if ($filter === 'trash') {
-            $folderQuery->onlyTrashed();
-            $fileQuery->onlyTrashed();
-        } else {
-            $folderQuery->whereNull('deleted_at');
-            $fileQuery->whereNull('deleted_at');
-        }
-
-        if ($filter === 'starred') {
-            $folderQuery->where('is_starred', true);
-            $fileQuery->where('is_starred', true);
-        }
-
-        if ($filter === 'shared_with_me') {
-            $userUnits = DriveAccess::getUserUnitIds($user);
-            $shares = \App\Models\DriveShare::where('share_type', 'internal')
-                ->where(function ($q) use ($user, $userUnits) {
-                    $q->where('user_id', $user->id)
-                      ->orWhereIn('unit_id', $userUnits);
-                })
-                ->get();
-
-            $sharedFileIds = $shares->whereNotNull('file_id')->pluck('file_id');
-            $sharedFolderIds = $shares->whereNotNull('folder_id')->pluck('folder_id');
-
-            $folderQuery->whereIn('id', $sharedFolderIds);
-            $fileQuery->whereIn('id', $sharedFileIds);
-        } elseif ($unit) {
-            $folderQuery->where('unit_id', $unit->id);
-            $fileQuery->where('unit_id', $unit->id);
-        } else {
-            $folderQuery->where('user_id', $user->id)->whereNull('unit_id');
-            $fileQuery->where('user_id', $user->id)->whereNull('unit_id');
-        }
-
-        // Parent hierarchy (hanya jika bukan mode search atau filter starred/trash)
-        if ($search === '' && $filter === 'all') {
-            if ($folderId) {
-                $folderQuery->where('parent_id', $folderId);
-                $fileQuery->where('folder_id', $folderId);
-            } else {
-                $folderQuery->whereNull('parent_id');
-                $fileQuery->whereNull('folder_id');
+                return response()->json(['message' => 'Anda tidak memiliki akses ke folder ini.'], 403);
             }
-        } elseif ($search !== '') {
-            $likeOp = LikePattern::operator();
-            $pattern = LikePattern::contains($search);
-            $folderQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern]);
-            $fileQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern]);
-        }
 
-        // Anti-Search Leak: saring hanya folder dan berkas yang berhak dibaca user
-        $folders = $folderQuery->with([
+            $starredFolderIds = [];
+            $starredFileIds = [];
+            foreach (DB::table('drive_stars')->where('user_id', $user->id)->get(['folder_id', 'file_id']) as $starRow) {
+                if ($starRow->folder_id !== null) {
+                    $starredFolderIds[(int) $starRow->folder_id] = true;
+                }
+                if ($starRow->file_id !== null) {
+                    $starredFileIds[(int) $starRow->file_id] = true;
+                }
+            }
+
+            $folderQuery = DriveFolder::query();
+            $fileQuery = DriveFile::query();
+
+            if ($filter === 'trash') {
+                $folderQuery->onlyTrashed();
+                $fileQuery->onlyTrashed();
+            } else {
+                $folderQuery->whereNull('deleted_at');
+                $fileQuery->whereNull('deleted_at');
+            }
+
+            if ($filter === 'starred') {
+                $folderQuery->whereIn('id', array_keys($starredFolderIds) ?: [-1]);
+                $fileQuery->whereIn('id', array_keys($starredFileIds) ?: [-1]);
+            }
+
+            if ($filter === 'shared_with_me') {
+                $userUnits = DriveAccess::getUserUnitIds($user);
+                $shares = DriveShare::where('share_type', 'internal')
+                    ->whereIn('role', ['viewer', 'editor'])
+                    ->where(function ($q) use ($user, $userUnits) {
+                        $q->where('user_id', $user->id)
+                            ->orWhereIn('unit_id', $userUnits);
+                    })
+                    ->get();
+
+                $sharedFileIds = $shares->whereNotNull('file_id')->pluck('file_id');
+                $sharedFolderIds = $shares->whereNotNull('folder_id')->pluck('folder_id');
+
+                $folderQuery->whereIn('id', $sharedFolderIds);
+                $fileQuery->whereIn('id', $sharedFileIds);
+            } elseif ($unit) {
+                $folderQuery->where('unit_id', $unit->id);
+                $fileQuery->where('unit_id', $unit->id);
+            } else {
+                $folderQuery->where('user_id', $user->id)->whereNull('unit_id');
+                $fileQuery->where('user_id', $user->id)->whereNull('unit_id');
+            }
+
+            if ($search === '' && $filter === 'all') {
+                if ($folderId) {
+                    $folderQuery->where('parent_id', $folderId);
+                    $fileQuery->where('folder_id', $folderId);
+                } else {
+                    $folderQuery->whereNull('parent_id');
+                    $fileQuery->whereNull('folder_id');
+                }
+            } elseif ($search !== '') {
+                $likeOp = LikePattern::operator();
+                $pattern = LikePattern::contains($search);
+                $folderQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern]);
+                $fileQuery->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern]);
+            }
+
+            $folders = $folderQuery->with([
                 'unit:id,slug,name',
                 'parent' => fn ($q) => $q->withTrashed()->select(['id', 'deleted_at']),
             ])
-            ->orderBy('name')
-            ->get()
-            ->filter(function ($f) use ($user, $filter) {
-                if ($filter !== 'trash' && $f->parent && $f->parent->trashed()) {
-                    return false;
-                }
-                return DriveAccess::canReadFolder($user, $f);
-            })
-            ->map(function ($f) use ($user) {
-                $f->setAttribute('can_write', DriveAccess::canWriteFolder($user, $f));
-                return $f;
-            })
-            ->values();
+                ->orderBy('name')
+                ->get()
+                ->filter(function ($f) use ($user, $filter) {
+                    if ($filter !== 'trash' && $f->parent && $f->parent->trashed()) {
+                        return false;
+                    }
 
-        $files = $fileQuery->with([
-                'folder' => fn ($q) => $q->withTrashed()->select(['id', 'unit_id', 'location_id', 'user_id', 'parent_id', 'is_restricted', 'folder_scope', 'resor_code', 'room_code', 'deleted_at']),
+                    return DriveAccess::canReadFolder($user, $f);
+                })
+                ->map(function ($f) use ($user, $starredFolderIds) {
+                    $isProtected = DriveAccess::isProtectedOfficialArchive($f);
+                    $canWriteFolder = ! $isProtected && DriveAccess::canWriteFolder($user, $f);
+                    $f->setAttribute('can_write', $canWriteFolder);
+                    $f->setAttribute('is_starred', isset($starredFolderIds[$f->id]));
+                    $f->setAttribute('is_protected_archive', $isProtected);
+
+                    return $f;
+                })
+                ->values();
+
+            $files = $fileQuery->with([
+                'folder' => fn ($q) => $q->withTrashed()->select(['id', 'unit_id', 'location_id', 'user_id', 'parent_id', 'is_restricted', 'is_system_managed', 'folder_scope', 'resor_code', 'room_code', 'deleted_at']),
                 'unit:id,slug,name',
             ])
-            ->orderByDesc('created_at')
-            ->get()
-            ->filter(function ($f) use ($user, $filter) {
-                if ($filter !== 'trash' && $f->folder && $f->folder->trashed()) {
-                    return false;
-                }
-                return DriveAccess::canReadFile($user, $f);
-            })
-            ->map(function ($f) use ($user) {
-                $f->setAttribute('can_write', DriveAccess::canWriteFile($user, $f));
-                return $f;
-            })
-            ->values();
+                ->orderByDesc('created_at')
+                ->get()
+                ->filter(function ($f) use ($user, $filter) {
+                    if ($filter !== 'trash' && $f->folder && $f->folder->trashed()) {
+                        return false;
+                    }
 
-        // Breadcrumbs hierarchy (hanya sertakan ancestor yang boleh dibaca user + anti-loop)
-        $breadcrumbs = [];
-        if ($targetFolder && $filter === 'all') {
-            $curr = $targetFolder;
-            $visited = [];
-            while ($curr && ! isset($visited[$curr->id]) && DriveAccess::canReadFolder($user, $curr)) {
-                $visited[$curr->id] = true;
-                array_unshift($breadcrumbs, ['id' => $curr->id, 'name' => $curr->name]);
-                $curr = $curr->parent_id ? DriveFolder::find($curr->parent_id) : null;
+                    return DriveAccess::canReadFile($user, $f);
+                })
+                ->map(function ($f) use ($user, $starredFileIds) {
+                    $isLocked = DriveAccess::isProtectedOfficialArchive($f);
+                    $canWriteFile = ! $isLocked && DriveAccess::canWriteFile($user, $f);
+                    $f->setAttribute('can_write', $canWriteFile);
+                    $f->setAttribute('is_starred', isset($starredFileIds[$f->id]));
+                    $f->setAttribute('is_locked_archive', $isLocked);
+
+                    return $f;
+                })
+                ->values();
+
+            $totalFolders = $folders->count();
+            $totalFiles = $files->count();
+            $foldersHasMore = false;
+            $filesHasMore = false;
+            if ($perPage !== null) {
+                $offset = ($page - 1) * $perPage;
+                $foldersHasMore = ($offset + $perPage) < $totalFolders;
+                $filesHasMore = ($offset + $perPage) < $totalFiles;
+                $folders = $folders->slice($offset, $perPage)->values();
+                $files = $files->slice($offset, $perPage)->values();
             }
-        }
 
-        // Hitung kuota (sembunyikan kuota unit jika user hanya mengakses subfolder berbagi tanpa keanggotaan unit)
-        if ($unit && ! DriveAccess::canRead($user, $unit)) {
-            $usedBytes = 0;
-            $quotaBytes = 0;
-        } else {
-            [$usedBytes, , $quotaBytes] = $this->resolveQuotaState($unit?->id, (int) $user->id);
-        }
-        $userRole = $unit ? DriveAccess::unitRole($user, $unit) : 'manager';
+            $breadcrumbs = [];
+            if ($targetFolder && $filter === 'all') {
+                $curr = $targetFolder;
+                $visited = [];
+                while ($curr && ! isset($visited[$curr->id]) && DriveAccess::canReadFolder($user, $curr)) {
+                    $visited[$curr->id] = true;
+                    array_unshift($breadcrumbs, ['id' => $curr->id, 'name' => $curr->name]);
+                    $curr = $curr->parent_id ? DriveFolder::find($curr->parent_id) : null;
+                }
+            }
 
-        // Daftar unit kerja yang dapat diakses pengguna
-        $allUnits = DriveUnit::all()->map(function ($u) use ($user) {
-            $role = DriveAccess::unitRole($user, $u);
-            return [
-                'id' => $u->id,
-                'slug' => $u->slug,
-                'name' => $u->name,
-                'can_access' => $role !== null,
-                'role' => $role,
-            ];
-        })->filter(fn ($u) => $u['can_access'])->values();
+            if ($unit && ! DriveAccess::canRead($user, $unit)) {
+                $usedBytes = 0;
+                $quotaBytes = 0;
+            } else {
+                [$usedBytes, , $quotaBytes] = $this->resolveQuotaState($unit?->id, (int) $user->id);
+            }
+            $userRole = $unit ? DriveAccess::unitRole($user, $unit) : 'owner';
 
-        return response()->json([
-            'space' => $space,
-            'unit' => $unit ? ['id' => $unit->id, 'name' => $unit->name, 'slug' => $unit->slug, 'role' => $userRole] : null,
-            'current_folder_id' => $folderId,
-            'breadcrumbs' => $breadcrumbs,
-            'folders' => $folders,
-            'files' => $files,
-            'storage' => [
-                'used_bytes' => $usedBytes,
-                'quota_bytes' => $quotaBytes,
-                'used_percent' => $quotaBytes > 0 ? round(($usedBytes / $quotaBytes) * 100, 1) : 0,
-            ],
-            'units' => $allUnits,
-            'can_write' => $filter === 'shared_with_me' ? false : ($unit ? DriveAccess::canWrite($user, $unit) : true),
-        ]);
+            $allUnits = DriveAccess::cachedUnits()->map(function ($u) use ($user) {
+                $role = DriveAccess::unitRole($user, $u);
+
+                return [
+                    'id' => $u->id,
+                    'slug' => $u->slug,
+                    'name' => $u->name,
+                    'can_access' => $role !== null,
+                    'role' => $role,
+                ];
+            })->filter(fn ($u) => $u['can_access'])->values();
+
+            $spaceCanWrite = $filter === 'shared_with_me'
+                ? false
+                : ($targetFolder
+                    ? DriveAccess::canWriteFolder($user, $targetFolder)
+                    : ($unit ? DriveAccess::canWrite($user, $unit) : true));
+
+            return response()->json([
+                'space' => $space,
+                'unit' => $unit ? ['id' => $unit->id, 'name' => $unit->name, 'slug' => $unit->slug, 'role' => $userRole] : null,
+                'current_folder_id' => $folderId,
+                'breadcrumbs' => $breadcrumbs,
+                'folders' => $folders,
+                'files' => $files,
+                'meta' => [
+                    'page' => $page,
+                    'per_page' => $perPage,
+                    'total_folders' => $totalFolders,
+                    'total_files' => $totalFiles,
+                    'folders_has_more' => $foldersHasMore,
+                    'files_has_more' => $filesHasMore,
+                    'has_more' => $foldersHasMore || $filesHasMore,
+                ],
+                'storage' => [
+                    'used_bytes' => $usedBytes,
+                    'quota_bytes' => $quotaBytes,
+                    'used_percent' => $quotaBytes > 0 ? round(($usedBytes / $quotaBytes) * 100, 1) : 0,
+                ],
+                'units' => $allUnits,
+                'capabilities' => DriveAccess::capabilitiesFor($user, $unit),
+                'can_write' => $spaceCanWrite,
+            ]);
+        });
     }
 
     /**
@@ -209,7 +286,7 @@ class DriveController extends Controller
                 return response()->json(['message' => 'Folder induk tidak ditemukan atau sudah dihapus.'], 404);
             }
             if (! DriveAccess::canWriteFolder($user, $parentFolder)) {
-                return response()->json(['message' => 'Anda tidak memiliki hak menulis di folder ini.'], 403);
+                return response()->json(['message' => 'Anda tidak memiliki hak menulis di folder ini (folder terproteksi atau lokasi nonaktif).'], 403);
             }
         } elseif (! empty($validated['unit_id'])) {
             $unit = DriveUnit::findOrFail($validated['unit_id']);
@@ -219,8 +296,6 @@ class DriveController extends Controller
         }
 
         $unitId = $parentFolder ? $parentFolder->unit_id : ($validated['unit_id'] ?? null);
-
-        // Warisi restriksi subfolder dari parent folder (Subfolder Inheritance)
         $isRestricted = $parentFolder ? (bool) $parentFolder->is_restricted : false;
         $folderScope = $parentFolder?->folder_scope ?: 'general';
         $locationId = $parentFolder?->location_id;
@@ -249,22 +324,46 @@ class DriveController extends Controller
     }
 
     /**
-     * Resolve folder/file and enforce write permission (Anti-BOLA / CWE-639).
+     * Resolve folder/file, enforce official archive protection, and enforce write permission.
      */
     private function resolveWritableItem(?\App\Models\User $user, string $type, int $id, bool $trashed = false): DriveFolder|DriveFile|JsonResponse
     {
-        if (! $user) {
+        if (! $user || ! DriveAccess::isEffectiveActiveUser($user)) {
             return response()->json(['message' => 'Unauthenticated.'], 401);
         }
 
         if ($type === 'folder') {
             $folder = ($trashed ? DriveFolder::onlyTrashed() : DriveFolder::query())->findOrFail($id);
+            if (DriveAccess::isProtectedOfficialArchive($folder) || DriveAccess::folderTreeContainsProtectedArchive($folder->id)) {
+                DriveAccess::recordAudit(request(), $user, 'Drive Archive Protection Blocked', [
+                    'resource_type' => 'folder',
+                    'resource_id' => $folder->id,
+                    'office_scope' => $folder->unit_id,
+                    'reason' => 'folder_contains_protected_archive',
+                    'result' => 'denied',
+                ], 403);
+
+                return response()->json(['message' => 'Folder arsip resmi kedinasan terproteksi dan tidak dapat diubah atau dihapus.'], 403);
+            }
+
             return DriveAccess::canWriteFolder($user, $folder)
                 ? $folder
                 : response()->json(['message' => 'Unauthorized'], 403);
         }
 
         $file = ($trashed ? DriveFile::onlyTrashed() : DriveFile::query())->findOrFail($id);
+        if (DriveAccess::isProtectedOfficialArchive($file)) {
+            DriveAccess::recordAudit(request(), $user, 'Drive Archive Protection Blocked', [
+                'resource_type' => 'file',
+                'resource_id' => $file->id,
+                'office_scope' => $file->archive_owner_office_id ?: $file->unit_id,
+                'reason' => 'locked_official_archive',
+                'result' => 'denied',
+            ], 403);
+
+            return response()->json(['message' => 'Arsip resmi kedinasan terkunci dan tidak dapat diubah atau dihapus melalui Drive.'], 403);
+        }
+
         return DriveAccess::canWriteFile($user, $file)
             ? $file
             : response()->json(['message' => 'Unauthorized'], 403);
@@ -295,14 +394,37 @@ class DriveController extends Controller
      */
     public function toggleStar(Request $request, string $type, int $id): JsonResponse
     {
-        $model = $this->resolveWritableItem($request->user(), $type, $id);
-        if ($model instanceof JsonResponse) {
-            return $model;
+        $user = $request->user();
+        $model = $type === 'folder' ? DriveFolder::findOrFail($id) : DriveFile::findOrFail($id);
+        $canRead = $type === 'folder'
+            ? DriveAccess::canReadFolder($user, $model)
+            : DriveAccess::canReadFile($user, $model);
+
+        if (! $canRead) {
+            return response()->json(['message' => 'Unauthorized'], 403);
         }
 
-        $model->update(['is_starred' => ! $model->is_starred]);
+        $column = $type === 'folder' ? 'folder_id' : 'file_id';
+        $existing = DB::table('drive_stars')
+            ->where('user_id', $user->id)
+            ->where($column, $model->id)
+            ->first();
 
-        return response()->json(['message' => 'Status bintang diperbarui.', 'is_starred' => $model->is_starred]);
+        if ($existing) {
+            DB::table('drive_stars')->where('id', $existing->id)->delete();
+            $isStarred = false;
+        } else {
+            DB::table('drive_stars')->insert([
+                'user_id' => $user->id,
+                'folder_id' => $type === 'folder' ? $model->id : null,
+                'file_id' => $type === 'file' ? $model->id : null,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+            $isStarred = true;
+        }
+
+        return response()->json(['message' => 'Status bintang diperbarui.', 'is_starred' => $isStarred]);
     }
 
     /**
@@ -328,9 +450,6 @@ class DriveController extends Controller
         return response()->json(['message' => 'Item berhasil dipindahkan ke sampah.']);
     }
 
-    /**
-     * Cek apakah ada folder leluhur terbatas yang sedang berada di Sampah.
-     */
     private function hasTrashedRestrictedAncestor(?int $folderId): bool
     {
         $currId = $folderId;
@@ -394,7 +513,38 @@ class DriveController extends Controller
             }
         });
 
+        DriveAccess::recordAudit($request, $request->user(), 'Drive Item Restored', [
+            'resource_type' => $type,
+            'resource_id' => $model->id,
+            'office_scope' => $model->unit_id,
+            'result' => 'restored',
+        ], 200);
+
         return response()->json(['message' => 'Item berhasil dipulihkan.']);
+    }
+
+    private function deleteStorageObjectSafely(?string $s3Key): bool
+    {
+        if ($s3Key === null || $s3Key === '') {
+            return true;
+        }
+
+        try {
+            $disk = Storage::disk('drive');
+            if (! $disk->exists($s3Key)) {
+                return true;
+            }
+            if ($disk->delete($s3Key)) {
+                return true;
+            }
+            Log::warning("Drive storage delete returned false for key: {$s3Key}");
+
+            return false;
+        } catch (\Throwable $e) {
+            Log::warning("Drive storage delete failed for key {$s3Key}: {$e->getMessage()}");
+
+            return false;
+        }
     }
 
     /**
@@ -407,38 +557,177 @@ class DriveController extends Controller
             return $model;
         }
 
-        DB::transaction(function () use ($model) {
-            if ($model instanceof DriveFolder) {
-                $allFolderIds = array_merge([$model->id], $this->collectDescendantFolderIds($model->id, withTrashed: true));
-                $files = DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->get();
-                foreach ($files as $file) {
-                    try {
-                        Storage::disk('drive')->delete($file->s3_key);
-                    } catch (\Throwable $e) {
-                        // Non-blocking storage error
-                    }
+        if ($model instanceof DriveFolder) {
+            $allFolderIds = array_merge([$model->id], $this->collectDescendantFolderIds($model->id, withTrashed: true));
+            $files = DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->get();
+            foreach ($files as $file) {
+                if (DriveAccess::isProtectedOfficialArchive($file)) {
+                    return response()->json(['message' => 'Folder mengandung arsip kedinasan terproteksi dan tidak dapat dihapus permanen.'], 403);
                 }
-                \App\Models\DriveShare::whereIn('file_id', $files->pluck('id')->all())->delete();
-                DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->forceDelete();
-                \App\Models\DriveShare::whereIn('folder_id', $allFolderIds)->delete();
-                DriveFolder::withTrashed()->whereIn('id', $allFolderIds)->forceDelete();
-            } else {
-                try {
-                    Storage::disk('drive')->delete($model->s3_key);
-                } catch (\Throwable $e) {
-                    // Non-blocking storage error
+                if (! $this->deleteStorageObjectSafely($file->s3_key)) {
+                    return response()->json([
+                        'message' => 'Gagal menghapus objek berkas dari storage. Penghapusan permanen dibatalkan agar tidak meninggalkan file yatim.',
+                    ], 502);
                 }
-                \App\Models\DriveShare::where('file_id', $model->id)->delete();
-                $model->forceDelete();
             }
-        });
+
+            DB::transaction(function () use ($allFolderIds, $files) {
+                $fileIds = $files->pluck('id')->all();
+                if (! empty($fileIds)) {
+                    DriveShare::whereIn('file_id', $fileIds)->delete();
+                    DB::table('drive_stars')->whereIn('file_id', $fileIds)->delete();
+                    DriveFile::withTrashed()->whereIn('id', $fileIds)->forceDelete();
+                }
+                DriveShare::whereIn('folder_id', $allFolderIds)->delete();
+                DB::table('drive_stars')->whereIn('folder_id', $allFolderIds)->delete();
+                DriveFolder::withTrashed()->whereIn('id', $allFolderIds)->forceDelete();
+            });
+        } else {
+            if (! $this->deleteStorageObjectSafely($model->s3_key)) {
+                return response()->json([
+                    'message' => 'Gagal menghapus objek berkas dari storage. Penghapusan permanen dibatalkan agar tidak meninggalkan file yatim.',
+                ], 502);
+            }
+
+            DB::transaction(function () use ($model) {
+                DriveShare::where('file_id', $model->id)->delete();
+                DB::table('drive_stars')->where('file_id', $model->id)->delete();
+                $model->forceDelete();
+            });
+        }
+
+        DriveAccess::recordAudit($request, $request->user(), 'Drive Force Delete', [
+            'resource_type' => $type,
+            'resource_id' => $id,
+            'office_scope' => $model->unit_id,
+            'result' => 'deleted_permanently',
+        ], 200);
 
         return response()->json(['message' => 'Item berhasil dihapus permanen.']);
     }
 
     /**
+     * DELETE /api/drive/trash/empty
+     */
+    public function emptyTrash(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! DriveAccess::isEffectiveActiveUser($user)) {
+            return response()->json(['message' => 'Akun tidak aktif.'], 403);
+        }
+
+        $space = (string) $request->input('space', $request->query('space', 'my'));
+        $unit = null;
+        if ($space !== '' && $space !== 'my') {
+            $unit = DriveUnit::findOrFail((int) $space);
+            if (! DriveAccess::canWrite($user, $unit)) {
+                return response()->json(['message' => 'Anda tidak memiliki hak menulis untuk mengosongkan sampah Drive Unit ini.'], 403);
+            }
+        }
+
+        $folderBase = DriveFolder::onlyTrashed();
+        $fileBase = DriveFile::onlyTrashed();
+
+        if ($unit) {
+            $folderBase->where('unit_id', $unit->id);
+            $fileBase->where('unit_id', $unit->id);
+        } else {
+            $folderBase->where('user_id', $user->id)->whereNull('unit_id');
+            $fileBase->where('user_id', $user->id)->whereNull('unit_id');
+        }
+
+        $trashedFiles = $fileBase->get()->filter(
+            fn (DriveFile $f) => ! DriveAccess::isProtectedOfficialArchive($f) && DriveAccess::canWriteFile($user, $f)
+        );
+        $trashedFolders = $folderBase->get()->filter(
+            fn (DriveFolder $f) => ! DriveAccess::isProtectedOfficialArchive($f)
+                && ! DriveAccess::folderTreeContainsProtectedArchive($f->id)
+                && DriveAccess::canWriteFolder($user, $f)
+        );
+
+        $deletedFiles = 0;
+        $deletedFolders = 0;
+        $failedCount = 0;
+
+        foreach ($trashedFiles as $file) {
+            if (! $this->deleteStorageObjectSafely($file->s3_key)) {
+                $failedCount++;
+                continue;
+            }
+            DB::transaction(function () use ($file, &$deletedFiles) {
+                DriveShare::where('file_id', $file->id)->delete();
+                DB::table('drive_stars')->where('file_id', $file->id)->delete();
+                $file->forceDelete();
+                $deletedFiles++;
+            });
+        }
+
+        $folderIds = $trashedFolders->pluck('id')->all();
+        foreach (array_reverse($folderIds) as $fid) {
+            $folder = DriveFolder::withTrashed()->find($fid);
+            if (! $folder || ! $folder->trashed() || DriveAccess::folderTreeContainsProtectedArchive($folder->id)) {
+                continue;
+            }
+
+            $allTreeIds = array_merge([$folder->id], $this->collectDescendantFolderIds($folder->id, withTrashed: true));
+            $remainingChildFiles = DriveFile::withTrashed()->whereIn('folder_id', $allTreeIds)->get();
+
+            $treeBlocked = false;
+            foreach ($remainingChildFiles as $cf) {
+                if (DriveAccess::isProtectedOfficialArchive($cf) || ! DriveAccess::canWriteFile($user, $cf) || ! $this->deleteStorageObjectSafely($cf->s3_key)) {
+                    $treeBlocked = true;
+                    $failedCount++;
+                } else {
+                    DB::transaction(function () use ($cf, &$deletedFiles) {
+                        DriveShare::where('file_id', $cf->id)->delete();
+                        DB::table('drive_stars')->where('file_id', $cf->id)->delete();
+                        $cf->forceDelete();
+                        $deletedFiles++;
+                    });
+                }
+            }
+
+            if ($treeBlocked || DriveFolder::withTrashed()->whereIn('id', $allTreeIds)->whereNull('deleted_at')->exists()) {
+                continue;
+            }
+
+            DB::transaction(function () use ($allTreeIds, &$deletedFolders) {
+                DriveShare::whereIn('folder_id', $allTreeIds)->delete();
+                DB::table('drive_stars')->whereIn('folder_id', $allTreeIds)->delete();
+                $deletedFolders += DriveFolder::withTrashed()->whereIn('id', $allTreeIds)->forceDelete();
+            });
+        }
+
+        DriveAccess::recordAudit($request, $user, 'Drive Empty Trash', [
+            'office_scope' => $unit?->id,
+            'deleted_folders' => $deletedFolders,
+            'deleted_files' => $deletedFiles,
+            'failed_count' => $failedCount,
+            'result' => $failedCount > 0 ? 'partial' : 'completed',
+        ], ($failedCount > 0 && $deletedFiles === 0 && $deletedFolders === 0) ? 502 : 200);
+
+        if ($failedCount > 0 && $deletedFiles === 0 && $deletedFolders === 0) {
+            return response()->json([
+                'message' => 'Gagal mengosongkan sampah karena objek storage gagal dihapus.',
+                'deleted_folders' => 0,
+                'deleted_files' => 0,
+                'failed_count' => $failedCount,
+            ], 502);
+        }
+
+        return response()->json([
+            'message' => $failedCount > 0
+                ? "Sampah dikosongkan sebagian ({$deletedFolders} folder, {$deletedFiles} berkas dihapus; {$failedCount} gagal dari storage)."
+                : 'Tempat Sampah berhasil dikosongkan.',
+            'deleted_folders' => $deletedFolders,
+            'deleted_files' => $deletedFiles,
+            'failed_count' => $failedCount,
+        ]);
+    }
+
+    /**
      * POST /api/drive/upload/init
-     * Inisialisasi upload: pengecekan kuota, reservasi, dan pembuatan presigned PUT URL.
+     * Menggunakan key staging sementara untuk mencegah URL PUT lama menimpa objek final setelah finalisasi.
      */
     public function initUpload(Request $request): JsonResponse
     {
@@ -452,9 +741,12 @@ class DriveController extends Controller
         ]);
 
         $user = $request->user();
+        if (! DriveAccess::isEffectiveActiveUser($user)) {
+            return response()->json(['message' => 'Akun pengguna atau pegawai tidak aktif.'], 403);
+        }
+
         $size = (int) $validated['size'];
 
-        // Root check: jika folder_id diberikan, pastikan folder tujuan ada dan tidak trashed
         $targetFolder = null;
         if (! empty($validated['folder_id'])) {
             $targetFolder = DriveFolder::find($validated['folder_id']);
@@ -469,7 +761,6 @@ class DriveController extends Controller
         $unitId = $targetFolder ? $targetFolder->unit_id : ($validated['unit_id'] ?? null);
         $unit = ! empty($unitId) ? DriveUnit::findOrFail($unitId) : null;
 
-        // 1. Otorisasi Unit / Folder
         if ($unit && ! DriveAccess::canWrite($user, $unit)) {
             if (! ($targetFolder && DriveAccess::canWriteFolder($user, $targetFolder))) {
                 return response()->json(['message' => 'Anda tidak memiliki hak menulis di Drive Unit ini.'], 403);
@@ -477,21 +768,21 @@ class DriveController extends Controller
         }
 
         $cleanFilename = $this->sanitizeFilesystemName($validated['name'], 'file');
-
-        // 2 & 3. Pengecekan Kuota dengan Row-Locking & Atomic Reservation (CWE-362)
         $ext = pathinfo($cleanFilename, PATHINFO_EXTENSION);
-        $safeExt = $ext ? '.'.strtolower($ext) : '';
+        $safeExt = $ext ? '.' . strtolower($ext) : '';
         $uuid = Str::uuid()->toString();
         $year = date('Y');
-        $s3Key = $unit
+        $finalKey = $unit
             ? "units/{$unit->slug}/{$year}/{$uuid}{$safeExt}"
             : "personal/{$user->id}/{$year}/{$uuid}{$safeExt}";
 
         $uploadId = Str::random(32);
-        $isMultipart = ! empty($validated['is_multipart']) || $size > (50 * 1024 * 1024); // > 50MB auto multipart
-        $expiresAt = now()->addHours(2);
+        $stagingKey = "staging/uploads/{$uploadId}/{$uuid}{$safeExt}";
 
-        // Bersihkan sesi upload kedaluwarsa (maks 10 per request) agar objek S3 yatim ikut terhapus
+        $isMultipart = ! empty($validated['is_multipart']) || $size > (50 * 1024 * 1024);
+        $uploadTtlMinutes = max(1, (int) config('filesystems.drive_presign_upload_ttl_minutes', 15));
+        $expiresAt = now()->addMinutes($uploadTtlMinutes);
+
         DriveUpload::where('status', 'initiated')
             ->where('expires_at', '<=', now())
             ->limit(10)
@@ -501,23 +792,24 @@ class DriveController extends Controller
         $quotaError = null;
         $createdUpload = null;
 
-        DB::transaction(function () use ($unit, $user, $size, $validated, $cleanFilename, $uploadId, $s3Key, $expiresAt, &$quotaError, &$createdUpload) {
+        DB::transaction(function () use ($unit, $user, $size, $validated, $cleanFilename, $uploadId, $finalKey, $stagingKey, $expiresAt, &$quotaError, &$createdUpload) {
             [$used, $reserved, $limit] = $this->resolveQuotaState($unit?->id, (int) $user->id, lockForUpdate: true);
             if ($used + $reserved + $size > $limit) {
                 $quotaError = $unit
                     ? 'Kapasitas penyimpanan Drive Unit tidak mencukupi.'
                     : 'Kapasitas penyimpanan Drive Anda telah penuh.';
+
                 return;
             }
 
-            // Reservasi atomik kuota langsung tercatat di dalam transaksi
             $createdUpload = DriveUpload::create([
                 'id' => $uploadId,
                 'user_id' => $user->id,
                 'unit_id' => $unit?->id,
                 'folder_id' => $validated['folder_id'] ?? null,
                 'filename' => $cleanFilename,
-                's3_key' => $s3Key,
+                's3_key' => $finalKey,
+                'staging_s3_key' => $stagingKey,
                 'total_size_bytes' => $size,
                 'parts_count' => 1,
                 'status' => 'initiated',
@@ -529,45 +821,47 @@ class DriveController extends Controller
             return response()->json(['message' => $quotaError], 422);
         }
 
-        // 4. Buat Presigned URL dengan disk drive_signer
         $bucket = config('filesystems.disks.drive_signer.bucket', 'bksda-drive');
 
         if (! $isMultipart) {
-            // Single Upload: direct signed PUT
-            $presignedUrl = Storage::disk('drive_signer')->temporaryUploadUrl($s3Key, $expiresAt);
+            $presignedUrl = Storage::disk('drive_signer')->temporaryUploadUrl($stagingKey, $expiresAt);
             $targetUrl = is_array($presignedUrl) ? ($presignedUrl['url'] ?? '') : (string) $presignedUrl;
 
             return response()->json([
                 'upload_id' => $uploadId,
-                's3_key' => $s3Key,
+                's3_key' => $stagingKey,
+                'staging_s3_key' => $stagingKey,
+                'final_s3_key' => $finalKey,
                 'is_multipart' => false,
                 'presigned_url' => $targetUrl,
-            ]);
+                'expires_in_seconds' => $uploadTtlMinutes * 60,
+            ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
         }
 
-        // Multipart Upload via S3 client
         try {
             $client = Storage::disk('drive')->getClient();
             $multiRes = $client->createMultipartUpload([
                 'Bucket' => $bucket,
-                'Key' => $s3Key,
+                'Key' => $stagingKey,
                 'ContentType' => $validated['mime'],
             ]);
             $s3UploadId = $multiRes['UploadId'];
         } catch (\Throwable $e) {
-            // Fallback to single presigned upload if multipart fails
-            $presignedUrl = Storage::disk('drive_signer')->temporaryUploadUrl($s3Key, $expiresAt);
+            $presignedUrl = Storage::disk('drive_signer')->temporaryUploadUrl($stagingKey, $expiresAt);
             $targetUrl = is_array($presignedUrl) ? ($presignedUrl['url'] ?? '') : (string) $presignedUrl;
 
             return response()->json([
                 'upload_id' => $uploadId,
-                's3_key' => $s3Key,
+                's3_key' => $stagingKey,
+                'staging_s3_key' => $stagingKey,
+                'final_s3_key' => $finalKey,
                 'is_multipart' => false,
                 'presigned_url' => $targetUrl,
-            ]);
+                'expires_in_seconds' => $uploadTtlMinutes * 60,
+            ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
         }
 
-        $partSize = 25 * 1024 * 1024; // 25 MB per part
+        $partSize = 25 * 1024 * 1024;
         $partsCount = (int) ceil($size / $partSize);
 
         $signerClient = Storage::disk('drive_signer')->getClient();
@@ -576,11 +870,11 @@ class DriveController extends Controller
         for ($i = 1; $i <= $partsCount; $i++) {
             $cmd = $signerClient->getCommand('UploadPart', [
                 'Bucket' => $bucket,
-                'Key' => $s3Key,
+                'Key' => $stagingKey,
                 'UploadId' => $s3UploadId,
                 'PartNumber' => $i,
             ]);
-            $req = $signerClient->createPresignedRequest($cmd, '+120 minutes');
+            $req = $signerClient->createPresignedRequest($cmd, "+{$uploadTtlMinutes} minutes");
             $partsUrls[] = [
                 'part_number' => $i,
                 'url' => (string) $req->getUri(),
@@ -594,27 +888,34 @@ class DriveController extends Controller
 
         return response()->json([
             'upload_id' => $uploadId,
-            's3_key' => $s3Key,
+            's3_key' => $stagingKey,
+            'staging_s3_key' => $stagingKey,
+            'final_s3_key' => $finalKey,
             'is_multipart' => true,
             's3_upload_id' => $s3UploadId,
             'part_size' => $partSize,
             'parts' => $partsUrls,
-        ]);
+            'expires_in_seconds' => $uploadTtlMinutes * 60,
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     }
 
     /**
      * POST /api/drive/upload/complete
+     * Re-evaluates permission & promotes from staging key -> immutable final key (preventing post-finalization overwrite).
      */
     public function completeUpload(Request $request): JsonResponse
     {
         $validated = $request->validate([
             'upload_id' => ['required', 'string', 'max:64'],
-            'parts' => ['nullable', 'array', 'max:1000'], // for multipart: [['PartNumber' => 1, 'ETag' => '"..."']]
+            'parts' => ['nullable', 'array', 'max:1000'],
             'parts.*.PartNumber' => ['required_with:parts', 'integer', 'min:1', 'max:10000'],
             'parts.*.ETag' => ['required_with:parts', 'string', 'max:255'],
         ]);
 
         $user = $request->user();
+        if ($user && ! DriveAccess::isEffectiveActiveUser($user)) {
+            return response()->json(['message' => 'Akun pengguna atau status kepegawaian Anda tidak aktif.'], 403);
+        }
 
         $claimError = null;
         $upload = null;
@@ -624,20 +925,27 @@ class DriveController extends Controller
             $locked = DriveUpload::where('id', $validated['upload_id'])->lockForUpdate()->first();
             if (! $locked) {
                 $claimError = ['message' => 'Sesi upload tidak ditemukan.', 'code' => 404];
+
                 return;
             }
-            if ($user && (int) $locked->user_id !== (int) $user->id && ! DriveAccess::isDriveAdmin($user)) {
-                $claimError = ['message' => 'Anda tidak memiliki otorisasi untuk menyelesaikan upload ini.', 'code' => 403];
-                return;
+            if ($user && (int) $locked->user_id !== (int) $user->id) {
+                $allowedUnitAdmin = $locked->unit_id !== null && DriveAccess::canAdministerUnit($user, (int) $locked->unit_id);
+                if (! $allowedUnitAdmin) {
+                    $claimError = ['message' => 'Anda tidak memiliki otorisasi untuk menyelesaikan upload ini.', 'code' => 403];
+
+                    return;
+                }
             }
             if ($locked->status !== 'initiated') {
                 $claimError = ['message' => 'Sesi upload sudah diproses atau dibatalkan.', 'code' => 409];
+
                 return;
             }
             if ($locked->expires_at && $locked->expires_at->isPast()) {
                 $locked->update(['status' => 'aborted']);
                 $expiredUpload = $locked;
                 $claimError = ['message' => 'Sesi upload telah kedaluwarsa.', 'code' => 410];
+
                 return;
             }
             $locked->update(['status' => 'completing']);
@@ -652,33 +960,38 @@ class DriveController extends Controller
             return response()->json(['message' => $claimError['message']], $claimError['code']);
         }
 
-        // Cek apakah target folder/unit masih valid & user masih berhak menulis (anti-orphaned & TOCTOU RBAC)
         if ($upload->folder_id) {
             $targetFolder = DriveFolder::find($upload->folder_id);
             if (! $targetFolder) {
                 $this->cleanupFailedUpload($upload);
+
                 return response()->json(['message' => 'Folder tujuan telah dihapus sebelum upload selesai.'], 404);
             }
             if ($user && ! DriveAccess::canWriteFolder($user, $targetFolder)) {
                 $this->cleanupFailedUpload($upload);
+
                 return response()->json(['message' => 'Anda tidak lagi memiliki hak menulis di folder tujuan.'], 403);
             }
         } elseif ($upload->unit_id) {
             $targetUnit = DriveUnit::find($upload->unit_id);
             if (! $targetUnit || ($user && ! DriveAccess::canWrite($user, $targetUnit))) {
                 $this->cleanupFailedUpload($upload);
+
                 return response()->json(['message' => 'Anda tidak lagi memiliki hak menulis di Drive Unit tujuan.'], 403);
             }
         }
 
-        // If multipart, finalize S3 multipart upload
+        $disk = Storage::disk('drive');
+        $sourceKey = $upload->staging_s3_key ?: $upload->s3_key;
+        $finalKey = $upload->s3_key;
+
         if ($upload->upload_id && ! empty($validated['parts'])) {
             try {
-                $client = Storage::disk('drive')->getClient();
+                $client = $disk->getClient();
                 $bucket = config('filesystems.disks.drive.bucket', 'bksda-drive');
                 $client->completeMultipartUpload([
                     'Bucket' => $bucket,
-                    'Key' => $upload->s3_key,
+                    'Key' => $sourceKey,
                     'UploadId' => $upload->upload_id,
                     'MultipartUpload' => [
                         'Parts' => $validated['parts'],
@@ -686,6 +999,7 @@ class DriveController extends Controller
                 ]);
             } catch (\Throwable $e) {
                 $this->cleanupFailedUpload($upload);
+
                 return response()->json([
                     'message' => config('app.debug')
                         ? 'Gagal menyelesaikan multipart upload: ' . $e->getMessage()
@@ -694,61 +1008,132 @@ class DriveController extends Controller
             }
         }
 
-        // Verifikasi wajib objek benar-benar ada di storage (anti-ghost file) & cek ukuran aktual (anti-quota bypass)
-        if (! Storage::disk('drive')->exists($upload->s3_key)) {
+        if (! $disk->exists($sourceKey)) {
             $upload->update(['status' => 'aborted']);
+
             return response()->json(['message' => 'Berkas belum ditemukan di storage. Silakan ulangi upload.'], 422);
         }
 
-        $actualSize = (int) Storage::disk('drive')->size($upload->s3_key);
+        $actualSize = (int) $disk->size($sourceKey);
         if ($actualSize <= 0) {
             $this->cleanupFailedUpload($upload);
+
             return response()->json(['message' => 'Ukuran berkas di storage tidak valid.'], 422);
         }
 
-        // Magic bytes + allowlist MIME/extension validation (cegah active content/HTML/SVG/executable menyamar)
         $detectedMime = 'application/octet-stream';
         $headerBytes = '';
+        $contentSha256 = null;
+        $needsTempFile = DriveFileValidator::requiresTempFile((string) $upload->filename) && $actualSize <= 52428800;
+        $tempPath = null;
+        $tempHandle = null;
+        $validation = null;
+
         try {
-            $stream = Storage::disk('drive')->readStream($upload->s3_key);
-            if ($stream) {
-                $headerBytes = (string) fread($stream, 4096);
-                fclose($stream);
-                $finfo = finfo_open(FILEINFO_MIME_TYPE);
-                $detectedMime = finfo_buffer($finfo, $headerBytes) ?: 'application/octet-stream';
+            if ($needsTempFile) {
+                $candidateTemp = tempnam(sys_get_temp_dir(), 'drvval_');
+                if ($candidateTemp !== false) {
+                    $tempPath = $candidateTemp;
+                    $tempHandle = fopen($tempPath, 'wb');
+                }
+            }
+
+            $stream = $disk->readStream($sourceKey);
+            if (! $stream) {
+                throw new \RuntimeException('Failed to read uploaded object stream.');
+            }
+
+            $hashCtx = hash_init('sha256');
+            while (! feof($stream)) {
+                $chunk = fread($stream, 65536);
+                if ($chunk === false || $chunk === '') {
+                    break;
+                }
+                if (strlen($headerBytes) < 65536) {
+                    $headerBytes .= substr($chunk, 0, 65536 - strlen($headerBytes));
+                }
+                if (is_resource($tempHandle)) {
+                    fwrite($tempHandle, $chunk);
+                }
+                hash_update($hashCtx, $chunk);
+            }
+            fclose($stream);
+            if (is_resource($tempHandle)) {
+                fclose($tempHandle);
+                $tempHandle = null;
+            }
+            $contentSha256 = hash_final($hashCtx);
+
+            $finfo = finfo_open(FILEINFO_MIME_TYPE);
+            if ($finfo) {
+                $detectedMime = ($tempPath && is_file($tempPath) ? finfo_file($finfo, $tempPath) : finfo_buffer($finfo, $headerBytes)) ?: 'application/octet-stream';
                 finfo_close($finfo);
             }
+
+            $validation = DriveFileValidator::validate(
+                (string) $upload->filename,
+                $headerBytes,
+                (string) $detectedMime,
+                $actualSize,
+                $tempPath
+            );
         } catch (\Throwable $e) {
-            // Fallback extension detection
+            $validation = [
+                'valid' => false,
+                'canonical_mime' => 'application/octet-stream',
+                'reason_code' => 'stream_inspection_failed',
+                'is_dangerous' => false,
+                'message' => 'Gagal memverifikasi isi berkas yang diunggah.',
+            ];
+        } finally {
+            if (is_resource($tempHandle)) {
+                fclose($tempHandle);
+            }
+            if ($tempPath && is_file($tempPath)) {
+                @unlink($tempPath);
+            }
         }
 
-        $hasActiveTags = preg_match('/<(?:!doctype\s+html|html|script|svg|\?php)\b/i', $headerBytes) === 1;
-        $blockedExts = ['html', 'htm', 'xhtml', 'svg', 'svgz', 'xml', 'php', 'phtml', 'phar', 'exe', 'msi', 'bat', 'cmd', 'ps1', 'vbs', 'sh', 'js', 'mjs'];
-        $allowedMimes = [
-            'application/pdf',
-            'image/jpeg', 'image/jpg', 'image/png', 'image/webp', 'image/gif', 'image/tiff', 'image/bmp',
-            'application/zip', 'application/x-zip-compressed', 'application/x-rar-compressed', 'application/vnd.rar', 'application/x-7z-compressed', 'application/gzip',
-            'application/msword', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
-            'application/vnd.ms-excel', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
-            'application/vnd.ms-powerpoint', 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
-            'application/vnd.oasis.opendocument.text', 'application/vnd.oasis.opendocument.spreadsheet', 'application/vnd.oasis.opendocument.presentation',
-            'text/plain', 'text/csv', 'application/csv', 'application/json', 'application/rtf',
-            'video/mp4', 'video/quicktime', 'video/webm', 'video/x-msvideo', 'video/x-matroska',
-            'audio/mpeg', 'audio/mp4', 'audio/wav', 'audio/ogg', 'audio/webm',
-            'application/octet-stream', 'application/cdfv2',
-        ];
-        $ext = strtolower(pathinfo((string) $upload->filename, PATHINFO_EXTENSION));
-        if ($hasActiveTags || in_array($ext, $blockedExts, true) || ! in_array(strtolower($detectedMime), $allowedMimes, true)) {
+        if (! ($validation['valid'] ?? false)) {
             $this->cleanupFailedUpload($upload);
-            return response()->json(['message' => 'Berkas mengandung tipe konten berbahaya dan ditolak sistem.'], 422);
+
+            return response()->json([
+                'message' => (string) ($validation['message'] ?? 'Berkas ditolak sistem.'),
+            ], 422);
         }
 
-        // Final atomic quota check + record creation under row lock (anti-TOCTOU size spoof)
+        $detectedMime = (string) ($validation['canonical_mime'] ?? $detectedMime);
+
+        $promotedToFinal = false;
+        if ($sourceKey !== $finalKey) {
+            try {
+                if (! $disk->copy($sourceKey, $finalKey)) {
+                    $readStream = $disk->readStream($sourceKey);
+                    if (! $readStream || ! $disk->writeStream($finalKey, $readStream)) {
+                        throw new \RuntimeException('Promotion stream copy failed.');
+                    }
+                    if (is_resource($readStream)) {
+                        fclose($readStream);
+                    }
+                }
+                if (! $disk->exists($finalKey) || (int) $disk->size($finalKey) !== $actualSize) {
+                    throw new \RuntimeException('Final object size verification mismatch.');
+                }
+                $promotedToFinal = true;
+            } catch (\Throwable $e) {
+                $this->deleteStorageObjectSafely($finalKey);
+                $this->cleanupFailedUpload($upload);
+
+                return response()->json(['message' => 'Gagal memfinalisasi objek unggahan ke penyimpanan akhir.'], 500);
+            }
+        }
+
         $file = null;
         $quotaExceeded = false;
-        DB::transaction(function () use ($upload, $actualSize, $detectedMime, &$file, &$quotaExceeded) {
+        DB::transaction(function () use ($upload, $finalKey, $actualSize, $detectedMime, $contentSha256, &$file, &$quotaExceeded) {
             if ($this->exceedsQuota($upload->unit_id, (int) $upload->user_id, $actualSize, $upload->id, lockForUpdate: true)) {
                 $quotaExceeded = true;
+
                 return;
             }
 
@@ -757,17 +1142,26 @@ class DriveController extends Controller
                 'user_id' => $upload->user_id,
                 'folder_id' => $upload->folder_id,
                 'name' => $upload->filename,
-                's3_key' => $upload->s3_key,
+                's3_key' => $finalKey,
                 'size_bytes' => $actualSize,
                 'mime_type' => $detectedMime,
+                'content_sha256' => $contentSha256,
             ]);
 
             $upload->update(['status' => 'completed']);
         });
 
         if ($quotaExceeded) {
+            if ($promotedToFinal) {
+                $this->deleteStorageObjectSafely($finalKey);
+            }
             $this->cleanupFailedUpload($upload);
+
             return response()->json(['message' => 'Ukuran berkas melebihi sisa kuota penyimpanan.'], 422);
+        }
+
+        if ($promotedToFinal) {
+            $this->deleteStorageObjectSafely($sourceKey);
         }
 
         return response()->json([
@@ -778,35 +1172,37 @@ class DriveController extends Controller
 
     private function cleanupFailedUpload(DriveUpload $upload): void
     {
-        if ($upload->upload_id) {
+        $sourceKey = $upload->staging_s3_key ?: $upload->s3_key;
+        if ($upload->upload_id && $sourceKey) {
             try {
                 Storage::disk('drive')->getClient()->abortMultipartUpload([
                     'Bucket' => config('filesystems.disks.drive.bucket', 'bksda-drive'),
-                    'Key' => $upload->s3_key,
+                    'Key' => $sourceKey,
                     'UploadId' => $upload->upload_id,
                 ]);
             } catch (\Throwable $e) {
                 // Best-effort abort
             }
         }
-        try {
-            Storage::disk('drive')->delete($upload->s3_key);
-        } catch (\Throwable $e) {
-            // Best-effort cleanup
+        if ($upload->staging_s3_key) {
+            $this->deleteStorageObjectSafely($upload->staging_s3_key);
+        }
+        if ($upload->s3_key && ! DriveFile::withTrashed()->where('s3_key', $upload->s3_key)->exists()) {
+            $this->deleteStorageObjectSafely($upload->s3_key);
         }
         $upload->update(['status' => 'aborted']);
     }
 
     /**
      * POST /api/drive/upload/{id}/abort
-     * Membatalkan sesi upload yang gagal agar kuota reservasi langsung bebas.
      */
     public function abortUpload(Request $request, string $id): JsonResponse
     {
         $user = $request->user();
         $upload = DriveUpload::findOrFail($id);
 
-        if ((int) $upload->user_id !== (int) $user->id && ! DriveAccess::isDriveAdmin($user)) {
+        $isAllowedAdmin = $upload->unit_id !== null && DriveAccess::canAdministerUnit($user, (int) $upload->unit_id);
+        if ((int) $upload->user_id !== (int) $user->id && ! $isAllowedAdmin) {
             return response()->json(['message' => 'Akses ditolak.'], 403);
         }
 
@@ -819,7 +1215,7 @@ class DriveController extends Controller
 
     /**
      * GET /api/drive/files/{id}/url
-     * Menghasilkan signed GET URL dengan proteksi Stored XSS (Content-Disposition: inline vs attachment).
+     * Menghasilkan signed GET URL dengan TTL ketat & mencatat AuditLog baik untuk pratinjau maupun unduhan.
      */
     public function downloadUrl(Request $request, int $id): JsonResponse
     {
@@ -827,6 +1223,14 @@ class DriveController extends Controller
         $file = DriveFile::findOrFail($id);
 
         if (! DriveAccess::canReadFile($user, $file)) {
+            DriveAccess::recordAudit($request, $user, 'Drive File URL Denied', [
+                'resource_type' => 'file',
+                'resource_id' => $file->id,
+                'office_scope' => $file->unit_id,
+                'reason' => $file->unit_id === null ? 'personal_privacy_denied' : 'unauthorized',
+                'result' => 'denied',
+            ], 403);
+
             return response()->json(['message' => 'Unauthorized'], 403);
         }
 
@@ -837,10 +1241,19 @@ class DriveController extends Controller
             'image/gif',
             'application/pdf',
             'video/mp4',
+            'audio/mpeg',
+            'audio/mp4',
+            'audio/wav',
+            'audio/ogg',
+            'audio/webm',
         ];
 
-        $isInline = in_array(strtolower($file->mime_type), $safeInlineMimes, true)
-            && $request->query('download') !== '1';
+        $isDownload = $request->query('download') === '1';
+        $isInline = in_array(strtolower($file->mime_type), $safeInlineMimes, true) && ! $isDownload;
+
+        $ttlMinutes = max(1, (int) ($isDownload
+            ? config('filesystems.drive_presign_download_ttl_minutes', 3)
+            : config('filesystems.drive_presign_preview_ttl_minutes', 5)));
 
         $safeFilename = UploadValidationRules::sanitizeFilename((string) $file->name, 'file');
         $disposition = $isInline
@@ -856,15 +1269,32 @@ class DriveController extends Controller
                 'ResponseContentDisposition' => $disposition,
                 'ResponseContentType' => $responseMime,
             ]);
-            $req = $signerClient->createPresignedRequest($cmd, '+60 minutes');
+            $req = $signerClient->createPresignedRequest($cmd, "+{$ttlMinutes} minutes");
             $url = (string) $req->getUri();
         } catch (\Throwable $e) {
-            // Fallback to storage URL
-            $url = Storage::disk('drive_signer')->temporaryUrl($file->s3_key, now()->addMinutes(60), [
+            $url = Storage::disk('drive_signer')->temporaryUrl($file->s3_key, now()->addMinutes($ttlMinutes), [
                 'ResponseContentDisposition' => $disposition,
                 'ResponseContentType' => $responseMime,
             ]);
         }
+
+        DriveAccess::recordAudit(
+            $request,
+            $user,
+            $isDownload ? 'Drive Download File' : 'Drive Preview URL Issued',
+            [
+                'resource_type' => 'file',
+                'resource_id' => $file->id,
+                'file_id' => $file->id,
+                'file_name' => $file->unit_id === null ? '[redacted-personal]' : $file->name,
+                'unit_id' => $file->unit_id,
+                'office_scope' => $file->archive_owner_office_id ?: $file->unit_id,
+                'audit_event_type' => $isDownload ? 'download_url_issuance' : 'preview_url_issuance',
+                'ttl_seconds' => $ttlMinutes * 60,
+                'result' => 'issued',
+            ],
+            200
+        );
 
         return response()->json([
             'url' => $url,
@@ -872,12 +1302,12 @@ class DriveController extends Controller
             'size' => $file->size_bytes,
             'mime_type' => $file->mime_type,
             'is_inline' => $isInline,
-        ]);
+            'expires_in_seconds' => $ttlMinutes * 60,
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     }
 
     /**
      * POST /api/drive/folders/{id}/zip-token
-     * Menghasilkan URL sementara bertanda tangan (signed URL) untuk unduh folder sebagai ZIP.
      */
     public function requestZipToken(Request $request, int $id): JsonResponse
     {
@@ -888,23 +1318,46 @@ class DriveController extends Controller
             return response()->json(['message' => 'Anda tidak memiliki hak untuk mengunduh folder ini.'], 403);
         }
 
-        // URL bertanda tangan (HMAC-SHA256) berlaku 15 menit
+        $summary = DriveAccess::withRequestCache($user, function () use ($folder, $user) {
+            $state = ['files' => 0, 'bytes' => 0, 'skipped_files' => 0, 'truncated' => false, 'visited' => []];
+            $this->traverseFolderForZip($folder, '', $user, 0, $state, null);
+
+            return $state;
+        });
+
+        $zipTtlMinutes = max(1, (int) config('filesystems.drive_zip_signed_ttl_minutes', 15));
         $signedUrl = \Illuminate\Support\Facades\URL::temporarySignedRoute(
             'drive.folder.download_zip',
-            now()->addMinutes(15),
+            now()->addMinutes($zipTtlMinutes),
             ['id' => $folder->id, 'u' => $user->id]
         );
+
+        $warning = $summary['truncated']
+            ? "Arsip ZIP melebihi batas keamanan unduhan ({$summary['files']} berkas disertakan, {$summary['skipped_files']} berkas dilewati)."
+            : null;
+
+        DriveAccess::recordAudit($request, $user, 'Drive ZIP Token Issued', [
+            'resource_type' => 'folder',
+            'resource_id' => $folder->id,
+            'office_scope' => $folder->unit_id,
+            'included_files' => $summary['files'],
+            'skipped_files' => $summary['skipped_files'],
+            'result' => 'issued',
+        ], 200);
 
         return response()->json([
             'download_url' => $signedUrl,
             'folder_name' => $folder->name,
-            'expires_in_minutes' => 15,
-        ]);
+            'expires_in_minutes' => $zipTtlMinutes,
+            'included_files' => $summary['files'],
+            'skipped_files' => $summary['skipped_files'],
+            'truncated' => $summary['truncated'],
+            'warning' => $warning,
+        ])->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     }
 
     /**
      * GET /api/drive/folders/{id}/download-zip
-     * Men-stream arsip ZIP folder secara instan ke browser dengan proteksi anti Zip-Slip dan anti-leak.
      */
     public function downloadFolderZip(Request $request, int $id)
     {
@@ -915,14 +1368,21 @@ class DriveController extends Controller
         $userId = $request->query('u');
         $folder = DriveFolder::findOrFail($id);
         $user = $userId !== null
-            ? \App\Models\User::find($userId)
-            : ($request->user() ?: ($folder->unit_id === null ? \App\Models\User::find($folder->user_id) : null));
+            ? User::find($userId)
+            : ($request->user() ?: ($folder->unit_id === null ? User::find($folder->user_id) : null));
 
-        if (! $user || ! $user->is_active || ! empty($user->must_change_password)
-            || ($user->employee && ! $user->employee->isEffectiveActive())
+        if (! $user || ! DriveAccess::isEffectiveActiveUser($user) || ! empty($user->must_change_password)
             || ! DriveAccess::canReadFolder($user, $folder)) {
             abort(403, 'Anda tidak memiliki hak untuk mengunduh arsip ZIP folder ini.');
         }
+
+        DriveAccess::recordAudit($request, $user, 'Drive ZIP Downloaded', [
+            'resource_type' => 'folder',
+            'resource_id' => $folder->id,
+            'office_scope' => $folder->unit_id,
+            'audit_event_type' => 'zip_stream_download',
+            'result' => 'streamed',
+        ], 200);
 
         $cleanFolderName = preg_replace('/[^\w\-]/', '_', $folder->name) ?: 'folder';
         $zipFilename = "{$cleanFolderName}.zip";
@@ -935,8 +1395,19 @@ class DriveController extends Controller
                     sendHttpHeaders: false
                 );
 
-                $state = ['files' => 0, 'bytes' => 0, 'visited' => []];
-                $this->addFolderToZipStream($zip, $folder, '', $user, 0, $state);
+                $state = ['files' => 0, 'bytes' => 0, 'skipped_files' => 0, 'truncated' => false, 'visited' => []];
+                DriveAccess::withRequestCache($user, function () use ($zip, $folder, $user, &$state) {
+                    $this->addFolderToZipStream($zip, $folder, '', $user, 0, $state);
+                });
+
+                if ($state['truncated']) {
+                    $zip->addFile(
+                        fileName: 'PERINGATAN_ARSIP_TERPOTONG.txt',
+                        data: "Sebagian berkas atau subfolder tidak disertakan karena melebihi batas keamanan unduhan ZIP.\n"
+                            . "Berkas disertakan: {$state['files']}\n"
+                            . "Berkas dilewati: {$state['skipped_files']}\n"
+                    );
+                }
 
                 $zip->finish();
             } finally {
@@ -950,80 +1421,128 @@ class DriveController extends Controller
         ]);
     }
 
-    /**
-     * Rekursif menambahkan berkas dan subfolder ke ZipStream dengan proteksi anti Zip-Slip (CWE-22), cycle guard, dan batas DoS.
-     */
     protected function addFolderToZipStream(
         \ZipStream\ZipStream $zip,
         DriveFolder $folder,
         string $basePath,
-        \App\Models\User $user,
+        User $user,
         int $depth = 0,
-        array &$state = ['files' => 0, 'bytes' => 0, 'visited' => []]
+        array &$state = ['files' => 0, 'bytes' => 0, 'skipped_files' => 0, 'truncated' => false, 'visited' => []]
     ): void {
-        if ($depth > 20 || isset($state['visited'][$folder->id])) {
+        $this->traverseFolderForZip(
+            $folder,
+            $basePath,
+            $user,
+            $depth,
+            $state,
+            static function (DriveFile $file, string $safePath) use ($zip): bool {
+                if (! Storage::disk('drive')->exists($file->s3_key)) {
+                    return false;
+                }
+                $stream = Storage::disk('drive')->readStream($file->s3_key);
+                if (! $stream) {
+                    return false;
+                }
+                $zip->addFileFromStream(fileName: $safePath, stream: $stream);
+                if (is_resource($stream)) {
+                    fclose($stream);
+                }
+
+                return true;
+            }
+        );
+    }
+
+    protected function traverseFolderForZip(
+        DriveFolder $folder,
+        string $basePath,
+        User $user,
+        int $depth,
+        array &$state,
+        ?callable $onFile = null
+    ): void {
+        $maxDepth = (int) config('filesystems.drive_zip_max_depth', 20);
+        if (isset($state['visited'][$folder->id])) {
             return;
         }
         $state['visited'][$folder->id] = true;
 
-        $maxFiles = 500;
-        $maxBytes = 500 * 1024 * 1024;
+        $maxFiles = (int) config('filesystems.drive_zip_max_files', 500);
+        $maxBytes = (int) config('filesystems.drive_zip_max_bytes', 500 * 1024 * 1024);
 
-        // Ambil semua berkas di folder ini
+        if ($depth > $maxDepth) {
+            $readableCount = DriveFile::where('folder_id', $folder->id)
+                ->whereNull('deleted_at')
+                ->get()
+                ->filter(fn (DriveFile $f) => DriveAccess::canReadFile($user, $f))
+                ->count();
+            if ($readableCount > 0) {
+                $state['truncated'] = true;
+                $state['skipped_files'] += $readableCount;
+            }
+
+            return;
+        }
+
         $files = DriveFile::where('folder_id', $folder->id)->whereNull('deleted_at')->get();
         foreach ($files as $file) {
             if (! DriveAccess::canReadFile($user, $file)) {
                 continue;
             }
             if ($state['files'] >= $maxFiles || ($state['bytes'] + (int) $file->size_bytes) > $maxBytes) {
-                return;
+                $state['truncated'] = true;
+                $state['skipped_files']++;
+                continue;
             }
 
-            // Anti-Zip-Slip (CWE-22): Sanitasi nama berkas, cegah path traversal & RTL overrides
+            if ($onFile === null) {
+                $state['files']++;
+                $state['bytes'] += (int) $file->size_bytes;
+                continue;
+            }
+
             $cleanName = $this->sanitizeFilesystemName((string) $file->name, "file_{$file->id}");
             $safePath = ltrim(($basePath !== '' ? "{$basePath}/" : '') . $cleanName, '/');
 
             try {
-                if (Storage::disk('drive')->exists($file->s3_key)) {
-                    $stream = Storage::disk('drive')->readStream($file->s3_key);
-                    if ($stream) {
-                        $zip->addFileFromStream(fileName: $safePath, stream: $stream);
-                        $state['files']++;
-                        $state['bytes'] += (int) $file->size_bytes;
-                        if (is_resource($stream)) {
-                            fclose($stream);
-                        }
-                    }
+                if ($onFile($file, $safePath)) {
+                    $state['files']++;
+                    $state['bytes'] += (int) $file->size_bytes;
                 }
             } catch (\Throwable $e) {
-                // Lewati berkas yang bermasalah agar unduhan folder tidak terputus
+                // Lewati berkas bermasalah
             }
         }
 
-        // Telusuri subfolder (Anti-Bulk ZIP bypass: lewati subfolder yang tidak dapat dibaca user)
         $subfolders = DriveFolder::where('parent_id', $folder->id)->whereNull('deleted_at')->get();
         foreach ($subfolders as $sub) {
-            if (! DriveAccess::canReadFolder($user, $sub) || $state['files'] >= $maxFiles) {
+            if (! DriveAccess::canReadFolder($user, $sub)) {
                 continue;
             }
 
             $subClean = $this->sanitizeFilesystemName((string) $sub->name, "folder_{$sub->id}");
             $subPath = ltrim(($basePath !== '' ? "{$basePath}/" : '') . $subClean, '/');
-            $this->addFolderToZipStream($zip, $sub, $subPath, $user, $depth + 1, $state);
+            $this->traverseFolderForZip($sub, $subPath, $user, $depth + 1, $state, $onFile);
         }
     }
 
     /**
      * POST /api/drive/files/{id}/move
-     * Memindahkan berkas ke folder atau unit tujuan.
      */
     public function moveFile(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
         $file = DriveFile::findOrFail($id);
 
-        if (! DriveAccess::canWriteFile($user, $file)) {
-            return response()->json(['message' => 'Anda tidak memiliki hak untuk memindahkan berkas ini.'], 403);
+        if (DriveAccess::isProtectedOfficialArchive($file)) {
+            DriveAccess::recordAudit($request, $user, 'Drive Archive Protection Blocked', [
+                'resource_type' => 'file',
+                'resource_id' => $file->id,
+                'reason' => 'move_locked_archive_blocked',
+                'result' => 'denied',
+            ], 403);
+
+            return response()->json(['message' => 'Arsip resmi kedinasan terkunci dan tidak dapat dipindahkan.'], 403);
         }
 
         $validated = $request->validate([
@@ -1056,28 +1575,55 @@ class DriveController extends Controller
             }
             $targetUnitId = $destUnit->id;
         } else {
-            // Pindah ke root drive pribadi milik user yang memindahkan
             $targetUserId = $user->id;
+        }
+
+        // Prosedur evakuasi sah dari lokasi nonaktif: hanya oleh Admin Kantor unit terkait atau Super Admin menuju folder aktif unit yang sesuai
+        $sourceFolder = $file->folder_id ? DriveFolder::find($file->folder_id) : null;
+        $sourceState = $sourceFolder ? DriveAccess::resolveFolderHierarchyState($sourceFolder) : ['inactive' => false, 'restricted' => false];
+        $isAdminEvacuation = ($sourceState['inactive'] ?? false)
+            && $file->unit_id !== null
+            && DriveAccess::canAdministerUnit($user, (int) $file->unit_id)
+            && ($targetUnitId !== null && (int) $targetUnitId === (int) $file->unit_id || DriveAccess::isGlobalDriveAdmin($user));
+
+        if (! $isAdminEvacuation && ! DriveAccess::canWriteFile($user, $file)) {
+            return response()->json(['message' => 'Anda tidak memiliki hak untuk memindahkan berkas ini.'], 403);
         }
 
         $changingSpace = ((int) ($file->unit_id ?? 0) !== (int) ($targetUnitId ?? 0))
             || ($targetUnitId === null && (int) $file->user_id !== (int) $targetUserId);
-        $sourceFolder = $file->folder_id ? DriveFolder::find($file->folder_id) : null;
-        if ($sourceFolder && $sourceFolder->is_restricted && ! ($destFolder && $destFolder->is_restricted)) {
-            if ((int) $file->user_id !== (int) $user->id && ! DriveAccess::isDriveAdmin($user)) {
-                return response()->json(['message' => 'Hanya pemilik atau Admin Drive yang dapat memindahkan berkas dari folder terbatas ke folder umum.'], 403);
+
+        if ($sourceState['restricted'] && ! ($destFolder && $destFolder->is_restricted)) {
+            $isSourceAdmin = $file->unit_id !== null && DriveAccess::canAdministerUnit($user, (int) $file->unit_id);
+            if ((int) $file->user_id !== (int) $user->id && ! $isSourceAdmin) {
+                return response()->json(['message' => 'Hanya pemilik atau Admin Kantor yang dapat memindahkan berkas dari folder terbatas ke folder umum.'], 403);
             }
         }
 
-        if (($changingSpace || ($file->unit_id !== null && $targetUnitId === null) || (int) $file->user_id !== (int) $targetUserId)
-            && (int) $file->user_id !== (int) $user->id && ! DriveAccess::isDriveAdmin($user)) {
-            return response()->json(['message' => 'Hanya pemilik atau Admin Drive yang dapat memindahkan berkas antar ruang penyimpanan.'], 403);
+        if ($changingSpace || ($file->unit_id !== null && $targetUnitId === null) || (int) $file->user_id !== (int) $targetUserId) {
+            $canCrossMove = false;
+            if (DriveAccess::isGlobalDriveAdmin($user)) {
+                // Global Admin pun tidak boleh memindah paksa item personal pegawai lain
+                $canCrossMove = ($file->unit_id !== null || (int) $file->user_id === (int) $user->id)
+                    && ($targetUnitId !== null || (int) $targetUserId === (int) $user->id);
+            } elseif ((int) $file->user_id === (int) $user->id) {
+                $canCrossMove = true;
+            } elseif ($file->unit_id !== null && $targetUnitId !== null
+                && (int) $file->unit_id === (int) $targetUnitId
+                && DriveAccess::canAdministerUnit($user, (int) $file->unit_id)) {
+                $canCrossMove = true;
+            }
+
+            if (! $canCrossMove) {
+                return response()->json(['message' => 'Anda tidak memiliki otorisasi memindahkan berkas antar ruang penyimpanan ini.'], 403);
+            }
         }
 
         $quotaExceeded = false;
-        DB::transaction(function () use ($file, $changingSpace, $targetFolderId, $targetUnitId, $targetUserId, &$quotaExceeded) {
+        DB::transaction(function () use ($file, $destFolder, $changingSpace, $targetFolderId, $targetUnitId, $targetUserId, &$quotaExceeded) {
             if ($changingSpace && $this->exceedsQuota($targetUnitId, (int) $targetUserId, (int) $file->size_bytes, lockForUpdate: true)) {
                 $quotaExceeded = true;
+
                 return;
             }
 
@@ -1086,6 +1632,10 @@ class DriveController extends Controller
                 'unit_id' => $targetUnitId,
                 'user_id' => $targetUserId,
             ]);
+
+            if ($destFolder && DriveAccess::resolveFolderHierarchyState($destFolder)['restricted']) {
+                DriveShare::where('file_id', $file->id)->where('share_type', 'public')->delete();
+            }
         });
 
         if ($quotaExceeded) {
@@ -1100,12 +1650,22 @@ class DriveController extends Controller
 
     /**
      * POST /api/drive/folders/{id}/move
-     * Memindahkan folder dengan proteksi loop sirkular (CWE-674) serta konsistensi unit_id & kuota.
      */
     public function moveFolder(Request $request, int $id): JsonResponse
     {
         $user = $request->user();
         $folder = DriveFolder::findOrFail($id);
+
+        if (DriveAccess::isProtectedOfficialArchive($folder) || DriveAccess::folderTreeContainsProtectedArchive($folder->id)) {
+            DriveAccess::recordAudit($request, $user, 'Drive Archive Protection Blocked', [
+                'resource_type' => 'folder',
+                'resource_id' => $folder->id,
+                'reason' => 'move_protected_archive_folder_blocked',
+                'result' => 'denied',
+            ], 403);
+
+            return response()->json(['message' => 'Folder arsip resmi kedinasan terproteksi dan tidak dapat dipindahkan.'], 403);
+        }
 
         if (! DriveAccess::canWriteFolder($user, $folder)) {
             return response()->json(['message' => 'Anda tidak memiliki hak untuk memindahkan folder ini.'], 403);
@@ -1131,7 +1691,6 @@ class DriveController extends Controller
                 return response()->json(['message' => 'Anda tidak memiliki hak menulis di folder tujuan.'], 403);
             }
 
-            // Anti-Circular Parent: cegah memindahkan folder ke dalam anak/cucunya sendiri
             $curr = $destParent;
             $visited = [];
             while ($curr && ! isset($visited[$curr->id])) {
@@ -1159,16 +1718,22 @@ class DriveController extends Controller
             }
         }
 
-        if ($folder->location_id !== null && $folder->parent_id === null && ! DriveAccess::isDriveAdmin($user)) {
-            return response()->json(['message' => 'Folder induk resmi unit/ruangan/resor hanya dapat dipindahkan melalui Master Lokasi atau Admin Drive.'], 403);
+        if ($folder->location_id !== null && $folder->parent_id === null && ! DriveAccess::isGlobalDriveAdmin($user)) {
+            return response()->json(['message' => 'Folder induk resmi unit/ruangan/resor hanya dapat dipindahkan oleh Super Admin melalui Master Lokasi.'], 403);
         }
 
         $allFolderIds = array_merge([$folder->id], $this->collectDescendantFolderIds($folder->id, withTrashed: true));
         $changingUnit = (int) ($folder->unit_id ?? 0) !== (int) ($targetUnitId ?? 0);
 
-        if (($changingUnit || ($folder->unit_id !== null && $targetUnitId === null))
-            && (int) $folder->user_id !== (int) $user->id && ! DriveAccess::isDriveAdmin($user)) {
-            return response()->json(['message' => 'Hanya pemilik atau Admin Drive yang dapat memindahkan folder antar ruang atau unit.'], 403);
+        if ($changingUnit || ($folder->unit_id !== null && $targetUnitId === null)) {
+            $allowedUnitTransfer = DriveAccess::isGlobalDriveAdmin($user)
+                || ((int) $folder->user_id === (int) $user->id && ($folder->unit_id === null || $targetUnitId === null));
+            if ($folder->unit_id === null && (int) $folder->user_id !== (int) $user->id) {
+                $allowedUnitTransfer = false;
+            }
+            if (! $allowedUnitTransfer) {
+                return response()->json(['message' => 'Anda tidak memiliki hak memindahkan folder antar ruang atau unit kantor.'], 403);
+            }
         }
 
         $hasRestrictedInTree = DriveFolder::withTrashed()
@@ -1176,8 +1741,12 @@ class DriveController extends Controller
             ->where(fn ($q) => $q->where('is_restricted', true)->orWhereNotNull('location_id'))
             ->exists();
 
-        if (($changingUnit || ! $destParent || ! $destParent->is_restricted) && $hasRestrictedInTree && ! DriveAccess::isDriveAdmin($user)) {
-            return response()->json(['message' => 'Hanya Admin Drive yang dapat memindahkan folder terbatas atau turunannya ke luar hierarki terbatas.'], 403);
+        if (($changingUnit || ! $destParent || ! $destParent->is_restricted) && $hasRestrictedInTree) {
+            $allowedRestrictedMove = DriveAccess::isGlobalDriveAdmin($user)
+                || (! $changingUnit && $folder->unit_id !== null && DriveAccess::canAdministerUnit($user, (int) $folder->unit_id));
+            if (! $allowedRestrictedMove) {
+                return response()->json(['message' => 'Hanya Super Admin atau Admin Kantor terkait yang dapat memindahkan folder terbatas dalam scope kantornya.'], 403);
+            }
         }
 
         $targetUserId = ($targetUnitId === null && $folder->unit_id !== null)
@@ -1206,6 +1775,7 @@ class DriveController extends Controller
         DB::transaction(function () use ($folder, $destParent, $targetParentId, $targetUnitId, $targetUserId, $allFolderIds, $changingUnit, $treeBytes, $inheritedAttrs, &$quotaExceeded) {
             if ($changingUnit && $treeBytes > 0 && $this->exceedsQuota($targetUnitId, $targetUserId, $treeBytes, lockForUpdate: true)) {
                 $quotaExceeded = true;
+
                 return;
             }
 
@@ -1227,7 +1797,6 @@ class DriveController extends Controller
             if ($changingUnit && $targetUnitId === null) {
                 $descendantUpdates['user_id'] = $targetUserId;
             }
-            // Jangan menimpa is_restricted / location_id milik subfolder terisolasi yang sudah ada.
             DriveFolder::withTrashed()->whereIn('id', $allFolderIds)
                 ->where('id', '!=', $folder->id)
                 ->update($descendantUpdates);
@@ -1238,6 +1807,13 @@ class DriveController extends Controller
                     $fileUpdates['user_id'] = $targetUserId;
                 }
                 DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->update($fileUpdates);
+            }
+
+            if ($destParent && DriveAccess::resolveFolderHierarchyState($destParent)['restricted']) {
+                $movedFileIds = DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->pluck('id')->all();
+                if (! empty($movedFileIds)) {
+                    DriveShare::whereIn('file_id', $movedFileIds)->where('share_type', 'public')->delete();
+                }
             }
         });
 
@@ -1252,75 +1828,396 @@ class DriveController extends Controller
     }
 
     /**
-     * POST /api/drive/folders/{id}/assign-manager
-     * Menunjuk seorang pegawai/user sebagai Admin/Manager dari folder resor/ruangan.
+     * GET /api/drive/admin/office-admins
+     * Read-only: hanya Super Admin yang berhak melihat daftar Admin Kantor aktif terverifikasi IAM Kepegawaian.
+     * Penunjukan dan pencabutan Admin Kantor dikelola terpusat melalui IAM Kepegawaian (`EmployeeAccessController`).
      */
-    public function assignManager(Request $request, int $id): JsonResponse
+    public function listOfficeAdmins(Request $request): JsonResponse
     {
-        $user = $request->user();
-        if (! DriveAccess::isDriveAdmin($user)) {
-            return response()->json(['message' => 'Hanya Superadmin atau Admin Drive yang berhak menunjuk Admin Resor/Ruangan.'], 403);
+        $actor = $request->user();
+        if (! DriveAccess::isGlobalDriveAdmin($actor)) {
+            return response()->json(['message' => 'Hanya Super Admin yang berhak melihat daftar Admin Kantor.'], 403);
         }
 
-        $folder = DriveFolder::findOrFail($id);
-        if ($folder->unit_id === null) {
-            return response()->json(['message' => 'Penunjukan manager hanya berlaku untuk folder unit kerja.'], 422);
-        }
+        $rows = DB::table('drive_unit_members as m')
+            ->join('drive_units as du', 'du.id', '=', 'm.drive_unit_id')
+            ->join('users as u', 'u.id', '=', 'm.user_id')
+            ->where('m.role', DriveAccess::ROLE_OFFICE_ADMIN)
+            ->orderBy('du.id')
+            ->orderBy('u.name')
+            ->get([
+                'm.id',
+                'm.drive_unit_id',
+                'du.slug as unit_slug',
+                'du.name as unit_name',
+                'm.user_id',
+                'u.name as user_name',
+                'u.username',
+                'u.email',
+                'u.is_active',
+                'm.created_at',
+                'm.updated_at',
+            ]);
 
-        $validated = $request->validate([
-            'user_id' => ['nullable', 'integer', 'exists:users,id'],
-            'nip' => ['nullable', 'string', 'max:50'],
-        ]);
+        $usersById = User::whereIn('id', $rows->pluck('user_id')->all())->get()->keyBy('id');
+        $consistent = [];
+        $inconsistentCount = 0;
 
-        if (empty($validated['user_id']) && empty($validated['nip'])) {
-            return response()->json(['message' => 'Wajib memilih pegawai atau akun pengguna.'], 422);
-        }
-
-        $newManager = null;
-        if (! empty($validated['user_id'])) {
-            $newManager = \App\Models\User::where('is_active', true)->find($validated['user_id']);
-            if (! $newManager || ($newManager->employee && ! $newManager->employee->isEffectiveActive())) {
-                return response()->json(['message' => 'Pengguna atau pegawai target sudah tidak aktif.'], 422);
-            }
-        } elseif (! empty($validated['nip'])) {
-            $nip = trim((string) $validated['nip']);
-            $newManager = \App\Models\User::where('username', $nip)->first();
-            if ($newManager && (! $newManager->is_active || ($newManager->employee && ! $newManager->employee->isEffectiveActive()))) {
-                return response()->json(['message' => 'Akun pengguna atau pegawai target sudah tidak aktif.'], 422);
-            }
-            if (! $newManager) {
-                $emp = \App\Modules\Kepegawaian\Models\Employee::effectiveActive()->where('nip', $nip)->first();
-                if (! $emp) {
-                    return response()->json(['message' => 'Pegawai aktif dengan NIP tersebut tidak ditemukan.'], 422);
-                }
-                $newManager = \App\Models\User::create([
-                    'name' => $emp->nama_lengkap,
-                    'username' => $emp->nip,
-                    'email' => strtolower(preg_replace('/[^a-zA-Z0-9]/', '', $emp->nip)) . '@bksda.local',
-                    'password' => \Illuminate\Support\Facades\Hash::make(Str::random(64)),
-                    'role' => 'user',
-                    'is_active' => false,
-                    'must_change_password' => true,
-                ]);
+        foreach ($rows as $row) {
+            $userModel = $usersById->get((int) $row->user_id);
+            $isValid = $userModel !== null && DriveAccess::isOfficeAdministrator($userModel, (int) $row->drive_unit_id);
+            if ($isValid) {
+                $row->iam_consistent = true;
+                $consistent[] = $row;
+            } else {
+                $inconsistentCount++;
             }
         }
-
-        $folder->update(['user_id' => $newManager->id]);
-
-        \App\Models\DriveShare::updateOrCreate(
-            ['folder_id' => $folder->id, 'user_id' => $newManager->id],
-            ['role' => 'manager', 'share_type' => 'internal', 'created_by' => $user->id]
-        );
 
         return response()->json([
-            'message' => "Pengguna {$newManager->name} berhasil ditunjuk sebagai Admin untuk folder {$folder->name}.",
-            'folder' => $folder->fresh(),
+            'data' => $consistent,
+            'managed_via' => 'iam_kepegawaian',
+            'inconsistent_count' => $inconsistentCount,
         ]);
     }
 
     /**
-     * Sanitasi nama berkas dan folder (CWE-22, CWE-73) melalui helper terpusat.
+     * GET /api/drive/admin/audit-logs
+     * Audit administratif Drive: Global untuk Super Admin, Scoped per kantor untuk Admin Kantor, ditolak untuk User.
      */
+    public function listAdminAuditLogs(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $isGlobal = DriveAccess::isGlobalDriveAdmin($actor);
+        $managedUnitIds = DriveAccess::managedUnitIds($actor);
+
+        if (! $isGlobal && $managedUnitIds === []) {
+            return response()->json(['message' => 'Akses audit administratif Drive ditolak.'], 403);
+        }
+
+        $unitFilter = $request->query('unit_id') ? (int) $request->query('unit_id') : null;
+        if (! $isGlobal && $unitFilter !== null && ! in_array($unitFilter, $managedUnitIds, true)) {
+            return response()->json(['message' => 'Anda tidak berhak melihat log audit kantor lain.'], 403);
+        }
+
+        $logs = AuditLog::query()
+            ->latest('id')
+            ->limit(200)
+            ->get()
+            ->filter(function (AuditLog $log) use ($isGlobal, $managedUnitIds, $unitFilter): bool {
+                $payload = is_array($log->payload) ? $log->payload : [];
+                $action = (string) ($payload['_action'] ?? '');
+                if (! str_starts_with($action, 'Drive')) {
+                    return false;
+                }
+                $scope = isset($payload['office_scope']) ? (int) $payload['office_scope'] : null;
+                if ($unitFilter !== null && $scope !== $unitFilter) {
+                    return false;
+                }
+                if ($isGlobal) {
+                    return true;
+                }
+
+                return $scope !== null && in_array($scope, $managedUnitIds, true);
+            })
+            ->take(100)
+            ->values();
+
+        return response()->json(['data' => $logs]);
+    }
+
+    /**
+     * PUT /api/drive/admin/units/{unitId}/quota
+     */
+    public function updateUnitQuota(Request $request, int $unitId): JsonResponse
+    {
+        $actor = $request->user();
+        $unit = DriveUnit::findOrFail($unitId);
+
+        if (! DriveAccess::canManageOfficeQuota($actor, (int) $unit->id)) {
+            return response()->json(['message' => 'Anda tidak berhak mengelola kuota unit ini.'], 403);
+        }
+
+        $validated = $request->validate([
+            'storage_quota_bytes' => ['required', 'integer', 'min:1048576', 'max:10995116277760'],
+        ]);
+
+        $oldQuota = (int) $unit->storage_quota_bytes;
+        $newQuota = (int) $validated['storage_quota_bytes'];
+        $unit->update(['storage_quota_bytes' => $newQuota]);
+
+        DriveAccess::recordAudit($request, $actor, 'Drive Unit Quota Updated', [
+            'office_scope' => $unit->id,
+            'old_quota_bytes' => $oldQuota,
+            'new_quota_bytes' => $newQuota,
+            'result' => 'updated',
+        ], 200);
+
+        return response()->json([
+            'message' => 'Kuota Drive Unit berhasil diperbarui.',
+            'unit' => $unit->fresh(),
+        ]);
+    }
+
+    /**
+     * GET /api/drive/admin/inactive-owners
+     * Daftar pengguna nonaktif yang masih memiliki arsip pribadi (`unit_id IS NULL`) — scoped per kantor untuk Admin Kantor.
+     */
+    public function listInactivePersonalOwners(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $isGlobal = DriveAccess::isGlobalDriveAdmin($actor);
+        $managedUnitIds = DriveAccess::managedUnitIds($actor);
+
+        if (! $isGlobal && $managedUnitIds === []) {
+            return response()->json(['message' => 'Hanya Super Admin atau Admin Kantor berwenang yang dapat melihat daftar arsip pegawai nonaktif.'], 403);
+        }
+
+        $folderOwnerIds = DriveFolder::withTrashed()
+            ->whereNull('unit_id')
+            ->where('is_system_managed', false)
+            ->whereNotNull('user_id')
+            ->distinct()
+            ->pluck('user_id')
+            ->all();
+        $fileOwnerIds = DriveFile::withTrashed()
+            ->whereNull('unit_id')
+            ->where('is_locked_archive', false)
+            ->whereNotNull('user_id')
+            ->where(fn ($q) => $q->whereNull('source_module')->orWhereNotIn('source_module', DriveAccess::OFFICIAL_ARCHIVE_MODULES))
+            ->distinct()
+            ->pluck('user_id')
+            ->all();
+
+        $allOwnerIds = array_values(array_unique(array_merge($folderOwnerIds, $fileOwnerIds)));
+        if (empty($allOwnerIds)) {
+            return response()->json(['data' => []]);
+        }
+
+        $owners = User::withTrashed()
+            ->with('employee:id,nip,location_id,satuan_kerja,resor,is_active,inactive_reason,inactive_effective_date')
+            ->whereIn('id', $allOwnerIds)
+            ->get(['id', 'name', 'username', 'email', 'is_active', 'deleted_at'])
+            ->filter(function (User $u) {
+                if ($u->deleted_at !== null || ! $u->is_active) {
+                    return true;
+                }
+
+                return $u->employee && ! $u->employee->isEffectiveActive();
+            })
+            ->map(function (User $u) {
+                $lastUnitId = DriveAccess::resolveLastValidOfficeUnitId($u);
+                $foldersCount = DriveFolder::withTrashed()
+                    ->where('user_id', $u->id)
+                    ->whereNull('unit_id')
+                    ->where('is_system_managed', false)
+                    ->count();
+                $filesQuery = DriveFile::withTrashed()
+                    ->where('user_id', $u->id)
+                    ->whereNull('unit_id')
+                    ->where('is_locked_archive', false)
+                    ->where(fn ($q) => $q->whereNull('source_module')->orWhereNotIn('source_module', DriveAccess::OFFICIAL_ARCHIVE_MODULES));
+
+                return [
+                    'id' => $u->id,
+                    'name' => $u->name,
+                    'username' => $u->username,
+                    'email' => $u->email,
+                    'user_is_active' => (bool) $u->is_active,
+                    'employee_inactive_reason' => $u->employee?->inactive_reason,
+                    'last_valid_unit_id' => $lastUnitId,
+                    'manual_review_required' => $lastUnitId === null,
+                    'folders_count' => $foldersCount,
+                    'files_count' => (clone $filesQuery)->count(),
+                    'total_bytes' => (int) (clone $filesQuery)->sum('size_bytes'),
+                ];
+            })
+            ->filter(function (array $row) use ($isGlobal, $managedUnitIds): bool {
+                if (($row['folders_count'] + $row['files_count']) === 0) {
+                    return false;
+                }
+                if ($isGlobal) {
+                    return true;
+                }
+
+                return $row['last_valid_unit_id'] !== null && in_array((int) $row['last_valid_unit_id'], $managedUnitIds, true);
+            })
+            ->sortBy('name')
+            ->values();
+
+        return response()->json(['data' => $owners]);
+    }
+
+    /**
+     * POST /api/drive/admin/handover-personal
+     * Serah terima Drive Saya pegawai nonaktif secara atomik & scoped per kantor.
+     */
+    public function handoverPersonalDrive(Request $request): JsonResponse
+    {
+        $actor = $request->user();
+        $isGlobal = DriveAccess::isGlobalDriveAdmin($actor);
+        $managedUnitIds = DriveAccess::managedUnitIds($actor);
+
+        if (! $isGlobal && $managedUnitIds === []) {
+            return response()->json(['message' => 'Hanya Super Admin atau Admin Kantor berwenang yang dapat mengalihkan arsip Drive pribadi.'], 403);
+        }
+
+        $validated = $request->validate([
+            'from_user_id' => ['required', 'integer', 'exists:users,id'],
+            'to_user_id' => ['nullable', 'integer', 'exists:users,id'],
+            'destination_unit_id' => ['nullable', 'integer', 'exists:drive_units,id'],
+            'reason' => ['nullable', 'string', 'max:500'],
+        ]);
+
+        $fromUser = User::withTrashed()->with('employee')->findOrFail($validated['from_user_id']);
+        $isFromStillActive = DriveAccess::isEffectiveActiveUser($fromUser);
+        if ($isFromStillActive) {
+            return response()->json(['message' => 'Pengambilalihan hanya dapat dilakukan untuk akun atau pegawai berstatus nonaktif efektif.'], 422);
+        }
+
+        $targetUser = ! empty($validated['to_user_id'])
+            ? User::with('employee')->where('is_active', true)->findOrFail($validated['to_user_id'])
+            : $actor;
+        if (! DriveAccess::isEffectiveActiveUser($targetUser)) {
+            return response()->json(['message' => 'Pegawai tujuan tidak aktif atau sudah melewati TMT nonaktif.'], 422);
+        }
+
+        $destUnit = ! empty($validated['destination_unit_id'])
+            ? DriveUnit::findOrFail($validated['destination_unit_id'])
+            : null;
+        if ((int) $targetUser->id === (int) $fromUser->id && ! $destUnit) {
+            return response()->json(['message' => 'Pengguna tujuan harus akun aktif yang berbeda.'], 422);
+        }
+
+        $lastValidUnitId = DriveAccess::resolveLastValidOfficeUnitId($fromUser);
+
+        if (! $isGlobal) {
+            if ($lastValidUnitId === null) {
+                return response()->json(['message' => 'Scope kantor terakhir pegawai nonaktif bersifat ambigu (MANUAL_REVIEW_REQUIRED); hanya Super Admin yang dapat memproses.'], 422);
+            }
+            if (! in_array($lastValidUnitId, $managedUnitIds, true)) {
+                DriveAccess::recordAudit($request, $actor, 'Drive Handover Cross-Office Denied', [
+                    'from_user_id' => $fromUser->id,
+                    'source_last_unit_id' => $lastValidUnitId,
+                    'office_scope' => $lastValidUnitId,
+                    'result' => 'denied',
+                ], 403);
+
+                return response()->json(['message' => 'Admin Kantor hanya boleh melakukan handover pegawai nonaktif dari kantor yang dikelolanya.'], 403);
+            }
+            if (! $destUnit || (int) $destUnit->id !== $lastValidUnitId) {
+                return response()->json(['message' => 'Tujuan handover Admin Kantor wajib diarahkan ke Drive Unit kantor yang dikelola.'], 403);
+            }
+            $targetEmp = DriveAccess::getEmployee($targetUser);
+            if ((int) $targetUser->id !== (int) $actor->id) {
+                if (! $targetEmp || ! DriveAccess::canRead($targetUser, $destUnit)) {
+                    return response()->json(['message' => 'Penerima kuasa aktif harus merupakan pegawai dalam kantor yang sama.'], 422);
+                }
+            }
+        } elseif ($destUnit && DriveAccess::isUnitRootLocationInactive((int) $destUnit->id)) {
+            return response()->json(['message' => 'Unit tujuan handover sedang berstatus lokasi nonaktif.'], 422);
+        }
+
+        $errorResp = null;
+        $archiveFolder = null;
+        $movedCount = ['folders' => 0, 'files' => 0, 'total_bytes' => 0];
+
+        DB::transaction(function () use ($fromUser, $targetUser, $destUnit, &$errorResp, &$archiveFolder, &$movedCount) {
+            // Lock row user sumber untuk mencegah race / duplikasi handover konkuren
+            User::withTrashed()->whereKey($fromUser->id)->lockForUpdate()->first();
+
+            $folderIds = DriveFolder::withTrashed()
+                ->where('user_id', $fromUser->id)
+                ->whereNull('unit_id')
+                ->where('is_system_managed', false)
+                ->pluck('id')
+                ->all();
+            $fileQuery = DriveFile::withTrashed()
+                ->where('user_id', $fromUser->id)
+                ->whereNull('unit_id')
+                ->where('is_locked_archive', false)
+                ->where(fn ($q) => $q->whereNull('source_module')->orWhereNotIn('source_module', DriveAccess::OFFICIAL_ARCHIVE_MODULES));
+            $fileIds = (clone $fileQuery)->pluck('id')->all();
+            $totalBytes = (int) (clone $fileQuery)->sum('size_bytes');
+
+            if (empty($folderIds) && empty($fileIds)) {
+                $errorResp = response()->json(['message' => 'Tidak ada arsip Drive Saya pribadi milik pengguna tersebut.'], 422);
+
+                return;
+            }
+
+            if ($totalBytes > 0 && $this->exceedsQuota($destUnit?->id, (int) $targetUser->id, $totalBytes, lockForUpdate: true)) {
+                $errorResp = response()->json(['message' => 'Kuota penyimpanan ruang tujuan tidak mencukupi untuk menampung arsip pegawai nonaktif.'], 422);
+
+                return;
+            }
+
+            $archiveFolder = DriveFolder::create([
+                'unit_id' => $destUnit?->id,
+                'user_id' => $targetUser->id,
+                'parent_id' => null,
+                'name' => $this->sanitizeFilesystemName("Arsip Drive - {$fromUser->name} (" . now()->format('Y-m-d') . ')', 'Arsip Drive Nonaktif'),
+                'is_restricted' => $destUnit !== null,
+                'folder_scope' => 'general',
+            ]);
+
+            if (! empty($folderIds)) {
+                DriveFolder::withTrashed()
+                    ->whereIn('id', $folderIds)
+                    ->whereNull('parent_id')
+                    ->update(['parent_id' => $archiveFolder->id]);
+
+                $folderUpdate = [
+                    'user_id' => $targetUser->id,
+                    'unit_id' => $destUnit?->id,
+                ];
+                if ($destUnit !== null) {
+                    $folderUpdate['is_restricted'] = true;
+                }
+                DriveFolder::withTrashed()->whereIn('id', $folderIds)->update($folderUpdate);
+                DriveShare::whereIn('folder_id', $folderIds)->delete();
+                $movedCount['folders'] = count($folderIds);
+            }
+
+            if (! empty($fileIds)) {
+                DriveFile::withTrashed()
+                    ->whereIn('id', $fileIds)
+                    ->whereNull('folder_id')
+                    ->update(['folder_id' => $archiveFolder->id]);
+
+                DriveFile::withTrashed()->whereIn('id', $fileIds)->update([
+                    'user_id' => $targetUser->id,
+                    'unit_id' => $destUnit?->id,
+                ]);
+                DriveShare::whereIn('file_id', $fileIds)->delete();
+                $movedCount['files'] = count($fileIds);
+                $movedCount['total_bytes'] = $totalBytes;
+            }
+        });
+
+        if ($errorResp !== null) {
+            return $errorResp;
+        }
+
+        DriveAccess::recordAudit($request, $actor, 'Drive Handover Personal Archive', [
+            'from_user_id' => $fromUser->id,
+            'to_user_id' => $targetUser->id,
+            'destination_unit_id' => $destUnit?->id,
+            'office_scope' => $destUnit?->id ?? $lastValidUnitId,
+            'moved_folders' => $movedCount['folders'],
+            'moved_files' => $movedCount['files'],
+            'total_bytes' => $movedCount['total_bytes'],
+            'reason' => $validated['reason'] ?? ($isGlobal && $lastValidUnitId !== $destUnit?->id ? 'super_admin_handover' : 'scoped_office_handover'),
+            'result' => 'completed',
+        ], 200);
+
+        return response()->json([
+            'message' => "Arsip Drive Saya milik {$fromUser->name} ({$movedCount['folders']} folder, {$movedCount['files']} berkas) berhasil dialihkan ke {$targetUser->name}.",
+            'archive_folder' => $archiveFolder?->fresh(),
+            'moved' => ['folders' => $movedCount['folders'], 'files' => $movedCount['files']],
+        ]);
+    }
+
     protected function sanitizeFilesystemName(string $name, string $default = 'item'): string
     {
         return UploadValidationRules::sanitizeFilename($name, $default);
@@ -1328,7 +2225,6 @@ class DriveController extends Controller
 
     /**
      * POST /api/drive/{type}/{id}/transfer-ownership
-     * Memindahkan kepemilikan (user_id) berkas atau folder beserta seluruh turunannya.
      */
     public function transferOwnership(Request $request, string $type, int $id): JsonResponse
     {
@@ -1339,18 +2235,32 @@ class DriveController extends Controller
         $user = $request->user();
         $model = $type === 'folder' ? DriveFolder::findOrFail($id) : DriveFile::findOrFail($id);
 
-        if ((int) $model->user_id !== (int) $user->id && ! DriveAccess::isDriveAdmin($user)) {
-            return response()->json(['message' => 'Hanya pemilik atau Admin Drive yang dapat mengalihkan kepemilikan.'], 403);
+        if (DriveAccess::isProtectedOfficialArchive($model)
+            || ($model instanceof DriveFolder && DriveAccess::folderTreeContainsProtectedArchive($model->id))) {
+            return response()->json(['message' => 'Kepemilikan arsip resmi kedinasan tidak dapat dialihkan melalui jalur ini.'], 403);
+        }
+
+        $unitId = $model->unit_id ? (int) $model->unit_id : null;
+        if ($unitId === null) {
+            // Drive Saya pribadi: hanya pemilik aktif sendiri (NO admin bypass)
+            if ((int) $model->user_id !== (int) $user->id || ! DriveAccess::isEffectiveActiveUser($user)) {
+                return response()->json(['message' => 'Hanya pemilik sah yang dapat mengalihkan item Drive Saya pribadi.'], 403);
+            }
+        } else {
+            $isOrgAdmin = DriveAccess::canAdministerUnit($user, $unitId);
+            if ((int) $model->user_id !== (int) $user->id && ! $isOrgAdmin) {
+                return response()->json(['message' => 'Hanya pemilik atau Admin Kantor terkait yang dapat mengalihkan kepemilikan.'], 403);
+            }
         }
 
         $validated = $request->validate([
             'target_user_id' => ['required', 'integer', 'exists:users,id'],
         ]);
 
-        $targetUser = \App\Models\User::with('employee')
+        $targetUser = User::with('employee')
             ->where('is_active', true)
             ->findOrFail($validated['target_user_id']);
-        if ($targetUser->employee && ! $targetUser->employee->isEffectiveActive()) {
+        if (! DriveAccess::isEffectiveActiveUser($targetUser)) {
             return response()->json(['message' => 'Pegawai tujuan tidak aktif atau dinonaktifkan.'], 422);
         }
         if ((int) $targetUser->id === (int) $model->user_id) {
@@ -1368,6 +2278,7 @@ class DriveController extends Controller
                         ->sum('size_bytes');
                     if ($treeBytes > 0 && $this->exceedsQuota(null, (int) $targetUser->id, $treeBytes, lockForUpdate: true)) {
                         $quotaExceeded = true;
+
                         return;
                     }
                 }
@@ -1382,6 +2293,7 @@ class DriveController extends Controller
             DB::transaction(function () use ($model, $targetUser, &$quotaExceeded) {
                 if ($model->unit_id === null && $this->exceedsQuota(null, (int) $targetUser->id, (int) $model->size_bytes, lockForUpdate: true)) {
                     $quotaExceeded = true;
+
                     return;
                 }
                 $model->update(['user_id' => $targetUser->id]);
@@ -1391,17 +2303,20 @@ class DriveController extends Controller
             }
         }
 
+        DriveAccess::recordAudit($request, $user, 'Drive Transfer Ownership', [
+            'resource_type' => $type,
+            'resource_id' => $model->id,
+            'target_user_id' => $targetUser->id,
+            'office_scope' => $unitId,
+            'result' => 'transferred',
+        ], 200);
+
         return response()->json([
             'message' => "Kepemilikan berhasil dialihkan ke {$targetUser->name}.",
             'item' => $model->fresh(),
         ]);
     }
 
-    /**
-     * Hitung [usedBytes, reservedBytes, quotaBytes] untuk Unit atau Drive Pribadi secara seragam.
-     *
-     * @return array{0: int, 1: int, 2: int}
-     */
     protected function resolveQuotaState(?int $unitId, int $userId, ?string $excludeUploadId = null, bool $lockForUpdate = false): array
     {
         $reservedQuery = DriveUpload::whereIn('status', ['initiated', 'completing'])
@@ -1421,10 +2336,11 @@ class DriveController extends Controller
             }
             $used = $unit->usedStorageBytes();
             $reserved = (int) $reservedQuery->where('unit_id', $unitId)->sum('total_size_bytes');
+
             return [$used, $reserved, (int) $unit->storage_quota_bytes];
         }
 
-        $userQuery = \App\Models\User::where('id', $userId);
+        $userQuery = User::where('id', $userId);
         if ($lockForUpdate) {
             $userQuery->lockForUpdate();
         }
@@ -1445,14 +2361,10 @@ class DriveController extends Controller
         if ($quota < 0) {
             return true;
         }
+
         return ($used + $reserved + $bytesToAdd) > $quota;
     }
 
-    /**
-     * Kumpulkan seluruh ID subfolder turunan secara iteratif (BFS) untuk operasi rekursif yang aman.
-     *
-     * @return array<int>
-     */
     protected function collectDescendantFolderIds(int $rootId, bool $withTrashed = false): array
     {
         return DriveFolder::collectDescendantIds($rootId, $withTrashed);

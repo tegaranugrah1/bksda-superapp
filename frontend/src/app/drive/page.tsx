@@ -10,16 +10,16 @@ import React, {
 } from "react";
 import { useSearchParams } from "next/navigation";
 import {
+  Archive,
   FolderPlus,
   HardDrive,
   Loader2,
   RefreshCw,
   Shield,
-  ShieldCheck,
+  Trash2,
   UploadCloud,
 } from "lucide-react";
 import { useAuth } from "@/hooks/useAuth";
-import { useQuery } from "@tanstack/react-query";
 import {
   Dialog,
   DialogContent,
@@ -31,7 +31,7 @@ import { Label } from "@/components/ui/label";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
 import { api } from "@/lib/api";
-import { cn } from "@/lib/utils";
+import { cn, formatBytes } from "@/lib/utils";
 import { OperationalModuleShell } from "@/components/layout/operational-module-shell";
 import { PageHeader } from "@/components/layout/page-header";
 import {
@@ -47,13 +47,48 @@ import {
 } from "./_components/DriveFileList";
 import { DriveUploadDialog } from "./_components/DriveUploadDialog";
 import { DrivePreviewModal } from "./_components/DrivePreviewModal";
-import { DriveShareDialog } from "./_components/DriveShareDialog";
+import {
+  DriveShareDialog,
+  DriveShareTarget,
+} from "./_components/DriveShareDialog";
 import { DriveMoveDialog } from "./_components/DriveMoveDialog";
 
 function getErrMessage(err: unknown, fallback: string): string {
   const e = err as { response?: { data?: { message?: string } } };
   return e?.response?.data?.message || fallback;
 }
+
+interface DriveCapabilities {
+  organization_role: "super_admin" | "office_admin" | "user";
+  managed_unit_ids: number[];
+  can_assign_office_admin: boolean;
+  can_view_office_admins?: boolean;
+  office_admin_managed_via?: string;
+  can_manage_unit: boolean;
+  can_manage_permissions: boolean;
+  can_manage_sharing: boolean;
+  can_manage_quota: boolean;
+  can_view_audit: boolean;
+  can_handover: boolean;
+  can_publish_public_link: boolean;
+  can_manage_archive: boolean;
+}
+
+const DEFAULT_CAPABILITIES: DriveCapabilities = {
+  organization_role: "user",
+  managed_unit_ids: [],
+  can_assign_office_admin: false,
+  can_view_office_admins: false,
+  office_admin_managed_via: "iam_kepegawaian",
+  can_manage_unit: false,
+  can_manage_permissions: false,
+  can_manage_sharing: false,
+  can_manage_quota: false,
+  can_view_audit: false,
+  can_handover: false,
+  can_publish_public_link: false,
+  can_manage_archive: false,
+};
 
 function DriveDashboard() {
   const searchParams = useSearchParams();
@@ -97,15 +132,15 @@ function DriveDashboard() {
   const [folderModalOpen, setFolderModalOpen] = useState(false);
   const [uploadOpen, setUploadOpen] = useState(false);
   const [previewFile, setPreviewFile] = useState<DriveFileItem | null>(null);
-  const [shareFile, setShareFile] = useState<DriveFileItem | null>(null);
-  const [assignManagerFolder, setAssignManagerFolder] =
-    useState<DriveFolderItem | null>(null);
-  const [selectedEmployeeNip, setSelectedEmployeeNip] = useState<string>("");
-  const [assigning, setAssigning] = useState<boolean>(false);
+  const [shareTarget, setShareTarget] = useState<DriveShareTarget | null>(null);
+  const [capabilities, setCapabilities] =
+    useState<DriveCapabilities>(DEFAULT_CAPABILITIES);
   const [confirmForceDelete, setConfirmForceDelete] = useState<{
     type: "folder" | "file";
     id: number;
   } | null>(null);
+  const [confirmEmptyTrash, setConfirmEmptyTrash] = useState<boolean>(false);
+  const [emptyingTrash, setEmptyingTrash] = useState<boolean>(false);
   const [transferItem, setTransferItem] = useState<{
     type: "folder" | "file";
     id: number;
@@ -116,37 +151,35 @@ function DriveDashboard() {
   >([]);
   const [transferTargetUserId, setTransferTargetUserId] = useState<string>("");
   const [transferring, setTransferring] = useState<boolean>(false);
+  const [page, setPage] = useState<number>(1);
+  const [hasMore, setHasMore] = useState<boolean>(false);
+  const [loadingMore, setLoadingMore] = useState<boolean>(false);
+  const [handoverOpen, setHandoverOpen] = useState<boolean>(false);
+  const [loadingInactiveOwners, setLoadingInactiveOwners] =
+    useState<boolean>(false);
+  const [inactiveOwners, setInactiveOwners] = useState<
+    Array<{
+      id: number;
+      name: string;
+      username: string;
+      email: string;
+      folders_count: number;
+      files_count: number;
+      total_bytes: number;
+      employee_inactive_reason?: string | null;
+    }>
+  >([]);
+  const [handoverFromUserId, setHandoverFromUserId] = useState<string>("");
+  const [handoverToUserId, setHandoverToUserId] = useState<string>("");
+  const [handoverUnitId, setHandoverUnitId] = useState<string>("");
+  const [handovering, setHandovering] = useState<boolean>(false);
 
   const { user } = useAuth();
-  const isDriveAdmin = Boolean(
-    user?.role === "super_admin" ||
-      (Array.isArray(user?.access_modules) &&
-        user.access_modules.includes("drive"))
-  );
 
   useEffect(() => {
     if (typeof document === "undefined") return;
     document.title = "BKSDA Drive - Penyimpanan Awan";
   }, []);
-
-  const { data: employeesData } = useQuery({
-    queryKey: ["employees-for-folder-manager"],
-    queryFn: async () => {
-      const res = await api.get<{
-        data: Array<{
-          id: string;
-          nip: string;
-          nama_lengkap: string;
-          jabatan?: string;
-          satuan_kerja?: string;
-        }>;
-      }>("/kepegawaian/employees", {
-        params: { per_page: "all" },
-      });
-      return res.data.data;
-    },
-    enabled: !!assignManagerFolder,
-  });
 
   const isUnit = currentSpace !== "my";
   const unitIdNumber = isUnit ? parseInt(currentSpace, 10) : null;
@@ -188,8 +221,9 @@ function DriveDashboard() {
   }, [currentFilter, spaceName]);
 
   const loadDriveData = useCallback(
-    async (showSpinner = true) => {
-      if (showSpinner) setLoading(true);
+    async (showSpinner = true, pageToLoad = 1, append = false) => {
+      if (showSpinner && !append) setLoading(true);
+      if (append) setLoadingMore(true);
       try {
         const params = new URLSearchParams();
         params.set("space", currentSpace);
@@ -197,54 +231,48 @@ function DriveDashboard() {
           params.set("folder_id", currentFolderId.toString());
         if (currentFilter !== "all") params.set("filter", currentFilter);
         if (search.trim()) params.set("search", search.trim());
+        params.set("per_page", "60");
+        params.set("page", String(pageToLoad));
 
         const res = await api.get(`/drive?${params.toString()}`);
         const data = res.data;
 
         setUnits(data.units || data.available_units || []);
-        setFolders(data.folders || []);
-        setFiles(data.files || []);
+        const nextFolders: DriveFolderItem[] = data.folders || [];
+        const nextFiles: DriveFileItem[] = data.files || [];
+        setFolders((prev) => {
+          if (!append) return nextFolders;
+          const seen = new Set(prev.map((f) => f.id));
+          return [...prev, ...nextFolders.filter((f) => !seen.has(f.id))];
+        });
+        setFiles((prev) => {
+          if (!append) return nextFiles;
+          const seen = new Set(prev.map((f) => f.id));
+          return [...prev, ...nextFiles.filter((f) => !seen.has(f.id))];
+        });
         setBreadcrumbs(data.breadcrumbs || []);
+        setCapabilities(data.capabilities || DEFAULT_CAPABILITIES);
         setCanWrite(
           data.can_write !== undefined ? Boolean(data.can_write) : true
         );
+        setPage(pageToLoad);
+        setHasMore(Boolean(data.meta?.has_more));
         if (data.storage) {
           setStorage(data.storage);
         }
       } catch (err: unknown) {
         toast.error(getErrMessage(err, "Gagal memuat berkas Drive."));
       } finally {
-        if (showSpinner) setLoading(false);
+        if (showSpinner && !append) setLoading(false);
+        if (append) setLoadingMore(false);
       }
     },
     [currentSpace, currentFolderId, currentFilter, search]
   );
 
   useEffect(() => {
-    loadDriveData();
+    loadDriveData(true, 1, false);
   }, [loadDriveData]);
-
-  const handleAssignManagerSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    if (!assignManagerFolder || !selectedEmployeeNip) return;
-    setAssigning(true);
-    try {
-      await api.post(
-        `/drive/folders/${assignManagerFolder.id}/assign-manager`,
-        { nip: selectedEmployeeNip }
-      );
-      toast.success("Penanggung jawab folder berhasil ditunjuk!");
-      setAssignManagerFolder(null);
-      setSelectedEmployeeNip("");
-      loadDriveData(true);
-    } catch (err: unknown) {
-      toast.error(
-        getErrMessage(err, "Gagal menunjuk penanggung jawab folder.")
-      );
-    } finally {
-      setAssigning(false);
-    }
-  };
 
   const handleSelectSpace = (space: string) => {
     setCurrentSpace(space);
@@ -311,7 +339,7 @@ function DriveDashboard() {
     type: "folder" | "file",
     id: number,
     newName: string
-  ) => {
+  ): Promise<string | null> => {
     try {
       const endpoint =
         type === "folder"
@@ -319,10 +347,12 @@ function DriveDashboard() {
           : `/drive/file/${id}/rename`;
       await api.put(endpoint, { name: newName });
       toast.success("Nama berhasil diubah.");
-      loadDriveData(false);
+      await loadDriveData(false);
+      return null;
     } catch (err: unknown) {
-      toast.error(getErrMessage(err, "Gagal mengubah nama."));
-      throw err;
+      const msg = getErrMessage(err, "Gagal mengubah nama.");
+      toast.error(msg);
+      return msg;
     }
   };
 
@@ -366,19 +396,95 @@ function DriveDashboard() {
     }
   };
 
+  const handleEmptyTrash = async () => {
+    setEmptyingTrash(true);
+    try {
+      const res = await api.delete("/drive/trash/empty", {
+        params: { space: currentSpace },
+      });
+      toast.success(res.data?.message || "Tempat Sampah berhasil dikosongkan.");
+      setConfirmEmptyTrash(false);
+      loadDriveData(false);
+    } catch (err: unknown) {
+      toast.error(getErrMessage(err, "Gagal mengosongkan Tempat Sampah."));
+    } finally {
+      setEmptyingTrash(false);
+    }
+  };
+
+  const loadTransferCandidates = useCallback(async () => {
+    if (transferCandidates.length > 0) return;
+    try {
+      const res = await api.get("/drive/shares/candidates");
+      setTransferCandidates(res.data?.data || []);
+    } catch {
+      // non-blocking
+    }
+  }, [transferCandidates.length]);
+
   const handleOpenTransferOwnership = async (
     type: "folder" | "file",
     item: { id: number; name: string }
   ) => {
     setTransferItem({ type, id: item.id, name: item.name });
     setTransferTargetUserId("");
-    if (transferCandidates.length === 0) {
-      try {
-        const res = await api.get("/drive/shares/candidates");
-        setTransferCandidates(res.data?.data || []);
-      } catch {
-        // non-blocking
-      }
+    await loadTransferCandidates();
+  };
+
+  const handoverUnits = useMemo(() => {
+    if (capabilities.organization_role === "office_admin") {
+      return units.filter((u) => capabilities.managed_unit_ids.includes(u.id));
+    }
+    return units;
+  }, [units, capabilities.organization_role, capabilities.managed_unit_ids]);
+
+  const handleOpenHandoverDialog = async () => {
+    setHandoverOpen(true);
+    setHandoverFromUserId("");
+    setHandoverToUserId(user?.id ? String(user.id) : "");
+    setHandoverUnitId(
+      capabilities.organization_role === "office_admin" &&
+        capabilities.managed_unit_ids.length > 0
+        ? String(capabilities.managed_unit_ids[0])
+        : ""
+    );
+    setLoadingInactiveOwners(true);
+    try {
+      const [ownersRes] = await Promise.all([
+        api.get("/drive/admin/inactive-owners"),
+        loadTransferCandidates(),
+      ]);
+      setInactiveOwners(ownersRes.data?.data || []);
+    } catch (err: unknown) {
+      toast.error(getErrMessage(err, "Gagal memuat daftar arsip pegawai nonaktif."));
+    } finally {
+      setLoadingInactiveOwners(false);
+    }
+  };
+
+  const handleHandoverSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!handoverFromUserId) return;
+    setHandovering(true);
+    try {
+      const res = await api.post("/drive/admin/handover-personal", {
+        from_user_id: parseInt(handoverFromUserId, 10),
+        to_user_id: handoverToUserId ? parseInt(handoverToUserId, 10) : undefined,
+        destination_unit_id: handoverUnitId
+          ? parseInt(handoverUnitId, 10)
+          : undefined,
+      });
+      toast.success(
+        res.data?.message || "Arsip Drive pribadi berhasil dialihkan."
+      );
+      setHandoverOpen(false);
+      loadDriveData(false);
+    } catch (err: unknown) {
+      toast.error(
+        getErrMessage(err, "Gagal mengalihkan arsip pegawai nonaktif.")
+      );
+    } finally {
+      setHandovering(false);
     }
   };
 
@@ -419,7 +525,16 @@ function DriveDashboard() {
       toast.loading("Mempersiapkan unduhan ZIP...", { id: "zip-download" });
       const res = await api.post(`/drive/folders/${folder.id}/zip-token`);
       if (res.data?.download_url) {
-        toast.success("Mengunduh arsip ZIP folder...", { id: "zip-download" });
+        if (res.data?.warning) {
+          toast.warning(res.data.warning, {
+            id: "zip-download",
+            duration: 7000,
+          });
+        } else {
+          toast.success("Mengunduh arsip ZIP folder...", {
+            id: "zip-download",
+          });
+        }
         window.location.href = res.data.download_url;
       }
     } catch (err: unknown) {
@@ -433,17 +548,19 @@ function DriveDashboard() {
   const handleMoveSubmit = async (
     type: "folder" | "file",
     id: number,
-    targetFolderId: number | null
+    targetFolderId: number | null,
+    targetUnitId: number | null
   ) => {
     try {
       if (type === "folder") {
         await api.post(`/drive/folders/${id}/move`, {
           destination_parent_id: targetFolderId,
+          destination_unit_id: targetUnitId,
         });
       } else {
         await api.post(`/drive/files/${id}/move`, {
           destination_folder_id: targetFolderId,
-          destination_unit_id: unitIdNumber,
+          destination_unit_id: targetUnitId,
         });
       }
       toast.success("Item berhasil dipindahkan.");
@@ -490,7 +607,7 @@ function DriveDashboard() {
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => loadDriveData(true)}
+                onClick={() => loadDriveData(true, 1, false)}
                 aria-label="Segarkan data Drive"
                 title="Segarkan data"
                 className="min-h-10 rounded-xl text-xs font-semibold gap-1.5"
@@ -501,6 +618,35 @@ function DriveDashboard() {
                 />
                 Segarkan
               </Button>
+
+              {capabilities.can_handover && currentFilter !== "trash" && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={handleOpenHandoverDialog}
+                  className="min-h-10 rounded-xl text-xs font-semibold gap-1.5"
+                >
+                  <Archive
+                    className="w-4 h-4 text-[var(--ds-accent-fg)]"
+                    aria-hidden="true"
+                  />
+                  Arsip Nonaktif
+                </Button>
+              )}
+
+              {currentFilter === "trash" &&
+                canWrite &&
+                (folders.length > 0 || files.length > 0) && (
+                  <Button
+                    type="button"
+                    variant="outline"
+                    onClick={() => setConfirmEmptyTrash(true)}
+                    className="min-h-10 rounded-xl text-xs font-semibold gap-1.5 border-[var(--ds-status-danger-border)] text-[var(--ds-status-danger-fg)] hover:bg-[var(--ds-status-danger-bg)]"
+                  >
+                    <Trash2 className="w-4 h-4" aria-hidden="true" />
+                    Kosongkan Sampah
+                  </Button>
+                )}
 
               {canWrite && currentFilter !== "trash" && (
                 <>
@@ -554,29 +700,53 @@ function DriveDashboard() {
             </p>
           </div>
         ) : (
-          <DriveFileList
-            folders={folders}
-            files={filteredFiles}
-            viewMode={viewMode}
-            isTrash={currentFilter === "trash"}
-            canWrite={canWrite}
-            isDriveAdmin={isDriveAdmin}
-            onAssignManager={setAssignManagerFolder}
-            onTransferOwnership={handleOpenTransferOwnership}
-            onOpenFolder={handleNavigateFolder}
-            onPreviewFile={setPreviewFile}
-            onDownloadFile={handleDownloadFile}
-            onShareFile={setShareFile}
-            onDownloadFolderZip={handleDownloadFolderZip}
-            onMoveItem={(type, item) =>
-              setMoveItem({ type, id: item.id, name: item.name })
-            }
-            onToggleStar={handleToggleStar}
-            onRename={handleRename}
-            onTrash={handleTrash}
-            onRestore={handleRestore}
-            onForceDelete={(type, id) => setConfirmForceDelete({ type, id })}
-          />
+          <>
+            <DriveFileList
+              folders={folders}
+              files={filteredFiles}
+              viewMode={viewMode}
+              isTrash={currentFilter === "trash"}
+              canWrite={canWrite}
+              onTransferOwnership={handleOpenTransferOwnership}
+              onOpenFolder={handleNavigateFolder}
+              onPreviewFile={setPreviewFile}
+              onDownloadFile={handleDownloadFile}
+              onShareFile={(f) => setShareTarget({ type: "file", item: f })}
+              onShareFolder={(folder) =>
+                setShareTarget({ type: "folder", item: folder })
+              }
+              onDownloadFolderZip={handleDownloadFolderZip}
+              onMoveItem={(type, item) =>
+                setMoveItem({ type, id: item.id, name: item.name })
+              }
+              onToggleStar={handleToggleStar}
+              onRename={handleRename}
+              onTrash={handleTrash}
+              onRestore={handleRestore}
+              onForceDelete={(type, id) => setConfirmForceDelete({ type, id })}
+            />
+
+            {hasMore && (
+              <div className="flex justify-center pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => loadDriveData(false, page + 1, true)}
+                  disabled={loadingMore}
+                  className="min-h-10 px-5 rounded-xl text-xs font-semibold gap-2"
+                >
+                  {loadingMore ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                      Memuat...
+                    </>
+                  ) : (
+                    "Muat Lebih Banyak"
+                  )}
+                </Button>
+              </div>
+            )}
+          </>
         )}
       </div>
 
@@ -594,10 +764,10 @@ function DriveDashboard() {
       />
 
       <DriveShareDialog
-        file={shareFile}
-        open={Boolean(shareFile)}
+        target={shareTarget}
+        open={Boolean(shareTarget)}
         units={units}
-        onOpenChange={(open) => !open && setShareFile(null)}
+        onOpenChange={(open) => !open && setShareTarget(null)}
       />
 
       <Dialog
@@ -708,8 +878,49 @@ function DriveDashboard() {
       </Dialog>
 
       <Dialog
-        open={!!assignManagerFolder}
-        onOpenChange={(open) => !open && setAssignManagerFolder(null)}
+        open={confirmEmptyTrash}
+        onOpenChange={(open) => !open && !emptyingTrash && setConfirmEmptyTrash(false)}
+      >
+        <DialogContent
+          data-module="drive"
+          className="max-w-sm rounded-2xl p-6 bg-[var(--ds-surface)] border-[var(--ds-border-subtle)] text-[var(--ds-fg)]"
+        >
+          <DialogHeader>
+            <DialogTitle className="text-base font-semibold text-[var(--ds-status-danger-fg)]">
+              Kosongkan Tempat Sampah?
+            </DialogTitle>
+            <DialogDescription className="text-xs text-[var(--ds-fg-muted)]">
+              Seluruh item dan berkas fisik di Tempat Sampah pada ruang ini akan
+              dihapus permanen untuk membebaskan kuota penyimpanan.
+            </DialogDescription>
+          </DialogHeader>
+          <div className="flex justify-end gap-2 pt-3">
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              disabled={emptyingTrash}
+              onClick={() => setConfirmEmptyTrash(false)}
+              className="min-h-9 rounded-xl text-xs"
+            >
+              Batal
+            </Button>
+            <Button
+              type="button"
+              size="sm"
+              disabled={emptyingTrash}
+              onClick={handleEmptyTrash}
+              className="min-h-9 rounded-xl text-xs bg-[var(--ds-danger-solid)] hover:bg-[var(--ds-danger-hover)] text-[var(--ds-danger-on-solid)] font-semibold"
+            >
+              {emptyingTrash ? "Menghapus..." : "Ya, Kosongkan Sampah"}
+            </Button>
+          </div>
+        </DialogContent>
+      </Dialog>
+
+      <Dialog
+        open={handoverOpen}
+        onOpenChange={(open) => !open && !handovering && setHandoverOpen(false)}
       >
         <DialogContent
           data-module="drive"
@@ -717,69 +928,125 @@ function DriveDashboard() {
         >
           <DialogHeader>
             <DialogTitle className="text-base font-semibold flex items-center gap-2 text-[var(--ds-fg)]">
-              <Shield
+              <Archive
                 className="w-5 h-5 text-[var(--ds-accent-fg)]"
                 aria-hidden="true"
               />
-              Atur Admin Resor / Folder
+              Serah Terima Arsip Drive Nonaktif
             </DialogTitle>
             <DialogDescription className="text-xs text-[var(--ds-fg-muted)]">
-              Tunjuk pegawai sebagai Penanggung Jawab / Admin untuk folder:{" "}
-              <strong className="text-[var(--ds-fg)]">
-                {assignManagerFolder?.name}
-              </strong>
+              Pindahkan berkas di Drive Pribadi milik pegawai atau akun yang
+              sudah dinonaktifkan ke pengelola aktif.
             </DialogDescription>
           </DialogHeader>
 
-          <form
-            onSubmit={handleAssignManagerSubmit}
-            className="space-y-4 pt-2"
-          >
-            <div className="space-y-1.5">
-              <Label className="text-xs font-semibold text-[var(--ds-fg)]">
-                Pilih Pegawai / Petugas Lapangan
-              </Label>
-              <select
-                value={selectedEmployeeNip}
-                onChange={(e) => setSelectedEmployeeNip(e.target.value)}
-                className="w-full h-10 px-3.5 rounded-xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] text-[var(--ds-fg)] text-xs font-medium outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)]"
-                required
-              >
-                <option value="">-- Pilih Pegawai --</option>
-                {employeesData?.map((emp) => (
-                  <option key={emp.nip} value={emp.nip}>
-                    {emp.nama_lengkap} ({emp.nip}) -{" "}
-                    {emp.satuan_kerja || "BKSDA"}
-                  </option>
-                ))}
-              </select>
+          {loadingInactiveOwners ? (
+            <div className="py-8 flex items-center justify-center gap-2 text-xs text-[var(--ds-fg-muted)]">
+              <Loader2 className="w-4 h-4 animate-spin text-[var(--ds-accent-fg)]" />
+              <span>Memeriksa arsip pegawai nonaktif...</span>
             </div>
+          ) : inactiveOwners.length === 0 ? (
+            <div className="py-4 space-y-4">
+              <p className="text-xs text-[var(--ds-fg-muted)]">
+                Tidak ditemukan berkas Drive Pribadi milik pegawai nonaktif yang
+                perlu dialihkan.
+              </p>
+              <div className="flex justify-end">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setHandoverOpen(false)}
+                  className="min-h-9 rounded-xl text-xs"
+                >
+                  Tutup
+                </Button>
+              </div>
+            </div>
+          ) : (
+            <form onSubmit={handleHandoverSubmit} className="space-y-4 pt-2">
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-[var(--ds-fg)]">
+                  Pemilik Nonaktif
+                </Label>
+                <select
+                  value={handoverFromUserId}
+                  onChange={(e) => setHandoverFromUserId(e.target.value)}
+                  className="w-full h-10 px-3.5 rounded-xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] text-[var(--ds-fg)] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)]"
+                  required
+                >
+                  <option value="">-- Pilih Akun / Pegawai Nonaktif --</option>
+                  {inactiveOwners.map((owner) => (
+                    <option key={owner.id} value={owner.id}>
+                      {owner.name} ({owner.username}) — {owner.files_count} berkas,{" "}
+                      {formatBytes(owner.total_bytes)}
+                    </option>
+                  ))}
+                </select>
+              </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <Button
-                type="button"
-                variant="outline"
-                size="sm"
-                onClick={() => setAssignManagerFolder(null)}
-                className="min-h-9 rounded-xl text-xs"
-              >
-                Batal
-              </Button>
-              <Button
-                type="submit"
-                size="sm"
-                disabled={assigning || !selectedEmployeeNip}
-                className="min-h-9 rounded-xl text-xs bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold gap-1.5"
-              >
-                {assigning ? (
-                  <Loader2 className="w-3.5 h-3.5 animate-spin" />
-                ) : (
-                  <ShieldCheck className="w-3.5 h-3.5" aria-hidden="true" />
-                )}
-                Simpan Penugasan
-              </Button>
-            </div>
-          </form>
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-[var(--ds-fg)]">
+                  Penerima Kuasa Aktif
+                </Label>
+                <select
+                  value={handoverToUserId}
+                  onChange={(e) => setHandoverToUserId(e.target.value)}
+                  className="w-full h-10 px-3.5 rounded-xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] text-[var(--ds-fg)] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)]"
+                  required
+                >
+                  <option value="">-- Pilih Pengguna Aktif --</option>
+                  {transferCandidates.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} ({u.email})
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="space-y-1.5">
+                <Label className="text-xs font-semibold text-[var(--ds-fg)]">
+                  Ruang Tujuan
+                </Label>
+                <select
+                  value={handoverUnitId}
+                  onChange={(e) => setHandoverUnitId(e.target.value)}
+                  required={capabilities.organization_role === "office_admin"}
+                  className="w-full h-10 px-3.5 rounded-xl border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] text-[var(--ds-fg)] text-xs font-medium focus:outline-none focus:ring-2 focus:ring-[var(--module-primary)]/30 focus:border-[var(--module-primary)]"
+                >
+                  {capabilities.organization_role === "super_admin" && (
+                    <option value="">Drive Pribadi Penerima</option>
+                  )}
+                  {handoverUnits.map((u) => (
+                    <option key={u.id} value={u.id}>
+                      {u.name} (Folder Terbatas)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              <div className="flex justify-end gap-2 pt-2">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  disabled={handovering}
+                  onClick={() => setHandoverOpen(false)}
+                  className="min-h-9 rounded-xl text-xs"
+                >
+                  Batal
+                </Button>
+                <Button
+                  type="submit"
+                  size="sm"
+                  disabled={handovering || !handoverFromUserId || !handoverToUserId}
+                  className="min-h-9 rounded-xl text-xs bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold"
+                >
+                  {handovering ? "Mengalihkan..." : "Alihkan Arsip"}
+                </Button>
+              </div>
+            </form>
+          )}
         </DialogContent>
       </Dialog>
 
@@ -787,8 +1054,9 @@ function DriveDashboard() {
         isOpen={Boolean(moveItem)}
         onClose={() => setMoveItem(null)}
         item={moveItem}
-        folders={folders}
-        spaceName={spaceName}
+        currentSpace={currentSpace}
+        currentFolderId={currentFolderId}
+        units={units}
         onMove={handleMoveSubmit}
       />
     </OperationalModuleShell>

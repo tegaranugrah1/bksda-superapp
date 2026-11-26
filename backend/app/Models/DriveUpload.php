@@ -17,6 +17,7 @@ class DriveUpload extends Model
         'folder_id',
         'filename',
         's3_key',
+        'staging_s3_key',
         'upload_id',
         'total_size_bytes',
         'parts_count',

@@ -6,6 +6,7 @@ use App\Jobs\ArchiveOfficialDocument;
 use App\Models\DriveFile;
 use App\Modules\Kepegawaian\Models\EmployeeLeave;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
+use App\Support\Security\DriveAccess;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 
@@ -15,7 +16,7 @@ class BackfillArchiveDocuments extends Command
                             {--module=all : Filter module (st, cuti, all)} 
                             {--limit=100 : Max records to process per module}';
 
-    protected $description = 'Arsipkan dokumen resmi lama (Surat Tugas, Cuti, BMN) secara idempoten ke BKSDA Drive';
+    protected $description = 'Arsipkan dokumen resmi lama (Surat Tugas dan Cuti) secara idempoten ke BKSDA Drive';
 
     public function handle(): int
     {
@@ -47,13 +48,14 @@ class BackfillArchiveDocuments extends Command
                     $skippedCount++;
                 } else {
                     if (Storage::disk('local')->exists($letter->file_surat_path)) {
+                        $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $letter->id, $letter->created_by);
                         ArchiveOfficialDocument::dispatchSync(
                             'surat_tugas',
                             $letter->id,
                             'local',
                             $letter->file_surat_path,
                             $letter->nomor_surat ? "ST-{$letter->nomor_surat}.pdf" : null,
-                            null,
+                            $resolvedUnitId,
                             $letter->created_by
                         );
                         $archivedCount++;
@@ -97,14 +99,16 @@ class BackfillArchiveDocuments extends Command
                     $skippedCount++;
                 } else {
                     if (Storage::disk('local')->exists($path)) {
+                        $ownerUserId = $leave->employee?->user?->id ?? ($leave->created_by ?? null);
+                        $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId('cuti', $leave->id, $ownerUserId);
                         ArchiveOfficialDocument::dispatchSync(
                             'cuti',
                             $leave->id,
                             'local',
                             $path,
                             $leave->nomor_surat ? "SK-Cuti-{$leave->nomor_surat}.pdf" : null,
-                            null,
-                            $leave->created_by ?? null
+                            $resolvedUnitId,
+                            $ownerUserId
                         );
                         $archivedCount++;
                     } else {

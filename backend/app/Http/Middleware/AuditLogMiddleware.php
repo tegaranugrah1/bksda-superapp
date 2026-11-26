@@ -206,6 +206,41 @@ class AuditLogMiddleware
             return 'Delete DeReporting Eksternal Report';
         }
 
+        // 8. BKSDA Drive Operations
+        if (str_contains($path, 'drive/upload/complete') && $method === 'POST') {
+            return 'Drive Complete Upload';
+        }
+        if (str_contains($path, 'drive/folders/') && str_contains($path, '/zip-token') && $method === 'POST') {
+            return 'Drive Request Folder ZIP';
+        }
+        if (str_contains($path, 'drive/s/') && str_contains($path, '/download') && $method === 'POST') {
+            return 'Drive Public Share Download';
+        }
+        if (str_contains($path, 'drive/shares') && $method === 'DELETE') {
+            return 'Drive Revoke Share';
+        }
+        if ((str_contains($path, 'drive/files/') || str_contains($path, 'drive/folders/')) && str_contains($path, '/shares') && $method === 'POST') {
+            return 'Drive Create Share';
+        }
+        if (str_contains($path, 'drive/trash/empty') && $method === 'DELETE') {
+            return 'Drive Empty Trash';
+        }
+        if (str_starts_with($path, 'api/drive/') && str_ends_with($path, '/force') && $method === 'DELETE') {
+            return 'Drive Force Delete';
+        }
+        if (str_starts_with($path, 'api/drive/') && str_ends_with($path, '/move') && $method === 'POST') {
+            return 'Drive Move Item';
+        }
+        if (str_contains($path, 'drive/admin/units/') && str_ends_with($path, '/quota') && in_array($method, ['PUT', 'PATCH'], true)) {
+            return 'Drive Update Office Quota';
+        }
+        if (str_starts_with($path, 'api/drive/') && str_ends_with($path, '/transfer-ownership') && $method === 'POST') {
+            return 'Drive Transfer Ownership';
+        }
+        if (str_contains($path, 'drive/admin/handover-personal') && $method === 'POST') {
+            return 'Drive Handover Personal Archive';
+        }
+
         return null;
     }
 }

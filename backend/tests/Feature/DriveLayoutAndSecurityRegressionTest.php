@@ -556,26 +556,46 @@ class DriveLayoutAndSecurityRegressionTest extends TestCase
     public function test_drv_sec_20_assign_manager_restricted_to_admin(): void
     {
         [$emp, $regularUser] = $this->createEmployeeUser('199001012020011022', 'Staff Biasa', 'Balai BKSDA Samarinda');
-        [$emp2, $candidate] = $this->createEmployeeUser('199001012020011023', 'Calon Manager', 'Balai BKSDA Samarinda');
+        [$emp2, $candidate] = $this->createEmployeeUser('199001012020011023', 'Calon Admin Kantor', 'Balai BKSDA Samarinda');
 
         $folder = DriveFolder::create([
-            'unit_id' => $this->unitSkw1->id,
+            'unit_id' => $this->unitBalai->id,
             'user_id' => $this->superAdmin->id,
-            'name' => 'Folder SKW I',
+            'name' => 'Folder Balai Uji',
         ]);
 
-        // User biasa ditolak
-        $resForbidden = $this->actingAs($regularUser)->postJson("/api/drive/folders/{$folder->id}/assign-manager", [
+        // Endpoint legacy assign-manager & write endpoint Drive office-admins telah dihapus (404/405)
+        $this->actingAs($regularUser)->postJson("/api/drive/folders/{$folder->id}/assign-manager", [
             'user_id' => $candidate->id,
-        ]);
-        $resForbidden->assertStatus(403);
+        ])->assertStatus(404);
+        $this->actingAs($this->superAdmin)->postJson("/api/drive/folders/{$folder->id}/assign-manager", [
+            'user_id' => $candidate->id,
+        ])->assertStatus(404);
+        $this->actingAs($this->superAdmin)->postJson('/api/drive/admin/office-admins', [
+            'drive_unit_id' => $this->unitBalai->id,
+            'user_id' => $candidate->id,
+        ])->assertStatus(405);
 
-        // Superadmin diizinkan
-        $resAllowed = $this->actingAs($this->superAdmin)->postJson("/api/drive/folders/{$folder->id}/assign-manager", [
+        // Penunjukan Admin Kantor dibatasi hanya Super Admin melalui IAM Kepegawaian
+        $this->actingAs($regularUser)->putJson("/api/kepegawaian/employees/{$emp2->id}/access", [
+            'role' => 'admin',
+            'is_active' => true,
+            'access_modules' => ['drive'],
+            'module_roles' => ['drive' => 'admin'],
+        ])->assertStatus(403);
+
+        $this->actingAs($this->superAdmin)->putJson("/api/kepegawaian/employees/{$emp2->id}/access", [
+            'role' => 'admin',
+            'is_active' => true,
+            'access_modules' => ['drive'],
+            'module_roles' => ['drive' => 'admin'],
+        ])->assertStatus(200);
+        $this->assertSame('admin', $candidate->fresh()->module_roles['drive'] ?? null);
+        $this->assertDatabaseHas('drive_unit_members', [
+            'drive_unit_id' => $this->unitBalai->id,
             'user_id' => $candidate->id,
+            'role' => DriveAccess::ROLE_OFFICE_ADMIN,
         ]);
-        $resAllowed->assertStatus(200);
-        $this->assertEquals($candidate->id, $folder->fresh()->user_id);
     }
 
     // ==============================================================

@@ -23,7 +23,13 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { toast } from "sonner";
-import { api } from "@/lib/api";
+import { api, getApiSessionSnapshot } from "@/lib/api";
+import { authStore } from "@/lib/auth-store";
+
+let pending2FaEnable: {
+  sessionKey: string;
+  promise: Promise<{ data: { secret: string; qr_uri: string } }>;
+} | null = null;
 
 /**
  * Modal Wajib Ganti Password (HTTP 423 Gate).
@@ -33,11 +39,13 @@ export function ChangePasswordModal({
   open,
   onClose,
   onSuccess,
+  onLogout,
   isMandatory = false,
 }: {
   open: boolean;
   onClose?: () => void;
   onSuccess?: () => void;
+  onLogout?: () => void;
   isMandatory?: boolean;
 }) {
   const [currentPassword, setCurrentPassword] = useState("");
@@ -77,15 +85,17 @@ export function ChangePasswordModal({
       });
 
       toast.success(
-        isMandatory
-          ? "Kata sandi berhasil diubah! Akses modul kini terbuka."
-          : "Kata sandi akun Anda berhasil diperbarui!"
+        "Kata sandi berhasil diperbarui! Demi keamanan, silakan masuk kembali menggunakan kata sandi baru Anda."
       );
       setCurrentPassword("");
       setNewPassword("");
       setConfirmation("");
+      authStore.logout();
       onSuccess?.();
       onClose?.();
+      if (typeof window !== "undefined") {
+        window.location.href = "/login";
+      }
     } catch (err: unknown) {
       const errorObj = err as { response?: { data?: { errors?: Record<string, string[]>; message?: string } } };
       const msg =
@@ -102,7 +112,20 @@ export function ChangePasswordModal({
 
   return (
     <Dialog open={open} onOpenChange={isMandatory ? () => {} : (isOpen) => !isOpen && onClose?.()}>
-      <DialogContent data-module="portal" className={cn("sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg", isMandatory && "[&>button]:hidden")}>
+      <DialogContent
+        data-module="portal"
+        showCloseButton={!isMandatory}
+        onEscapeKeyDown={(e) => {
+          if (isMandatory) e.preventDefault();
+        }}
+        onPointerDownOutside={(e) => {
+          if (isMandatory) e.preventDefault();
+        }}
+        onInteractOutside={(e) => {
+          if (isMandatory) e.preventDefault();
+        }}
+        className={cn("sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg")}
+      >
         <DialogHeader>
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--ds-status-warning-bg)] text-[var(--ds-status-warning-fg)] border border-[var(--ds-status-warning-border)] mb-2">
             <Lock aria-hidden="true" className="h-6 w-6" />
@@ -190,12 +213,23 @@ export function ChangePasswordModal({
                 Batal
               </Button>
             )}
+            {isMandatory && onLogout && (
+              <Button
+                type="button"
+                variant="outline"
+                onClick={onLogout}
+                disabled={loading}
+                className="rounded-lg text-xs min-h-11 px-4 cursor-pointer"
+              >
+                Keluar
+              </Button>
+            )}
             <Button
               type="submit"
               disabled={loading}
               className={cn(
                 "bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold text-xs min-h-11 rounded-lg shadow-xs cursor-pointer",
-                isMandatory ? "w-full mt-2" : "w-1/2"
+                isMandatory ? "flex-1" : "w-1/2"
               )}
             >
               {loading ? (
@@ -216,7 +250,11 @@ export function ChangePasswordModal({
   );
 }
 
-export function MandatoryChangePasswordModal(props: { open: boolean; onSuccess?: () => void }) {
+export function MandatoryChangePasswordModal(props: {
+  open: boolean;
+  onSuccess?: () => void;
+  onLogout?: () => void;
+}) {
   return <ChangePasswordModal {...props} isMandatory={true} />;
 }
 
@@ -227,12 +265,16 @@ export function TwoFactorSetupModal({
   open,
   onOpenChange,
   onSuccess,
+  onLogout,
+  isMandatory = false,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   onSuccess?: () => void;
+  onLogout?: () => void;
+  isMandatory?: boolean;
 }) {
-  const [step, setStep] = useState<"loading" | "scan" | "recovery">("loading");
+  const [step, setStep] = useState<"loading" | "scan" | "recovery" | "error">("loading");
   const [secret, setSecret] = useState("");
   const [qrUri, setQrUri] = useState("");
   const [code, setCode] = useState("");
@@ -240,31 +282,51 @@ export function TwoFactorSetupModal({
   const [copied, setCopied] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+  const [enableAttempt, setEnableAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
-    if (open) {
-      setStep("loading");
-      setErrorMsg(null);
-      setCode("");
-      api
-        .post("/me/2fa/enable")
-        .then((res) => {
-          if (!active) return;
-          setSecret(res.data.secret);
-          setQrUri(res.data.qr_uri);
-          setStep("scan");
-        })
-        .catch(() => {
-          if (!active) return;
-          toast.error("Gagal memulai proses setup 2FA.");
-          onOpenChange(false);
-        });
+    if (!open) {
+      pending2FaEnable = null;
+      return;
     }
+
+    setStep("loading");
+    setErrorMsg(null);
+    setCode("");
+
+    const sessionKey = getApiSessionSnapshot();
+    if (!pending2FaEnable || pending2FaEnable.sessionKey !== sessionKey) {
+      const reqPromise = api.post("/me/2fa/enable") as Promise<{
+        data: { secret: string; qr_uri: string };
+      }>;
+      pending2FaEnable = { sessionKey, promise: reqPromise };
+    }
+
+    const activeSlot = pending2FaEnable;
+    activeSlot.promise
+      .then((res) => {
+        if (!active) return;
+        setSecret(res.data.secret);
+        setQrUri(res.data.qr_uri);
+        setStep("scan");
+      })
+      .catch((err: unknown) => {
+        if (pending2FaEnable === activeSlot) {
+          pending2FaEnable = null;
+        }
+        if (!active) return;
+        const errObj = err as { response?: { data?: { message?: string } } };
+        const msg = errObj?.response?.data?.message || "Gagal memulai proses setup 2FA.";
+        setErrorMsg(msg);
+        setStep("error");
+        toast.error(msg);
+      });
+
     return () => {
       active = false;
     };
-  }, [open, onOpenChange]);
+  }, [open, enableAttempt]);
 
   const handleConfirm = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -272,6 +334,7 @@ export function TwoFactorSetupModal({
     setSubmitting(true);
     try {
       const resp = await api.post("/me/2fa/confirm", { code: code.trim() });
+      pending2FaEnable = null;
       setRecoveryCodes(resp.data.recovery_codes || []);
       setStep("recovery");
       toast.success("Autentikasi 2 Langkah berhasil diaktifkan!");
@@ -293,19 +356,40 @@ export function TwoFactorSetupModal({
   };
 
   return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent data-module="portal" className="sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg">
+    <Dialog open={open} onOpenChange={isMandatory ? () => {} : onOpenChange}>
+      <DialogContent
+        data-module="portal"
+        showCloseButton={!isMandatory}
+        onEscapeKeyDown={(e) => {
+          if (isMandatory) e.preventDefault();
+        }}
+        onPointerDownOutside={(e) => {
+          if (isMandatory) e.preventDefault();
+        }}
+        onInteractOutside={(e) => {
+          if (isMandatory) e.preventDefault();
+        }}
+        className="sm:max-w-md rounded-2xl border border-slate-200/80 dark:border-zinc-800 bg-[var(--ds-surface)] p-6 shadow-lg"
+      >
         <DialogHeader>
           <div className="mx-auto flex h-12 w-12 items-center justify-center rounded-lg bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] border border-[var(--ds-accent-soft-border)] mb-2">
             <ShieldCheck aria-hidden="true" className="h-6 w-6" />
           </div>
           <DialogTitle className="text-center text-xl font-bold text-[var(--ds-fg)]">
-            {step === "recovery" ? "Simpan Recovery Code Anda" : "Autentikasi Dua Langkah (2FA)"}
+            {step === "recovery"
+              ? "Simpan Recovery Code Anda"
+              : isMandatory
+                ? "Wajib Aktivasi Autentikasi 2 Langkah (2FA)"
+                : "Autentikasi Dua Langkah (2FA)"}
           </DialogTitle>
           <DialogDescription className="text-center text-xs text-[var(--ds-fg-muted)]">
             {step === "recovery"
               ? "Simpan 8 kode ini di tempat aman. Masing-masing hanya dapat digunakan 1 kali jika Anda kehilangan HP."
-              : "Scan QR code berikut di Google Authenticator atau aplikasi sejenis."}
+              : step === "error"
+                ? "Terjadi kendala saat menyiapkan kunci 2FA akun Anda."
+                : isMandatory
+                  ? "Sebagai administrator, Anda wajib mengaktifkan autentikasi dua langkah sebelum mengakses sistem."
+                  : "Scan QR code berikut di Google Authenticator atau aplikasi sejenis."}
           </DialogDescription>
         </DialogHeader>
 
@@ -313,6 +397,46 @@ export function TwoFactorSetupModal({
           <div role="status" className="flex flex-col gap-2 h-48 items-center justify-center text-xs text-[var(--ds-fg-muted)]">
             <Loader2 aria-hidden="true" className="h-8 w-8 animate-spin text-[var(--ds-accent-fg)]" />
             <span>Menyiapkan pengaturan 2FA...</span>
+          </div>
+        ) : step === "error" ? (
+          <div className="space-y-4 pt-2">
+            {errorMsg && (
+              <div className="rounded-lg border border-[var(--ds-status-danger-border)] bg-[var(--ds-status-danger-bg)] p-3 text-xs text-[var(--ds-status-danger-fg)]">
+                {errorMsg}
+              </div>
+            )}
+            <div className="flex items-center justify-end gap-2">
+              {isMandatory && onLogout && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={onLogout}
+                  className="min-h-11 px-4 rounded-lg text-xs cursor-pointer"
+                >
+                  Keluar
+                </Button>
+              )}
+              {!isMandatory && (
+                <Button
+                  type="button"
+                  variant="outline"
+                  onClick={() => onOpenChange(false)}
+                  className="min-h-11 px-4 rounded-lg text-xs cursor-pointer"
+                >
+                  Tutup
+                </Button>
+              )}
+              <Button
+                type="button"
+                onClick={() => {
+                  pending2FaEnable = null;
+                  setEnableAttempt((n) => n + 1);
+                }}
+                className="flex-1 min-h-11 px-4 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs text-xs cursor-pointer"
+              >
+                Coba Lagi
+              </Button>
+            </div>
           </div>
         ) : step === "scan" ? (
           <form onSubmit={handleConfirm} className="space-y-4 pt-1">
@@ -354,14 +478,24 @@ export function TwoFactorSetupModal({
               />
             </div>
 
-            <div className="flex justify-end gap-2 pt-2">
-              <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="min-h-11 px-3 rounded-lg text-xs cursor-pointer">
-                Batal
-              </Button>
+            <div className="flex items-center justify-end gap-2 pt-2">
+              {!isMandatory && (
+                <Button type="button" variant="outline" onClick={() => onOpenChange(false)} className="min-h-11 px-3 rounded-lg text-xs cursor-pointer">
+                  Batal
+                </Button>
+              )}
+              {isMandatory && onLogout && (
+                <Button type="button" variant="outline" onClick={onLogout} disabled={submitting} className="min-h-11 px-4 rounded-lg text-xs cursor-pointer">
+                  Keluar
+                </Button>
+              )}
               <Button
                 type="submit"
                 disabled={submitting}
-                className="min-h-11 px-3 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs text-xs cursor-pointer"
+                className={cn(
+                  "min-h-11 px-3 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs text-xs cursor-pointer",
+                  isMandatory && "flex-1"
+                )}
               >
                 {submitting ? (
                   <>
@@ -397,7 +531,10 @@ export function TwoFactorSetupModal({
             <Button
               type="button"
               onClick={() => {
-                onOpenChange(false);
+                pending2FaEnable = null;
+                if (!isMandatory) {
+                  onOpenChange(false);
+                }
                 onSuccess?.();
               }}
               className="w-full min-h-11 bg-[var(--ds-accent-solid)] hover:bg-[var(--ds-accent-hover)] text-[var(--ds-accent-on-solid)] font-semibold rounded-lg shadow-xs text-xs cursor-pointer"

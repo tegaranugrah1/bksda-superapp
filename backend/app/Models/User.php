@@ -34,6 +34,10 @@ class User extends Authenticatable
                 event(new UserAccessChanged((int) $user->getKey()));
             }
 
+            if ($user->wasChanged('is_active') && ! $user->is_active) {
+                \App\Support\Security\DriveAccess::revokeInactiveUserAccess($user);
+            }
+
             if ($user->wasChanged('email')) {
                 $previous = clone $user;
                 $previous->email = $user->getRawOriginal('email');

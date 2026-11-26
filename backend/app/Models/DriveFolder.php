@@ -20,6 +20,7 @@ class DriveFolder extends Model
         'color',
         'is_starred',
         'is_restricted',
+        'is_system_managed',
         'folder_scope',
         'resor_code',
         'room_code',
@@ -30,6 +31,7 @@ class DriveFolder extends Model
         return [
             'is_starred' => 'boolean',
             'is_restricted' => 'boolean',
+            'is_system_managed' => 'boolean',
         ];
     }
 

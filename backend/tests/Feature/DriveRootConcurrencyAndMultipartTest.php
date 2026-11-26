@@ -210,8 +210,9 @@ class DriveRootConcurrencyAndMultipartTest extends TestCase
         $uploadId = $resInit->json('upload_id');
         $s3Key = $resInit->json('s3_key');
 
-        // Simulasikan file 60 MB terunggah ke S3 tanpa alokasi string besar di memori PHP
+        // Simulasikan file 60 MB valid PDF header terunggah ke S3 tanpa alokasi string besar di memori PHP
         $tmpStream = tmpfile();
+        fwrite($tmpStream, "%PDF-1.4\n%BKSDA-E2E-QUOTA\n");
         ftruncate($tmpStream, $size);
         rewind($tmpStream);
         Storage::disk('drive')->put($s3Key, $tmpStream);

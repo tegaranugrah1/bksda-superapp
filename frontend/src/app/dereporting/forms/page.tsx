@@ -50,6 +50,9 @@ interface DynamicFormItem {
   responses_count: number;
   created_at: string;
   drive_folder_id?: number | null;
+  owning_unit_id?: number | null;
+  is_global_form?: boolean;
+  drive_folder?: { id: number; unit_id: number | null } | null;
   closed_at?: string | null;
   closed_message?: string | null;
 }
@@ -385,19 +388,23 @@ export default function DeReportingFormsListPage() {
                 </Link>
 
                 <div className="flex items-center gap-1">
-                  <Link
-                    href={
-                      form.drive_folder_id
-                        ? `/drive?space=1&folder_id=${form.drive_folder_id}`
-                        : "/drive?space=1"
-                    }
-                    target="_blank"
-                    aria-label={`Buka folder BKSDA Drive untuk ${form.title}`}
-                    title="Buka Folder di BKSDA Drive"
-                    className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] transition-colors"
-                  >
-                    <HardDrive className="w-4 h-4" aria-hidden="true" />
-                  </Link>
+                  {(() => {
+                    const driveSpaceId = form.drive_folder?.unit_id ?? form.owning_unit_id ?? null;
+                    const driveHref = form.drive_folder_id
+                      ? (driveSpaceId ? `/drive?space=${driveSpaceId}&folder_id=${form.drive_folder_id}` : `/drive?folder_id=${form.drive_folder_id}`)
+                      : (driveSpaceId ? `/drive?space=${driveSpaceId}` : "/drive");
+                    return (
+                      <Link
+                        href={driveHref}
+                        target="_blank"
+                        aria-label={`Buka folder BKSDA Drive untuk ${form.title}`}
+                        title="Buka Folder di BKSDA Drive"
+                        className="inline-flex items-center justify-center min-h-9 min-w-9 rounded-lg border border-[var(--ds-border-subtle)] bg-[var(--ds-surface)] hover:bg-[var(--ds-accent-soft)] text-[var(--ds-accent-fg)] transition-colors"
+                      >
+                        <HardDrive className="w-4 h-4" aria-hidden="true" />
+                      </Link>
+                    );
+                  })()}
 
                   <button
                     type="button"

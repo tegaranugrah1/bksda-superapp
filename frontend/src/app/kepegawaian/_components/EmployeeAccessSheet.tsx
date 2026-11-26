@@ -37,6 +37,20 @@ const accessSchema = z.object({
 
 type AccessFormValues = z.infer<typeof accessSchema>;
 
+interface DriveAdminScope {
+  eligible: boolean;
+  eligible_unit_id: number | null;
+  eligible_unit_name: string | null;
+  eligible_unit_slug: string | null;
+  ineligible_reason: string | null;
+  ineligible_message: string | null;
+  is_iam_drive_admin: boolean;
+  is_effective_office_admin: boolean;
+  assigned_unit_id: number | null;
+  assigned_unit_name: string | null;
+  consistent: boolean;
+}
+
 const AVAILABLE_MODULES = [
   { id: "kepegawaian", label: "Kepegawaian", description: "Manajemen SDM & Data Pegawai" },
   { id: "bmn", label: "BMN & Aset", description: "Barang Milik Negara & Inventaris Aset" },
@@ -67,12 +81,21 @@ export function EmployeeAccessSheet({ employee, open, onOpenChange, returnFocusR
   const accessModules = useWatch({ control: form.control, name: "access_modules", defaultValue: [] });
   const moduleRoles = useWatch({ control: form.control, name: "module_roles", defaultValue: {} }) || {};
 
-  const { data: currentAccess, isLoading, isError, refetch } = useQuery({
+  const { data: accessQueryData, isLoading, isError, refetch } = useQuery({
     queryKey: ["employee-access", employee?.id],
-    queryFn: async () => { const { data } = await api.get(`/kepegawaian/employees/${employee?.id}/access`); return data.data; },
+    queryFn: async () => {
+      const { data } = await api.get(`/kepegawaian/employees/${employee?.id}/access`);
+      return {
+        access: data.data ?? null,
+        drive_admin_scope: (data.data?.drive_admin_scope || data.drive_admin_scope || null) as DriveAdminScope | null,
+      };
+    },
     enabled: !!employee && open,
     staleTime: 0,
   });
+
+  const currentAccess = accessQueryData?.access ?? null;
+  const driveScope = accessQueryData?.drive_admin_scope ?? null;
 
   const lastSyncedId = useRef<string | null>(null);
 
@@ -96,7 +119,11 @@ export function EmployeeAccessSheet({ employee, open, onOpenChange, returnFocusR
       const defaultModRole: "user" | "admin" = resolvedRole === "admin" ? "admin" : "user";
       for (const modId of modules) {
         const raw = incomingModuleRoles[modId];
-        hydratedModuleRoles[modId] = raw === "admin" || raw === "user" ? raw : defaultModRole;
+        if (modId === "drive") {
+          hydratedModuleRoles[modId] = raw === "admin" ? "admin" : "user";
+        } else {
+          hydratedModuleRoles[modId] = raw === "admin" || raw === "user" ? raw : defaultModRole;
+        }
       }
       form.reset({
         role: resolvedRole || "user",
@@ -141,6 +168,9 @@ export function EmployeeAccessSheet({ employee, open, onOpenChange, returnFocusR
         ...(values.role !== "super_admin" ? { module_roles: sanitizedModuleRoles } : {}),
         permissions: [],
       };
+      if (values.role !== "super_admin" && sanitizedModuleRoles.drive === "admin" && driveScope?.eligible_unit_id) {
+        payload.drive_admin_unit_id = driveScope.eligible_unit_id;
+      }
       if (values.password && values.password.length > 0) {
         payload.password = values.password;
       }
@@ -372,6 +402,18 @@ export function EmployeeAccessSheet({ employee, open, onOpenChange, returnFocusR
                           )}
                         </div>
                         <p className="text-xs text-[var(--ds-fg-muted)] leading-snug pl-6 truncate">{module.description}</p>
+                        {module.id === "drive" && selectedRole !== "super_admin" && isSelected && currentModRole === "admin" && driveScope && (
+                          <p
+                            className={cn(
+                              "text-xs font-medium leading-snug pl-6",
+                              driveScope.eligible ? "text-[var(--ds-accent-fg)]" : "text-[var(--ds-status-danger-fg)]"
+                            )}
+                          >
+                            {driveScope.eligible
+                              ? `Scope Admin Kantor: ${driveScope.eligible_unit_name}`
+                              : (driveScope.ineligible_message || "Penempatan pegawai belum memenuhi syarat Admin Kantor.")}
+                          </p>
+                        )}
                       </div>
                     );
                   })}

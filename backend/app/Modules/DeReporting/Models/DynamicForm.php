@@ -24,6 +24,8 @@ class DynamicForm extends Model
         'is_active',
         'created_by',
         'drive_folder_id',
+        'owning_unit_id',
+        'is_global_form',
         'closed_at',
         'closed_message',
     ];
@@ -31,6 +33,7 @@ class DynamicForm extends Model
     protected $casts = [
         'fields' => 'array',
         'is_active' => 'boolean',
+        'is_global_form' => 'boolean',
         'closed_at' => 'datetime',
     ];
 
@@ -42,6 +45,11 @@ class DynamicForm extends Model
     public function driveFolder(): BelongsTo
     {
         return $this->belongsTo(\App\Models\DriveFolder::class, 'drive_folder_id');
+    }
+
+    public function owningUnit(): BelongsTo
+    {
+        return $this->belongsTo(\App\Models\DriveUnit::class, 'owning_unit_id');
     }
 
     public function isClosed(): bool

@@ -21,6 +21,10 @@ class DriveFile extends Model
         'is_starred',
         'source_module',
         'source_id',
+        'is_locked_archive',
+        'archive_owner_office_id',
+        'archive_review_status',
+        'content_sha256',
     ];
 
     protected function casts(): array
@@ -28,12 +32,18 @@ class DriveFile extends Model
         return [
             'is_starred' => 'boolean',
             'size_bytes' => 'integer',
+            'is_locked_archive' => 'boolean',
         ];
     }
 
     public function unit(): BelongsTo
     {
         return $this->belongsTo(DriveUnit::class, 'unit_id');
+    }
+
+    public function archiveOwnerOffice(): BelongsTo
+    {
+        return $this->belongsTo(DriveUnit::class, 'archive_owner_office_id');
     }
 
     public function user(): BelongsTo

@@ -1,0 +1,128 @@
+# =============================================================================
+# BKSDA Drive — Isolated E2E Docker Compose Stack
+# =============================================================================
+# Sepenuhnya terpisah dari `docker-compose.yml` development.
+# Dilarang mengganti tag image ke `:latest` tanpa digest tetap.
+# Gunakan: docker compose --env-file docker/e2e/.env.e2e.docker -f docker-compose.e2e.yml up -d
+# Profile DR (Stage 5 / validasi DR): tambahkan `--profile dr`
+# =============================================================================
+
+name: bksda-e2e
+
+services:
+  e2e-db:
+    image: postgres@sha256:09e4f20b14ddb3dfe3a0c825b206032aaf8f28300ba2070c0b60fc1c10c6abc7
+    container_name: bksda-e2e-db
+    restart: "no"
+    environment:
+      POSTGRES_DB: bksda_superapp_e2e
+      POSTGRES_USER: ${E2E_PG_BOOT_USER:?E2E_PG_BOOT_USER required}
+      POSTGRES_PASSWORD: ${E2E_PG_BOOT_PASSWORD:?E2E_PG_BOOT_PASSWORD required}
+      E2E_PG_APP_USER: bksda_e2e
+      E2E_PG_APP_PASSWORD: ${E2E_PG_APP_PASSWORD:?E2E_PG_APP_PASSWORD required}
+      E2E_SERVICE_IDENTITY: bksda-drive-e2e-db-v1
+    ports:
+      - "127.0.0.1:5445:5432"
+    volumes:
+      - e2e-db-data:/var/lib/postgresql/data
+      - ./docker/e2e/postgres-init.sh:/docker-entrypoint-initdb.d/01-init-e2e.sh:ro
+    networks:
+      - bksda-e2e-net
+    mem_limit: 256m
+    cpus: 0.75
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${E2E_PG_BOOT_USER} -d bksda_superapp_e2e"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  e2e-rustfs:
+    image: rustfs/rustfs@sha256:378642b05b7dcb4849fb77ebe6aca4ced1c3f66e7e504247df95a5c9018d3358
+    container_name: bksda-e2e-rustfs
+    restart: "no"
+    command: server /data --address ":9012" --console-address ":9013"
+    environment:
+      RUSTFS_ROOT_USER: ${E2E_RUSTFS_BOOT_USER:?E2E_RUSTFS_BOOT_USER required}
+      RUSTFS_ROOT_PASSWORD: ${E2E_RUSTFS_BOOT_PASSWORD:?E2E_RUSTFS_BOOT_PASSWORD required}
+    ports:
+      - "127.0.0.1:9012:9012"
+      - "127.0.0.1:9013:9013"
+    volumes:
+      - e2e-rustfs-data:/data
+    networks:
+      - bksda-e2e-net
+    mem_limit: 384m
+    cpus: 0.75
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9012/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+
+  e2e-db-dr:
+    image: postgres@sha256:09e4f20b14ddb3dfe3a0c825b206032aaf8f28300ba2070c0b60fc1c10c6abc7
+    container_name: bksda-e2e-db-dr
+    profiles: ["dr"]
+    restart: "no"
+    environment:
+      POSTGRES_DB: bksda_superapp_e2e_dr
+      POSTGRES_USER: ${E2E_PG_DR_BOOT_USER:?E2E_PG_DR_BOOT_USER required}
+      POSTGRES_PASSWORD: ${E2E_PG_DR_BOOT_PASSWORD:?E2E_PG_DR_BOOT_PASSWORD required}
+      E2E_PG_APP_USER: bksda_e2e_dr
+      E2E_PG_APP_PASSWORD: ${E2E_PG_DR_APP_PASSWORD:?E2E_PG_DR_APP_PASSWORD required}
+      E2E_SERVICE_IDENTITY: bksda-drive-e2e-db-dr-v1
+    ports:
+      - "127.0.0.1:5446:5432"
+    volumes:
+      - e2e-db-dr-data:/var/lib/postgresql/data
+      - ./docker/e2e/postgres-init.sh:/docker-entrypoint-initdb.d/01-init-e2e.sh:ro
+    networks:
+      - bksda-e2e-net
+    mem_limit: 256m
+    cpus: 0.75
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${E2E_PG_DR_BOOT_USER} -d bksda_superapp_e2e_dr"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  e2e-rustfs-dr:
+    image: rustfs/rustfs@sha256:378642b05b7dcb4849fb77ebe6aca4ced1c3f66e7e504247df95a5c9018d3358
+    container_name: bksda-e2e-rustfs-dr
+    profiles: ["dr"]
+    restart: "no"
+    command: server /data --address ":9022" --console-address ":9023"
+    environment:
+      RUSTFS_ROOT_USER: ${E2E_RUSTFS_DR_USER:?E2E_RUSTFS_DR_USER required}
+      RUSTFS_ROOT_PASSWORD: ${E2E_RUSTFS_DR_PASSWORD:?E2E_RUSTFS_DR_PASSWORD required}
+    ports:
+      - "127.0.0.1:9022:9022"
+      - "127.0.0.1:9023:9023"
+    volumes:
+      - e2e-rustfs-dr-data:/data
+    networks:
+      - bksda-e2e-net
+    mem_limit: 384m
+    cpus: 0.75
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9022/health/ready"]
+      interval: 10s
+      timeout: 5s
+      retries: 8
+      start_period: 10s
+
+networks:
+  bksda-e2e-net:
+    name: bksda-e2e-net
+    driver: bridge
+
+volumes:
+  e2e-db-data:
+    name: bksda-e2e-db-data
+  e2e-db-dr-data:
+    name: bksda-e2e-db-dr-data
+  e2e-rustfs-data:
+    name: bksda-e2e-rustfs-data
+  e2e-rustfs-dr-data:
+    name: bksda-e2e-rustfs-dr-data

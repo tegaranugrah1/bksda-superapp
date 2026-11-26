@@ -26,6 +26,9 @@ class EmployeeAccessRequest extends FormRequest
             'module_roles' => 'nullable|array',
             'module_roles.*' => 'string|in:user,admin',
 
+            // Opsional: validasi eksplisit unit kantor induk BKSDA Drive dari UI/caller IAM
+            'drive_admin_unit_id' => 'nullable|integer|exists:drive_units,id',
+
             // Granular permissions (bisa kosong)
             'permissions' => 'nullable|array',
             'permissions.*' => 'string',

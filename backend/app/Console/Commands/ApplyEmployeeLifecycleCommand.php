@@ -62,6 +62,7 @@ class ApplyEmployeeLifecycleCommand extends Command
                     if ($user) {
                         $user->update(['is_active' => false]);
                         $user->tokens()->delete();
+                        \App\Support\Security\DriveAccess::revokeInactiveUserAccess($user);
                     }
 
                     EmployeeHistory::create([

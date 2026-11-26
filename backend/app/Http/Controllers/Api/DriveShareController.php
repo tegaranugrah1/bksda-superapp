@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\DriveFile;
+use App\Models\DriveFolder;
 use App\Models\DriveShare;
 use App\Models\DriveUnit;
 use App\Models\User;
@@ -26,9 +27,16 @@ class DriveShareController extends Controller
         $user = $request->user();
         $file = DriveFile::findOrFail($fileId);
 
-        // Security check: Must have write/management permission on this file
-        if (!DriveAccess::canWriteFile($user, $file)) {
-            return response()->json(['message' => 'Anda tidak memiliki izin membagikan berkas ini.'], 403);
+        if (DriveAccess::isProtectedOfficialArchive($file)) {
+            DriveAccess::recordAudit($request, $user, 'Drive Archive Protection Blocked', [
+                'resource_type' => 'file',
+                'resource_id' => $file->id,
+                'office_scope' => $file->archive_owner_office_id ?: $file->unit_id,
+                'reason' => 'official_archive_share_blocked',
+                'result' => 'denied',
+            ], 403);
+
+            return response()->json(['message' => 'Arsip resmi kedinasan terproteksi dan tidak dapat dibagikan melalui jalur ini.'], 403);
         }
 
         $validated = $request->validate([
@@ -40,22 +48,35 @@ class DriveShareController extends Controller
             'expires_in_days' => 'nullable|integer|min:1|max:365',
         ]);
 
+        if (! DriveAccess::canWriteFile($user, $file)) {
+            DriveAccess::recordAudit($request, $user, 'Drive Share Permission Denied', [
+                'resource_type' => 'file',
+                'resource_id' => $file->id,
+                'office_scope' => $file->unit_id,
+                'reason' => 'no_write_permission',
+                'result' => 'denied',
+            ], 403);
+
+            return response()->json(['message' => 'Anda tidak memiliki izin membagikan berkas ini.'], 403);
+        }
+
         if ($validated['share_type'] === 'public') {
-            if (! config('filesystems.drive_public_share_enabled', true)) {
-                return response()->json(['message' => 'Fitur berbagi link publik saat ini dinonaktifkan oleh kebijakan keamanan kantor.'], 403);
+            $policy = DriveAccess::evaluatePublicSharePolicy($file, $user, isCreating: true);
+            if (! $policy['allowed']) {
+                DriveAccess::recordAudit($request, $user, 'Drive Public Share Denied', [
+                    'resource_type' => 'file',
+                    'resource_id' => $file->id,
+                    'office_scope' => $file->unit_id,
+                    'reason' => $policy['reason'],
+                    'result' => 'denied',
+                ], 403);
+
+                return response()->json(['message' => $policy['reason']], 403);
             }
 
-            // Hanya pemilik berkas, manager unit, atau Admin Drive yang dapat membuat tautan publik terbuka.
-            $fileUnit = $file->unit_id ? DriveUnit::find($file->unit_id) : null;
-            $isUnitManager = $fileUnit && DriveAccess::unitRole($user, $fileUnit) === 'manager';
-            if ((int) $file->user_id !== (int) $user->id && ! $isUnitManager && ! DriveAccess::isDriveAdmin($user)) {
-                return response()->json(['message' => 'Hanya pemilik berkas, Manager Unit, atau Admin Drive yang dapat membuat tautan publik.'], 403);
-            }
-
-            // Cryptographically secure 32-character token
             $token = bin2hex(random_bytes(16));
-            $expiresAt = !empty($validated['expires_in_days']) ? now()->addDays((int) $validated['expires_in_days']) : null;
-            $passwordHash = !empty($validated['password']) ? Hash::make($validated['password']) : null;
+            $expiresAt = ! empty($validated['expires_in_days']) ? now()->addDays((int) $validated['expires_in_days']) : null;
+            $passwordHash = ! empty($validated['password']) ? Hash::make($validated['password']) : null;
 
             $share = DriveShare::create([
                 'file_id' => $file->id,
@@ -67,7 +88,18 @@ class DriveShareController extends Controller
                 'created_by' => $user->id,
             ]);
 
-            $frontendUrl = rtrim((string) config('app.frontend_url', 'https://bksdakaltim.web.id'), '/');
+            DriveAccess::recordAudit($request, $user, 'Drive Public Share Created', [
+                'resource_type' => 'file',
+                'resource_id' => $file->id,
+                'share_id' => $share->id,
+                'token_hash' => substr(hash('sha256', $token), 0, 16),
+                'has_password' => $passwordHash !== null,
+                'expires_at' => $expiresAt?->toIso8601String(),
+                'office_scope' => $file->unit_id,
+                'result' => 'created',
+            ], 201);
+
+            $frontendUrl = $this->resolveFrontendUrl($request);
 
             return response()->json([
                 'message' => 'Tautan publik berhasil dibuat.',
@@ -76,34 +108,35 @@ class DriveShareController extends Controller
             ], 201);
         }
 
-        // Internal Share
-        $targetUserId = null;
-        $targetUnitId = null;
-
-        if ($validated['target_type'] === 'user') {
-            $targetUser = User::with('employee')->where('is_active', true)->findOrFail($validated['target_id']);
-            if ($targetUser->employee && ! $targetUser->employee->isEffectiveActive()) {
-                return response()->json(['message' => 'Pegawai tujuan sudah tidak aktif.'], 422);
-            }
-            $targetUserId = $validated['target_id'];
-        } else {
-            DriveUnit::findOrFail($validated['target_id']);
-            $targetUnitId = $validated['target_id'];
+        $target = $this->resolveInternalTarget($validated);
+        if ($target instanceof JsonResponse) {
+            return $target;
         }
 
-        // Prevent duplicate share to same target
+        $role = $validated['role'] ?? 'viewer';
         $share = DriveShare::updateOrCreate(
             [
                 'file_id' => $file->id,
                 'share_type' => 'internal',
-                'user_id' => $targetUserId,
-                'unit_id' => $targetUnitId,
+                'user_id' => $target['user_id'],
+                'unit_id' => $target['unit_id'],
             ],
             [
-                'role' => $validated['role'] ?? 'viewer',
+                'role' => $role,
                 'created_by' => $user->id,
             ]
         );
+
+        DriveAccess::recordAudit($request, $user, 'Drive Internal Share Created', [
+            'resource_type' => 'file',
+            'resource_id' => $file->id,
+            'share_id' => $share->id,
+            'target_type' => $validated['target_type'],
+            'target_id' => (int) $validated['target_id'],
+            'role' => $role,
+            'office_scope' => $file->unit_id,
+            'result' => 'created',
+        ], 201);
 
         return response()->json([
             'message' => 'Berkas berhasil dibagikan.',
@@ -119,7 +152,7 @@ class DriveShareController extends Controller
         $user = $request->user();
         $file = DriveFile::findOrFail($fileId);
 
-        if (!DriveAccess::canWriteFile($user, $file)) {
+        if (! DriveAccess::canWriteFile($user, $file)) {
             return response()->json(['message' => 'Akses ditolak.'], 403);
         }
 
@@ -128,23 +161,93 @@ class DriveShareController extends Controller
             ->latest()
             ->get();
 
-        $frontendUrl = rtrim((string) config('app.frontend_url', 'https://bksdakaltim.web.id'), '/');
+        $frontendUrl = $this->resolveFrontendUrl($request);
 
-        $data = $shares->map(function ($s) use ($frontendUrl) {
-            $arr = $s->toArray();
-            $arr['has_password'] = $s->hasPassword();
-            $arr['is_expired'] = $s->isExpired();
-            if ($s->share_type === 'public' && $s->token) {
-                $arr['public_url'] = "{$frontendUrl}/drive/s/{$s->token}";
-            }
-            return $arr;
-        });
-
-        return response()->json(['shares' => $data]);
+        return response()->json(['shares' => $this->formatShareList($shares, $frontendUrl)]);
     }
 
     /**
-     * Revoke / delete a share.
+     * List internal shares for a folder.
+     */
+    public function listFolderShares(Request $request, int $folderId): JsonResponse
+    {
+        $user = $request->user();
+        $folder = DriveFolder::findOrFail($folderId);
+
+        if (! DriveAccess::canWriteFolder($user, $folder)) {
+            return response()->json(['message' => 'Akses ditolak.'], 403);
+        }
+
+        $shares = DriveShare::where('folder_id', $folder->id)
+            ->where('share_type', 'internal')
+            ->with(['user:id,name,email', 'unit:id,name', 'creator:id,name'])
+            ->latest()
+            ->get();
+
+        return response()->json(['shares' => $this->formatShareList($shares, $this->resolveFrontendUrl($request))]);
+    }
+
+    /**
+     * Share a folder internally with a user or unit (`viewer` or `editor` only).
+     */
+    public function createFolderShare(Request $request, int $folderId): JsonResponse
+    {
+        $user = $request->user();
+        $folder = DriveFolder::findOrFail($folderId);
+
+        $state = DriveAccess::resolveFolderHierarchyState($folder);
+        if (DriveAccess::isProtectedOfficialArchive($folder) || $state['system_managed'] || $state['archive_scope'] !== null) {
+            return response()->json(['message' => 'Folder arsip kedinasan terproteksi dan tidak dapat diubah perizinannya.'], 403);
+        }
+
+        $validated = $request->validate([
+            'target_type' => 'required|in:user,unit',
+            'target_id' => 'required|integer',
+            'role' => 'nullable|in:viewer,editor',
+        ]);
+
+        if (! DriveAccess::canWriteFolder($user, $folder)) {
+            return response()->json(['message' => 'Anda tidak memiliki izin membagikan folder ini.'], 403);
+        }
+
+        $target = $this->resolveInternalTarget($validated);
+        if ($target instanceof JsonResponse) {
+            return $target;
+        }
+
+        $role = $validated['role'] ?? 'viewer';
+        $share = DriveShare::updateOrCreate(
+            [
+                'folder_id' => $folder->id,
+                'share_type' => 'internal',
+                'user_id' => $target['user_id'],
+                'unit_id' => $target['unit_id'],
+            ],
+            [
+                'role' => $role,
+                'created_by' => $user->id,
+            ]
+        );
+
+        DriveAccess::recordAudit($request, $user, 'Drive Folder Share Created', [
+            'resource_type' => 'folder',
+            'resource_id' => $folder->id,
+            'share_id' => $share->id,
+            'target_type' => $validated['target_type'],
+            'target_id' => (int) $validated['target_id'],
+            'role' => $role,
+            'office_scope' => $folder->unit_id,
+            'result' => 'created',
+        ], 201);
+
+        return response()->json([
+            'message' => 'Folder berhasil dibagikan.',
+            'share' => $share->load(['user:id,name,email', 'unit:id,name']),
+        ], 201);
+    }
+
+    /**
+     * Revoke / delete a share (scoped strictly per office / ownership).
      */
     public function deleteShare(Request $request, int $shareId): JsonResponse
     {
@@ -154,15 +257,58 @@ class DriveShareController extends Controller
             'folder' => fn ($q) => $q->withTrashed(),
         ])->findOrFail($shareId);
 
-        $canRevoke = DriveAccess::isDriveAdmin($user)
-            || ($share->file && DriveAccess::canWriteFile($user, $share->file))
-            || ($share->folder && DriveAccess::canWriteFolder($user, $share->folder));
+        $unitId = $share->file?->unit_id ?? $share->folder?->unit_id;
 
-        if (! $canRevoke) {
-            return response()->json(['message' => 'Anda tidak memiliki izin mencabut akses berbagi ini.'], 403);
+        if ($unitId === null) {
+            // Drive Saya pribadi: hanya pemilik sah berkas/folder yang aktif (NO admin bypass).
+            $canRevokePersonal = ($share->file && DriveAccess::canWriteFile($user, $share->file))
+                || ($share->folder && DriveAccess::canWriteFolder($user, $share->folder));
+            if (! $canRevokePersonal) {
+                DriveAccess::recordAudit($request, $user, 'Drive Share Revoke Denied', [
+                    'share_id' => $share->id,
+                    'office_scope' => null,
+                    'reason' => 'personal_privacy_denied',
+                    'result' => 'denied',
+                ], 403);
+
+                return response()->json(['message' => 'Anda tidak memiliki izin mencabut akses berbagi Drive pribadi ini.'], 403);
+            }
+        } else {
+            $isScopedOfficeOrSuperAdmin = DriveAccess::canAdministerUnit($user, (int) $unitId);
+
+            if ($share->role === 'manager' && ! $isScopedOfficeOrSuperAdmin) {
+                return response()->json(['message' => 'Hanya Super Admin atau Admin Kantor terkait yang berhak mencabut akses legacy ini.'], 403);
+            }
+
+            $canRevoke = $isScopedOfficeOrSuperAdmin
+                || ($share->file && DriveAccess::canWriteFile($user, $share->file))
+                || ($share->folder && DriveAccess::canWriteFolder($user, $share->folder));
+
+            if (! $canRevoke) {
+                DriveAccess::recordAudit($request, $user, 'Drive Share Revoke Denied', [
+                    'share_id' => $share->id,
+                    'office_scope' => (int) $unitId,
+                    'reason' => 'cross_office_or_unauthorized',
+                    'result' => 'denied',
+                ], 403);
+
+                return response()->json(['message' => 'Anda tidak memiliki izin mencabut akses berbagi ini.'], 403);
+            }
         }
 
+        $shareType = $share->share_type;
+        $shareFileId = $share->file_id;
+        $shareFolderId = $share->folder_id;
         $share->delete();
+
+        DriveAccess::recordAudit($request, $user, 'Drive Share Revoked', [
+            'share_id' => $shareId,
+            'share_type' => $shareType,
+            'resource_type' => $shareFileId ? 'file' : 'folder',
+            'resource_id' => $shareFileId ?: $shareFolderId,
+            'office_scope' => $unitId ? (int) $unitId : null,
+            'result' => 'revoked',
+        ], 200);
 
         return response()->json(['message' => 'Akses berbagi berhasil dicabut.']);
     }
@@ -170,12 +316,21 @@ class DriveShareController extends Controller
     /**
      * Public Link Info (no authentication required).
      */
-    public function getPublicShareInfo(string $token): JsonResponse
+    public function getPublicShareInfo(Request $request, string $token): JsonResponse
     {
-        $share = $this->resolveActivePublicShare($token);
+        $share = $this->resolveActivePublicShare($request, $token);
         if ($share instanceof JsonResponse) {
             return $share;
         }
+
+        DriveAccess::recordAudit($request, null, 'Drive Public Share Info Accessed', [
+            'share_id' => $share->id,
+            'resource_type' => 'file',
+            'resource_id' => $share->file_id,
+            'token_hash' => substr(hash('sha256', $token), 0, 16),
+            'office_scope' => $share->file?->unit_id,
+            'result' => 'allowed',
+        ], 200);
 
         return response()->json([
             'token' => $token,
@@ -185,7 +340,8 @@ class DriveShareController extends Controller
             'requires_password' => $share->hasPassword(),
             'expires_at' => $share->expires_at?->toISOString(),
             'created_at' => $share->created_at->toISOString(),
-        ])->header('X-Robots-Tag', 'noindex, nofollow');
+        ])->header('X-Robots-Tag', 'noindex, nofollow')
+          ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     }
 
     /**
@@ -193,7 +349,7 @@ class DriveShareController extends Controller
      */
     public function downloadPublicShare(Request $request, string $token): JsonResponse
     {
-        $share = $this->resolveActivePublicShare($token);
+        $share = $this->resolveActivePublicShare($request, $token);
         if ($share instanceof JsonResponse) {
             return $share;
         }
@@ -201,6 +357,12 @@ class DriveShareController extends Controller
         if ($share->hasPassword()) {
             $throttleKey = 'drive-share-pw:' . $share->token . '|' . $request->ip();
             if (RateLimiter::tooManyAttempts($throttleKey, 5)) {
+                DriveAccess::recordAudit($request, null, 'Drive Public Share Rate Limited', [
+                    'share_id' => $share->id,
+                    'token_hash' => substr(hash('sha256', $token), 0, 16),
+                    'result' => 'rate_limited',
+                ], 429);
+
                 return response()->json(['message' => 'Terlalu banyak percobaan sandi salah. Silakan coba beberapa saat lagi.'], 429)
                     ->header('X-Robots-Tag', 'noindex, nofollow');
             }
@@ -211,15 +373,20 @@ class DriveShareController extends Controller
                 'password.required' => 'Dokumen ini dilindungi sandi. Harap masukkan kata sandi.',
             ]);
 
-            if (!$share->verifyPassword($request->password)) {
+            if (! $share->verifyPassword($request->password)) {
                 RateLimiter::hit($throttleKey, 300);
+                DriveAccess::recordAudit($request, null, 'Drive Public Share Password Failed', [
+                    'share_id' => $share->id,
+                    'token_hash' => substr(hash('sha256', $token), 0, 16),
+                    'result' => 'wrong_password',
+                ], 401);
+
                 return response()->json(['message' => 'Kata sandi yang Anda masukkan salah.'], 401)
                     ->header('X-Robots-Tag', 'noindex, nofollow');
             }
             RateLimiter::clear($throttleKey);
         }
 
-        // Increment download count
         $share->increment('download_count');
 
         $file = $share->file;
@@ -240,59 +407,121 @@ class DriveShareController extends Controller
             ? $rawMime
             : 'application/octet-stream';
 
-        // Security: safe content disposition attachment + neutralize active content MIME types
+        $publicTtlMinutes = max(1, (int) config('filesystems.drive_presign_public_ttl_minutes', 2));
+
         $downloadUrl = $signerDisk->temporaryUrl(
             $file->s3_key,
-            now()->addMinutes(15),
+            now()->addMinutes($publicTtlMinutes),
             [
                 'ResponseContentDisposition' => 'attachment; filename="' . $safeFilename . '"',
                 'ResponseContentType' => $responseMime,
             ]
         );
 
+        DriveAccess::recordAudit($request, null, 'Drive Public Share Download URL Issued', [
+            'share_id' => $share->id,
+            'resource_type' => 'file',
+            'resource_id' => $file->id,
+            'token_hash' => substr(hash('sha256', $token), 0, 16),
+            'ttl_seconds' => $publicTtlMinutes * 60,
+            'audit_event_type' => 'public_download_url_issuance',
+            'office_scope' => $file->unit_id,
+            'result' => 'issued',
+        ], 200);
+
         return response()->json([
             'url' => $downloadUrl,
             'file_name' => $file->name,
             'size_bytes' => $file->size_bytes,
-        ])->header('X-Robots-Tag', 'noindex, nofollow');
+            'expires_in_seconds' => $publicTtlMinutes * 60,
+        ])->header('X-Robots-Tag', 'noindex, nofollow')
+          ->header('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     }
 
-    private function resolveActivePublicShare(string $token): DriveShare|JsonResponse
+    private function resolveActivePublicShare(Request $request, string $token): DriveShare|JsonResponse
     {
         if (! config('filesystems.drive_public_share_enabled', true)) {
-            return response()->json(['message' => 'Berbagi link publik sedang dinonaktifkan.'], 404);
+            return response()->json(['message' => 'Berbagi link publik sedang dinonaktifkan.'], 404)
+                ->header('X-Robots-Tag', 'noindex, nofollow');
         }
 
         $share = DriveShare::where('token', $token)
             ->where('share_type', 'public')
-            ->with('file')
+            ->with(['file', 'creator.employee'])
             ->first();
 
-        if (!$share || !$share->file || $share->isExpired()) {
+        if (! $share || ! $share->file || $share->isExpired()) {
             return response()->json(['message' => 'Tautan berbagi tidak ditemukan atau sudah kedaluwarsa.'], 404)
                 ->header('X-Robots-Tag', 'noindex, nofollow');
         }
 
-        $folderId = $share->file->folder_id;
-        $visited = [];
-        while ($folderId !== null && !isset($visited[$folderId])) {
-            $visited[$folderId] = true;
-            $folder = \App\Models\DriveFolder::withTrashed()
-                ->select(['id', 'parent_id', 'deleted_at'])
-                ->find($folderId);
-            if (!$folder || $folder->trashed()) {
-                return response()->json(['message' => 'Tautan berbagi tidak ditemukan atau sudah kedaluwarsa.'], 404)
-                    ->header('X-Robots-Tag', 'noindex, nofollow');
-            }
-            $folderId = $folder->parent_id;
+        $policy = DriveAccess::evaluatePublicSharePolicy($share->file, $share->creator, isCreating: false);
+        if (! $policy['allowed']) {
+            DriveAccess::recordAudit($request, null, 'Drive Public Share Rejected By Policy', [
+                'share_id' => $share->id,
+                'resource_id' => $share->file_id,
+                'token_hash' => substr(hash('sha256', $token), 0, 16),
+                'reason' => $policy['reason'],
+                'office_scope' => $share->file->unit_id,
+                'result' => 'denied',
+            ], 404);
+
+            return response()->json(['message' => 'Tautan berbagi tidak ditemukan atau sudah kedaluwarsa.'], 404)
+                ->header('X-Robots-Tag', 'noindex, nofollow');
         }
 
         return $share;
     }
 
+    private function resolveFrontendUrl(?Request $request = null): string
+    {
+        $configured = trim((string) config('app.frontend_url', ''));
+        if ($configured !== '') {
+            return rtrim($configured, '/');
+        }
+
+        if ($request && $request->getHttpHost() !== '') {
+            return rtrim($request->getSchemeAndHttpHost(), '/');
+        }
+
+        return rtrim((string) config('app.url', 'http://localhost:3000'), '/');
+    }
+
+    private function formatShareList($shares, string $frontendUrl)
+    {
+        return $shares->map(function ($s) use ($frontendUrl) {
+            $arr = $s->toArray();
+            $arr['has_password'] = $s->hasPassword();
+            $arr['is_expired'] = $s->isExpired();
+            if ($s->share_type === 'public' && $s->token) {
+                $arr['public_url'] = "{$frontendUrl}/drive/s/{$s->token}";
+            }
+
+            return $arr;
+        });
+    }
+
+    /**
+     * @return array{user_id: int|null, unit_id: int|null}|JsonResponse
+     */
+    private function resolveInternalTarget(array $validated): array|JsonResponse
+    {
+        if ($validated['target_type'] === 'user') {
+            $targetUser = User::with('employee')->where('is_active', true)->findOrFail($validated['target_id']);
+            if ($targetUser->employee && ! $targetUser->employee->isEffectiveActive()) {
+                return response()->json(['message' => 'Pegawai tujuan sudah tidak aktif.'], 422);
+            }
+
+            return ['user_id' => (int) $validated['target_id'], 'unit_id' => null];
+        }
+
+        DriveUnit::findOrFail($validated['target_id']);
+
+        return ['user_id' => null, 'unit_id' => (int) $validated['target_id']];
+    }
+
     /**
      * GET /api/drive/shares/candidates
-     * Daftar akun pengguna aktif (users.id) untuk target berbagi internal & transfer ownership.
      */
     public function candidates(Request $request): JsonResponse
     {
@@ -306,7 +535,7 @@ class DriveShareController extends Controller
             $likeOp = LikePattern::operator();
             $query->where(function ($q) use ($pattern, $likeOp) {
                 $q->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern])
-                  ->orWhereRaw("email {$likeOp} ? ESCAPE '!'", [$pattern]);
+                    ->orWhereRaw("email {$likeOp} ? ESCAPE '!'", [$pattern]);
             });
         }
 
@@ -320,6 +549,7 @@ class DriveShareController extends Controller
                 'id' => $u->id,
                 'name' => $u->name,
                 'email' => $u->email,
+                'username' => $u->username,
             ])
             ->values();
 

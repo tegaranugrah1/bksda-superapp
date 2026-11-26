@@ -5,6 +5,7 @@ namespace App\Modules\Bmn\Models;
 use App\Constants\BksdaConstants;
 use App\Models\DriveFile;
 use App\Models\DriveFolder;
+use App\Models\DriveShare;
 use App\Models\DriveUnit;
 use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
@@ -344,6 +345,7 @@ class Location extends Model
             ]);
         } else {
             $oldUnitId = (int) $folder->unit_id;
+            $wasRestricted = (bool) $folder->is_restricted;
             $folder->update([
                 'unit_id' => $driveUnitId,
                 'location_id' => $this->id,
@@ -373,19 +375,30 @@ class Location extends Model
                     'unit_id' => $driveUnitId,
                 ]);
             }
+
+            if (! $wasRestricted && (bool) $this->is_restricted && Schema::hasTable('drive_shares') && Schema::hasTable('drive_files')) {
+                $restrictedFileIds = DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->pluck('id');
+                if ($restrictedFileIds->isNotEmpty()) {
+                    DriveShare::whereIn('file_id', $restrictedFileIds)->where('share_type', 'public')->delete();
+                }
+            }
         }
 
         return $folder;
     }
 
-    public static function resolveSystemOwnerId(): ?int
+    public static function resolveSystemOwnerId(?int $excludeUserId = null): ?int
     {
         if (! Schema::hasTable('users')) {
             return null;
         }
 
-        return User::where('role', 'super_admin')->orderBy('id')->value('id')
-            ?? User::orderBy('id')->value('id');
+        $baseQuery = static fn () => User::query()->when($excludeUserId !== null, static fn ($q) => $q->where('id', '!=', $excludeUserId));
+
+        return $baseQuery()->where('role', 'super_admin')->where('is_active', true)->orderBy('id')->value('id')
+            ?? $baseQuery()->where('role', 'super_admin')->orderBy('id')->value('id')
+            ?? $baseQuery()->where('is_active', true)->orderBy('id')->value('id')
+            ?? $baseQuery()->orderBy('id')->value('id');
     }
 
     /**

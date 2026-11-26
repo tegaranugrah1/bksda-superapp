@@ -302,21 +302,60 @@ function PortalContent() {
   const employeeId = data?.employee?.id;
   const isMmp = Boolean(data?.employee?.nip && data.employee.nip.toUpperCase().startsWith("MMP-"));
 
+  const [forcePasswordChangeOpen, setForcePasswordChangeOpen] = useState(false);
+  const [setup2FaOpen, setSetup2FaOpen] = useState(false);
+  const [securityGateReason, setSecurityGateReason] = useState<
+    "must_change_password" | "must_setup_2fa" | null
+  >(null);
+
   const fetchDashboard = useCallback(async () => {
     setFetchError(null);
     try {
       const response = await api.get("/me/dashboard");
       const resData = response.data?.data || response.data;
-      if (resData) {
+      if (resData?.user?.username) {
         setData(resData);
+        setSecurityGateReason(null);
+        setForcePasswordChangeOpen(false);
+        if (typeof window !== "undefined" && window.location.search.includes("force_password_change")) {
+          window.history.replaceState({}, document.title, window.location.pathname);
+        }
         try {
-          localStorage.setItem("bksda_portal_dashboard_cache", JSON.stringify(resData));
+          localStorage.setItem(
+            "bksda_portal_dashboard_cache",
+            JSON.stringify({
+              uid: resData.user.id ?? null,
+              username: resData.user.username,
+              payload: resData,
+            })
+          );
         } catch {}
       }
     } catch (error: unknown) {
-      const err = error as { response?: { status?: number } };
-      if (err.response?.status === 401) {
+      const err = error as { response?: { status?: number; data?: { reason?: string } } };
+      const status = err.response?.status;
+      if (status === 401) {
+        try {
+          localStorage.removeItem("bksda_portal_dashboard_cache");
+        } catch {}
+        setData(null);
         router.push("/login");
+      } else if (status === 423) {
+        try {
+          localStorage.removeItem("bksda_portal_dashboard_cache");
+        } catch {}
+        setData(null);
+        setFetchError(null);
+        const reason = err.response?.data?.reason;
+        if (reason === "must_change_password") {
+          setSecurityGateReason("must_change_password");
+          setForcePasswordChangeOpen(true);
+          setSetup2FaOpen(false);
+        } else if (reason === "must_setup_2fa") {
+          setSecurityGateReason("must_setup_2fa");
+          setSetup2FaOpen(true);
+          setForcePasswordChangeOpen(false);
+        }
       } else {
         setFetchError("Gagal memuat data dashboard.");
       }
@@ -432,8 +471,6 @@ function PortalContent() {
   const [pwDialogOpen, setPwDialogOpen] = useState(false);
   const [emailDialogOpen, setEmailDialogOpen] = useState(false);
   const [photoVersion, setPhotoVersion] = useState(0);
-  const [forcePasswordChangeOpen, setForcePasswordChangeOpen] = useState(false);
-  const [setup2FaOpen, setSetup2FaOpen] = useState(false);
   const [printLeaveData, setPrintLeaveData] = useState<LeaveRequestPrintData | null>(null);
   const leavePrintRequestRef = useRef(0);
 
@@ -550,24 +587,12 @@ function PortalContent() {
       }
       if (params.get("force_password_change") === "1") {
         setForcePasswordChangeOpen(true);
-      }
-      if (params.get("force_setup_2fa") === "1") {
+      } else if (params.get("force_setup_2fa") === "1") {
         setSetup2FaOpen(true);
       }
     }
 
-    try {
-      const cachedStr = localStorage.getItem("bksda_portal_dashboard_cache");
-      const currentStoredUser = localStorage.getItem("bksda_user");
-      if (cachedStr && currentStoredUser) {
-        const cached = JSON.parse(cachedStr);
-        const currentUser = JSON.parse(currentStoredUser);
-        if (cached?.user?.username && cached.user.username === currentUser?.username) {
-          setData(cached);
-          setLoading(false);
-        }
-      }
-    } catch {}
+    // Never hydrate cached dashboard data before backend validates identity and account security state (HTTP 200 vs 423).
     fetchDashboard();
   }, [fetchDashboard]);
 
@@ -600,6 +625,7 @@ function PortalContent() {
 
   useEffect(() => {
     fetchAllRef.current = () => {
+      if (securityGateReason !== null) return;
       lastFetchTimeRef.current = Date.now();
       fetchDashboard();
       if (employeeId) {
@@ -608,7 +634,7 @@ function PortalContent() {
         fetchMyLeaveRequests();
       }
     };
-  }, [fetchDashboard, fetchSuratTugas, fetchAssets, fetchMyLeaveRequests, employeeId]);
+  }, [fetchDashboard, fetchSuratTugas, fetchAssets, fetchMyLeaveRequests, employeeId, securityGateReason]);
 
   // Cek apakah ada pengajuan cuti yang masih menunggu persetujuan (status: Pengajuan)
   const hasPendingLeave = useMemo(() => {
@@ -721,8 +747,61 @@ function PortalContent() {
     []
   );
 
-  if (loading && !data) {
+  const isSecurityGateActive =
+    securityGateReason !== null ||
+    (!loading && !data && forcePasswordChangeOpen) ||
+    (!loading && !data && setup2FaOpen);
+  const isMandatory2Fa = securityGateReason === "must_setup_2fa" || (!loading && !data);
+
+  if (loading && !data && securityGateReason === null) {
     return <PortalSkeleton />;
+  }
+
+  if (isSecurityGateActive && !data) {
+    return (
+      <MotionConfig reducedMotion="user">
+        <div
+          data-module="portal"
+          className="flex min-h-screen w-full flex-col items-center justify-center bg-[var(--ds-canvas)] p-4 text-center"
+        >
+          <div className="max-w-sm space-y-2">
+            <p className="text-sm font-semibold text-[var(--ds-fg)]">
+              Verifikasi Keamanan Akun Diperlukan
+            </p>
+            <p className="text-xs text-[var(--ds-fg-muted)]">
+              Selesaikan kewajiban keamanan akun untuk mengakses dasbor Portal BKSDA Kaltim.
+            </p>
+          </div>
+
+          <MandatoryChangePasswordModal
+            open={forcePasswordChangeOpen}
+            onLogout={handleLogout}
+            onSuccess={() => {
+              setForcePasswordChangeOpen(false);
+              setSecurityGateReason(null);
+              clearGetCache();
+            }}
+          />
+          <TwoFactorSetupModal
+            open={setup2FaOpen}
+            isMandatory={isMandatory2Fa}
+            onLogout={handleLogout}
+            onOpenChange={(nextOpen) => {
+              if (isMandatory2Fa && !nextOpen) return;
+              setSetup2FaOpen(nextOpen);
+            }}
+            onSuccess={() => {
+              setSetup2FaOpen(false);
+              setSecurityGateReason(null);
+              setLoading(true);
+              clearGetCache();
+              window.history.replaceState({}, document.title, window.location.pathname);
+              fetchDashboard();
+            }}
+          />
+        </div>
+      </MotionConfig>
+    );
   }
 
   if (!data) {
@@ -1235,16 +1314,26 @@ function PortalContent() {
 
         <MandatoryChangePasswordModal
           open={forcePasswordChangeOpen}
+          onLogout={handleLogout}
           onSuccess={() => {
             setForcePasswordChangeOpen(false);
-            window.history.replaceState({}, document.title, window.location.pathname);
-            fetchDashboard();
+            setSecurityGateReason(null);
+            clearGetCache();
           }}
         />
         <TwoFactorSetupModal
           open={setup2FaOpen}
-          onOpenChange={setSetup2FaOpen}
+          isMandatory={securityGateReason === "must_setup_2fa"}
+          onLogout={handleLogout}
+          onOpenChange={(nextOpen) => {
+            if (securityGateReason === "must_setup_2fa" && !nextOpen) return;
+            setSetup2FaOpen(nextOpen);
+          }}
           onSuccess={() => {
+            setSetup2FaOpen(false);
+            setSecurityGateReason(null);
+            setLoading(true);
+            clearGetCache();
             window.history.replaceState({}, document.title, window.location.pathname);
             fetchDashboard();
           }}

@@ -639,8 +639,12 @@ class Employee extends Model
         $nip = trim((string) $this->nip);
         if ($nip !== '') {
             $userId = DB::table('users')->where('username', $nip)->value('id');
-            if ($userId && DB::table('st_assignment_letters')->where('created_by', $userId)->exists()) {
-                return true;
+            if ($userId) {
+                if (DB::table('st_assignment_letters')->where('created_by', $userId)->exists()
+                    || DB::table('drive_files')->where('user_id', $userId)->exists()
+                    || DB::table('drive_folders')->where('user_id', $userId)->exists()) {
+                    return true;
+                }
             }
         }
 

@@ -3,6 +3,7 @@
 namespace App\Modules\Kepegawaian\Models;
 
 use App\Jobs\ArchiveOfficialDocument;
+use App\Support\Security\DriveAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
@@ -150,14 +151,17 @@ class EmployeeLeaveRequest extends Model
             return;
         }
 
+        $ownerUserId = $this->employee?->user?->id ?? $userId;
+        $ownerUnitId = DriveAccess::resolveArchiveOfficeUnitId('cuti', $this->id, $ownerUserId);
+
         ArchiveOfficialDocument::dispatchBestEffort(
             'cuti',
             $this->id,
             'local',
             $path,
             $this->scan_surat_izin_nama ?: $this->scan_surat_nama,
-            null,
-            $this->employee?->user?->id ?? $userId,
+            $ownerUnitId,
+            $ownerUserId,
             true
         );
     }
