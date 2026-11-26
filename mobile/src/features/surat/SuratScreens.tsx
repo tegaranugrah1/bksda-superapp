@@ -7394,146 +7394,285 @@ function SuratNaskahFormBody({
 }
 
 // =============================================================================
-// 5. SuratMoreScreen (Tab Lainnya) & SuratLaporanScreen (Rekapitulasi & Laporan)
+// 5. SuratMoreScreen (Tab Lainnya — Soft Forest Correspondence Service Directory)
 // =============================================================================
 
 export function SuratMoreScreen({ navigation }: { navigation?: any }) {
   const { colors, r, shadowXs, bottomInset } = useSuratTheme();
   const contextNav = React.useContext(NavigationContext ?? FALLBACK_NAV_CONTEXT);
   const nav = navigation ?? contextNav;
+  const perms = usePermissions();
+  const capabilities = resolveSuratCapabilities(perms);
+  const canViewRekap = capabilities.canViewRekapitulasi;
+  const canViewTemplates = capabilities.canViewTemplates;
+  const hasPersuratanSection = canViewRekap || canViewTemplates;
 
-  const menuItems = [
-    {
-      key: "laporan",
-      testID: "surat-more-laporan",
-      title: "Rekapitulasi & Laporan",
-      description: "Ringkasan buku agenda surat masuk, surat keluar, status draft, dan statistik template.",
-      icon: "stats-chart-outline" as const,
-      active: true,
-      onPress: () => nav?.navigate?.("SuratLaporan"),
-    },
-    {
-      key: "naskah",
-      testID: "surat-more-naskah",
-      title: "Tata Naskah Dinas (3 Favorit)",
-      description: "Buat Surat Dinas, Nota Dinas, dan Memorandum resmi Permen 1/2025 langsung dari mobile.",
-      icon: "document-text-outline" as const,
-      active: true,
-      onPress: () => nav?.navigate?.("SuratNaskahForm"),
-    },
-    {
-      key: "settings",
-      testID: "surat-more-settings",
-      title: "Katalog 20 Format & Pengaturan Template",
-      description: "Editor dokumen A4 lengkap (20 format) & konfigurasi template tersedia melalui Portal Web.",
-      icon: "settings-outline" as const,
-      active: false,
-      onPress: () =>
-        Alert.alert(
-          "Katalog 20 Format & Pengaturan Template",
-          "Editor A4 penuh (20 format Permen 1/2025) dan pengaturan template tersedia melalui Portal Web Persuratan BKSDA Kaltim."
-        ),
-    },
-  ];
+  const [templateCount, setTemplateCount] = useState<number>(() => Object.keys(TEMPLATE_LABELS).length);
 
-  const floatingTitleCard = (
-    <View
-      testID="surat-more-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
-      <View style={styles.titleTextWrap}>
-        <Text style={[styles.titleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
-          Lainnya
-        </Text>
-        <Text style={[styles.subtitleText, { color: colors.textMuted }]} numberOfLines={1}>
-          Laporan, tata naskah &amp; pengaturan template
-        </Text>
-      </View>
-      <View
-        style={[
-          styles.iconSquareBtn,
-          { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
-        ]}
-      >
-        <Ionicons name="grid-outline" size={18} color={colors.accentFg} />
-      </View>
-    </View>
-  );
+  useEffect(() => {
+    if (!canViewTemplates) return;
+    let cancelled = false;
+    const version = getSessionVersion();
+    apiClient
+      .get<any>("/surat/templates")
+      .then((res) => {
+        if (cancelled || version !== getSessionVersion()) return;
+        const parsed = extractList<any>(res);
+        if (
+          Array.isArray(parsed.rows) &&
+          parsed.rows.length > 0 &&
+          (res?.data?.status === "success" ||
+            parsed.rows.some(
+              (row) => row && ("key" in row || "nomor_prefix" in row || "judul_dokumen" in row)
+            ))
+        ) {
+          setTemplateCount(parsed.total);
+        }
+      })
+      .catch(() => null);
+    return () => {
+      cancelled = true;
+    };
+  }, [canViewTemplates]);
+
+  const favoriteNames = FAVORITE_TEMPLATES.map((tpl) => tpl.name);
+  const naskahDescription =
+    favoriteNames.length > 1
+      ? `${favoriteNames.slice(0, -1).join(", ")} dan ${favoriteNames[favoriteNames.length - 1]}`
+      : favoriteNames[0] || "Naskah dinas resmi";
+
+  const formatCatalogLabel = `${templateCount} format naskah dinas dan editor dokumen A4`;
 
   return (
-    <SuratShell title="Persuratan" subtitle="Agenda surat & tata naskah dinas" floatingHeader={floatingTitleCard}>
+    <SuratShell title="Lainnya" subtitle="Layanan & pengaturan persuratan">
       <ScrollView
+        testID="surat-more-scroll"
         contentContainerStyle={[
-          styles.scrollContent,
-          { paddingBottom: bottomInset, maxWidth: r.size.maxContentWidth, alignSelf: "center", width: "100%" },
+          styles.moreScrollContent,
+          {
+            paddingBottom: bottomInset,
+            maxWidth: r.size.maxContentWidth,
+            alignSelf: "center",
+            width: "100%",
+          },
         ]}
         showsVerticalScrollIndicator={false}
       >
-        <View style={styles.cardList}>
-          {menuItems.map((item) => (
-            <TouchableOpacity
-              key={item.key}
-              testID={item.testID}
-              onPress={item.onPress}
-              activeOpacity={0.85}
-            >
-              <GlassCard
+        {!hasPersuratanSection ? (
+          <GlassCard
+            testID="surat-more-empty"
+            style={[
+              styles.emptyCard,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            <Ionicons name="lock-closed-outline" size={28} color={colors.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+              Tidak ada layanan tersedia
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+              Akun Anda belum memiliki izin akses layanan Persuratan.
+            </Text>
+          </GlassCard>
+        ) : (
+          <>
+            {/* 1. Section — Layanan Persuratan (Grouped Service Card) */}
+            <View style={styles.moreSectionBlock}>
+              <Text
+                testID="surat-more-section-persuratan"
+                style={[styles.moreSectionHeading, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}
+              >
+                Layanan persuratan
+              </Text>
+
+              <View
+                testID="surat-more-persuratan-group"
                 style={[
-                  styles.shortcutCard,
+                  styles.moreGroupedCard,
                   { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
                   shadowXs,
                 ]}
               >
-                <View
-                  style={[
-                    styles.shortcutIcon,
-                    {
-                      backgroundColor: item.active ? colors.accentSoft : colors.surfaceMuted,
-                      borderColor: item.active ? colors.accentSoftBorder : colors.glassBorder,
-                    },
-                  ]}
-                >
-                  <Ionicons
-                    name={item.icon}
-                    size={20}
-                    color={item.active ? colors.accentFg : colors.textMuted}
-                  />
-                </View>
-                <View style={styles.shortcutBody}>
-                  <View style={styles.moreTitleRow}>
-                    <Text style={[styles.shortcutTitle, { color: colors.textDark }]}>{item.title}</Text>
-                    <View
-                      style={[
-                        styles.statusMiniBadge,
-                        {
-                          backgroundColor: item.active ? colors.successBg : colors.neutralBg,
-                          borderColor: item.active ? colors.successBorder : colors.neutralBorder,
-                        },
-                      ]}
-                    >
+                {canViewRekap ? (
+                  <TouchableOpacity
+                    testID="surat-more-laporan"
+                    onPress={() => nav?.navigate?.("SuratLaporan")}
+                    style={styles.moreServiceRow}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel="Rekapitulasi & Laporan"
+                  >
+                    <View style={[styles.moreServiceIcon, { backgroundColor: colors.infoBg }]}>
+                      <Ionicons name="bar-chart-outline" size={20} color={colors.infoFg} />
+                    </View>
+                    <View style={styles.moreServiceMain}>
                       <Text
                         style={[
-                          styles.statusMiniText,
-                          { color: item.active ? colors.successFg : colors.neutralFg },
+                          styles.moreServiceTitle,
+                          { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY },
                         ]}
                       >
-                        {item.active ? "AKTIF" : "PORTAL WEB"}
+                        Rekapitulasi &amp; Laporan
+                      </Text>
+                      <Text
+                        style={[
+                          styles.moreServiceDesc,
+                          { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        Buku agenda dan statistik surat
                       </Text>
                     </View>
-                  </View>
-                  <Text style={[styles.shortcutSub, { color: colors.textMuted }]}>
-                    {item.description}
+                    <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                ) : null}
+
+                {canViewRekap && canViewTemplates ? (
+                  <View
+                    testID="surat-more-persuratan-divider"
+                    style={[styles.moreDivider, { backgroundColor: colors.divider }]}
+                  />
+                ) : null}
+
+                {canViewTemplates ? (
+                  <TouchableOpacity
+                    testID="surat-more-naskah"
+                    onPress={() => nav?.navigate?.("SuratNaskahForm")}
+                    style={styles.moreServiceRow}
+                    activeOpacity={0.78}
+                    accessibilityRole="button"
+                    accessibilityLabel="Tata Naskah Dinas"
+                  >
+                    <View style={[styles.moreServiceIcon, { backgroundColor: colors.softAccent }]}>
+                      <Ionicons name="documents-outline" size={20} color={colors.accentFg} />
+                    </View>
+                    <View style={styles.moreServiceMain}>
+                      <Text
+                        style={[
+                          styles.moreServiceTitle,
+                          { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        Tata Naskah Dinas
+                      </Text>
+                      <Text
+                        style={[
+                          styles.moreServiceDesc,
+                          { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        {naskahDescription}
+                      </Text>
+                    </View>
+                    <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+
+            {/* 2. Section — Layanan Portal Web */}
+            {canViewTemplates ? (
+              <>
+                <View style={styles.moreSectionBlock}>
+                  <Text
+                    testID="surat-more-section-portal"
+                    style={[
+                      styles.moreSectionHeading,
+                      { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY },
+                    ]}
+                  >
+                    Layanan Portal Web
                   </Text>
+
+                  <View
+                    testID="surat-more-portal-group"
+                    style={[
+                      styles.moreGroupedCard,
+                      { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                      shadowXs,
+                    ]}
+                  >
+                    <TouchableOpacity
+                      testID="surat-more-settings"
+                      onPress={() =>
+                        Alert.alert(
+                          "Katalog & Pengaturan Template",
+                          `Editor A4 penuh (${templateCount} format Permen Kehutanan 1/2025) dan konfigurasi template tersedia melalui Portal Web Persuratan BKSDA Kaltim.`
+                        )
+                      }
+                      style={styles.moreServiceRow}
+                      activeOpacity={0.78}
+                      accessibilityRole="button"
+                      accessibilityLabel="Katalog & Pengaturan Template — lihat informasi akses Portal Web"
+                    >
+                      <View style={[styles.moreServiceIcon, { backgroundColor: colors.softAccent }]}>
+                        <Ionicons name="settings-outline" size={20} color={colors.accentFg} />
+                      </View>
+                      <View style={styles.moreServiceMain}>
+                        <Text
+                          style={[
+                            styles.moreServiceTitle,
+                            { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY },
+                          ]}
+                        >
+                          Katalog &amp; Pengaturan Template
+                        </Text>
+                        <Text
+                          testID="surat-more-settings-desc"
+                          style={[
+                            styles.moreServiceDesc,
+                            styles.moreTabularDesc,
+                            { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                          ]}
+                        >
+                          {formatCatalogLabel}
+                        </Text>
+                      </View>
+                      {/* Preserves actual Alert info handler without misleading external browser link affordance */}
+                      <Ionicons
+                        name="information-circle-outline"
+                        size={18}
+                        color={colors.textSecondary}
+                      />
+                    </TouchableOpacity>
+                  </View>
                 </View>
-                <Ionicons name="chevron-forward" size={18} color={colors.textMuted} />
-              </GlassCard>
-            </TouchableOpacity>
-          ))}
-        </View>
+
+                {/* 3. Information Panel */}
+                <View
+                  testID="surat-more-info-panel"
+                  style={[styles.moreInfoPanel, { backgroundColor: colors.softAccent }]}
+                >
+                  <Ionicons
+                    name="information-circle-outline"
+                    size={18}
+                    color={colors.accentFg}
+                    style={styles.moreInfoIcon}
+                  />
+                  <View style={styles.moreInfoBody}>
+                    <Text
+                      style={[
+                        styles.moreInfoTitle,
+                        { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      Informasi layanan
+                    </Text>
+                    <Text
+                      style={[
+                        styles.moreInfoDesc,
+                        { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      Katalog lengkap dan konfigurasi template naskah dinas tersedia melalui Portal Web.
+                    </Text>
+                  </View>
+                </View>
+              </>
+            ) : null}
+          </>
+        )}
       </ScrollView>
     </SuratShell>
   );
@@ -7741,26 +7880,6 @@ const styles = StyleSheet.create({
   bentoValueCompact: { fontSize: 15, fontWeight: "800", marginVertical: 4 },
   bentoSub: { fontSize: 11.5, fontWeight: "600" },
   sectionHeading: { fontSize: 15, fontWeight: "800", marginTop: 4 },
-  shortcutList: { gap: 10 },
-  shortcutCard: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 12,
-    padding: 14,
-    borderRadius: 18,
-    borderWidth: 1,
-  },
-  shortcutIcon: {
-    width: 42,
-    height: 42,
-    borderRadius: 14,
-    borderWidth: 1,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  shortcutBody: { flex: 1, minWidth: 0, gap: 3 },
-  shortcutTitle: { fontSize: 14, fontWeight: "800" },
-  shortcutSub: { fontSize: 12, lineHeight: 17 },
   recentHeader: {
     flexDirection: "row",
     alignItems: "center",
@@ -7925,9 +8044,6 @@ const styles = StyleSheet.create({
     gap: 6,
   },
   primaryHalfBtnText: { fontSize: 13.5, fontWeight: "800" },
-  moreTitleRow: { flexDirection: "row", alignItems: "center", gap: 8, flexWrap: "wrap" },
-  statusMiniBadge: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 },
-  statusMiniText: { fontSize: 9.5, fontWeight: "800" },
   reportRow: {
     flexDirection: "row",
     alignItems: "center",
@@ -8579,5 +8695,90 @@ const styles = StyleSheet.create({
     flex: 1,
     fontSize: 14,
     fontWeight: "500",
+  },
+  /* Correspondence Service Directory (Lainnya Alternatif A) */
+  moreScrollContent: {
+    flexGrow: 1,
+    paddingHorizontal: 16,
+    paddingTop: 18,
+    gap: 18,
+  },
+  moreSectionBlock: {
+    gap: 10,
+  },
+  moreSectionHeading: {
+    fontSize: 15,
+    lineHeight: 20,
+    fontWeight: "600",
+    letterSpacing: -0.2,
+  },
+  moreGroupedCard: {
+    borderRadius: 15,
+    borderWidth: 1,
+    overflow: "hidden",
+  },
+  moreServiceRow: {
+    minHeight: 64,
+    paddingHorizontal: 14,
+    paddingVertical: 13,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 12,
+  },
+  moreServiceIcon: {
+    width: 42,
+    height: 42,
+    borderRadius: 11,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  moreServiceMain: {
+    flex: 1,
+    minWidth: 0,
+    gap: 4,
+  },
+  moreServiceTitle: {
+    fontSize: 14,
+    lineHeight: 19,
+    fontWeight: "600",
+  },
+  moreServiceDesc: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "400",
+  },
+  moreTabularDesc: {
+    fontVariant: ["tabular-nums"],
+  },
+  moreDivider: {
+    height: 1,
+    marginHorizontal: 14,
+  },
+  moreInfoPanel: {
+    borderRadius: 12,
+    padding: 12,
+    flexDirection: "row",
+    alignItems: "flex-start",
+    gap: 10,
+  },
+  moreInfoIcon: {
+    marginTop: 1,
+    flexShrink: 0,
+  },
+  moreInfoBody: {
+    flex: 1,
+    minWidth: 0,
+    gap: 2,
+  },
+  moreInfoTitle: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "600",
+  },
+  moreInfoDesc: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "400",
   },
 });

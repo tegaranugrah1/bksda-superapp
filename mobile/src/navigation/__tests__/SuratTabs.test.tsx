@@ -1532,4 +1532,116 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     expect(tree.root.findAllByProps({ testID: "surat-keluar-empty" })).toHaveLength(0);
     act(() => tree.unmount());
   });
+
+  it("enforces Soft Forest Correspondence Service Directory Alternatif A, single header, no redundant badges, dynamic template count, info panel, and fail-closed RBAC on SuratMoreScreen", async () => {
+    const { Alert } = require("react-native");
+    const alertSpy = jest.spyOn(Alert, "alert").mockImplementation(() => {});
+
+    (apiClient.get as jest.Mock).mockResolvedValueOnce({
+      data: {
+        status: "success",
+        data: Array.from({ length: 22 }, (_, i) => ({
+          id: i + 1,
+          key: `tpl_${i + 1}`,
+          nama: `Format ${i + 1}`,
+        })),
+      },
+    });
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <SuratMoreScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    // Single compact header matching Agenda Surat Masuk & Keluar (no floating title card or duplicate title)
+    const header = tree.root.findByProps({ testID: "surat-header" });
+    expect(flattenText(header)).toContain("Lainnya");
+    expect(flattenText(header)).toContain("Layanan & pengaturan persuratan");
+    expect(flattenText(header)).not.toContain("Persuratan");
+    expect(tree.root.findAllByProps({ testID: "surat-more-title-card" })).toHaveLength(0);
+
+    // Grouped sections without redundant AKTIF / PORTAL WEB badges
+    expect(flattenText(tree.root.findByProps({ testID: "surat-more-section-persuratan" }))).toBe(
+      "Layanan persuratan"
+    );
+    expect(flattenText(tree.root.findByProps({ testID: "surat-more-section-portal" }))).toBe(
+      "Layanan Portal Web"
+    );
+    expect(tree.root.findByProps({ testID: "surat-more-persuratan-divider" })).toBeTruthy();
+
+    const fullText = flattenText(tree.toJSON());
+    expect(fullText).not.toContain("AKTIF");
+    expect(fullText).not.toContain("PORTAL WEB");
+    expect(fullText).toContain("Rekapitulasi & Laporan");
+    expect(fullText).toContain("Buku agenda dan statistik surat");
+    expect(fullText).toContain("Tata Naskah Dinas");
+    expect(fullText).not.toContain("Tata Naskah Dinas (3 Favorit)");
+    expect(fullText).toContain("Surat Dinas, Nota Dinas dan Memorandum");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-more-settings-desc" }))).toBe(
+      "22 format naskah dinas dan editor dokumen A4"
+    );
+
+    // Portal Web row uses honest Alert info behavior without misleading external-link icon
+    const settingsRow = tree.root.findByProps({ testID: "surat-more-settings" });
+    const iconNames = settingsRow
+      .findAll((node: any) => typeof node.props?.name === "string")
+      .map((node: any) => node.props.name);
+    expect(iconNames).not.toContain("open-outline");
+    expect(iconNames).toContain("information-circle-outline");
+
+    act(() => {
+      settingsRow.props.onPress();
+    });
+    expect(alertSpy).toHaveBeenCalledWith(
+      "Katalog & Pengaturan Template",
+      expect.stringContaining("22 format")
+    );
+
+    // Existing routes preserved
+    act(() => {
+      tree.root.findByProps({ testID: "surat-more-laporan" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratLaporan");
+
+    act(() => {
+      tree.root.findByProps({ testID: "surat-more-naskah" }).props.onPress();
+    });
+    expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratNaskahForm");
+
+    // Information panel uses soft teal text without warning/error copy
+    const infoPanel = tree.root.findByProps({ testID: "surat-more-info-panel" });
+    expect(flattenText(infoPanel)).toContain("Informasi layanan");
+    expect(flattenText(infoPanel)).toContain(
+      "Katalog lengkap dan konfigurasi template naskah dinas tersedia melalui Portal Web."
+    );
+    act(() => tree.unmount());
+
+    // Inactive / unpermitted account hides empty headings/cards and renders safe empty card
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: () => false,
+      isSuperAdmin: () => false,
+      isAdmin: () => false,
+      isModuleAdmin: () => false,
+      can: () => false,
+      user: { id: 88, role: "user", is_active: false, access_modules: [] },
+    });
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <SuratMoreScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+    expect(tree.root.findAllByProps({ testID: "surat-more-section-persuratan" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "surat-more-section-portal" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "surat-more-info-panel" })).toHaveLength(0);
+    expect(tree.root.findByProps({ testID: "surat-more-empty" })).toBeTruthy();
+
+    alertSpy.mockRestore();
+    act(() => tree.unmount());
+  });
 });
