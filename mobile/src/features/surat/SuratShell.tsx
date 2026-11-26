@@ -207,6 +207,8 @@ export interface SuratCapabilities {
   canUpdateSuratMasuk: boolean;
   canDeleteSuratMasuk: boolean;
   canCreateSuratKeluar: boolean;
+  canUpdateSuratKeluar: boolean;
+  canDeleteSuratKeluar: boolean;
   canCreateNaskahDinas: boolean;
   canViewTemplates: boolean;
   canViewRekapitulasi: boolean;
@@ -215,7 +217,7 @@ export interface SuratCapabilities {
 /**
  * Resolves Persuratan permissions matching backend `backend/app/Modules/Surat/Routes/api.php`:
  * - `/surat-masuk/*` requires `role:admin,super_admin` (`isModuleAdmin("surat")`) + `surat.view`/`surat.create`/`surat.update`/`surat.delete`
- * - `/surat/surat-keluar` & `/surat/templates` require `surat.view` for read and `surat.create` for write
+ * - `/surat/surat-keluar` & `/surat/templates` require `surat.view` for read and `surat.create`/`surat.update`/`surat.delete` for write
  * Fails closed for inactive users and explicit permission lists.
  */
 export function resolveSuratCapabilities(perms: {
@@ -235,6 +237,8 @@ export function resolveSuratCapabilities(perms: {
       canUpdateSuratMasuk: false,
       canDeleteSuratMasuk: false,
       canCreateSuratKeluar: false,
+      canUpdateSuratKeluar: false,
+      canDeleteSuratKeluar: false,
       canCreateNaskahDinas: false,
       canViewTemplates: false,
       canViewRekapitulasi: false,
@@ -264,6 +268,8 @@ export function resolveSuratCapabilities(perms: {
   const canCreateSurat = checkPerm("surat.create", isSuratAdmin || !hasViewerModuleRole);
   const canUpdateSurat = checkPerm("surat.update", isSuratAdmin && !hasViewerModuleRole);
   const canDeleteSurat = checkPerm("surat.delete", isSuratAdmin && !hasViewerModuleRole);
+  const canUpdateSuratKeluar = checkPerm("surat.update", isSuratAdmin || !hasViewerModuleRole);
+  const canDeleteSuratKeluar = checkPerm("surat.delete", isSuratAdmin || !hasViewerModuleRole);
 
   return {
     isSuratAdmin,
@@ -272,6 +278,8 @@ export function resolveSuratCapabilities(perms: {
     canUpdateSuratMasuk: isSuratAdmin && canUpdateSurat,
     canDeleteSuratMasuk: isSuratAdmin && canDeleteSurat,
     canCreateSuratKeluar: canCreateSurat,
+    canUpdateSuratKeluar,
+    canDeleteSuratKeluar,
     canCreateNaskahDinas: canCreateSurat,
     canViewTemplates: canViewSurat,
     canViewRekapitulasi: canViewSurat,

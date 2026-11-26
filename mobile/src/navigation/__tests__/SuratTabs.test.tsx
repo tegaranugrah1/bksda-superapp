@@ -19,6 +19,8 @@ import {
   SuratKeluarScreen,
   SuratMoreScreen,
   SuratNaskahDinasScreen,
+  formatSuratKeluarNomorDisplay,
+  resolveOutgoingDocTypeLabel,
 } from "@/features/surat/SuratScreens";
 import { SURAT_SURFACES, resolveSuratCapabilities } from "@/features/surat/SuratShell";
 import { usePermissions, isModuleAdmin } from "@/lib/permissions";
@@ -591,14 +593,21 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     });
 
     act(() => {
-      keluarTree.root.findByProps({ testID: "surat-keluar-edit-21" }).props.onPress();
+      keluarTree.root.findByProps({ testID: "surat-keluar-menu-21" }).props.onPress();
+    });
+    expect(keluarTree.root.findByProps({ testID: "surat-keluar-action-menu-modal" })).toBeTruthy();
+    act(() => {
+      keluarTree.root.findByProps({ testID: "surat-keluar-menu-edit" }).props.onPress();
     });
     expect(mockTabNav.navigate).toHaveBeenCalledWith("SuratNaskahForm", {
       item: expect.objectContaining({ id: 21 }),
     });
 
     act(() => {
-      keluarTree.root.findByProps({ testID: "surat-keluar-delete-21" }).props.onPress();
+      keluarTree.root.findByProps({ testID: "surat-keluar-menu-21" }).props.onPress();
+    });
+    act(() => {
+      keluarTree.root.findByProps({ testID: "surat-keluar-menu-delete" }).props.onPress();
     });
     await act(async () => {
       keluarTree.root.findByProps({ accessibilityLabel: "Ya, Hapus" }).props.onPress();
@@ -830,10 +839,20 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
       canUpdateSuratMasuk: true,
       canDeleteSuratMasuk: true,
       canCreateSuratKeluar: true,
+      canUpdateSuratKeluar: true,
+      canDeleteSuratKeluar: true,
       canCreateNaskahDinas: true,
       canViewTemplates: true,
       canViewRekapitulasi: true,
     });
+
+    const regularUserCaps = resolveSuratCapabilities({
+      user: { role: "user", is_active: true, access_modules: ["surat"] },
+    });
+    expect(regularUserCaps.canCreateSuratKeluar).toBe(true);
+    expect(regularUserCaps.canUpdateSuratKeluar).toBe(true);
+    expect(regularUserCaps.canDeleteSuratKeluar).toBe(true);
+    expect(regularUserCaps.canViewSuratMasuk).toBe(false);
 
     const viewerCaps = resolveSuratCapabilities({
       user: { role: "user", is_active: true, permissions: ["surat.view"] },
@@ -841,6 +860,8 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     });
     expect(viewerCaps.canViewTemplates).toBe(true);
     expect(viewerCaps.canCreateSuratKeluar).toBe(false);
+    expect(viewerCaps.canUpdateSuratKeluar).toBe(false);
+    expect(viewerCaps.canDeleteSuratKeluar).toBe(false);
     expect(viewerCaps.canCreateNaskahDinas).toBe(false);
     expect(viewerCaps.canViewSuratMasuk).toBe(false);
 
@@ -848,6 +869,8 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
       user: { role: "super_admin", is_active: false },
     });
     expect(inactiveCaps.canCreateSuratMasuk).toBe(false);
+    expect(inactiveCaps.canUpdateSuratKeluar).toBe(false);
+    expect(inactiveCaps.canDeleteSuratKeluar).toBe(false);
     expect(inactiveCaps.canViewTemplates).toBe(false);
 
     // 1. Admin Dashboard: initial loading does NOT show zero counts
@@ -1319,6 +1342,194 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-page-info" }))).toBe("Hal 1 / 1");
     expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-filter-Semua" }))).toContain("25");
 
+    act(() => tree.unmount());
+  });
+
+  it("enforces Soft Forest Outgoing Correspondence Workspace Alternatif A, Search Toolbar B, Individual Metric Segments, text-only Tujuan, bare nomor, and RBAC on SuratKeluarScreen", async () => {
+    expect(
+      resolveOutgoingDocTypeLabel({ template_type: "surat_izin_cuti", status: "terdaftar" })
+    ).toBe("Surat Izin Cuti");
+    expect(resolveOutgoingDocTypeLabel({ template_type: null, status: "draft" })).toBe(
+      "Naskah Dinas"
+    );
+    expect(
+      resolveOutgoingDocTypeLabel({ template_type: "custom_unknown_key", status: "terdaftar" })
+    ).toBe("custom_unknown_key");
+    expect(formatSuratKeluarNomorDisplay("${nomor_naskah}")).toBe("Nomor belum final");
+    expect(formatSuratKeluarNomorDisplay("S.${nomor_naskah}/K.18/2026")).toBe("Nomor belum final");
+    expect(formatSuratKeluarNomorDisplay("-")).toBe("Nomor belum final");
+
+    let resolveInitial: ((v: any) => void) | null = null;
+    (apiClient.get as jest.Mock).mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          resolveInitial = resolve;
+        })
+    );
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <SuratKeluarScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    // Loading state shows skeletons and "—" segment counts instead of zero
+    expect(tree.root.findAllByProps({ testID: "surat-keluar-skeleton" }).length).toBeGreaterThanOrEqual(3);
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-tab-all" }))).toContain("—");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-tab-draft" }))).toContain("Draf");
+    expect(tree.root.findAllByProps({ testID: "surat-keluar-title-card" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "surat-keluar-naskah-btn" })).toHaveLength(0);
+    expect(tree.root.findAllByProps({ testID: "surat-keluar-manual-btn" })).toHaveLength(0);
+
+    const keluarPayload = {
+      data: {
+        data: [
+          {
+            id: 101,
+            no_surat: "SI.316/K.18/TU/PEG.11.01/B/10/2026",
+            tanggal_surat: "2026-11-17",
+            tujuan_surat: "Suriawati Halim, S.Hut., M.P.",
+            perihal: "Surat Izin Cuti Tahunan",
+            template_type: "surat_izin_cuti",
+            status: "terdaftar",
+          },
+          {
+            id: 102,
+            no_surat: "SI.610/K.18/TU/PEG.11.01/B/11/2026",
+            tanggal_surat: "2026-11-16",
+            tujuan_surat: "Tegar Anugrah, A.Md.Kom.",
+            perihal: "Surat Izin Cuti Tahunan",
+            template_type: "surat_izin_cuti",
+            status: "terdaftar",
+          },
+          {
+            id: 103,
+            no_surat: "${nomor_naskah}",
+            tanggal_surat: "2026-11-16",
+            tujuan_surat: "Kepala Kepolisian Resor Kutai Barat di Barong Tongkok",
+            perihal:
+              "Laporan Kegiatan Penambangan Emas Tanpa Izin (PETI) Di Dalam Kawasan Konservasi Suaka Margasatwa Kelian",
+            template_type: null,
+            status: "draft",
+          },
+        ],
+        meta: { total: 3 },
+      },
+    };
+
+    await act(async () => {
+      resolveInitial!(keluarPayload);
+    });
+
+    // Single header + Alternative B search box colors
+    const header = tree.root.findByProps({ testID: "surat-header" });
+    expect(flattenText(header)).toContain("Agenda Surat Keluar");
+    expect(flattenText(header)).toContain("3 surat keluar");
+    const searchBox = tree.root.findByProps({ testID: "surat-keluar-search-box" });
+    expect(JSON.stringify(searchBox.props.style)).toContain(SURAT_SURFACES.light.cardBg);
+    expect(tree.root.findByProps({ testID: "surat-keluar-search-input" }).props.placeholder).toBe(
+      "Cari surat atau tujuan..."
+    );
+
+    // Three-column Individual Metric Segments with "Draf" label and actual counts
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-tab-all" }))).toContain("3");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-tab-terdaftar" }))).toContain("2");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-tab-draft" }))).toContain("Draf");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-tab-draft" }))).toContain("1");
+
+    // Human-readable label, status casing, bare nomor, text-only tujuan (zero icons), single date panel
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-type-101" }))).toBe("Surat Izin Cuti");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-status-101" }))).toBe("Terdaftar");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-nosurat-101" }))).toBe(
+      "SI.316/K.18/TU/PEG.11.01/B/10/2026"
+    );
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-card-101" }))).not.toContain(
+      "No. surat:"
+    );
+    const tujuanSection101 = tree.root.findByProps({ testID: "surat-keluar-tujuan-section-101" });
+    expect(flattenText(tujuanSection101)).toContain("Tujuan surat");
+    expect(flattenText(tujuanSection101)).toContain("Suriawati Halim, S.Hut., M.P.");
+    expect(
+      tujuanSection101.findAll((node: any) => typeof node.props?.name === "string")
+    ).toHaveLength(0);
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-date-101" }))).toBe("17 Nov 2026");
+
+    // Draft card shows Naskah Dinas + Draf + Nomor belum final
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-type-103" }))).toBe("Naskah Dinas");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-status-103" }))).toBe("Draf");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-nosurat-103" }))).toBe(
+      "Nomor belum final"
+    );
+
+    // Filter to Draf and verify Refresh preserves filter state
+    act(() => {
+      tree.root.findByProps({ testID: "surat-keluar-tab-draft" }).props.onPress();
+    });
+    expect(tree.root.findAllByProps({ testID: "surat-keluar-card-101" })).toHaveLength(0);
+    expect(tree.root.findByProps({ testID: "surat-keluar-card-103" })).toBeTruthy();
+
+    (apiClient.get as jest.Mock).mockResolvedValueOnce(keluarPayload);
+    await act(async () => {
+      tree.root.findByProps({ testID: "surat-keluar-refresh-btn" }).props.onPress();
+    });
+    expect(tree.root.findAllByProps({ testID: "surat-keluar-card-101" })).toHaveLength(0);
+    expect(tree.root.findByProps({ testID: "surat-keluar-card-103" })).toBeTruthy();
+
+    // Search no-match empty state
+    act(() => {
+      tree.root.findByProps({ testID: "surat-keluar-search-input" }).props.onChangeText("ZZZ_TIDAK_ADA");
+    });
+    expect(flattenText(tree.root.findByProps({ testID: "surat-keluar-empty" }))).toContain(
+      "Tidak ada hasil pencarian"
+    );
+    act(() => {
+      tree.root.findByProps({ testID: "surat-keluar-search-clear-btn" }).props.onPress();
+    });
+    act(() => tree.unmount());
+
+    // Read-only viewer hides contextual action menu trigger completely
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "surat",
+      isSuperAdmin: () => false,
+      isAdmin: () => false,
+      isModuleAdmin: () => false,
+      can: (p: string) => p === "surat.view",
+      user: {
+        id: 99,
+        role: "user",
+        is_active: true,
+        access_modules: ["surat"],
+        module_roles: { surat: "viewer" },
+        permissions: ["surat.view"],
+      },
+    });
+    (apiClient.get as jest.Mock).mockResolvedValueOnce(keluarPayload);
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <SuratKeluarScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+    expect(tree.root.findAllByProps({ testID: "surat-keluar-menu-101" })).toHaveLength(0);
+    expect(tree.root.findByProps({ testID: "surat-keluar-preview-101" })).toBeTruthy();
+    act(() => tree.unmount());
+
+    // Error state renders distinctly when initial load fails
+    (apiClient.get as jest.Mock).mockRejectedValueOnce(new Error("Server error 500"));
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <SuratKeluarScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+    expect(tree.root.findByProps({ testID: "surat-keluar-error" })).toBeTruthy();
+    expect(tree.root.findByProps({ testID: "surat-keluar-retry-btn" })).toBeTruthy();
+    expect(tree.root.findAllByProps({ testID: "surat-keluar-empty" })).toHaveLength(0);
     act(() => tree.unmount());
   });
 });

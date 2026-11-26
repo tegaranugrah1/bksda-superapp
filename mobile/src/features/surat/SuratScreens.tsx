@@ -1,9 +1,10 @@
-import React, { useCallback, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
   Modal,
   Platform,
+  Pressable,
   RefreshControl,
   ScrollView,
   StyleSheet,
@@ -23,6 +24,7 @@ import {
   resolveSuratCapabilities,
   useSuratTheme,
 } from "./SuratShell";
+import { PortalSegmentedControl } from "../dashboard/PortalSegmentedControl";
 import { formatDateIndo } from "../dashboard/portalHelpers";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
@@ -302,9 +304,34 @@ function normalizeStatus(status?: string | null): "terdaftar" | "draft" {
   return (status || "").trim().toLowerCase() === "draft" ? "draft" : "terdaftar";
 }
 
+const EXTRA_DOCUMENT_TYPE_LABELS: Record<string, string> = {
+  surat_izin_cuti: "Surat Izin Cuti",
+};
+
 function getTemplateLabel(templateType?: string | null): string {
-  if (!templateType) return "Manual / Umum";
-  return TEMPLATE_LABELS[templateType] || templateType;
+  const clean = String(templateType || "").trim();
+  if (!clean) return "Manual / Umum";
+  const normalized = clean.toLowerCase();
+  return (
+    TEMPLATE_LABELS[clean] ||
+    TEMPLATE_LABELS[normalized] ||
+    EXTRA_DOCUMENT_TYPE_LABELS[clean] ||
+    EXTRA_DOCUMENT_TYPE_LABELS[normalized] ||
+    clean
+  );
+}
+
+/** Maps a Surat Keluar record to a human-readable document type label without mutating technical identifiers. */
+export function resolveOutgoingDocTypeLabel(
+  item: Pick<SuratKeluarRecord, "template_type" | "status" | "document_payload">
+): string {
+  const rawType = String(item.template_type || item.document_payload?.templateType || "").trim();
+  if (rawType) {
+    return getTemplateLabel(rawType);
+  }
+  return normalizeStatus(item.status) === "draft" || Boolean(item.document_payload)
+    ? "Naskah Dinas"
+    : "Manual / Umum";
 }
 
 function isFavoriteTemplateId(val?: string | null): val is FavoriteTemplateId {
@@ -2616,9 +2643,9 @@ function resolveSuratKeluarStatusMeta(
   };
 }
 
-function formatSuratKeluarNomorDisplay(noSurat?: string | null): string {
+export function formatSuratKeluarNomorDisplay(noSurat?: string | null): string {
   const clean = String(noSurat || "").trim();
-  if (!clean || clean === "-" || clean === "${nomor_naskah}") {
+  if (!clean || clean === "-" || clean.includes("${nomor_naskah}")) {
     return "Nomor belum final";
   }
   return clean;
@@ -3189,26 +3216,42 @@ export function SuratDashboardScreen({ navigation }: { navigation?: any }) {
 }
 
 // =============================================================================
-// 2. SuratKeluarScreen (Tab Keluar)
+// 2. SuratKeluarScreen (Tab Keluar — Soft Forest Outgoing Correspondence Workspace)
 // =============================================================================
 
 export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
-  const { colors, r, shadowXs, bottomInset } = useSuratTheme();
+  const { colors, r, insets, shadowXs, bottomInset } = useSuratTheme();
   const contextNav = React.useContext(NavigationContext ?? FALLBACK_NAV_CONTEXT);
   const nav = navigation ?? contextNav;
+  const perms = usePermissions();
+  const capabilities = resolveSuratCapabilities(perms);
+  const canUpdateSuratKeluar = capabilities.canUpdateSuratKeluar;
+  const canDeleteSuratKeluar = capabilities.canDeleteSuratKeluar;
+  const canShowRowMenu = canUpdateSuratKeluar || canDeleteSuratKeluar;
+  const canCreateAnyOutgoing =
+    capabilities.canCreateSuratKeluar || capabilities.canCreateNaskahDinas;
 
   const [records, setRecords] = useState<SuratKeluarRecord[]>([]);
+  const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
   const [statusFilter, setStatusFilter] = useState<SuratKeluarStatusFilter>("all");
   const [previewItem, setPreviewItem] = useState<SuratKeluarRecord | null>(null);
+  const [activeMenuItem, setActiveMenuItem] = useState<SuratKeluarRecord | null>(null);
+  const [pendingMenuAction, setPendingMenuAction] = useState<{
+    type: "edit" | "delete";
+    item: SuratKeluarRecord;
+  } | null>(null);
   const [deletingItem, setDeletingItem] = useState<SuratKeluarRecord | null>(null);
+  const requestSeqRef = useRef(0);
 
   const fetchSuratKeluar = useCallback(async (isRefresh = false) => {
+    const reqSeq = ++requestSeqRef.current;
     const version = getSessionVersion();
-    const isStale = () => version !== getSessionVersion();
+    const isStale = () => reqSeq !== requestSeqRef.current || version !== getSessionVersion();
 
     if (isRefresh) setRefreshing(true);
     else setLoading(true);
@@ -3219,11 +3262,14 @@ export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
         params: { per_page: 50 },
       });
       if (isStale()) return;
-      const { rows } = extractList<SuratKeluarRecord>(res);
+      const { rows, total } = extractList<SuratKeluarRecord>(res);
       setRecords(rows);
+      setTotalCount(total);
+      setHasLoadedOnce(true);
     } catch (err) {
       if (isStale()) return;
       setError(normalizeError(err).message || "Gagal memuat agenda surat keluar.");
+      setHasLoadedOnce(true);
     } finally {
       if (!isStale()) {
         setLoading(false);
@@ -3261,10 +3307,11 @@ export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
       if (!q) return true;
       const haystack = [
         item.no_surat,
+        formatSuratKeluarNomorDisplay(item.no_surat),
         item.tujuan_surat,
         item.perihal,
         item.kode_klasifikasi,
-        getTemplateLabel(item.template_type),
+        resolveOutgoingDocTypeLabel(item),
       ]
         .filter(Boolean)
         .join(" ")
@@ -3273,17 +3320,52 @@ export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
     });
   }, [records, searchQuery, statusFilter]);
 
-  const handleEdit = (item: SuratKeluarRecord) => {
-    const payloadType = item.document_payload?.templateType as string | undefined;
-    if (isFavoriteTemplateId(item.template_type) || isFavoriteTemplateId(payloadType)) {
-      nav?.navigate?.("SuratNaskahForm", { item });
-    } else {
-      nav?.navigate?.("SuratKeluarForm", { item });
+  const handleEdit = useCallback(
+    (item: SuratKeluarRecord) => {
+      if (!canUpdateSuratKeluar) return;
+      const payloadType = item.document_payload?.templateType as string | undefined;
+      if (isFavoriteTemplateId(item.template_type) || isFavoriteTemplateId(payloadType)) {
+        nav?.navigate?.("SuratNaskahForm", { item });
+      } else {
+        nav?.navigate?.("SuratKeluarForm", { item });
+      }
+    },
+    [canUpdateSuratKeluar, nav]
+  );
+
+  useEffect(() => {
+    if (Platform.OS !== "web" || activeMenuItem || !pendingMenuAction) return;
+    const action = pendingMenuAction;
+    const timer = setTimeout(() => {
+      setPendingMenuAction(null);
+      if (typeof document !== "undefined") {
+        (document.activeElement as HTMLElement | null)?.blur?.();
+      }
+      if (action.type === "edit") {
+        handleEdit(action.item);
+      } else if (canDeleteSuratKeluar) {
+        setDeletingItem(action.item);
+      }
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [activeMenuItem, pendingMenuAction, canDeleteSuratKeluar, handleEdit]);
+
+  const handleTriggerMenuAction = (type: "edit" | "delete", item: SuratKeluarRecord) => {
+    if (Platform.OS === "web") {
+      setPendingMenuAction({ type, item });
+      setActiveMenuItem(null);
+      return;
+    }
+    setActiveMenuItem(null);
+    if (type === "edit") {
+      handleEdit(item);
+    } else if (canDeleteSuratKeluar) {
+      setDeletingItem(item);
     }
   };
 
   const confirmDelete = async () => {
-    if (!deletingItem) return;
+    if (!deletingItem || !canDeleteSuratKeluar) return;
     const target = deletingItem;
     setDeletingItem(null);
     try {
@@ -3296,79 +3378,25 @@ export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
     }
   };
 
-  const floatingTitleCard = (
-    <View
-      testID="surat-keluar-title-card"
-      style={[
-        styles.titleCard,
-        { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-        shadowXs,
-      ]}
-    >
-      <View style={styles.titleTextWrap}>
-        <Text style={[styles.titleText, { color: colors.textDark, fontSize: r.type.xl }]} numberOfLines={1}>
-          Agenda Surat Keluar
-        </Text>
-        <Text style={[styles.subtitleText, { color: colors.textMuted }]} numberOfLines={1}>
-          {filteredList.length} surat keluar tercatat
-        </Text>
-      </View>
-      <View style={styles.headerActions}>
-        <TouchableOpacity
-          testID="surat-keluar-naskah-btn"
-          onPress={() => nav?.navigate?.("SuratNaskahForm")}
-          style={[styles.createBtn, { backgroundColor: colors.accentSolid }]}
-          accessibilityRole="button"
-          accessibilityLabel="Buat Naskah Dinas"
-          activeOpacity={0.85}
-        >
-          <Ionicons name="sparkles-outline" size={14} color={colors.accentOnSolid} />
-          <Text style={[styles.createBtnText, { color: colors.accentOnSolid }]}>+ Naskah</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="surat-keluar-manual-btn"
-          onPress={() => nav?.navigate?.("SuratKeluarForm")}
-          style={[
-            styles.secondaryCompactBtn,
-            { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Input Surat Keluar Manual"
-          activeOpacity={0.85}
-        >
-          <Text style={[styles.createBtnText, { color: colors.accentFg }]}>+ Manual</Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          testID="surat-keluar-refresh-btn"
-          onPress={() => void fetchSuratKeluar(true)}
-          style={[
-            styles.iconSquareBtn,
-            { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
-          ]}
-          accessibilityRole="button"
-          accessibilityLabel="Muat ulang agenda surat keluar"
-          activeOpacity={0.8}
-        >
-          <Ionicons name="refresh-outline" size={18} color={colors.accentFg} />
-        </TouchableOpacity>
-      </View>
-    </View>
-  );
-
-  const filterTabs: { key: SuratKeluarStatusFilter; label: string; count: number }[] = [
-    { key: "all", label: "Semua", count: counts.all },
-    { key: "terdaftar", label: "Terdaftar", count: counts.terdaftar },
-    { key: "draft", label: "Draft", count: counts.draft },
-  ];
+  const hasActiveFilter = Boolean(searchQuery.trim()) || statusFilter !== "all";
+  const displayedHeaderCount = hasActiveFilter
+    ? filteredList.length
+    : totalCount ?? records.length;
+  const headerSubtitle =
+    loading && !hasLoadedOnce
+      ? "Memuat agenda..."
+      : `${displayedHeaderCount.toLocaleString("id-ID")} surat keluar`;
 
   return (
-    <SuratShell title="Persuratan" subtitle="Agenda surat & tata naskah dinas" floatingHeader={floatingTitleCard}>
+    <SuratShell title="Agenda Surat Keluar" subtitle={headerSubtitle}>
       <ScrollView
+        testID="surat-keluar-scroll"
         contentContainerStyle={[
-          styles.scrollContent,
+          styles.keluarScrollContent,
           { paddingBottom: bottomInset, maxWidth: r.size.maxContentWidth, alignSelf: "center", width: "100%" },
         ]}
         showsVerticalScrollIndicator={false}
+        keyboardShouldPersistTaps="handled"
         refreshControl={
           <RefreshControl
             refreshing={refreshing}
@@ -3378,192 +3406,356 @@ export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
           />
         }
       >
-        <View
-          style={[
-            styles.searchBox,
-            { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
-            shadowXs,
-          ]}
-        >
-          <Ionicons name="search-outline" size={18} color={colors.textMuted} />
-          <TextInput
-            testID="surat-keluar-search-input"
-            style={[styles.searchInput, { color: colors.textDark }]}
-            placeholder="Cari No. Surat, Tujuan, atau Perihal..."
-            placeholderTextColor={colors.textMuted}
-            value={searchQuery}
-            onChangeText={setSearchQuery}
-          />
-          {searchQuery ? (
-            <TouchableOpacity onPress={() => setSearchQuery("")} hitSlop={6}>
-              <Ionicons name="close-circle" size={18} color={colors.textMuted} />
-            </TouchableOpacity>
-          ) : null}
-        </View>
-
-        <View style={[styles.segmentBar, { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder }]}>
-          {filterTabs.map((tab) => {
-            const active = statusFilter === tab.key;
-            return (
+        {/* 1. Search Toolbar (Alternative B Styling) */}
+        <View style={styles.keluarToolbarRow}>
+          <View
+            testID="surat-keluar-search-box"
+            style={[
+              styles.keluarSearchBox,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+          >
+            <Ionicons name="search-outline" size={17} color={colors.textSecondary} />
+            <TextInput
+              testID="surat-keluar-search-input"
+              style={[
+                styles.keluarSearchInput,
+                { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY },
+              ]}
+              placeholder="Cari surat atau tujuan..."
+              placeholderTextColor={colors.textSecondary}
+              value={searchQuery}
+              onChangeText={setSearchQuery}
+              maxLength={200}
+              returnKeyType="search"
+              accessibilityLabel="Cari surat atau tujuan"
+            />
+            {searchQuery ? (
               <TouchableOpacity
-                key={tab.key}
-                testID={`surat-keluar-tab-${tab.key}`}
-                onPress={() => setStatusFilter(tab.key)}
-                style={[
-                  styles.segmentItem,
-                  active && { backgroundColor: colors.cardBg },
-                  active && shadowXs,
-                ]}
-                activeOpacity={0.85}
+                testID="surat-keluar-search-clear-btn"
+                onPress={() => setSearchQuery("")}
+                hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+                accessibilityRole="button"
+                accessibilityLabel="Hapus pencarian"
               >
-                <Text
-                  style={[
-                    styles.segmentLabel,
-                    { color: active ? colors.accentFg : colors.textMuted },
-                  ]}
-                >
-                  {tab.label} ({tab.count})
-                </Text>
+                <Ionicons name="close-circle" size={18} color={colors.textSecondary} />
               </TouchableOpacity>
-            );
-          })}
+            ) : null}
+          </View>
+
+          <TouchableOpacity
+            testID="surat-keluar-refresh-btn"
+            onPress={() => void fetchSuratKeluar(true)}
+            style={[
+              styles.keluarRefreshBtn,
+              { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+              shadowXs,
+            ]}
+            accessibilityRole="button"
+            accessibilityLabel="Muat ulang agenda surat keluar"
+            activeOpacity={0.8}
+          >
+            <Ionicons name="refresh-outline" size={19} color={colors.accentFg} />
+          </TouchableOpacity>
         </View>
 
+        {/* 2. Three-column Individual Metric Segments (Semua | Terdaftar | Draf) */}
+        <PortalSegmentedControl
+          testID="surat-keluar-filter-segments"
+          variant="primary"
+          value={statusFilter}
+          onChange={(key) => setStatusFilter(key as SuratKeluarStatusFilter)}
+          colors={colors}
+          fontFamily={SURAT_FONT_FAMILY}
+          style={styles.keluarSegments}
+          items={[
+            {
+              key: "all",
+              label: "Semua",
+              count: hasLoadedOnce ? counts.all.toLocaleString("id-ID") : "—",
+              tone: "primary",
+              testID: "surat-keluar-tab-all",
+            },
+            {
+              key: "terdaftar",
+              label: "Terdaftar",
+              count: hasLoadedOnce ? counts.terdaftar.toLocaleString("id-ID") : "—",
+              tone: "success",
+              testID: "surat-keluar-tab-terdaftar",
+            },
+            {
+              key: "draft",
+              label: "Draf",
+              count: hasLoadedOnce ? counts.draft.toLocaleString("id-ID") : "—",
+              tone: "warning",
+              testID: "surat-keluar-tab-draft",
+            },
+          ]}
+        />
+
+        {/* Error banner (preserving distinction from empty state) */}
         {error ? (
-          <GlassCard
+          <View
+            testID="surat-keluar-error"
             style={[
               styles.errorBanner,
               { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
             ]}
           >
             <Ionicons name="alert-circle-outline" size={18} color={colors.dangerFg} />
-            <Text style={[styles.errorText, { color: colors.dangerFg }]}>{error}</Text>
-          </GlassCard>
+            <Text style={[styles.errorText, { color: colors.dangerFg, fontFamily: SURAT_FONT_FAMILY }]}>
+              {error}
+            </Text>
+            <TouchableOpacity
+              testID="surat-keluar-retry-btn"
+              onPress={() => void fetchSuratKeluar(true)}
+              hitSlop={{ top: 8, bottom: 8, left: 8, right: 8 }}
+              accessibilityRole="button"
+              accessibilityLabel="Coba muat ulang agenda surat keluar"
+            >
+              <Text style={[styles.keluarRetryText, { color: colors.dangerFg, fontFamily: SURAT_FONT_FAMILY }]}>
+                Coba lagi
+              </Text>
+            </TouchableOpacity>
+          </View>
         ) : null}
 
-        {loading && records.length === 0 ? (
-          <View style={styles.loadingBox}>
-            <ActivityIndicator size="large" color={colors.accentFg} />
-            <Text style={[styles.loadingText, { color: colors.textMuted }]}>
-              Memuat agenda surat keluar...
-            </Text>
+        {/* 3. Content: Card-Matching Loading Skeleton / Empty State / Compact Outgoing Correspondence Cards */}
+        {loading && !hasLoadedOnce ? (
+          <View style={styles.keluarCardList}>
+            {[0, 1, 2].map((idx) => (
+              <View
+                key={`keluar-skel-${idx}`}
+                testID="surat-keluar-skeleton"
+                style={[
+                  styles.keluarCard,
+                  { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                ]}
+              >
+                <View style={styles.keluarIdentityRow}>
+                  <View style={styles.keluarIdentityLeft}>
+                    <View style={[styles.skelBar, { width: 34, height: 34, borderRadius: 10, backgroundColor: colors.activeSurface }]} />
+                    <View style={[styles.skelBar, { width: 108, height: 14, backgroundColor: colors.activeSurface }]} />
+                  </View>
+                  <View style={[styles.skelBar, { width: 72, height: 22, borderRadius: 7, backgroundColor: colors.activeSurface }]} />
+                </View>
+                <View style={styles.keluarSubjectBlock}>
+                  <View style={[styles.skelBar, { width: "86%", height: 15, backgroundColor: colors.activeSurface }]} />
+                  <View style={[styles.skelBar, { width: "64%", height: 12, backgroundColor: colors.activeSurface }]} />
+                </View>
+                <View style={styles.keluarTujuanBlock}>
+                  <View style={[styles.skelBar, { width: 76, height: 11, backgroundColor: colors.activeSurface }]} />
+                  <View style={[styles.skelBar, { width: "70%", height: 14, backgroundColor: colors.activeSurface }]} />
+                </View>
+                <View style={[styles.keluarDatePanel, { backgroundColor: colors.bgDark }]}>
+                  <View style={[styles.skelBar, { width: 92, height: 12, backgroundColor: colors.activeSurface }]} />
+                  <View style={[styles.skelBar, { width: 84, height: 13, backgroundColor: colors.activeSurface }]} />
+                </View>
+                <View style={[styles.keluarPreviewBtn, { backgroundColor: colors.activeSurface, borderColor: colors.glassBorder }]} />
+              </View>
+            ))}
           </View>
-        ) : filteredList.length === 0 ? (
+        ) : error && records.length === 0 ? null : filteredList.length === 0 ? (
           <GlassCard
             testID="surat-keluar-empty"
             style={[styles.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
           >
-            <Ionicons name="paper-plane-outline" size={32} color={colors.textMuted} />
-            <Text style={[styles.emptyTitle, { color: colors.textDark }]}>Belum Ada Surat Keluar</Text>
-            <Text style={[styles.emptySub, { color: colors.textMuted }]}>
-              Gunakan tombol [+ Naskah] atau [+ Manual] untuk membuat surat keluar baru.
+            <Ionicons name="paper-plane-outline" size={30} color={colors.textSecondary} />
+            <Text style={[styles.emptyTitle, { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY }]}>
+              {searchQuery.trim()
+                ? "Tidak ada hasil pencarian"
+                : statusFilter === "terdaftar"
+                ? "Belum ada surat terdaftar"
+                : statusFilter === "draft"
+                ? "Belum ada draf naskah"
+                : "Belum ada surat keluar"}
+            </Text>
+            <Text style={[styles.emptySub, { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY }]}>
+              {hasActiveFilter
+                ? "Coba ubah kata kunci pencarian atau pilih filter status lainnya."
+                : canCreateAnyOutgoing
+                ? "Ketuk tombol (+) pada navigasi bawah untuk membuat naskah dinas atau mencatat surat keluar."
+                : "Belum ada surat keluar yang tercatat untuk Anda."}
             </Text>
           </GlassCard>
         ) : (
-          <View style={styles.cardList}>
+          <View style={styles.keluarCardList}>
             {filteredList.map((item) => {
-              const status = normalizeStatus(item.status);
-              const isDraft = status === "draft";
+              const statusMeta = resolveSuratKeluarStatusMeta(item.status, colors);
+              const docTypeLabel = resolveOutgoingDocTypeLabel(item);
+              const nomorDisplay = formatSuratKeluarNomorDisplay(item.no_surat);
+              const tujuanText = item.tujuan_surat?.trim() || "-";
+
               return (
-                <GlassCard
+                <View
                   key={String(item.id)}
                   testID={`surat-keluar-card-${item.id}`}
                   style={[
-                    styles.itemCard,
+                    styles.keluarCard,
                     { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
                     shadowXs,
                   ]}
                 >
-                  <View style={styles.cardTopRow}>
-                    <View
-                      style={[
-                        styles.pillBadge,
-                        { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
-                      ]}
-                    >
-                      <Text style={[styles.pillBadgeText, { color: colors.accentFg }]}>
-                        {getTemplateLabel(item.template_type)}
-                      </Text>
-                    </View>
-                    <View style={styles.badgePair}>
+                  {/* 1. Document Identity Row */}
+                  <View style={styles.keluarIdentityRow}>
+                    <View style={styles.keluarIdentityLeft}>
                       <View
                         style={[
-                          styles.pillBadge,
-                          {
-                            backgroundColor: isDraft ? colors.warningBg : colors.successBg,
-                            borderColor: isDraft ? colors.warningBorder : colors.successBorder,
-                          },
+                          styles.keluarDocIconBox,
+                          { backgroundColor: colors.softAccent },
                         ]}
+                      >
+                        <Ionicons
+                          name={statusMeta.isDraft ? "create-outline" : "paper-plane-outline"}
+                          size={18}
+                          color={colors.accentFg}
+                        />
+                      </View>
+                      <Text
+                        testID={`surat-keluar-type-${item.id}`}
+                        style={[
+                          styles.keluarDocTypeText,
+                          { color: colors.accentFg, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        {docTypeLabel}
+                      </Text>
+                    </View>
+
+                    <View style={styles.keluarIdentityRight}>
+                      <View
+                        testID={`surat-keluar-status-${item.id}`}
+                        style={[styles.keluarStatusBadge, { backgroundColor: statusMeta.bg }]}
                       >
                         <Text
                           style={[
-                            styles.pillBadgeText,
-                            { color: isDraft ? colors.warningFg : colors.successFg },
+                            styles.keluarStatusBadgeText,
+                            { color: statusMeta.fg, fontFamily: SURAT_FONT_FAMILY },
                           ]}
                         >
-                          {isDraft ? "DRAFT" : "TERDAFTAR"}
+                          {statusMeta.badgeLabel}
                         </Text>
                       </View>
+
+                      {canShowRowMenu ? (
+                        <TouchableOpacity
+                          testID={`surat-keluar-menu-${item.id}`}
+                          onPress={() => setActiveMenuItem(item)}
+                          style={styles.keluarMenuTrigger}
+                          accessibilityRole="button"
+                          accessibilityLabel="Menu tindakan surat keluar"
+                          activeOpacity={0.75}
+                        >
+                          <Ionicons
+                            name="ellipsis-vertical"
+                            size={18}
+                            color={colors.textSecondary}
+                          />
+                        </TouchableOpacity>
+                      ) : null}
                     </View>
                   </View>
 
-                  <Text style={[styles.noSuratText, { color: colors.textDark }]} numberOfLines={1}>
-                    {item.no_surat}
-                  </Text>
-                  <Text style={[styles.metaText, { color: colors.textMuted }]} numberOfLines={1}>
-                    Tujuan: <Text style={{ color: colors.textSecondary, fontWeight: "700" }}>{item.tujuan_surat || "-"}</Text>
-                    {item.tanggal_surat ? ` • ${item.tanggal_surat}` : ""}
-                  </Text>
-                  <Text style={[styles.perihalText, { color: colors.textSecondary }]} numberOfLines={3}>
-                    {item.perihal || "-"}
-                  </Text>
-
-                  <View style={[styles.actionRow, { borderTopColor: colors.glassBorder }]}>
-                    <TouchableOpacity
-                      testID={`surat-keluar-preview-${item.id}`}
-                      onPress={() => setPreviewItem(item)}
+                  {/* 2. Perihal & 3. Nomor Surat tanpa prefix */}
+                  <View style={styles.keluarSubjectBlock}>
+                    <Text
+                      testID={`surat-keluar-perihal-${item.id}`}
                       style={[
-                        styles.primaryActionBtn,
-                        { backgroundColor: colors.accentSoft, borderColor: colors.accentSoftBorder },
+                        styles.keluarPerihalText,
+                        { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY },
                       ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Pratinjau Surat Keluar"
-                      activeOpacity={0.8}
                     >
-                      <Ionicons name="eye-outline" size={15} color={colors.accentFg} />
-                      <Text style={[styles.primaryActionText, { color: colors.accentFg }]}>Pratinjau</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      testID={`surat-keluar-edit-${item.id}`}
-                      onPress={() => handleEdit(item)}
+                      {item.perihal?.trim() || "-"}
+                    </Text>
+                    <Text
+                      testID={`surat-keluar-nosurat-${item.id}`}
                       style={[
-                        styles.secondaryActionBtn,
-                        { backgroundColor: colors.surfaceMuted, borderColor: colors.glassBorder },
+                        styles.keluarNoSuratText,
+                        { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
                       ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Edit Surat Keluar"
-                      activeOpacity={0.8}
                     >
-                      <Ionicons name="create-outline" size={15} color={colors.textSecondary} />
-                      <Text style={[styles.secondaryActionText, { color: colors.textSecondary }]}>Edit</Text>
-                    </TouchableOpacity>
-
-                    <TouchableOpacity
-                      testID={`surat-keluar-delete-${item.id}`}
-                      onPress={() => setDeletingItem(item)}
-                      style={[
-                        styles.dangerActionBtn,
-                        { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
-                      ]}
-                      accessibilityRole="button"
-                      accessibilityLabel="Hapus Surat Keluar"
-                      activeOpacity={0.8}
-                    >
-                      <Ionicons name="trash-outline" size={15} color={colors.dangerFg} />
-                    </TouchableOpacity>
+                      {nomorDisplay}
+                    </Text>
                   </View>
-                </GlassCard>
+
+                  {/* 4. Text-only Tujuan Surat (zero icons) */}
+                  <View
+                    testID={`surat-keluar-tujuan-section-${item.id}`}
+                    style={styles.keluarTujuanBlock}
+                  >
+                    <Text
+                      style={[
+                        styles.keluarTujuanLabel,
+                        { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      Tujuan surat
+                    </Text>
+                    <Text
+                      testID={`surat-keluar-tujuan-${item.id}`}
+                      style={[
+                        styles.keluarTujuanValue,
+                        { color: colors.textDark, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      {tujuanText}
+                    </Text>
+                  </View>
+
+                  {/* 5. Compact Date Panel (date appears once) */}
+                  <View
+                    testID={`surat-keluar-date-panel-${item.id}`}
+                    style={[styles.keluarDatePanel, { backgroundColor: colors.bgDark }]}
+                  >
+                    <View style={styles.keluarDateLeft}>
+                      <Ionicons name="calendar-outline" size={16} color={colors.accentFg} />
+                      <Text
+                        style={[
+                          styles.keluarDateLabel,
+                          { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                        ]}
+                      >
+                        Tanggal surat
+                      </Text>
+                    </View>
+                    <Text
+                      testID={`surat-keluar-date-${item.id}`}
+                      style={[
+                        styles.keluarDateValue,
+                        { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      {formatDateIndo(item.tanggal_surat)}
+                    </Text>
+                  </View>
+
+                  {/* 6. Full-width Soft Teal Primary Action */}
+                  <TouchableOpacity
+                    testID={`surat-keluar-preview-${item.id}`}
+                    onPress={() => setPreviewItem(item)}
+                    style={[
+                      styles.keluarPreviewBtn,
+                      {
+                        backgroundColor: colors.softAccent,
+                        borderColor: colors.accentSoftBorder,
+                      },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Pratinjau naskah ${item.perihal?.trim() || nomorDisplay}`}
+                    activeOpacity={0.82}
+                  >
+                    <Ionicons name="eye-outline" size={16} color={colors.accentFg} />
+                    <Text
+                      style={[
+                        styles.keluarPreviewBtnText,
+                        { color: colors.accentFg, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      Pratinjau naskah
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               );
             })}
           </View>
@@ -3573,8 +3765,10 @@ export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
       {/* Preview & Print Web A4 Modal */}
       <SuratHtmlPreviewModal
         visible={Boolean(previewItem)}
-        title={`Pratinjau ${getTemplateLabel(previewItem?.template_type)}`}
-        subtitle={previewItem?.no_surat || "Dokumen A4 BKSDA Kaltim"}
+        title={`Pratinjau ${previewItem ? resolveOutgoingDocTypeLabel(previewItem) : getTemplateLabel(undefined)}`}
+        subtitle={
+          previewItem ? formatSuratKeluarNomorDisplay(previewItem.no_surat) : "Dokumen A4 BKSDA Kaltim"
+        }
         documentData={previewItem ? recordToSuratDinasHtmlInput(previewItem) : null}
         modalTestID="surat-keluar-preview-modal"
         closeBtnTestID="surat-keluar-preview-close-btn"
@@ -3582,10 +3776,129 @@ export function SuratKeluarScreen({ navigation }: { navigation?: any }) {
         onClose={() => setPreviewItem(null)}
       />
 
+      {/* Contextual Action Menu Sheet (Edit & Hapus via Confirmation) */}
+      <Modal
+        visible={Boolean(activeMenuItem && canShowRowMenu)}
+        transparent
+        animationType="slide"
+        statusBarTranslucent
+        onRequestClose={() => setActiveMenuItem(null)}
+      >
+        <View style={styles.keluarSheetOverlay} accessibilityViewIsModal>
+          <Pressable
+            testID="surat-keluar-menu-backdrop"
+            style={[styles.keluarSheetBackdrop, { backgroundColor: colors.fabBackdrop }]}
+            accessible={false}
+            onPress={() => setActiveMenuItem(null)}
+          />
+          {activeMenuItem ? (
+            <View
+              testID="surat-keluar-action-menu-modal"
+              style={[
+                styles.keluarSheetSurface,
+                {
+                  backgroundColor: colors.cardBg,
+                  borderColor: colors.glassBorder,
+                  paddingBottom: Math.max(20, insets.bottom + 16),
+                },
+              ]}
+            >
+              <View style={[styles.keluarSheetHandle, { backgroundColor: colors.fabHandle }]} />
+              <View style={styles.keluarSheetHeaderRow}>
+                <View style={{ flex: 1, minWidth: 0 }}>
+                  <Text
+                    style={[
+                      styles.keluarSheetTitle,
+                      { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY },
+                    ]}
+                  >
+                    {resolveOutgoingDocTypeLabel(activeMenuItem)}
+                  </Text>
+                  <Text
+                    numberOfLines={1}
+                    style={[
+                      styles.keluarSheetSub,
+                      { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                    ]}
+                  >
+                    {formatSuratKeluarNomorDisplay(activeMenuItem.no_surat)}
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  testID="surat-keluar-menu-close"
+                  onPress={() => setActiveMenuItem(null)}
+                  style={[
+                    styles.keluarSheetCloseBtn,
+                    { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
+                  ]}
+                  accessibilityRole="button"
+                  accessibilityLabel="Tutup menu tindakan surat keluar"
+                  activeOpacity={0.75}
+                >
+                  <Ionicons name="close" size={19} color={colors.textSecondary} />
+                </TouchableOpacity>
+              </View>
+
+              <View style={styles.keluarMenuOptionsList}>
+                {canUpdateSuratKeluar ? (
+                  <TouchableOpacity
+                    testID="surat-keluar-menu-edit"
+                    onPress={() => handleTriggerMenuAction("edit", activeMenuItem)}
+                    style={[
+                      styles.keluarMenuOptionBtn,
+                      { backgroundColor: colors.bgDark, borderColor: colors.glassBorder },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Edit surat"
+                    activeOpacity={0.82}
+                  >
+                    <Ionicons name="create-outline" size={18} color={colors.accentFg} />
+                    <Text
+                      style={[
+                        styles.keluarMenuOptionText,
+                        { color: colors.headingText, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      Edit surat
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.textSecondary} />
+                  </TouchableOpacity>
+                ) : null}
+
+                {canDeleteSuratKeluar ? (
+                  <TouchableOpacity
+                    testID="surat-keluar-menu-delete"
+                    onPress={() => handleTriggerMenuAction("delete", activeMenuItem)}
+                    style={[
+                      styles.keluarMenuOptionBtn,
+                      { backgroundColor: colors.dangerBg, borderColor: colors.dangerBorder },
+                    ]}
+                    accessibilityRole="button"
+                    accessibilityLabel="Hapus surat"
+                    activeOpacity={0.82}
+                  >
+                    <Ionicons name="trash-outline" size={18} color={colors.dangerFg} />
+                    <Text
+                      style={[
+                        styles.keluarMenuOptionText,
+                        { color: colors.dangerFg, fontFamily: SURAT_FONT_FAMILY },
+                      ]}
+                    >
+                      Hapus surat
+                    </Text>
+                    <Ionicons name="chevron-forward" size={16} color={colors.dangerFg} />
+                  </TouchableOpacity>
+                ) : null}
+              </View>
+            </View>
+          ) : null}
+        </View>
+      </Modal>
+
       <ConfirmModal
         visible={Boolean(deletingItem)}
         title="Hapus Surat Keluar?"
-        message={`Surat "${deletingItem?.no_surat || ""}" akan dihapus dari agenda surat keluar.`}
+        message={`Surat "${deletingItem ? formatSuratKeluarNomorDisplay(deletingItem.no_surat) : ""}" akan dihapus dari agenda surat keluar.`}
         confirmText="Ya, Hapus"
         cancelText="Batal"
         iconName="trash-outline"
@@ -8021,5 +8334,250 @@ const styles = StyleSheet.create({
   },
   skelBar: {
     borderRadius: 6,
+  },
+  /* Outgoing Correspondence Workspace (Agenda Surat Keluar Alternatif A) */
+  keluarScrollContent: {
+    padding: 16,
+    gap: 10,
+  },
+  keluarToolbarRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+  },
+  keluarSearchBox: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    minHeight: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    paddingHorizontal: 12,
+  },
+  keluarSearchInput: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 14,
+    paddingVertical: 8,
+  },
+  keluarRefreshBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 12,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  keluarSegments: {
+    marginBottom: 2,
+  },
+  keluarRetryText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  keluarCardList: {
+    gap: 11,
+  },
+  keluarCard: {
+    borderRadius: 15,
+    borderWidth: 1,
+    padding: 13,
+    gap: 9,
+  },
+  keluarIdentityRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 8,
+    minHeight: 34,
+  },
+  keluarIdentityLeft: {
+    flex: 1,
+    minWidth: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 9,
+  },
+  keluarDocIconBox: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    alignItems: "center",
+    justifyContent: "center",
+    flexShrink: 0,
+  },
+  keluarDocTypeText: {
+    flex: 1,
+    minWidth: 0,
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "500",
+  },
+  keluarIdentityRight: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 2,
+    flexShrink: 0,
+  },
+  keluarStatusBadge: {
+    paddingHorizontal: 8,
+    paddingVertical: 4,
+    borderRadius: 7,
+  },
+  keluarStatusBadgeText: {
+    fontSize: 11.5,
+    lineHeight: 15,
+    fontWeight: "500",
+  },
+  keluarMenuTrigger: {
+    width: 44,
+    height: 44,
+    marginRight: -10,
+    marginVertical: -6,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  keluarSubjectBlock: {
+    gap: 3,
+  },
+  keluarPerihalText: {
+    fontSize: 14,
+    lineHeight: 20,
+    fontWeight: "600",
+  },
+  keluarNoSuratText: {
+    fontSize: 12,
+    lineHeight: 17,
+    fontWeight: "400",
+    fontVariant: ["tabular-nums"],
+  },
+  keluarTujuanBlock: {
+    gap: 2,
+  },
+  keluarTujuanLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "400",
+  },
+  keluarTujuanValue: {
+    fontSize: 13.5,
+    lineHeight: 19,
+    fontWeight: "500",
+  },
+  keluarDatePanel: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 10,
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+  },
+  keluarDateLeft: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    flexShrink: 1,
+    minWidth: 0,
+  },
+  keluarDateLabel: {
+    fontSize: 12,
+    lineHeight: 16,
+    fontWeight: "400",
+  },
+  keluarDateValue: {
+    fontSize: 13,
+    lineHeight: 18,
+    fontWeight: "500",
+    fontVariant: ["tabular-nums"],
+    flexShrink: 0,
+  },
+  keluarPreviewBtn: {
+    minHeight: 44,
+    borderRadius: 10,
+    borderWidth: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 7,
+    paddingHorizontal: 12,
+  },
+  keluarPreviewBtnText: {
+    fontSize: 13.5,
+    lineHeight: 18,
+    fontWeight: "600",
+  },
+  keluarSheetOverlay: {
+    flex: 1,
+    justifyContent: "flex-end",
+  },
+  keluarSheetBackdrop: {
+    position: "absolute",
+    top: 0,
+    left: 0,
+    right: 0,
+    bottom: 0,
+  },
+  keluarSheetSurface: {
+    width: "100%",
+    maxWidth: 640,
+    alignSelf: "center",
+    borderTopLeftRadius: 28,
+    borderTopRightRadius: 28,
+    borderWidth: 1,
+    borderBottomWidth: 0,
+    paddingHorizontal: 18,
+    paddingTop: 10,
+    gap: 12,
+  },
+  keluarSheetHandle: {
+    width: 38,
+    height: 4,
+    borderRadius: 999,
+    alignSelf: "center",
+    marginBottom: 2,
+  },
+  keluarSheetHeaderRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    gap: 12,
+  },
+  keluarSheetTitle: {
+    fontSize: 17,
+    fontWeight: "600",
+  },
+  keluarSheetSub: {
+    fontSize: 12,
+    fontWeight: "400",
+    fontVariant: ["tabular-nums"],
+    marginTop: 2,
+  },
+  keluarSheetCloseBtn: {
+    width: 44,
+    height: 44,
+    borderRadius: 22,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  keluarMenuOptionsList: {
+    gap: 8,
+  },
+  keluarMenuOptionBtn: {
+    minHeight: 48,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 10,
+    paddingHorizontal: 14,
+    borderRadius: 14,
+    borderWidth: 1,
+  },
+  keluarMenuOptionText: {
+    flex: 1,
+    fontSize: 14,
+    fontWeight: "500",
   },
 });
