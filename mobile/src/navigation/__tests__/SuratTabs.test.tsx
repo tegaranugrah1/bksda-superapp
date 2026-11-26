@@ -1140,8 +1140,20 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     // Tanggal agenda appears exactly once in the card (inside Grouped Date Panel)
     expect(card1528Text.match(/2 Nov 2026/g)?.length ?? 0).toBe(1);
 
-    // Filter chips work accurately (Penting hides #1529 Biasa)
-    act(() => {
+    // 3 + 2 Priority Metric Filters (Kepegawaian style)
+    const primarySeg = tree.root.findByProps({ testID: "surat-masuk-filter-primary" });
+    const secondarySeg = tree.root.findByProps({ testID: "surat-masuk-filter-secondary" });
+    expect(flattenText(primarySeg)).toContain("Semua");
+    expect(flattenText(primarySeg)).toContain("50");
+    expect(flattenText(primarySeg)).toContain("Biasa");
+    expect(flattenText(primarySeg)).toContain("Penting");
+    expect(flattenText(primarySeg)).toContain("—");
+    expect(flattenText(secondarySeg)).toContain("Sangat Penting");
+    expect(flattenText(secondarySeg)).toContain("Rahasia");
+    expect(flattenText(secondarySeg)).toContain("—");
+
+    // Filter segments work accurately (Penting hides #1529 Biasa)
+    await act(async () => {
       tree.root.findByProps({ testID: "surat-masuk-filter-Penting" }).props.onPress();
     });
     expect(tree.root.findByProps({ testID: "surat-masuk-card-1528" })).toBeTruthy();
@@ -1194,5 +1206,119 @@ describe("SuratTabs & Modul Persuratan Mobile", () => {
     expect(viewerTree.root.findAllByProps({ testID: "surat-masuk-menu-btn-1528" })).toHaveLength(0);
     expect(viewerTree.root.findByProps({ testID: "surat-masuk-batch-print-btn" })).toBeTruthy();
     act(() => viewerTree.unmount());
+  });
+
+  it("supports server-side pagination (10/page), cross-page bulk selection, and page reset on sifat filter", async () => {
+    (usePermissions as jest.Mock).mockReturnValue({
+      hasModule: (mod: string) => mod === "surat",
+      isSuperAdmin: () => false,
+      isAdmin: () => true,
+      isModuleAdmin: () => true,
+      can: () => true,
+      user: { role: "admin", is_active: true, permissions: ["surat.view", "surat.update"] },
+    });
+
+    const page1Rows = Array.from({ length: 10 }, (_, i) => ({
+      id: 100 + i,
+      no_agenda: String(100 + i),
+      no_surat: `S.${100 + i}/K.18/2026`,
+      tanggal_agenda: "2026-11-02",
+      tanggal_surat: "2026-11-01",
+      isi_ringkas: `Surat Halaman 1 Item ${i + 1}`,
+      sifat_json: ["Biasa"],
+    }));
+    const page2Rows = [
+      {
+        id: 201,
+        no_agenda: "201",
+        no_surat: "S.201/K.18/2026",
+        tanggal_agenda: "2026-11-03",
+        tanggal_surat: "2026-11-02",
+        isi_ringkas: "Surat Halaman 2 Item 1",
+        sifat_json: ["Rahasia"],
+      },
+    ];
+
+    (apiClient.get as jest.Mock).mockImplementation((url: string, opts?: any) => {
+      if (url !== "/surat-masuk") return Promise.resolve({ data: { data: [] } });
+      const pageNum = opts?.params?.page ?? 1;
+      const sifatParam = opts?.params?.sifat;
+      if (sifatParam === "Rahasia") {
+        return Promise.resolve({
+          data: {
+            data: page2Rows,
+            meta: { current_page: 1, last_page: 1, per_page: 10, total: 1 },
+          },
+        });
+      }
+      if (pageNum === 2) {
+        return Promise.resolve({
+          data: {
+            data: page2Rows,
+            meta: { current_page: 2, last_page: 3, per_page: 10, total: 25 },
+          },
+        });
+      }
+      return Promise.resolve({
+        data: {
+          data: page1Rows,
+          meta: { current_page: 1, last_page: 3, per_page: 10, total: 25 },
+        },
+      });
+    });
+
+    let tree: any;
+    await act(async () => {
+      tree = renderer.create(
+        <ThemeProvider>
+          <SuratMasukHistoryScreen navigation={mockTabNav} />
+        </ThemeProvider>
+      );
+    });
+
+    expect(apiClient.get).toHaveBeenCalledWith("/surat-masuk", {
+      params: { page: 1, per_page: 10 },
+    });
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-page-info" }))).toBe("Hal 1 / 3");
+    expect(tree.root.findByProps({ testID: "surat-masuk-prev-page" }).props.disabled).toBe(true);
+    expect(tree.root.findByProps({ testID: "surat-masuk-next-page" }).props.disabled).toBe(false);
+
+    // Check 1 item on Page 1
+    act(() => {
+      tree.root.findByProps({ testID: "surat-masuk-check-100" }).props.onPress();
+    });
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-batch-print-btn" }))).toMatch(
+      /Cetak disposisi \(\s*1\s*\)/i
+    );
+
+    // Go to Page 2
+    await act(async () => {
+      tree.root.findByProps({ testID: "surat-masuk-next-page" }).props.onPress();
+    });
+    expect(apiClient.get).toHaveBeenCalledWith("/surat-masuk", {
+      params: { page: 2, per_page: 10 },
+    });
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-page-info" }))).toBe("Hal 2 / 3");
+    expect(tree.root.findByProps({ testID: "surat-masuk-card-201" })).toBeTruthy();
+
+    // Check 1 item on Page 2 -> cross-page total becomes 2
+    act(() => {
+      tree.root.findByProps({ testID: "surat-masuk-check-201" }).props.onPress();
+    });
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-batch-print-btn" }))).toMatch(
+      /Cetak disposisi \(\s*2\s*\)/i
+    );
+
+    // Switch filter to Rahasia -> resets page to 1 with sifat param & preserves overall Semua total (25)
+    await act(async () => {
+      tree.root.findByProps({ testID: "surat-masuk-filter-Rahasia" }).props.onPress();
+    });
+    expect(apiClient.get).toHaveBeenCalledWith("/surat-masuk", {
+      params: { page: 1, per_page: 10, sifat: "Rahasia" },
+    });
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-page-info" }))).toBe("Hal 1 / 1");
+    expect(flattenText(tree.root.findByProps({ testID: "surat-masuk-filter-Semua" }))).toContain("25");
+
+    act(() => tree.unmount());
   });
 });

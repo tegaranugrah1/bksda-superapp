@@ -1,4 +1,4 @@
-import React, { useCallback, useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   ActivityIndicator,
   Alert,
@@ -22,6 +22,7 @@ import {
   useSuratTheme,
   type SuratThemeColors,
 } from "./SuratShell";
+import { PortalSegmentedControl } from "../dashboard/PortalSegmentedControl";
 import { formatDateIndo } from "../dashboard/portalHelpers";
 import { GlassCard } from "../../components/ui/GlassCard";
 import { ConfirmModal } from "../../components/ui/ConfirmModal";
@@ -159,20 +160,7 @@ export function resolveSifatBadgeTokens(sifat: string, colors: SuratThemeColors)
   return { bg: colors.softAccent, fg: colors.accentFg, border: colors.accentSoftBorder };
 }
 
-function getFilterInactiveFg(filter: SifatFilterKey, colors: SuratThemeColors): string {
-  switch (filter) {
-    case "Biasa":
-      return colors.accentFg;
-    case "Penting":
-      return colors.warningFg;
-    case "Sangat Penting":
-      return colors.dangerFg;
-    case "Rahasia":
-      return colors.infoFg;
-    default:
-      return colors.headingText;
-  }
-}
+const ITEMS_PER_PAGE = 10;
 
 /** Extracts selected disposition forwarding recipients (ignoring numbered print-template rows). */
 export function extractForwardingRecipients(list?: string[] | null): string[] {
@@ -283,15 +271,24 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
   const { canViewSuratMasuk, canUpdateSuratMasuk, canDeleteSuratMasuk } = capabilities;
 
   const [records, setRecords] = useState<SuratMasukRecord[]>([]);
-  const [totalCount, setTotalCount] = useState<number | null>(null);
+  const [overallTotal, setOverallTotal] = useState<number | null>(null);
+  const [activeTotal, setActiveTotal] = useState<number | null>(null);
+  const [serverLastPage, setServerLastPage] = useState<number | null>(null);
+  const [sifatCounts, setSifatCounts] = useState<Record<string, number> | null>(null);
   const [loading, setLoading] = useState(canViewSuratMasuk);
   const [hasLoadedOnce, setHasLoadedOnce] = useState(false);
   const [refreshing, setRefreshing] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [searchQuery, setSearchQuery] = useState("");
+  const [debouncedSearch, setDebouncedSearch] = useState("");
   const [selectedSifat, setSelectedSifat] = useState<SifatFilterKey>("Semua");
-  const [selectedIds, setSelectedIds] = useState<string[]>([]);
+  const [currentPage, setCurrentPage] = useState(1);
+  const [selectedMap, setSelectedMap] = useState<Record<string, SuratMasukRecord>>({});
   const [previewModalVisible, setPreviewModalVisible] = useState(false);
+
+  const scrollRef = useRef<ScrollView>(null);
+  const requestSeqRef = useRef(0);
+  const prevDebouncedSearchRef = useRef("");
 
   const [activeMenuItem, setActiveMenuItem] = useState<SuratMasukRecord | null>(null);
   const [pendingMenuAction, setPendingMenuAction] = useState<{
@@ -311,6 +308,18 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
   const [penerusError, setPenerusError] = useState<string | null>(null);
   const [masterLoaded, setMasterLoaded] = useState(false);
 
+  useEffect(() => {
+    const trimmed = searchQuery.trim().slice(0, 200);
+    if (trimmed === prevDebouncedSearchRef.current) return;
+    const delay = trimmed.length === 0 ? 0 : 300;
+    const timer = setTimeout(() => {
+      prevDebouncedSearchRef.current = trimmed;
+      setDebouncedSearch(trimmed);
+      setCurrentPage(1);
+    }, delay);
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
   const fetchSuratMasuk = useCallback(
     async (isRefresh = false) => {
       if (!canViewSuratMasuk) {
@@ -319,8 +328,9 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
         setHasLoadedOnce(true);
         return;
       }
+      const reqSeq = ++requestSeqRef.current;
       const version = getSessionVersion();
-      const isStale = () => version !== getSessionVersion();
+      const isStale = () => reqSeq !== requestSeqRef.current || version !== getSessionVersion();
 
       if (isRefresh) setRefreshing(true);
       else setLoading(true);
@@ -328,18 +338,40 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
 
       try {
         const res = await apiClient.get<any>("/surat-masuk", {
-          params: { per_page: 50 },
+          params: {
+            page: currentPage,
+            per_page: ITEMS_PER_PAGE,
+            ...(debouncedSearch ? { search: debouncedSearch } : {}),
+            ...(selectedSifat !== "Semua" ? { sifat: selectedSifat } : {}),
+          },
         });
         if (isStale()) return;
+
         const rows = Array.isArray(res.data?.data)
           ? (res.data.data as SuratMasukRecord[])
           : Array.isArray(res.data)
           ? (res.data as SuratMasukRecord[])
           : [];
-        const rawTotal = res.data?.meta?.total ?? res.data?.total ?? rows.length;
+        const meta = res.data?.meta;
+        const nextLastPage =
+          typeof meta?.last_page === "number" ? Math.max(1, meta.last_page) : null;
+        const rawTotal = meta?.total ?? res.data?.total ?? rows.length;
         const numericTotal = Number(rawTotal);
+        const safeTotal = Number.isFinite(numericTotal) ? numericTotal : rows.length;
+
         setRecords(rows);
-        setTotalCount(Number.isFinite(numericTotal) ? numericTotal : rows.length);
+        setServerLastPage(nextLastPage);
+        setActiveTotal(safeTotal);
+        if (!debouncedSearch && selectedSifat === "Semua") {
+          setOverallTotal(safeTotal);
+        }
+        const serverCounts = meta?.sifat_counts ?? meta?.counts;
+        if (serverCounts && typeof serverCounts === "object") {
+          setSifatCounts(serverCounts as Record<string, number>);
+        }
+        if (nextLastPage !== null && currentPage > nextLastPage) {
+          setCurrentPage(nextLastPage);
+        }
         setHasLoadedOnce(true);
       } catch (err) {
         if (isStale()) return;
@@ -351,7 +383,7 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
         }
       }
     },
-    [canViewSuratMasuk]
+    [canViewSuratMasuk, currentPage, debouncedSearch, selectedSifat]
   );
 
   useFocusEffect(
@@ -383,7 +415,9 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
     return () => clearTimeout(timer);
   }, [activeMenuItem, pendingMenuAction, nav]);
 
-  const filteredList = useMemo(() => {
+  // Fallback to local filtering/slicing when backend pagination meta.last_page is omitted (e.g., bare mock arrays).
+  const localFilteredList = useMemo(() => {
+    if (serverLastPage !== null) return records;
     const q = searchQuery.trim().toLowerCase();
     return records.filter((item) => {
       const sifatList = normalizeSifatList(item);
@@ -409,44 +443,72 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
         .toLowerCase();
       return haystack.includes(q);
     });
-  }, [records, searchQuery, selectedSifat]);
+  }, [serverLastPage, records, searchQuery, selectedSifat]);
 
-  const toggleSelectId = (id: number | string) => {
-    const key = String(id);
-    setSelectedIds((prev) =>
-      prev.includes(key) ? prev.filter((item) => item !== key) : [...prev, key]
-    );
+  const totalPages =
+    serverLastPage ?? Math.max(1, Math.ceil(localFilteredList.length / ITEMS_PER_PAGE));
+  const safePage = Math.min(currentPage, totalPages);
+
+  const displayedList = useMemo(
+    () =>
+      serverLastPage !== null
+        ? records
+        : localFilteredList.slice((safePage - 1) * ITEMS_PER_PAGE, safePage * ITEMS_PER_PAGE),
+    [serverLastPage, records, localFilteredList, safePage]
+  );
+
+  const handleFilterChange = (nextKey: string) => {
+    const nextFilter = nextKey as SifatFilterKey;
+    if (nextFilter === selectedSifat) return;
+    setSelectedSifat(nextFilter);
+    setCurrentPage(1);
+  };
+
+  const handleGoToPage = (nextPage: number) => {
+    const clamped = Math.max(1, Math.min(totalPages, nextPage));
+    if (clamped === safePage) return;
+    setCurrentPage(clamped);
+    scrollRef.current?.scrollTo({ y: 0, animated: true });
+  };
+
+  const toggleSelectRecord = (item: SuratMasukRecord) => {
+    const key = String(item.id);
+    setSelectedMap((prev) => {
+      const next = { ...prev };
+      if (next[key]) delete next[key];
+      else next[key] = item;
+      return next;
+    });
   };
 
   const selectedVisibleCount = useMemo(
-    () =>
-      filteredList.filter((item) => selectedIds.includes(String(item.id))).length,
-    [filteredList, selectedIds]
+    () => displayedList.filter((item) => Boolean(selectedMap[String(item.id)])).length,
+    [displayedList, selectedMap]
   );
 
   const allFilteredSelected =
-    filteredList.length > 0 && selectedVisibleCount === filteredList.length;
+    displayedList.length > 0 && selectedVisibleCount === displayedList.length;
 
   const isPartialSelection =
-    selectedVisibleCount > 0 && selectedVisibleCount < filteredList.length;
+    selectedVisibleCount > 0 && selectedVisibleCount < displayedList.length;
 
   const handleToggleSelectAll = () => {
-    if (allFilteredSelected) {
-      const visibleSet = new Set(filteredList.map((item) => String(item.id)));
-      setSelectedIds((prev) => prev.filter((id) => !visibleSet.has(id)));
-      return;
-    }
-    const nextIds = new Set(selectedIds);
-    filteredList.forEach((item) => nextIds.add(String(item.id)));
-    setSelectedIds(Array.from(nextIds));
+    setSelectedMap((prev) => {
+      const next = { ...prev };
+      if (allFilteredSelected) {
+        displayedList.forEach((item) => delete next[String(item.id)]);
+      } else {
+        displayedList.forEach((item) => {
+          next[String(item.id)] = item;
+        });
+      }
+      return next;
+    });
   };
 
   const selectedSuratList = useMemo(
-    () =>
-      records
-        .filter((item) => selectedIds.includes(String(item.id)))
-        .map(toDisposisiPreviewItem),
-    [records, selectedIds]
+    () => Object.values(selectedMap).map(toDisposisiPreviewItem),
+    [selectedMap]
   );
 
   const handleTriggerMenuAction = (type: "edit" | "delete", item: SuratMasukRecord) => {
@@ -469,7 +531,12 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
     setDeletingItem(null);
     try {
       await apiClient.delete(`/surat-masuk/${encodeURIComponent(String(target.id))}`);
-      setSelectedIds((prev) => prev.filter((id) => id !== String(target.id)));
+      setSelectedMap((prev) => {
+        if (!prev[String(target.id)]) return prev;
+        const next = { ...prev };
+        delete next[String(target.id)];
+        return next;
+      });
       await fetchSuratMasuk(true);
     } catch (err) {
       const message = normalizeError(err).message || "Gagal menghapus surat masuk.";
@@ -561,6 +628,9 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
       setRecords((prev) =>
         prev.map((row) => (String(row.id) === String(target.id) ? updatedItem : row))
       );
+      setSelectedMap((prev) =>
+        prev[String(target.id)] ? { ...prev, [String(target.id)]: updatedItem } : prev
+      );
       setPenerusTarget(null);
     } catch (err) {
       setPenerusError(
@@ -588,14 +658,24 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
   }, [penerusEmployees, penerusSearch]);
 
   const hasActiveFilter = Boolean(searchQuery.trim()) || selectedSifat !== "Semua";
-  const displayedHeaderCount = hasActiveFilter
-    ? filteredList.length
-    : totalCount ?? records.length;
+  const displayedHeaderCount =
+    serverLastPage !== null
+      ? activeTotal ?? overallTotal ?? records.length
+      : hasActiveFilter
+      ? localFilteredList.length
+      : overallTotal ?? records.length;
   const headerSubtitle = !canViewSuratMasuk
     ? "Akses terbatas"
     : loading && !hasLoadedOnce
     ? "Memuat agenda..."
     : `${displayedHeaderCount.toLocaleString("id-ID")} surat masuk`;
+
+  const catCount = (key: Exclude<SifatFilterKey, "Semua">): number | string =>
+    typeof sifatCounts?.[key] === "number" ? sifatCounts[key] : "—";
+
+  const semuaCount: number | string = hasLoadedOnce
+    ? overallTotal ?? records.length
+    : "—";
 
   const canShowRowMenu = canUpdateSuratMasuk || canDeleteSuratMasuk;
   const maxWidth = r.size.maxContentWidth;
@@ -663,6 +743,7 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
       onBackPress={onBack}
     >
       <ScrollView
+        ref={scrollRef}
         testID="surat-masuk-scroll"
         contentContainerStyle={[
           styles.scrollContent,
@@ -728,50 +809,71 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
           </TouchableOpacity>
         </View>
 
-        {/* 2. Responsive Filter Chips (5 kategori sifat surat, natural wrapping tanpa count) */}
-        <View testID="surat-masuk-filter-chips" style={styles.filterChipsWrap}>
-          {SURAT_MASUK_SIFAT_FILTERS.map((sifat) => {
-            const active = selectedSifat === sifat;
-            const inactiveFg = getFilterInactiveFg(sifat, colors);
-            return (
-              <TouchableOpacity
-                key={sifat}
-                testID={`surat-masuk-filter-${sifat}`}
-                onPress={() => setSelectedSifat(sifat)}
-                style={styles.filterChipHit}
-                accessibilityRole="button"
-                accessibilityState={{ selected: active }}
-                accessibilityLabel={`Filter sifat ${sifat}`}
-                activeOpacity={0.82}
-              >
-                <View
-                  style={[
-                    styles.filterChipPill,
-                    {
-                      backgroundColor: active ? colors.accentSolid : colors.cardBg,
-                      borderColor: active ? colors.accentSolid : colors.glassBorder,
-                    },
-                  ]}
-                >
-                  <Text
-                    style={[
-                      styles.filterChipText,
-                      {
-                        color: active ? colors.accentOnSolid : inactiveFg,
-                        fontFamily: SURAT_FONT_FAMILY,
-                      },
-                    ]}
-                  >
-                    {sifat}
-                  </Text>
-                </View>
-              </TouchableOpacity>
-            );
-          })}
+        {/* 2. Priority Metric Filters 3 + 2 (Semua, Biasa, Penting / Sangat Penting, Rahasia) */}
+        <View testID="surat-masuk-filter-chips">
+          <PortalSegmentedControl
+            testID="surat-masuk-filter-primary"
+            variant="primary"
+            value={selectedSifat}
+            onChange={handleFilterChange}
+            colors={colors}
+            fontFamily={SURAT_FONT_FAMILY}
+            style={{ marginBottom: 6 }}
+            items={[
+              {
+                key: "Semua",
+                label: "Semua",
+                count: typeof semuaCount === "number" ? semuaCount.toLocaleString("id-ID") : semuaCount,
+                tone: "primary",
+                testID: "surat-masuk-filter-Semua",
+              },
+              {
+                key: "Biasa",
+                label: "Biasa",
+                count: catCount("Biasa"),
+                tone: "primary",
+                testID: "surat-masuk-filter-Biasa",
+              },
+              {
+                key: "Penting",
+                label: "Penting",
+                count: catCount("Penting"),
+                tone: "warning",
+                testID: "surat-masuk-filter-Penting",
+              },
+            ]}
+          />
+          <PortalSegmentedControl
+            testID="surat-masuk-filter-secondary"
+            variant="secondary"
+            value={selectedSifat}
+            onChange={handleFilterChange}
+            colors={colors}
+            fontFamily={SURAT_FONT_FAMILY}
+            style={{ marginBottom: 2 }}
+            items={[
+              {
+                key: "Sangat Penting",
+                label: "Sangat Penting",
+                icon: "alert-circle-outline",
+                count: catCount("Sangat Penting"),
+                tone: "danger",
+                testID: "surat-masuk-filter-Sangat Penting",
+              },
+              {
+                key: "Rahasia",
+                label: "Rahasia",
+                icon: "lock-closed-outline",
+                count: catCount("Rahasia"),
+                tone: "info",
+                testID: "surat-masuk-filter-Rahasia",
+              },
+            ]}
+          />
         </View>
 
         {/* 3. Compact Bulk Selection Toolbar */}
-        {filteredList.length > 0 ? (
+        {displayedList.length > 0 ? (
           <View
             testID="surat-masuk-selection-bar"
             style={[
@@ -921,7 +1023,7 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
               </View>
             ))}
           </View>
-        ) : error && records.length === 0 ? null : filteredList.length === 0 ? (
+        ) : error && records.length === 0 ? null : displayedList.length === 0 ? (
           <GlassCard
             testID="surat-masuk-empty"
             style={[styles.emptyCard, { backgroundColor: colors.cardBg, borderColor: colors.glassBorder }]}
@@ -941,12 +1043,12 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
             </Text>
           </GlassCard>
         ) : (
-          <View style={styles.cardList}>
-            {filteredList.map((item) => {
+          <View style={[styles.cardList, loading && styles.cardListLoading]}>
+            {displayedList.map((item) => {
               const sifatList = normalizeSifatList(item);
               const primarySifat = sifatList[0] || "Biasa";
               const badgeTokens = resolveSifatBadgeTokens(primarySifat, colors);
-              const isSelected = selectedIds.includes(String(item.id));
+              const isSelected = Boolean(selectedMap[String(item.id)]);
               const recipients = extractForwardingRecipients(item.disposisi?.diteruskan_json);
               const agendaText = `Agenda #${item.no_agenda || item.id}`;
               const hasLampiran = Boolean(item.lampiran?.trim());
@@ -968,7 +1070,7 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
                   <View style={styles.identityRow}>
                     <TouchableOpacity
                       testID={`surat-masuk-check-${item.id}`}
-                      onPress={() => toggleSelectId(item.id)}
+                      onPress={() => toggleSelectRecord(item)}
                       style={styles.checkHit}
                       accessibilityRole="checkbox"
                       accessibilityState={{ checked: isSelected }}
@@ -1186,6 +1288,96 @@ export const SuratMasukHistoryScreen: React.FC<SuratMasukHistoryScreenProps> = (
                 </View>
               );
             })}
+
+            {/* 5. Mobile Pagination Control Card */}
+            <View
+              testID="surat-masuk-pagination"
+              style={[
+                styles.paginationCard,
+                { backgroundColor: colors.cardBg, borderColor: colors.glassBorder },
+                shadowXs,
+              ]}
+            >
+              <TouchableOpacity
+                testID="surat-masuk-prev-page"
+                disabled={safePage <= 1 || loading}
+                onPress={() => handleGoToPage(safePage - 1)}
+                style={[
+                  styles.pageNavBtn,
+                  {
+                    backgroundColor: safePage <= 1 ? colors.surfaceMuted : colors.softAccent,
+                    borderColor: safePage <= 1 ? colors.glassBorder : colors.accentSoftBorder,
+                  },
+                  safePage <= 1 && styles.pageNavBtnDisabled,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: safePage <= 1 || loading }}
+                accessibilityLabel="Halaman sebelumnya"
+                activeOpacity={0.8}
+              >
+                <Ionicons
+                  name="chevron-back"
+                  size={15}
+                  color={safePage <= 1 ? colors.textSecondary : colors.accentFg}
+                />
+                <Text
+                  style={[
+                    styles.pageNavText,
+                    {
+                      color: safePage <= 1 ? colors.textSecondary : colors.accentFg,
+                      fontFamily: SURAT_FONT_FAMILY,
+                    },
+                  ]}
+                >
+                  Sebelumnya
+                </Text>
+              </TouchableOpacity>
+
+              <Text
+                testID="surat-masuk-page-info"
+                style={[
+                  styles.pageIndicatorText,
+                  { color: colors.textSecondary, fontFamily: SURAT_FONT_FAMILY },
+                ]}
+              >
+                {`Hal ${safePage} / ${totalPages}`}
+              </Text>
+
+              <TouchableOpacity
+                testID="surat-masuk-next-page"
+                disabled={safePage >= totalPages || loading}
+                onPress={() => handleGoToPage(safePage + 1)}
+                style={[
+                  styles.pageNavBtn,
+                  {
+                    backgroundColor: safePage >= totalPages ? colors.surfaceMuted : colors.softAccent,
+                    borderColor: safePage >= totalPages ? colors.glassBorder : colors.accentSoftBorder,
+                  },
+                  safePage >= totalPages && styles.pageNavBtnDisabled,
+                ]}
+                accessibilityRole="button"
+                accessibilityState={{ disabled: safePage >= totalPages || loading }}
+                accessibilityLabel="Halaman berikutnya"
+                activeOpacity={0.8}
+              >
+                <Text
+                  style={[
+                    styles.pageNavText,
+                    {
+                      color: safePage >= totalPages ? colors.textSecondary : colors.accentFg,
+                      fontFamily: SURAT_FONT_FAMILY,
+                    },
+                  ]}
+                >
+                  Berikutnya
+                </Text>
+                <Ionicons
+                  name="chevron-forward"
+                  size={15}
+                  color={safePage >= totalPages ? colors.textSecondary : colors.accentFg}
+                />
+              </TouchableOpacity>
+            </View>
           </View>
         )}
       </ScrollView>
@@ -1623,29 +1815,6 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  filterChipsWrap: {
-    flexDirection: "row",
-    flexWrap: "wrap",
-    columnGap: 6,
-    rowGap: 0,
-  },
-  filterChipHit: {
-    minHeight: 44,
-    justifyContent: "center",
-  },
-  filterChipPill: {
-    minHeight: 34,
-    paddingHorizontal: 11,
-    paddingVertical: 7,
-    borderRadius: 10,
-    borderWidth: 1,
-    justifyContent: "center",
-    alignItems: "center",
-  },
-  filterChipText: {
-    fontSize: 12,
-    fontWeight: "500",
-  },
   selectionBar: {
     flexDirection: "row",
     alignItems: "center",
@@ -1704,6 +1873,42 @@ const styles = StyleSheet.create({
   },
   cardList: {
     gap: 11,
+  },
+  cardListLoading: {
+    opacity: 0.65,
+  },
+  paginationCard: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 10,
+    paddingVertical: 6,
+    borderRadius: 12,
+    borderWidth: 1,
+    gap: 6,
+  },
+  pageNavBtn: {
+    minHeight: 44,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 3,
+    paddingHorizontal: 9,
+    borderRadius: 10,
+    borderWidth: 1,
+  },
+  pageNavBtnDisabled: {
+    opacity: 0.7,
+  },
+  pageNavText: {
+    fontSize: 12,
+    fontWeight: "600",
+  },
+  pageIndicatorText: {
+    fontSize: 12,
+    fontWeight: "600",
+    fontVariant: ["tabular-nums"],
+    textAlign: "center",
   },
   itemCard: {
     borderRadius: 15,
