@@ -44,8 +44,8 @@ RUN composer install --no-dev --no-scripts --no-autoloader --prefer-dist
 # Copy application code
 COPY . .
 
-# Generate optimized autoload
-RUN composer dump-autoload --optimize --no-dev && php tests/Security/reverb-runtime.php
+# Generate optimized autoload (APP_ENV=build prevents fail-closed runtime bucket check during image build)
+RUN APP_ENV=build composer dump-autoload --optimize --no-dev && php tests/Security/reverb-runtime.php
 
 # Copy Nginx config for standalone container
 COPY nginx.conf /etc/nginx/http.d/default.conf
