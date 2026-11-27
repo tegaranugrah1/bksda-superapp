@@ -3,6 +3,7 @@
 namespace App\Console\Commands;
 
 use App\Jobs\ArchiveOfficialDocument;
+use App\Models\DriveArchivePending;
 use App\Models\DriveFile;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
@@ -10,7 +11,7 @@ use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
 use App\Support\Security\TargetEnvironmentGuard;
 use Illuminate\Console\Command;
-use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 class BackfillArchiveDocuments extends Command
@@ -26,14 +27,15 @@ class BackfillArchiveDocuments extends Command
                             {--confirm-target= : Token konfirmasi production (<env>:<host>:<port>:<db>)}
                             {--plan-checksum= : Checksum rencana opsional/production untuk backfill}';
 
-    protected $description = 'Arsipkan dokumen resmi lama (Surat Tugas dan Cuti) secara idempoten ke BKSDA Drive';
+    protected $description = 'Arsipkan dokumen resmi lama dan arsip tertunda (Surat Tugas dan Cuti) secara idempoten ke BKSDA Drive';
 
     public function handle(): int
     {
         $dryRun = (bool) $this->option('dry-run');
 
         try {
-            TargetEnvironmentGuard::assertPreConnection('drive:backfill-archive', $this->options(), ! $dryRun);
+            $verifiedTarget = TargetEnvironmentGuard::assertPreConnection('drive:backfill-archive', $this->options(), ! $dryRun);
+            TargetEnvironmentGuard::assertRuntimeIdentity('drive:backfill-archive', $verifiedTarget);
         } catch (\Throwable $e) {
             $this->error($e->getMessage());
 
@@ -58,32 +60,79 @@ class BackfillArchiveDocuments extends Command
         $modeLabel = $dryRun ? 'DRY-RUN' : 'APPLY';
         $this->info("Memulai backfill arsip resmi [{$modeLabel}] (Modul: {$module}, Limit: {$limit})...");
 
-        $archivedCount = 0;
+        $candidates = [];
+        $candidateSeen = [];
+        $staleMarkedIds = [];
         $skippedCount = 0;
         $manualReviewCount = 0;
         $missingFileCount = 0;
 
+        // 0. Prioritaskan arsip tertunda di drive_archive_pending (status ARCHIVE_PENDING_QUOTA) dengan verifikasi freshness live.
+        if (Schema::hasTable('drive_archive_pending')) {
+            $pendingQuery = DriveArchivePending::query()
+                ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+                ->orderBy('id')
+                ->limit($limit);
+            if ($module === 'st') {
+                $pendingQuery->where('source_module', 'surat_tugas');
+            } elseif ($module === 'cuti') {
+                $pendingQuery->where('source_module', 'cuti');
+            }
+
+            foreach ($pendingQuery->get() as $pending) {
+                $resolved = $this->resolveLivePendingSource($pending);
+                if (! $resolved['fresh']) {
+                    $staleMarkedIds[] = [
+                        'pending_id' => (int) $pending->id,
+                        'source_module' => $pending->source_module,
+                        'source_id' => $pending->source_id,
+                    ];
+                    continue;
+                }
+
+                $key = "{$pending->source_module}:{$pending->source_id}";
+                $candidateSeen[$key] = true;
+                $candidates[] = [
+                    'source_module' => $pending->source_module,
+                    'source_id' => (string) $pending->source_id,
+                    'source_path' => (string) $resolved['path'],
+                    'target_name' => $resolved['target_name'] ?? $pending->target_name,
+                    'unit_id' => $resolved['unit_id'] ?? $pending->unit_id,
+                    'user_id' => $resolved['user_id'] ?? null,
+                    'source_sha256' => (string) $resolved['sha256'],
+                    'reason' => 'retry_pending_quota',
+                ];
+            }
+        }
+
         // 1. Surat Tugas
         if ($module === 'all' || $module === 'st') {
-            $this->line("\n[1/2] Memproses Surat Tugas...");
+            $this->line("\n[1/2] Memeriksa Surat Tugas...");
             $letters = AssignmentLetter::whereNotNull('file_surat_path')
                 ->where('file_surat_path', '!=', '')
+                ->orderBy('id')
                 ->limit($limit)
                 ->get();
 
             foreach ($letters as $letter) {
-                $alreadyArchived = DriveFile::withTrashed()
-                    ->where('source_module', 'surat_tugas')
-                    ->where('source_id', (string) $letter->id)
-                    ->where('is_current_archive', true)
-                    ->exists();
-
-                if ($alreadyArchived) {
-                    $skippedCount++;
+                $seenKey = "surat_tugas:{$letter->id}";
+                if (isset($candidateSeen[$seenKey])) {
                     continue;
                 }
                 if (! Storage::disk('local')->exists($letter->file_surat_path)) {
                     $missingFileCount++;
+                    $skippedCount++;
+                    continue;
+                }
+
+                $liveSha = ArchiveOfficialDocument::computeDiskFileSha256('local', $letter->file_surat_path);
+                $current = DriveFile::withTrashed()
+                    ->where('source_module', 'surat_tugas')
+                    ->where('source_id', (string) $letter->id)
+                    ->where('is_current_archive', true)
+                    ->first();
+
+                if ($current && $liveSha !== null && hash_equals(strtolower((string) $current->content_sha256), $liveSha)) {
                     $skippedCount++;
                     continue;
                 }
@@ -93,24 +142,24 @@ class BackfillArchiveDocuments extends Command
                     $manualReviewCount++;
                     $this->warn("ST #{$letter->id}: kantor asal ambigu/kosong -> MANUAL_REVIEW_REQUIRED");
                 }
-                if (! $dryRun) {
-                    ArchiveOfficialDocument::dispatchSync(
-                        'surat_tugas',
-                        $letter->id,
-                        'local',
-                        $letter->file_surat_path,
-                        $letter->nomor_surat ? "ST-{$letter->nomor_surat}.pdf" : null,
-                        $resolvedUnitId,
-                        $letter->created_by
-                    );
-                }
-                $archivedCount++;
+
+                $candidateSeen[$seenKey] = true;
+                $candidates[] = [
+                    'source_module' => 'surat_tugas',
+                    'source_id' => (string) $letter->id,
+                    'source_path' => (string) $letter->file_surat_path,
+                    'target_name' => $letter->nomor_surat ? "ST-{$letter->nomor_surat}.pdf" : null,
+                    'unit_id' => $resolvedUnitId,
+                    'user_id' => $letter->created_by,
+                    'source_sha256' => (string) $liveSha,
+                    'reason' => $current ? 'source_revision_update' : 'initial_backfill',
+                ];
             }
         }
 
         // 2. Cuti Pegawai (hanya pengajuan resmi DISETUJUI yang memiliki surat izin/scan final)
         if ($module === 'all' || $module === 'cuti') {
-            $this->line("\n[2/2] Memproses Pengajuan Cuti (EmployeeLeaveRequest DISETUJUI)...");
+            $this->line("\n[2/2] Memeriksa Pengajuan Cuti (EmployeeLeaveRequest DISETUJUI)...");
             $leaves = EmployeeLeaveRequest::with(['employee.user', 'employee.location.parent'])
                 ->whereIn('status', ['DISETUJUI', 'APPROVED', 'disetujui', 'approved'])
                 ->where(function ($q) {
@@ -120,28 +169,31 @@ class BackfillArchiveDocuments extends Command
                         $q2->whereNotNull('scan_surat_path')->where('scan_surat_path', '!=', '');
                     });
                 })
+                ->orderBy('id')
                 ->limit($limit)
                 ->get();
 
             foreach ($leaves as $leave) {
+                $seenKey = "cuti:{$leave->id}";
+                if (isset($candidateSeen[$seenKey])) {
+                    continue;
+                }
+
                 $path = $leave->scan_surat_izin_path ?: $leave->scan_surat_path;
-                if (! $path) {
+                if (! $path || ! Storage::disk('local')->exists($path)) {
+                    $missingFileCount++;
                     $skippedCount++;
                     continue;
                 }
 
-                $alreadyArchived = DriveFile::withTrashed()
+                $liveSha = ArchiveOfficialDocument::computeDiskFileSha256('local', $path);
+                $current = DriveFile::withTrashed()
                     ->where('source_module', 'cuti')
                     ->where('source_id', (string) $leave->id)
                     ->where('is_current_archive', true)
-                    ->exists();
+                    ->first();
 
-                if ($alreadyArchived) {
-                    $skippedCount++;
-                    continue;
-                }
-                if (! Storage::disk('local')->exists($path)) {
-                    $missingFileCount++;
+                if ($current && $liveSha !== null && hash_equals(strtolower((string) $current->content_sha256), $liveSha)) {
                     $skippedCount++;
                     continue;
                 }
@@ -156,23 +208,182 @@ class BackfillArchiveDocuments extends Command
                 $targetName = $leave->scan_surat_izin_nama
                     ?: ($leave->nomor_pengajuan ? 'SK-Cuti-' . preg_replace('/[^A-Za-z0-9_\-.]/', '_', (string) $leave->nomor_pengajuan) . '.pdf' : null);
 
-                if (! $dryRun) {
-                    ArchiveOfficialDocument::dispatchSync(
-                        'cuti',
-                        $leave->id,
-                        'local',
-                        $path,
-                        $targetName,
-                        $resolvedUnitId,
-                        $ownerUserId
-                    );
-                }
+                $candidateSeen[$seenKey] = true;
+                $candidates[] = [
+                    'source_module' => 'cuti',
+                    'source_id' => (string) $leave->id,
+                    'source_path' => (string) $path,
+                    'target_name' => $targetName,
+                    'unit_id' => $resolvedUnitId,
+                    'user_id' => $ownerUserId,
+                    'source_sha256' => (string) $liveSha,
+                    'reason' => $current ? 'source_revision_update' : 'initial_backfill',
+                ];
+            }
+        }
+
+        $planMutations = [
+            'candidates' => array_map(static fn (array $c): array => [
+                'source_module' => $c['source_module'],
+                'source_id' => $c['source_id'],
+                'unit_id' => $c['unit_id'],
+                'source_sha256' => $c['source_sha256'],
+                'reason' => $c['reason'],
+            ], $candidates),
+            'stale_pending' => $staleMarkedIds,
+        ];
+        $canonicalPlan = TargetEnvironmentGuard::buildCanonicalPlan(
+            'drive:backfill-archive',
+            'archive_backfill',
+            $verifiedTarget,
+            $planMutations,
+            ['module' => $module, 'limit' => $limit, 'dr_gate_locked' => false]
+        );
+        $planChecksum = TargetEnvironmentGuard::computePlanChecksum($canonicalPlan);
+
+        if ($dryRun) {
+            $this->line(json_encode([
+                'action' => 'dry_run',
+                'plan_checksum' => $planChecksum,
+                'candidate_count' => count($candidates),
+                'stale_pending_count' => count($staleMarkedIds),
+                'skipped_count' => $skippedCount,
+                'manual_review_count' => $manualReviewCount,
+                'missing_file_count' => $missingFileCount,
+            ], JSON_UNESCAPED_SLASHES));
+            $this->info("\nBackfill selesai [DRY-RUN]! Kandidat: " . count($candidates) . ", StalePending: " . count($staleMarkedIds) . ", Dilewati: {$skippedCount}, ManualReviewRequired: {$manualReviewCount}, FileHilang: {$missingFileCount}.");
+
+            return Command::SUCCESS;
+        }
+
+        try {
+            TargetEnvironmentGuard::verifyPlanChecksumIfRequired(
+                'drive:backfill-archive',
+                $canonicalPlan,
+                (string) ($this->option('plan-checksum') ?? '')
+            );
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
+
+            return Command::FAILURE;
+        }
+
+        if (Schema::hasTable('drive_archive_pending') && $staleMarkedIds !== []) {
+            $ids = array_column($staleMarkedIds, 'pending_id');
+            DriveArchivePending::whereIn('id', $ids)->update([
+                'status' => DriveArchivePending::STATUS_SUPERSEDED,
+                'failure_reason' => 'stale_source_superseded',
+                'updated_at' => now(),
+            ]);
+        }
+
+        $archivedCount = 0;
+        $pendingQuotaCount = 0;
+
+        foreach ($candidates as $c) {
+            ArchiveOfficialDocument::dispatchSync(
+                $c['source_module'],
+                $c['source_id'],
+                'local',
+                $c['source_path'],
+                $c['target_name'],
+                $c['unit_id'],
+                $c['user_id'],
+                true,
+                $c['reason'],
+                $c['source_sha256'] !== '' ? $c['source_sha256'] : null
+            );
+
+            $stillPending = Schema::hasTable('drive_archive_pending')
+                && DriveArchivePending::where('source_module', $c['source_module'])
+                    ->where('source_id', $c['source_id'])
+                    ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+                    ->exists();
+            if ($stillPending) {
+                $pendingQuotaCount++;
+            } else {
                 $archivedCount++;
             }
         }
 
-        $this->info("\nBackfill selesai [{$modeLabel}]! Diarsipkan: {$archivedCount}, Dilewati: {$skippedCount}, ManualReviewRequired: {$manualReviewCount}, FileHilang: {$missingFileCount}.");
+        $this->info("\nBackfill selesai [{$modeLabel}]! Diarsipkan: {$archivedCount}, MasihPendingKuota: {$pendingQuotaCount}, Dilewati: {$skippedCount}, ManualReviewRequired: {$manualReviewCount}, FileHilang: {$missingFileCount}.");
 
         return Command::SUCCESS;
+    }
+
+    /**
+     * @return array{fresh: bool, path?: string, target_name?: ?string, unit_id?: ?int, user_id?: ?int, sha256?: string}
+     */
+    private function resolveLivePendingSource(DriveArchivePending $pending): array
+    {
+        if ($pending->source_module === 'cuti' && ctype_digit((string) $pending->source_id)) {
+            $leave = EmployeeLeaveRequest::with(['employee.user', 'employee.location.parent'])
+                ->withTrashed()
+                ->find((int) $pending->source_id);
+            if (! $leave || $leave->trashed()) {
+                return ['fresh' => false];
+            }
+            if (! in_array(strtoupper((string) $leave->status), ['DISETUJUI', 'APPROVED'], true)) {
+                return ['fresh' => false];
+            }
+            $livePath = $leave->scan_surat_izin_path ?: $leave->scan_surat_path;
+            if (! $livePath || ! Storage::disk('local')->exists($livePath)) {
+                return ['fresh' => false];
+            }
+            $liveSha = ArchiveOfficialDocument::computeDiskFileSha256('local', $livePath);
+            if ($liveSha === null) {
+                return ['fresh' => false];
+            }
+            if ($pending->expected_source_sha256 && ! hash_equals(strtolower((string) $pending->expected_source_sha256), $liveSha)) {
+                return ['fresh' => false];
+            }
+            $ownerUserId = $leave->employee?->user?->id;
+            $unitId = DriveAccess::resolveArchiveOfficeUnitId('cuti', $leave->id, $ownerUserId) ?? $pending->unit_id;
+            $targetName = $leave->scan_surat_izin_nama
+                ?: ($leave->nomor_pengajuan ? 'SK-Cuti-' . preg_replace('/[^A-Za-z0-9_\-.]/', '_', (string) $leave->nomor_pengajuan) . '.pdf' : $pending->target_name);
+
+            return [
+                'fresh' => true,
+                'path' => $livePath,
+                'target_name' => $targetName,
+                'unit_id' => $unitId ? (int) $unitId : null,
+                'user_id' => $ownerUserId ? (int) $ownerUserId : null,
+                'sha256' => $liveSha,
+            ];
+        }
+
+        if ($pending->source_module === 'surat_tugas') {
+            $letter = AssignmentLetter::withTrashed()->find($pending->source_id);
+            if (! $letter || $letter->trashed()) {
+                return ['fresh' => false];
+            }
+            if (in_array(strtolower((string) $letter->status), ['rejected', 'ditolak', 'cancelled', 'dibatalkan'], true)) {
+                return ['fresh' => false];
+            }
+            $livePath = $letter->file_surat_path;
+            if (! $livePath || ! Storage::disk('local')->exists($livePath)) {
+                return ['fresh' => false];
+            }
+            $liveSha = ArchiveOfficialDocument::computeDiskFileSha256('local', $livePath);
+            if ($liveSha === null) {
+                return ['fresh' => false];
+            }
+            if ($pending->expected_source_sha256 && ! hash_equals(strtolower((string) $pending->expected_source_sha256), $liveSha)) {
+                return ['fresh' => false];
+            }
+            $unitId = DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $letter->id, $letter->created_by) ?? $pending->unit_id;
+            $targetName = $letter->nomor_surat ? "ST-{$letter->nomor_surat}.pdf" : $pending->target_name;
+
+            return [
+                'fresh' => true,
+                'path' => $livePath,
+                'target_name' => $targetName,
+                'unit_id' => $unitId ? (int) $unitId : null,
+                'user_id' => $letter->created_by ? (int) $letter->created_by : null,
+                'sha256' => $liveSha,
+            ];
+        }
+
+        return ['fresh' => false];
     }
 }

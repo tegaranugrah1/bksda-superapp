@@ -34,6 +34,11 @@ export interface DriveAdminQuotaItem {
   reserved_bytes: number;
   available_bytes: number;
   usage_percent: number;
+  pending_archive_count?: number;
+  pending_archive_bytes?: number;
+  quota_shortfall_bytes?: number;
+  archive_status?: string;
+  needs_quota_action?: boolean;
   can_edit: boolean;
 }
 
@@ -253,6 +258,26 @@ export function DriveQuotaModal({
                       </span>
                     </div>
                   </div>
+
+                  {(unit.pending_archive_count ?? 0) > 0 && (
+                    <div
+                      data-testid={`quota-pending-archive-${unit.id}`}
+                      className="rounded-lg border border-[var(--color-warning)]/40 bg-[var(--ds-status-warning-bg,rgba(245,158,11,0.1))] px-3 py-2 text-[11px] text-[var(--ds-fg)] flex items-start gap-2"
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0 mt-0.5 text-[var(--color-warning)]" aria-hidden="true" />
+                      <span>
+                        {unit.pending_archive_count} arsip resmi tertunda karena kuota penuh (butuh{" "}
+                        <strong className="tabular-nums">{formatBytes(unit.pending_archive_bytes ?? 0)}</strong>
+                        {(unit.quota_shortfall_bytes ?? 0) > 0
+                          ? `, kekurangan ${formatBytes(unit.quota_shortfall_bytes ?? 0)}`
+                          : ""}
+                        ).{" "}
+                        {unit.can_edit
+                          ? "Tambah kuota lalu jalankan backfill arsip."
+                          : "Hubungi Super Admin untuk penambahan kuota."}
+                      </span>
+                    </div>
+                  )}
 
                   {unit.can_edit && (
                     <div className="pt-2 border-t border-[var(--ds-border-subtle)] flex flex-col sm:flex-row sm:items-end gap-2">

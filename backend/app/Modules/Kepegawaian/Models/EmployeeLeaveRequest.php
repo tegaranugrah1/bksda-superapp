@@ -153,6 +153,7 @@ class EmployeeLeaveRequest extends Model
 
         $ownerUserId = $this->employee?->user?->id ?? $userId;
         $ownerUnitId = DriveAccess::resolveArchiveOfficeUnitId('cuti', $this->id, $ownerUserId);
+        $sourceSha256 = ArchiveOfficialDocument::computeDiskFileSha256('local', $path);
 
         ArchiveOfficialDocument::dispatchBestEffort(
             'cuti',
@@ -162,7 +163,9 @@ class EmployeeLeaveRequest extends Model
             $this->scan_surat_izin_nama ?: $this->scan_surat_nama,
             $ownerUnitId,
             $ownerUserId,
-            true
+            true,
+            null,
+            $sourceSha256
         );
     }
 

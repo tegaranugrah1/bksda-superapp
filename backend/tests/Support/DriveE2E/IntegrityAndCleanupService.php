@@ -650,14 +650,41 @@ class IntegrityAndCleanupService
                     })->delete();
             }
 
-            if ($tracked['drive_upload_ids'] !== [] || $userIds !== []) {
+            if ($tracked['drive_upload_ids'] !== [] || $userIds !== [] || $tracked['kpg_leave_request_ids'] !== [] || $tracked['st_assignment_letter_ids'] !== []) {
+                $archiveSourceS3Keys = $fileIds !== []
+                    ? DB::table('drive_files')->whereIn('id', $fileIds)->pluck('s3_key')->filter()->all()
+                    : [];
                 $counts['drive_uploads'] = DB::table('drive_uploads')
-                    ->where(function ($q) use ($tracked, $userIds): void {
+                    ->where(function ($q) use ($tracked, $userIds, $archiveSourceS3Keys): void {
                         if ($tracked['drive_upload_ids'] !== []) {
                             $q->whereIn('id', $tracked['drive_upload_ids']);
                         }
                         if ($userIds !== []) {
                             $q->orWhereIn('user_id', $userIds);
+                        }
+                        if ($archiveSourceS3Keys !== []) {
+                            $q->orWhereIn('s3_key', $archiveSourceS3Keys);
+                        }
+                    })->delete();
+            }
+
+            if (
+                \Illuminate\Support\Facades\Schema::hasTable('drive_archive_pending')
+                && ($tracked['kpg_leave_request_ids'] !== [] || $tracked['st_assignment_letter_ids'] !== [])
+            ) {
+                $counts['drive_archive_pending'] = DB::table('drive_archive_pending')
+                    ->where(function ($q) use ($tracked): void {
+                        if ($tracked['kpg_leave_request_ids'] !== []) {
+                            $q->orWhere(function ($q2) use ($tracked): void {
+                                $q2->where('source_module', 'cuti')
+                                    ->whereIn('source_id', array_map('strval', $tracked['kpg_leave_request_ids']));
+                            });
+                        }
+                        if ($tracked['st_assignment_letter_ids'] !== []) {
+                            $q->orWhere(function ($q2) use ($tracked): void {
+                                $q2->where('source_module', 'surat_tugas')
+                                    ->whereIn('source_id', array_map('strval', $tracked['st_assignment_letter_ids']));
+                            });
                         }
                     })->delete();
             }
@@ -895,6 +922,9 @@ class IntegrityAndCleanupService
             'drive_unit_members' => (int) DB::table('drive_unit_members')->count(),
             'drive_files' => (int) DB::table('drive_files')->count(),
             'drive_uploads' => (int) DB::table('drive_uploads')->count(),
+            'drive_archive_pending' => \Illuminate\Support\Facades\Schema::hasTable('drive_archive_pending')
+                ? (int) DB::table('drive_archive_pending')->where('status', 'ARCHIVE_PENDING_QUOTA')->count()
+                : 0,
             'drive_shares' => (int) DB::table('drive_shares')->count(),
             'drive_stars' => (int) DB::table('drive_stars')->count(),
             'non_org_drive_folders' => (int) DB::table('drive_folders')
@@ -965,6 +995,18 @@ class IntegrityAndCleanupService
             ->whereIn('status', ['initiated', 'completing'])
             ->where('expires_at', '>', now())
             ->count();
+        $systemArchiveReservations = \Illuminate\Support\Facades\Schema::hasColumn('drive_uploads', 'reservation_type')
+            ? (int) DB::table('drive_uploads')
+                ->where('reservation_type', 'system_archive')
+                ->whereIn('status', ['initiated', 'completing'])
+                ->where('expires_at', '>', now())
+                ->count()
+            : 0;
+        $pendingArchiveCount = \Illuminate\Support\Facades\Schema::hasTable('drive_archive_pending')
+            ? (int) DB::table('drive_archive_pending')
+                ->where('status', 'ARCHIVE_PENDING_QUOTA')
+                ->count()
+            : 0;
         $staleUnclosedUploads = (int) DB::table('drive_uploads')
             ->whereIn('status', ['initiated', 'completing'])
             ->where('expires_at', '<=', now())
@@ -1037,6 +1079,8 @@ class IntegrityAndCleanupService
             'negative_file_sizes' => $negativeFileSizes,
             'negative_upload_sizes' => $negativeUploadSizes,
             'active_reservations' => $activeReservations,
+            'system_archive_reservations' => $systemArchiveReservations,
+            'pending_archive_count' => $pendingArchiveCount,
             'stale_unclosed_uploads' => $staleUnclosedUploads,
             'unit_mismatches' => $unitMismatches,
             'over_quota_units' => $overQuotaUnits,

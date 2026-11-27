@@ -617,7 +617,9 @@ class EmployeeController extends Controller
             }
 
             $driveUploads = $targetUser
-                ? \App\Models\DriveUpload::where('user_id', $targetUser->id)->get(['s3_key', 'upload_id'])
+                ? \App\Models\DriveUpload::where('user_id', $targetUser->id)
+                    ->where('reservation_type', \App\Models\DriveUpload::TYPE_USER_UPLOAD)
+                    ->get(['s3_key', 'upload_id'])
                 : collect();
             $fotoProfil = $employee->foto_profil;
 

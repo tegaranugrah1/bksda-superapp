@@ -84,10 +84,22 @@ class AssignmentLetter extends Model
         $this->update(['file_surat_path' => $path]);
         $extension = $file->extension();
         $archiveName = $this->nomor_surat ? "ST-{$this->nomor_surat}.{$extension}" : "dasar-surat.{$extension}";
-        DB::afterCommit(function () use ($oldPath, $path, $archiveName, $userId) {
+        $sourceSha256 = ArchiveOfficialDocument::computeDiskFileSha256('local', $path);
+        DB::afterCommit(function () use ($oldPath, $path, $archiveName, $userId, $sourceSha256) {
             static::deleteUnreferencedFile($oldPath);
             $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $this->getKey(), $userId ?? $this->created_by);
-            ArchiveOfficialDocument::dispatchBestEffort('surat_tugas', $this->getKey(), 'local', $path, $archiveName, $resolvedUnitId, $userId, true);
+            ArchiveOfficialDocument::dispatchBestEffort(
+                'surat_tugas',
+                $this->getKey(),
+                'local',
+                $path,
+                $archiveName,
+                $resolvedUnitId,
+                $userId,
+                true,
+                null,
+                $sourceSha256
+            );
         });
         return $path;
     }

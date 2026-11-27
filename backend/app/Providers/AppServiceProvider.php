@@ -81,23 +81,42 @@ class AppServiceProvider extends ServiceProvider
         // Audit log pengiriman email
         Event::listen(MessageSent::class, LogSentEmail::class);
 
+        if (app()->environment('production') && config('broadcasting.default') === 'reverb') {
+            $reverb = (array) config('broadcasting.connections.reverb', []);
+            if (
+                trim((string) ($reverb['key'] ?? '')) === ''
+                || trim((string) ($reverb['secret'] ?? '')) === ''
+                || trim((string) ($reverb['app_id'] ?? '')) === ''
+            ) {
+                throw new \RuntimeException(
+                    'FAIL-CLOSED: Konfigurasi Reverb production (REVERB_APP_KEY, REVERB_APP_SECRET, REVERB_APP_ID) wajib diisi.'
+                );
+            }
+        }
+
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Queue\Events\Looping::class, static function (): ?bool {
             return DrRecoveryGate::isLocked() ? false : null;
         });
 
         // Fail-closed guard untuk queue jobs selama DR Recovery Gate terkunci
         Queue::before(function (JobProcessing $event): void {
-            if (DrRecoveryGate::isLocked()) {
-                if ($event->job instanceof \Illuminate\Queue\Jobs\DatabaseJob) {
-                    $record = $event->job->getJobRecord();
-                    $record->attempts = max(0, ((int) ($record->attempts ?? 1)) - 1);
-                    $event->job->release(60);
-                }
-
-                throw new \App\Support\Security\DrRecoveryGatePausedException(
-                    sprintf('FAIL-CLOSED: Eksekusi queue job "%s" diblokir saat DR Recovery Gate aktif.', $event->job->resolveName())
-                );
+            if (! DrRecoveryGate::isLocked()) {
+                return;
             }
+
+            if ($event->job instanceof \Illuminate\Queue\Jobs\DatabaseJob) {
+                $record = $event->job->getJobRecord();
+                $record->attempts = max(0, ((int) ($record->attempts ?? 1)) - 1);
+                $event->job->release(60);
+                // delete() hanya menandai $job->isDeleted() (baris lama sudah dihapus oleh release()) agar Worker keluar tanpa handleJobException().
+                $event->job->delete();
+
+                return;
+            }
+
+            throw new \App\Support\Security\DrRecoveryGatePausedException(
+                sprintf('FAIL-CLOSED: Eksekusi queue job "%s" diblokir saat DR Recovery Gate aktif.', $event->job->resolveName())
+            );
         });
     }
 }

@@ -26,10 +26,8 @@ class DriveDrReconcileCommand extends Command
                             {--apply : Terapkan rekonsiliasi DR secara atomik, idempoten, dan simpan checkpoint}
                             {--reopen : Buka kembali layanan secara manual setelah checkpoint, isolasi storage, & review manual terverifikasi}
                             {--manifest= : Path file signed security manifest JSON}
-                            {--signing-key= : Kunci HMAC-SHA256 manifest eksternal (alternatif DRIVE_DR_MANIFEST_HMAC_KEY env)}
-                            {--signing-key-file= : Path file berisi kunci HMAC-SHA256 manifest eksternal}
-                            {--state-key= : Kunci HMAC-SHA256 state file DR terpisah (alternatif DRIVE_DR_STATE_HMAC_KEY env)}
-                            {--state-key-file= : Path file berisi kunci HMAC-SHA256 state file DR}
+                            {--signing-key-file= : Path file berisi kunci HMAC-SHA256 manifest eksternal (alternatif DRIVE_DR_MANIFEST_HMAC_KEY env)}
+                            {--state-key-file= : Path file berisi kunci HMAC-SHA256 state file DR terpisah (alternatif DRIVE_DR_STATE_HMAC_KEY env)}
                             {--target-env= : Identitas environment target eksplisit}
                             {--target-host= : Identitas host database target eksplisit}
                             {--target-port= : Identitas port database target eksplisit}
@@ -83,7 +81,8 @@ class DriveDrReconcileCommand extends Command
         }
 
         try {
-            TargetEnvironmentGuard::assertPreConnection('drive:dr-reconcile', $this->options(), $apply);
+            $verifiedTarget = TargetEnvironmentGuard::assertPreConnection('drive:dr-reconcile', $this->options(), $apply);
+            TargetEnvironmentGuard::assertRuntimeIdentity('drive:dr-reconcile', $verifiedTarget);
         } catch (\Throwable $e) {
             $this->error($e->getMessage());
 
@@ -149,10 +148,13 @@ class DriveDrReconcileCommand extends Command
             return $this->handleReopen($operator, $targetEnv, $targetDb, $stateKey);
         }
 
-        return $this->handleManifestExecution($apply, $operator, $targetEnv, $targetDb, $stateKey, $signingKey);
+        return $this->handleManifestExecution($apply, $operator, $targetEnv, $targetDb, $stateKey, $signingKey, $verifiedTarget);
     }
 
-    private function handleManifestExecution(bool $apply, string $operator, string $targetEnv, string $targetDb, string $stateKey = '', string $signingKey = ''): int
+    /**
+     * @param  array<string, mixed>  $verifiedTarget
+     */
+    private function handleManifestExecution(bool $apply, string $operator, string $targetEnv, string $targetDb, string $stateKey = '', string $signingKey = '', array $verifiedTarget = []): int
     {
         if ($apply) {
             $keyErr = DrRecoveryGate::validateStateHmacKey($stateKey !== '' ? $stateKey : null, $signingKey !== '' ? $signingKey : null);
@@ -197,7 +199,7 @@ class DriveDrReconcileCommand extends Command
         ]);
 
         if (! $check['valid']) {
-            $this->recordFailure((string) $check['reason_code'], (string) $check['error']);
+            $this->recordFailure((string) $check['reason_code'], (string) $check['error'], $this->resolveStateHmacKey());
 
             return self::FAILURE;
         }
@@ -215,13 +217,40 @@ class DriveDrReconcileCommand extends Command
             'quarantined_objects' => count((array) ($manifest['quarantined_objects'] ?? [])),
         ];
 
+        $canonicalPlan = TargetEnvironmentGuard::buildCanonicalPlan(
+            'drive:dr-reconcile',
+            'dr_reconcile',
+            $verifiedTarget,
+            [
+                'counts' => $dryCounts,
+                'users' => array_values((array) ($manifest['users'] ?? [])),
+                'employees' => array_values((array) ($manifest['employees'] ?? [])),
+                'deactivated_employee_ids' => array_values((array) ($manifest['deactivated_employee_ids'] ?? [])),
+                'demoted_admin_user_ids' => array_values((array) ($manifest['demoted_admin_user_ids'] ?? [])),
+                'deleted_share_ids' => array_values((array) ($manifest['deleted_share_ids'] ?? [])),
+                'restricted_folder_ids' => array_values((array) ($manifest['restricted_folder_ids'] ?? [])),
+                'deactivated_location_ids' => array_values((array) ($manifest['deactivated_location_ids'] ?? [])),
+                'handed_over_files' => array_values((array) ($manifest['handed_over_files'] ?? [])),
+                'force_deleted_files' => array_values((array) ($manifest['force_deleted_files'] ?? [])),
+                'quarantined_objects' => array_values((array) ($manifest['quarantined_objects'] ?? [])),
+            ],
+            [
+                'manifest_id' => $manifest['manifest_id'],
+                'sequence' => (int) $manifest['sequence'],
+                'checksum_sha256' => $check['checksum_sha256'],
+                'target_env' => $targetEnv,
+                'target_db' => $targetDb,
+            ],
+            (string) $manifest['manifest_id']
+        );
+
         if (! $apply) {
             $plan = [
                 'action' => 'dry_run',
                 'manifest_id' => $manifest['manifest_id'],
                 'sequence' => (int) $manifest['sequence'],
                 'checksum_sha256' => $check['checksum_sha256'],
-                'plan_checksum' => TargetEnvironmentGuard::computePlanChecksum($dryCounts),
+                'plan_checksum' => TargetEnvironmentGuard::computePlanChecksum($canonicalPlan),
                 'target_env' => $targetEnv,
                 'target_db' => $targetDb,
                 'counts' => $dryCounts,
@@ -233,7 +262,7 @@ class DriveDrReconcileCommand extends Command
         }
 
         try {
-            TargetEnvironmentGuard::verifyPlanChecksumIfRequired('drive:dr-reconcile', $dryCounts, (string) ($this->option('plan-checksum') ?? ''));
+            TargetEnvironmentGuard::verifyPlanChecksumIfRequired('drive:dr-reconcile', $canonicalPlan, (string) ($this->option('plan-checksum') ?? ''));
         } catch (\Throwable $e) {
             $this->recordFailure('plan_checksum_mismatch', $e->getMessage(), $stateKey);
 
@@ -473,14 +502,14 @@ class DriveDrReconcileCommand extends Command
 
             DriveAccess::clearCache();
         } catch (\Throwable $e) {
-            $this->recordFailure('reconcile_apply_exception', $e->getMessage());
+            $this->recordFailure('reconcile_apply_exception', $e->getMessage(), $stateKey);
 
             return self::FAILURE;
         }
 
         $postCheck = $this->runPostReconcileInvariantCheck();
         if (! $postCheck['clean']) {
-            $this->recordFailure('post_reconcile_invariant_failed', json_encode($postCheck, JSON_UNESCAPED_SLASHES) ?: 'invariant failed');
+            $this->recordFailure('post_reconcile_invariant_failed', json_encode($postCheck, JSON_UNESCAPED_SLASHES) ?: 'invariant failed', $stateKey);
 
             return self::FAILURE;
         }
@@ -712,11 +741,6 @@ class DriveDrReconcileCommand extends Command
             }
         }
 
-        $opt = $this->option('signing-key');
-        if (is_string($opt) && trim($opt) !== '') {
-            return trim($opt);
-        }
-
         $envKey = $_ENV['DRIVE_DR_MANIFEST_HMAC_KEY']
             ?? $_SERVER['DRIVE_DR_MANIFEST_HMAC_KEY']
             ?? getenv('DRIVE_DR_MANIFEST_HMAC_KEY');
@@ -732,11 +756,6 @@ class DriveDrReconcileCommand extends Command
             if ($raw !== '') {
                 return $raw;
             }
-        }
-
-        $opt = $this->option('state-key');
-        if (is_string($opt) && trim($opt) !== '') {
-            return trim($opt);
         }
 
         return DrRecoveryGate::resolveStateHmacKey();

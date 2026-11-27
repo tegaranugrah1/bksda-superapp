@@ -152,11 +152,13 @@ class DrRecoveryReconciliationTest extends TestCase
 
         $checkpointPath = $this->tempDir . DIRECTORY_SEPARATOR . 'dr.checkpoint.json';
 
-        // 1. Missing manifest file
+        // 1. Missing manifest file (also using --signing-key-file, never plaintext CLI secret)
+        $sigFile = $this->tempDir . DIRECTORY_SEPARATOR . 'signing.key';
+        file_put_contents($sigFile, $this->signingKey);
         $this->assertSame(1, Artisan::call('drive:dr-reconcile', [
             '--apply' => true,
             '--manifest' => $this->tempDir . DIRECTORY_SEPARATOR . 'missing.json',
-            '--signing-key' => $this->signingKey,
+            '--signing-key-file' => $sigFile,
             '--target-env' => 'testing',
             '--target-db' => ':memory:',
             '--checkpoint' => $checkpointPath,
@@ -323,10 +325,13 @@ class DrRecoveryReconciliationTest extends TestCase
 
     private function runReconcile(string $flag, string $manifestPath, string $checkpointPath): int
     {
+        $sigFile = $this->tempDir . DIRECTORY_SEPARATOR . 'signing.key';
+        file_put_contents($sigFile, $this->signingKey);
+
         return Artisan::call('drive:dr-reconcile', [
             $flag => true,
             '--manifest' => $manifestPath,
-            '--signing-key' => $this->signingKey,
+            '--signing-key-file' => $sigFile,
             '--target-env' => 'testing',
             '--target-db' => ':memory:',
             '--checkpoint' => $checkpointPath,

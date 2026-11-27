@@ -42,7 +42,8 @@ class MigrateDriveStage3bCommand extends Command
         $isDryRun = ! $isApply && ! $rollbackPath;
 
         try {
-            TargetEnvironmentGuard::assertPreConnection('drive:migrate-stage3b', $this->options(), ! $isDryRun);
+            $verifiedTarget = TargetEnvironmentGuard::assertPreConnection('drive:migrate-stage3b', $this->options(), ! $isDryRun);
+            TargetEnvironmentGuard::assertRuntimeIdentity('drive:migrate-stage3b', $verifiedTarget);
         } catch (\Throwable $e) {
             $this->error($e->getMessage());
 
@@ -456,16 +457,58 @@ class MigrateDriveStage3bCommand extends Command
             }
         };
 
+        $buildPlan = static function (array $m) use ($verifiedTarget, $adminMap, $keepMap): array {
+            return TargetEnvironmentGuard::buildCanonicalPlan(
+                'drive:migrate-stage3b',
+                'stage3b_migration',
+                $verifiedTarget,
+                [
+                    'removed_manager_shares' => array_values(array_map(static fn (array $s): array => [
+                        'id' => (int) ($s['id'] ?? 0),
+                        'folder_id' => $s['folder_id'] ?? null,
+                        'file_id' => $s['file_id'] ?? null,
+                        'user_id' => $s['user_id'] ?? null,
+                        'unit_id' => $s['unit_id'] ?? null,
+                        'share_type' => (string) ($s['share_type'] ?? ''),
+                    ], (array) ($m['removed_manager_shares'] ?? []))),
+                    'unit_member_changes' => array_values(array_map(static fn (array $c): array => [
+                        'id' => (int) ($c['id'] ?? 0),
+                        'unit_id' => (int) ($c['drive_unit_id'] ?? $c['unit_id'] ?? 0),
+                        'user_id' => (int) ($c['user_id'] ?? 0),
+                        'action' => (string) ($c['action'] ?? ''),
+                        'before_role' => $c['before_role'] ?? null,
+                        'after_role' => $c['after_role'] ?? null,
+                    ], (array) ($m['unit_member_changes'] ?? []))),
+                    'archive_file_changes' => array_values(array_map(static fn (array $f): array => [
+                        'id' => (int) ($f['before']['id'] ?? $f['id'] ?? 0),
+                        'before_unit_id' => $f['before']['unit_id'] ?? null,
+                        'after_unit_id' => $f['after']['unit_id'] ?? null,
+                        'before_sha256' => $f['before']['content_sha256'] ?? null,
+                        'after_sha256' => $f['after']['content_sha256'] ?? null,
+                        'before_status' => $f['before']['archive_review_status'] ?? null,
+                        'after_status' => $f['after']['archive_review_status'] ?? null,
+                    ], (array) ($m['archive_file_changes'] ?? []))),
+                    'form_changes' => (array) ($m['form_changes'] ?? []),
+                ],
+                [
+                    'office_admin_map' => $adminMap,
+                    'keep_access_map' => $keepMap,
+                    'summary' => (array) ($m['summary'] ?? []),
+                ],
+                (string) ($m['version'] ?? 'stage3b-migration-v2')
+            );
+        };
+
         if ($isDryRun) {
             $runAction();
-            $manifest['plan_checksum'] = TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
+            $manifest['plan_checksum'] = TargetEnvironmentGuard::computePlanChecksum($buildPlan($manifest));
         } else {
             try {
-                DB::transaction(function () use ($runAction, &$manifest): void {
+                DB::transaction(function () use ($runAction, $buildPlan, &$manifest): void {
                     $runAction();
-                    TargetEnvironmentGuard::verifyPlanChecksumIfRequired(
+                    $manifest['plan_checksum'] = TargetEnvironmentGuard::verifyPlanChecksumIfRequired(
                         'drive:migrate-stage3b',
-                        $manifest['summary'],
+                        $buildPlan($manifest),
                         (string) ($this->option('plan-checksum') ?? '')
                     );
                     DriveAccess::clearCache();
@@ -481,7 +524,7 @@ class MigrateDriveStage3bCommand extends Command
             }
         }
 
-        $manifest['plan_checksum'] = $manifest['plan_checksum'] ?? TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
+        $manifest['plan_checksum'] = $manifest['plan_checksum'] ?? TargetEnvironmentGuard::computePlanChecksum($buildPlan($manifest));
         $manifestPath = $this->writeManifestFile($manifest);
         $manifest['manifest_path'] = $manifestPath;
 

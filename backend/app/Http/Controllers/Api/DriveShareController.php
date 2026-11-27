@@ -467,6 +467,11 @@ class DriveShareController extends Controller
                 ->header('X-Robots-Tag', 'noindex, nofollow');
         }
 
+        if (DriveAccess::isProtectedOfficialArchive($share->file) || DriveAccess::isHistoricalArchive($share->file)) {
+            return response()->json(['message' => 'Tautan berbagi tidak ditemukan atau sudah kedaluwarsa.'], 404)
+                ->header('X-Robots-Tag', 'noindex, nofollow');
+        }
+
         $policy = DriveAccess::evaluatePublicSharePolicy($share->file, $share->creator, isCreating: false);
         if (! $policy['allowed']) {
             DriveAccess::recordAudit($request, null, 'Drive Public Share Rejected By Policy', [

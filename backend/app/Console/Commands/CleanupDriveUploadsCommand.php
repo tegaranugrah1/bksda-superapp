@@ -30,12 +30,12 @@ class CleanupDriveUploadsCommand extends Command
             return Command::FAILURE;
         }
 
-        $expiredUploads = DriveUpload::where('status', 'initiated')
+        $expiredUploads = DriveUpload::whereIn('status', ['initiated', 'completing'])
             ->where('expires_at', '<', now())
             ->get();
 
         $count = $expiredUploads->count();
-        $this->info("Menemukan {$count} sesi upload kedaluwarsa.");
+        $this->info("Menemukan {$count} sesi upload/reservasi kedaluwarsa.");
 
         if ($count === 0) {
             return Command::SUCCESS;
@@ -51,6 +51,14 @@ class CleanupDriveUploadsCommand extends Command
         $aborted = 0;
         foreach ($expiredUploads as $upload) {
             try {
+                // Pastikan arsip resmi yang baru tercommit tepat sebelum cutoff tidak pernah dihapus.
+                $committedArchiveExists = $upload->s3_key
+                    && \App\Models\DriveFile::withTrashed()->where('s3_key', $upload->s3_key)->exists();
+                if ($committedArchiveExists) {
+                    $upload->update(['status' => $upload->isSystemReservation() ? 'completed' : 'aborted']);
+                    continue;
+                }
+
                 $targetKey = $upload->staging_s3_key ?: $upload->s3_key;
 
                 // 1. Abort S3 Multipart Upload jika ada upload_id
@@ -66,12 +74,17 @@ class CleanupDriveUploadsCommand extends Command
                     }
                 }
 
-                // 2. Hapus file parsial/staging jika ada di disk
+                // 2. Hapus file parsial/staging jika ada di disk & tidak direferensikan DriveFile mana pun
                 try {
-                    if ($upload->staging_s3_key && Storage::disk('drive')->exists($upload->staging_s3_key)) {
+                    if ($upload->staging_s3_key
+                        && ! \App\Models\DriveFile::withTrashed()->where('s3_key', $upload->staging_s3_key)->exists()
+                        && Storage::disk('drive')->exists($upload->staging_s3_key)) {
                         Storage::disk('drive')->delete($upload->staging_s3_key);
                     }
-                    if ($upload->s3_key && ! \App\Models\DriveFile::withTrashed()->where('s3_key', $upload->s3_key)->exists() && Storage::disk('drive')->exists($upload->s3_key)) {
+                    if ($upload->s3_key
+                        && $upload->s3_key !== $upload->staging_s3_key
+                        && ! \App\Models\DriveFile::withTrashed()->where('s3_key', $upload->s3_key)->exists()
+                        && Storage::disk('drive')->exists($upload->s3_key)) {
                         Storage::disk('drive')->delete($upload->s3_key);
                     }
                 } catch (\Throwable $e) {

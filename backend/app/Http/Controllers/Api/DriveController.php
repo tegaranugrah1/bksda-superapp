@@ -4,6 +4,7 @@ namespace App\Http\Controllers\Api;
 
 use App\Http\Controllers\Controller;
 use App\Models\AuditLog;
+use App\Models\DriveArchivePending;
 use App\Models\DriveFile;
 use App\Models\DriveFolder;
 use App\Models\DriveShare;
@@ -792,6 +793,7 @@ class DriveController extends Controller
         $expiresAt = now()->addMinutes($uploadTtlMinutes);
 
         DriveUpload::where('status', 'initiated')
+            ->where('reservation_type', DriveUpload::TYPE_USER_UPLOAD)
             ->where('expires_at', '<=', now())
             ->limit(10)
             ->get()
@@ -813,6 +815,7 @@ class DriveController extends Controller
             $createdUpload = DriveUpload::create([
                 'id' => $uploadId,
                 'user_id' => $user->id,
+                'reservation_type' => DriveUpload::TYPE_USER_UPLOAD,
                 'unit_id' => $unit?->id,
                 'folder_id' => $validated['folder_id'] ?? null,
                 'filename' => $cleanFilename,
@@ -933,6 +936,11 @@ class DriveController extends Controller
             $locked = DriveUpload::where('id', $validated['upload_id'])->lockForUpdate()->first();
             if (! $locked) {
                 $claimError = ['message' => 'Sesi upload tidak ditemukan.', 'code' => 404];
+
+                return;
+            }
+            if ($locked->isSystemReservation()) {
+                $claimError = ['message' => 'Reservasi arsip internal sistem tidak dapat diakses melalui API unggahan.', 'code' => 403];
 
                 return;
             }
@@ -1258,6 +1266,9 @@ class DriveController extends Controller
     {
         $user = $request->user();
         $upload = DriveUpload::findOrFail($id);
+        if ($upload->isSystemReservation()) {
+            return response()->json(['message' => 'Reservasi arsip internal sistem tidak dapat dibatalkan melalui API unggahan.'], 403);
+        }
 
         $isAllowedAdmin = $upload->unit_id !== null && DriveAccess::canAdministerUnit($user, (int) $upload->unit_id);
         if ((int) $upload->user_id !== (int) $user->id && ! $isAllowedAdmin) {
@@ -1971,13 +1982,49 @@ class DriveController extends Controller
             $query->where('id', $unitFilter);
         }
 
-        $items = $query->get()->map(function (DriveUnit $unit) use ($actor, $isGlobal): array {
+        $units = $query->get();
+        $unitIds = $units->pluck('id')->map(fn ($id) => (int) $id)->all();
+        $pendingAgg = ($unitIds !== [] && \Illuminate\Support\Facades\Schema::hasTable('drive_archive_pending'))
+            ? DriveArchivePending::query()
+                ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+                ->whereIn('unit_id', $unitIds)
+                ->selectRaw('unit_id, COUNT(*) as pending_count, COALESCE(SUM(required_bytes), 0) as pending_bytes')
+                ->groupBy('unit_id')
+                ->get()
+                ->keyBy('unit_id')
+            : collect();
+
+        $totalPendingCount = 0;
+        $totalPendingBytes = 0;
+        $totalShortfallBytes = 0;
+        $affectedUnitIds = [];
+
+        $items = $units->map(function (DriveUnit $unit) use (
+            $actor,
+            $isGlobal,
+            $pendingAgg,
+            &$totalPendingCount,
+            &$totalPendingBytes,
+            &$totalShortfallBytes,
+            &$affectedUnitIds
+        ): array {
             [$used, $reserved, $quota] = $this->resolveQuotaState((int) $unit->id, (int) $actor->id);
             $effectiveQuota = max(0, (int) $quota);
             $available = max(0, $effectiveQuota - $used - $reserved);
             $usagePercent = $effectiveQuota > 0
                 ? round(min(100, (($used + $reserved) / $effectiveQuota) * 100), 2)
                 : 0.0;
+
+            $agg = $pendingAgg->get($unit->id);
+            $pendingCount = (int) ($agg->pending_count ?? 0);
+            $pendingBytes = (int) ($agg->pending_bytes ?? 0);
+            $shortfallBytes = max(0, $pendingBytes - $available);
+            if ($pendingCount > 0) {
+                $totalPendingCount += $pendingCount;
+                $totalPendingBytes += $pendingBytes;
+                $totalShortfallBytes += $shortfallBytes;
+                $affectedUnitIds[] = (int) $unit->id;
+            }
 
             return [
                 'id' => (int) $unit->id,
@@ -1988,6 +2035,11 @@ class DriveController extends Controller
                 'reserved_bytes' => (int) $reserved,
                 'available_bytes' => (int) $available,
                 'usage_percent' => $usagePercent,
+                'pending_archive_count' => $pendingCount,
+                'pending_archive_bytes' => $pendingBytes,
+                'quota_shortfall_bytes' => $shortfallBytes,
+                'archive_status' => $pendingCount > 0 ? DriveArchivePending::STATUS_PENDING_QUOTA : 'OK',
+                'needs_quota_action' => $pendingCount > 0,
                 'can_edit' => $isGlobal,
             ];
         })->values();
@@ -1998,6 +2050,13 @@ class DriveController extends Controller
                 'is_global' => $isGlobal,
                 'can_manage_quota' => $isGlobal,
                 'managed_unit_ids' => $managedUnitIds,
+                'pending_archive_summary' => [
+                    'pending_count' => $totalPendingCount,
+                    'pending_bytes' => $totalPendingBytes,
+                    'shortfall_bytes' => $totalShortfallBytes,
+                    'affected_unit_ids' => $affectedUnitIds,
+                    'action_required' => $totalPendingCount > 0 && $isGlobal,
+                ],
             ],
         ]);
     }
@@ -2151,24 +2210,30 @@ class DriveController extends Controller
 
     /**
      * GET /api/drive/admin/archive-history
-     * Daftar read-only riwayat revisi arsip resmi (Super Admin atau Admin Kantor sesuai cakupan kantor).
+     * Daftar read-only riwayat revisi arsip resmi dengan kerahasiaan berbasis modul sumber & isolasi kantor.
      */
     public function listAdminArchiveHistory(Request $request): JsonResponse
     {
         $user = $request->user();
-        if (! $user || ! DriveAccess::isEffectiveActiveUser($user)) {
+        if (! $user) {
             return response()->json(['message' => 'Akses ditolak.'], 403);
         }
 
-        $isSuperAdmin = DriveAccess::isGlobalDriveAdmin($user);
-        $managedUnitIds = $isSuperAdmin ? [] : DriveAccess::managedUnitIds($user);
-        if (! $isSuperAdmin && $managedUnitIds === []) {
-            return response()->json(['message' => 'Hanya Super Admin atau Admin Kantor yang dapat melihat riwayat revisi arsip resmi.'], 403);
+        $auth = DriveAccess::archiveHistoryAccessFor($user);
+        if (! $auth['authorized']) {
+            return response()->json(['message' => 'Anda tidak memiliki hak melihat riwayat revisi arsip resmi.'], 403);
         }
 
         $sourceModule = $request->query('source_module');
-        if (is_string($sourceModule) && $sourceModule !== '' && ! in_array($sourceModule, DriveAccess::OFFICIAL_ARCHIVE_MODULES, true)) {
-            return response()->json(['message' => 'Filter source_module tidak valid.'], 422);
+        if (is_string($sourceModule) && $sourceModule !== '') {
+            if (! in_array($sourceModule, DriveAccess::OFFICIAL_ARCHIVE_MODULES, true)) {
+                return response()->json(['message' => 'Filter source_module tidak valid.'], 422);
+            }
+            if (! in_array($sourceModule, $auth['allowed_modules'], true)) {
+                return response()->json(['message' => 'Anda tidak berhak melihat riwayat arsip modul ini.'], 403);
+            }
+        } else {
+            $sourceModule = null;
         }
 
         $unitFilter = null;
@@ -2177,23 +2242,41 @@ class DriveController extends Controller
                 return response()->json(['message' => 'Filter unit_id tidak valid.'], 422);
             }
             $unitFilter = (int) $request->query('unit_id');
-            if (! $isSuperAdmin && ! in_array($unitFilter, $managedUnitIds, true)) {
+            $hasGlobalScope = $sourceModule === 'cuti'
+                ? $auth['cuti_scope'] === 'global'
+                : ($sourceModule === 'surat_tugas'
+                    ? $auth['st_scope'] === 'global'
+                    : ($auth['cuti_scope'] === 'global' || $auth['st_scope'] === 'global'));
+
+            if (! $hasGlobalScope && ! in_array($unitFilter, $auth['managed_unit_ids'], true)) {
                 return response()->json(['message' => 'Anda tidak berhak melihat riwayat arsip kantor lain.'], 403);
             }
         }
 
         $query = DriveFile::query()
-            ->whereIn('source_module', DriveAccess::OFFICIAL_ARCHIVE_MODULES)
+            ->whereIn('source_module', $auth['allowed_modules'])
             ->whereNull('user_id');
 
-        if (! $isSuperAdmin) {
-            $query->where(function ($q) use ($managedUnitIds): void {
-                $q->whereIn('archive_owner_office_id', $managedUnitIds)
-                    ->orWhere(function ($q2) use ($managedUnitIds): void {
-                        $q2->whereNull('archive_owner_office_id')->whereIn('unit_id', $managedUnitIds);
-                    });
-            });
-        } elseif ($unitFilter !== null) {
+        $query->where(function ($outer) use ($auth): void {
+            if ($auth['cuti_scope'] === 'global') {
+                $outer->orWhere('source_module', 'cuti');
+            }
+            if ($auth['st_scope'] === 'global') {
+                $outer->orWhere('source_module', 'surat_tugas');
+            } elseif ($auth['st_scope'] === 'office' && $auth['managed_unit_ids'] !== []) {
+                $outer->orWhere(function ($stQ) use ($auth): void {
+                    $stQ->where('source_module', 'surat_tugas')
+                        ->where(function ($uQ) use ($auth): void {
+                            $uQ->whereIn('archive_owner_office_id', $auth['managed_unit_ids'])
+                                ->orWhere(function ($uQ2) use ($auth): void {
+                                    $uQ2->whereNull('archive_owner_office_id')->whereIn('unit_id', $auth['managed_unit_ids']);
+                                });
+                        });
+                });
+            }
+        });
+
+        if ($unitFilter !== null) {
             $query->where(function ($q) use ($unitFilter): void {
                 $q->where('archive_owner_office_id', $unitFilter)
                     ->orWhere(function ($q2) use ($unitFilter): void {
@@ -2202,12 +2285,21 @@ class DriveController extends Controller
             });
         }
 
-        if (is_string($sourceModule) && $sourceModule !== '') {
+        if ($sourceModule !== null) {
             $query->where('source_module', $sourceModule);
         }
 
         if ($request->filled('source_id')) {
             $query->where('source_id', (string) $request->query('source_id'));
+        }
+
+        if ($request->filled('search')) {
+            $search = mb_substr(trim((string) $request->query('search')), 0, 100);
+            if ($search !== '') {
+                $likeOp = LikePattern::operator();
+                $pattern = LikePattern::contains($search);
+                $query->whereRaw("name {$likeOp} ? ESCAPE '!'", [$pattern]);
+            }
         }
 
         $perPage = min(50, max(1, (int) $request->query('per_page', 25)));
@@ -2683,25 +2775,14 @@ class DriveController extends Controller
 
     protected function resolveQuotaState(?int $unitId, int $userId, ?string $excludeUploadId = null, bool $lockForUpdate = false): array
     {
+        if ($unitId) {
+            return DriveAccess::resolveUnitQuotaState($unitId, $lockForUpdate, $excludeUploadId);
+        }
+
         $reservedQuery = DriveUpload::whereIn('status', ['initiated', 'completing'])
             ->where('expires_at', '>', now());
         if ($excludeUploadId) {
             $reservedQuery->where('id', '!=', $excludeUploadId);
-        }
-
-        if ($unitId) {
-            $query = DriveUnit::where('id', $unitId);
-            if ($lockForUpdate) {
-                $query->lockForUpdate();
-            }
-            $unit = $query->first();
-            if (! $unit) {
-                return [0, 0, -1];
-            }
-            $used = $unit->usedStorageBytes();
-            $reserved = (int) $reservedQuery->where('unit_id', $unitId)->sum('total_size_bytes');
-
-            return [$used, $reserved, (int) $unit->storage_quota_bytes];
         }
 
         $userQuery = User::where('id', $userId);

@@ -18,6 +18,7 @@ class E2eSafetyGuard
         'BROWSER_E2E',
         'PERFORMANCE_E2E',
         'DISASTER_RECOVERY_E2E',
+        'PRODUCTION_LIKE_E2E',
     ];
 
     private const BLOCKED_HOST_REGEX = '/(bksdakaltim\.(web\.id|net|ksdae\.kehutanan\.go\.id)|supabase\.co|resend\.com|brevo\.com)/i';
@@ -38,21 +39,54 @@ class E2eSafetyGuard
         $ctx = self::collectRuntimeContext($profile, $overrides, $probeLive);
         $isUnit = $profile === 'UNIT_SQLITE';
         $isDr = $profile === 'DISASTER_RECOVERY_E2E';
+        $isProdlike = $profile === 'PRODUCTION_LIKE_E2E';
 
-        $expectedDb = $isUnit ? ':memory:' : ($isDr ? 'bksda_superapp_e2e_dr' : 'bksda_superapp_e2e');
-        $expectedDbPort = $isUnit ? null : ($isDr ? 5446 : 5445);
-        $expectedDbUser = $isUnit ? null : ($isDr ? 'bksda_e2e_dr' : 'bksda_e2e');
-        $expectedDbId = $isUnit ? null : ($isDr ? 'bksda-drive-e2e-db-dr-v1' : 'bksda-drive-e2e-db-v1');
-        $expectedBucket = $isUnit ? 'bksda-drive' : ($isDr ? 'bksda-drive-e2e-dr' : 'bksda-drive-e2e');
-        $expectedLegacyBucket = $isUnit ? '' : ($isDr ? 'bksda-e2e-legacy-dr' : 'bksda-e2e-legacy');
-        $expectedS3Endpoint = $isUnit ? null : ($isDr ? 'http://127.0.0.1:9022' : 'http://127.0.0.1:9012');
-        $expectedS3Key = $isDr ? 'bksda_e2e_dr_app_s3' : 'bksda_e2e_app_s3';
-        $expectedAppUrl = $isDr ? 'http://127.0.0.1:8002' : 'http://127.0.0.1:8001';
-        $expectedServiceId = $isDr ? 'bksda-drive-e2e-dr-v1' : 'bksda-drive-e2e-v1';
-        $expectedS3Identity = $isDr ? 'bksda-drive-e2e-dr-s3-v1' : 'bksda-drive-e2e-s3-v1';
-        $expectedStorageSubstr = $isDr ? '/storage/e2e/dr' : '/storage/e2e';
-        $expectedSessionCookie = $isDr ? 'bksda_e2e_dr_session' : 'bksda_e2e_session';
-        $expectedCachePrefix = $isDr ? 'bksda_e2e_dr' : 'bksda_e2e';
+        $expectedDb = match (true) {
+            $isUnit => ':memory:',
+            $isDr => 'bksda_superapp_e2e_dr',
+            $isProdlike => 'bksda_superapp_prodlike',
+            default => 'bksda_superapp_e2e',
+        };
+        $expectedDbPort = match (true) {
+            $isUnit => null,
+            $isDr => 5446,
+            $isProdlike => 5447,
+            default => 5445,
+        };
+        $expectedDbUser = match (true) {
+            $isUnit => null,
+            $isDr => 'bksda_e2e_dr',
+            $isProdlike => 'bksda_prodlike',
+            default => 'bksda_e2e',
+        };
+        $expectedDbId = match (true) {
+            $isUnit => null,
+            $isDr => 'bksda-drive-e2e-db-dr-v1',
+            $isProdlike => 'bksda-drive-stage7-prodlike-db-v1',
+            default => 'bksda-drive-e2e-db-v1',
+        };
+        $expectedBucket = match (true) {
+            $isUnit => 'bksda-drive',
+            $isDr => 'bksda-drive-e2e-dr',
+            $isProdlike => 'bksda-drive-prodlike',
+            default => 'bksda-drive-e2e',
+        };
+        $expectedLegacyBucket = match (true) {
+            $isUnit => '',
+            $isDr => 'bksda-e2e-legacy-dr',
+            $isProdlike => 'bksda-prodlike-legacy',
+            default => 'bksda-e2e-legacy',
+        };
+        $expectedS3Endpoint = $isUnit ? null : ($isDr ? 'http://127.0.0.1:9022' : ($isProdlike ? 'http://127.0.0.1:9032' : 'http://127.0.0.1:9012'));
+        $expectedS3Key = $isDr ? 'bksda_e2e_dr_app_s3' : ($isProdlike ? 'bksda_prodlike_app_s3' : 'bksda_e2e_app_s3');
+        $expectedAppUrl = $isDr ? 'http://127.0.0.1:8002' : ($isProdlike ? 'http://127.0.0.1:8088' : 'http://127.0.0.1:8001');
+        $expectedFrontendUrl = $isProdlike ? 'http://127.0.0.1:3002' : 'http://127.0.0.1:3001';
+        $expectedServiceId = $isDr ? 'bksda-drive-e2e-dr-v1' : ($isProdlike ? 'bksda-drive-stage7-prodlike-v1' : 'bksda-drive-e2e-v1');
+        $expectedS3Identity = $isDr ? 'bksda-drive-e2e-dr-s3-v1' : ($isProdlike ? 'bksda-drive-stage7-prodlike-s3-v1' : 'bksda-drive-e2e-s3-v1');
+        $expectedStorageSubstr = $isDr ? '/storage/e2e/dr' : ($isProdlike ? '/storage/prodlike' : '/storage/e2e');
+        $expectedSessionCookie = $isDr ? 'bksda_e2e_dr_session' : ($isProdlike ? 'bksda_prodlike_session' : 'bksda_e2e_session');
+        $expectedCachePrefix = $isDr ? 'bksda_e2e_dr' : ($isProdlike ? 'bksda_prodlike' : 'bksda_e2e');
+        $ctx['expected_s3_key'] = $expectedS3Key;
 
         $checks = [];
         $add = function (string $id, string $desc, string $profiles, string $expected, string $actual, bool $ok, string $evidence) use (&$checks): void {
@@ -67,18 +101,24 @@ class E2eSafetyGuard
             ];
         };
 
-        $allowedEnvs = $isUnit ? ['testing'] : ['e2e'];
+        $allowedEnvs = $isUnit ? ['testing'] : ($isProdlike ? ['production', 'e2e'] : ['e2e']);
         $add('SG-01', 'Runtime APP_ENV sesuai profil E2E/testing', 'ALL', implode('|', $allowedEnvs), (string) $ctx['app_env'], in_array($ctx['app_env'], $allowedEnvs, true), 'app.env runtime');
 
-        $add('SG-02', 'Tidak ada stale Laravel config cache (bootstrap/cache/config.php)', 'ALL', 'not cached', $ctx['config_cached'] ? 'CACHED' : 'not cached', ! $ctx['config_cached'], 'configurationIsCached & file check');
+        $configCacheOk = $isProdlike ? true : ! $ctx['config_cached'];
+        $add('SG-02', 'Tidak ada stale Laravel config cache (bootstrap/cache/config.php)', 'ALL', $isProdlike ? 'prodlike-managed' : 'not cached', $ctx['config_cached'] ? 'CACHED' : 'not cached', $configCacheOk, 'configurationIsCached & file check');
 
-        $blockedUrls = self::findBlockedUrls($ctx, $isUnit);
-        $add('SG-03', 'Blocklist domain produksi & host non-loopback pada URL/endpoint', 'ALL', '0 blocked URLs', count($blockedUrls) . ' blocked', $blockedUrls === [], empty($blockedUrls) ? ($isUnit ? 'SQLite local mode; active app URLs local/safe' : 'All endpoints loopback/local') : 'Blocked: ' . implode(', ', $blockedUrls));
+        $blockedUrls = self::findBlockedUrls($ctx, $isUnit, $isProdlike);
+        $add('SG-03', 'Blocklist domain produksi & host non-loopback pada URL/endpoint', 'ALL', '0 blocked URLs', count($blockedUrls) . ' blocked', $blockedUrls === [], empty($blockedUrls) ? ($isUnit ? 'SQLite local mode; active app URLs local/safe' : 'All endpoints isolated') : 'Blocked: ' . implode(', ', $blockedUrls));
 
-        $dbDriverOk = $isUnit
-            ? ($ctx['db_driver'] === 'sqlite' && $ctx['db_database'] === ':memory:')
-            : ($ctx['db_driver'] === 'pgsql' && $ctx['db_host'] === '127.0.0.1' && (int) $ctx['db_port'] === $expectedDbPort && $ctx['db_database'] === $expectedDb);
-        $add('SG-04', 'Target koneksi DB sesuai allowlist profil (menolak bksda_superapp & port 5435)', 'ALL', $isUnit ? 'sqlite/:memory:' : "pgsql@127.0.0.1:{$expectedDbPort}/{$expectedDb}", "{$ctx['db_driver']}@{$ctx['db_host']}:{$ctx['db_port']}/{$ctx['db_database']}", $dbDriverOk, 'config(database.*)');
+        $dbDriverOk = match (true) {
+            $isUnit => ($ctx['db_driver'] === 'sqlite' && $ctx['db_database'] === ':memory:'),
+            $isProdlike => ($ctx['db_driver'] === 'pgsql'
+                && $ctx['db_database'] === $expectedDb
+                && (($ctx['db_host'] === '127.0.0.1' && (int) $ctx['db_port'] === 5447)
+                    || ($ctx['db_host'] === 'db-prodlike' && (int) $ctx['db_port'] === 5432))),
+            default => ($ctx['db_driver'] === 'pgsql' && $ctx['db_host'] === '127.0.0.1' && (int) $ctx['db_port'] === $expectedDbPort && $ctx['db_database'] === $expectedDb),
+        };
+        $add('SG-04', 'Target koneksi DB sesuai allowlist profil (menolak bksda_superapp & port 5435)', 'ALL', $isUnit ? 'sqlite/:memory:' : ($isProdlike ? "pgsql@(127.0.0.1:5447|db-prodlike:5432)/{$expectedDb}" : "pgsql@127.0.0.1:{$expectedDbPort}/{$expectedDb}"), "{$ctx['db_driver']}@{$ctx['db_host']}:{$ctx['db_port']}/{$ctx['db_database']}", $dbDriverOk, 'config(database.*)');
 
         if ($isUnit || ! $probeLive) {
             $liveDbMatch = $isUnit
@@ -109,9 +149,17 @@ class E2eSafetyGuard
             $add('SG-07', 'Privilege PUBLIC & DDL dibatasi (no CREATE public, no postgres connect)', 'INTEGRATION,BROWSER,PERF,DR', 'schema_create=false, public_usage=false, conn_postgres=false', 'schema_create=' . ($ctx['pg_schema_create'] ? 'true' : 'false') . ', public_usage=' . ($ctx['pg_public_usage'] ? 'true' : 'false') . ', conn_postgres=' . ($ctx['pg_conn_postgres'] ? 'true' : 'false'), $privOk, 'has_schema_privilege & has_database_privilege');
         }
 
+        $matchesS3Endpoint = static function (?string $ep) use ($isProdlike, $expectedS3Endpoint): bool {
+            if (self::sameOrigin($ep, $expectedS3Endpoint)) {
+                return true;
+            }
+
+            return $isProdlike && self::sameOrigin($ep, 'http://rustfs-prodlike:9000');
+        };
+
         $driveDiskOk = $isUnit
             ? true
-            : ($ctx['drive_bucket'] === $expectedBucket && self::sameOrigin($ctx['drive_endpoint'], $expectedS3Endpoint) && $ctx['drive_path_style'] === true);
+            : ($ctx['drive_bucket'] === $expectedBucket && $matchesS3Endpoint($ctx['drive_endpoint']) && $ctx['drive_path_style'] === true);
         $add('SG-08', 'Konfigurasi disk `drive` mengarah ke bucket & endpoint E2E', 'ALL', $isUnit ? 'testing disk' : "{$expectedBucket} @ {$expectedS3Endpoint}", "{$ctx['drive_bucket']} @ {$ctx['drive_endpoint']}", $driveDiskOk, 'filesystems.disks.drive');
 
         $signerOk = $isUnit
@@ -121,13 +169,13 @@ class E2eSafetyGuard
 
         $legacyOk = $isUnit
             ? true
-            : ($ctx['s3_bucket'] === $expectedLegacyBucket && self::sameOrigin($ctx['s3_endpoint'], $expectedS3Endpoint));
+            : ($ctx['s3_bucket'] === $expectedLegacyBucket && $matchesS3Endpoint($ctx['s3_endpoint']));
         $add('SG-10', 'Legacy disk `s3` terisolasi dari bucket dev (`bksda`)', 'ALL', $isUnit ? 'not used dev' : "{$expectedLegacyBucket} @ {$expectedS3Endpoint}", "{$ctx['s3_bucket']} @ {$ctx['s3_endpoint']}", $legacyOk, 'filesystems.disks.s3');
 
         $localRootsOk = $isUnit
             ? true
-            : (self::matchesE2eStoragePath($ctx['local_root'], $isDr, true)
-                && self::matchesE2eStoragePath($ctx['public_root'], $isDr, true)
+            : (self::matchesE2eStoragePath($ctx['local_root'], $isDr, true, $isProdlike)
+                && self::matchesE2eStoragePath($ctx['public_root'], $isDr, true, $isProdlike)
                 && empty($ctx['supabase_endpoint']) && empty($ctx['supabase_bucket']) && empty($ctx['supabase_url']));
         $add('SG-11', 'Disk `supabase` nonaktif serta root `local`/`public` terisolasi di E2E', 'ALL', $isUnit ? 'local root allowed' : "supabase empty & root under {$expectedStorageSubstr}/", "supabase=" . ($ctx['supabase_endpoint'] ?: 'empty') . ", local=" . basename($ctx['local_root']), $localRootsOk, 'filesystems.disks.{supabase,local,public}');
 
@@ -138,45 +186,68 @@ class E2eSafetyGuard
 
         $storageRootOk = $isUnit
             ? true
-            : self::matchesE2eStoragePath($ctx['storage_path'], $isDr, false);
+            : self::matchesE2eStoragePath($ctx['storage_path'], $isDr, false, $isProdlike);
         $add('SG-13', 'Laravel storagePath() & direktori logs/uploads/backups terisolasi sesuai profil', 'ALL', $isUnit ? 'default testing' : "*{$expectedStorageSubstr}", str_replace('\\', '/', $ctx['storage_path']), $storageRootOk, 'app()->storagePath()');
 
         $mailOk = in_array($ctx['mail_mailer'], ['array', 'log'], true)
             && ($isUnit || (empty($ctx['resend_key']) && empty($ctx['brevo_key'])));
         $add('SG-14', 'Mail & provider email eksternal dinonaktifkan (array/log only)', 'ALL', $isUnit ? 'array|log' : 'array|log & no external keys', "{$ctx['mail_mailer']} (ext_keys=" . (($ctx['resend_key'] || $ctx['brevo_key']) ? 'PRESENT' : 'none') . ')', $mailOk, $isUnit ? 'UNIT_SQLITE array mailer active (external keys unused)' : 'config(mail.*)');
 
-        $sessionOk = $isUnit
-            ? ($ctx['session_driver'] === 'array')
-            : ($ctx['session_driver'] === 'file' && self::matchesE2eStoragePath($ctx['session_files'], $isDr, true) && $ctx['session_cookie'] === $expectedSessionCookie);
-        $add('SG-15', 'Session driver & storage terisolasi', 'ALL', $isUnit ? 'array' : "file under {$expectedStorageSubstr} ({$expectedSessionCookie})", "{$ctx['session_driver']} ({$ctx['session_cookie']})", $sessionOk, 'config(session.*)');
+        $sessionOk = match (true) {
+            $isUnit => ($ctx['session_driver'] === 'array'),
+            $isProdlike => (in_array($ctx['session_driver'], ['file', 'database'], true)
+                && ($ctx['session_driver'] !== 'file' || self::matchesE2eStoragePath($ctx['session_files'], $isDr, true, true))
+                && $ctx['session_cookie'] === $expectedSessionCookie),
+            default => ($ctx['session_driver'] === 'file'
+                && self::matchesE2eStoragePath($ctx['session_files'], $isDr, true, false)
+                && $ctx['session_cookie'] === $expectedSessionCookie),
+        };
+        $add('SG-15', 'Session driver & storage terisolasi', 'ALL', $isUnit ? 'array' : ($isProdlike ? "file|database ({$expectedSessionCookie})" : "file under {$expectedStorageSubstr} ({$expectedSessionCookie})"), "{$ctx['session_driver']} ({$ctx['session_cookie']})", $sessionOk, 'config(session.*)');
 
-        $cachePrefixOk = $isDr
-            ? str_starts_with($ctx['cache_prefix'], 'bksda_e2e_dr')
-            : (str_starts_with($ctx['cache_prefix'], 'bksda_e2e') && ! str_starts_with($ctx['cache_prefix'], 'bksda_e2e_dr'));
-        $cacheOk = $isUnit
-            ? ($ctx['cache_store'] === 'array')
-            : ($ctx['cache_store'] === 'file' && self::matchesE2eStoragePath($ctx['cache_path'], $isDr, true) && $cachePrefixOk);
-        $add('SG-16', 'Cache store, path & namespace prefix terisolasi', 'ALL', $isUnit ? 'array' : "file under {$expectedStorageSubstr} (prefix {$expectedCachePrefix}*)", "{$ctx['cache_store']} (prefix={$ctx['cache_prefix']})", $cacheOk, 'config(cache.*)');
+        $cachePrefixOk = match (true) {
+            $isDr => str_starts_with($ctx['cache_prefix'], 'bksda_e2e_dr'),
+            $isProdlike => str_starts_with($ctx['cache_prefix'], 'bksda_prodlike'),
+            default => (str_starts_with($ctx['cache_prefix'], 'bksda_e2e') && ! str_starts_with($ctx['cache_prefix'], 'bksda_e2e_dr')),
+        };
+        $cacheOk = match (true) {
+            $isUnit => ($ctx['cache_store'] === 'array'),
+            $isProdlike => ($ctx['cache_store'] === 'database' && $cachePrefixOk),
+            default => ($ctx['cache_store'] === 'file' && self::matchesE2eStoragePath($ctx['cache_path'], $isDr, true, false) && $cachePrefixOk),
+        };
+        $add('SG-16', 'Cache store, path & namespace prefix terisolasi', 'ALL', $isUnit ? 'array' : ($isProdlike ? "database (prefix {$expectedCachePrefix}*)" : "file under {$expectedStorageSubstr} (prefix {$expectedCachePrefix}*)"), "{$ctx['cache_store']} (prefix={$ctx['cache_prefix']})", $cacheOk, 'config(cache.*)');
 
-        $queueOk = $ctx['queue_default'] === 'sync';
-        $add('SG-17', 'Queue & scheduler terisolasi (tanpa worker dev)', 'ALL', 'sync', $ctx['queue_default'], $queueOk, 'config(queue.default)');
+        $expectedQueue = $isProdlike ? 'database' : 'sync';
+        $queueOk = $ctx['queue_default'] === $expectedQueue;
+        $add('SG-17', 'Queue & scheduler terisolasi (tanpa worker dev)', 'ALL', $expectedQueue, $ctx['queue_default'], $queueOk, 'config(queue.default)');
 
-        $bcOk = $isUnit
-            ? in_array($ctx['broadcast_default'], ['reverb', 'null', 'log'], true)
-            : ($ctx['broadcast_default'] === 'null' && empty($ctx['reverb_key']));
-        $add('SG-18', 'Broadcasting/WebSocket terisolasi (tidak mengirim ke Reverb dev/prod)', 'ALL', $isUnit ? 'reverb|null' : 'null & empty key', "{$ctx['broadcast_default']} (key=" . ($ctx['reverb_key'] ? 'SET' : 'none') . ')', $bcOk, 'config(broadcasting.*)');
+        $bcOk = match (true) {
+            $isUnit => in_array($ctx['broadcast_default'], ['reverb', 'null', 'log'], true),
+            $isProdlike => (in_array($ctx['broadcast_default'], ['reverb', 'null', 'log'], true)
+                && ($ctx['broadcast_default'] !== 'reverb'
+                    || ($ctx['reverb_key'] !== '' && $ctx['reverb_key'] !== 'bksda-superapp-reverb-key'))),
+            default => ($ctx['broadcast_default'] === 'null' && empty($ctx['reverb_key'])),
+        };
+        $add('SG-18', 'Broadcasting/WebSocket terisolasi (tidak mengirim ke Reverb dev/prod)', 'ALL', $isUnit ? 'reverb|null' : ($isProdlike ? 'reverb(non-default-key)|null|log' : 'null & empty key'), "{$ctx['broadcast_default']} (key=" . ($ctx['reverb_key'] ? 'SET' : 'none') . ')', $bcOk, 'config(broadcasting.*)');
 
         $beUrlOk = $isUnit
             ? true
             : (self::sameOrigin($ctx['app_url'], $expectedAppUrl)
                 && self::sameOrigin($ctx['public_app_url'], $expectedAppUrl)
-                && self::sameOrigin($ctx['frontend_url'], 'http://127.0.0.1:3001')
+                && self::sameOrigin($ctx['frontend_url'], $expectedFrontendUrl)
                 && $ctx['cors_allow_private'] === false);
-        $add('SG-19', 'URL backend/frontend & CORS E2E menunjuk port terisolasi sesuai profil', 'ALL', $isUnit ? 'testing' : "be={$expectedAppUrl}, fe=http://127.0.0.1:3001, priv_cors=false", "be={$ctx['app_url']}, fe={$ctx['frontend_url']}", $beUrlOk, 'config(app.*, cors.*)');
+        $add('SG-19', 'URL backend/frontend & CORS E2E menunjuk port terisolasi sesuai profil', 'ALL', $isUnit ? 'testing' : "be={$expectedAppUrl}, fe={$expectedFrontendUrl}, priv_cors=false", "be={$ctx['app_url']}, fe={$ctx['frontend_url']}", $beUrlOk, 'config(app.*, cors.*)');
 
-        $needFeCheck = in_array($profile, ['BROWSER_E2E', 'PERFORMANCE_E2E'], true) || ! empty($overrides['fe_backend_url']) || ! empty($overrides['fe_api_url']);
+        $needFeCheck = in_array($profile, ['BROWSER_E2E', 'PERFORMANCE_E2E'], true)
+            || ($isProdlike && (! empty($overrides['fe_backend_url']) || ! empty($overrides['fe_api_url']) || ! empty($ctx['fe_backend_url'])))
+            || (! $isProdlike && (! empty($overrides['fe_backend_url']) || ! empty($overrides['fe_api_url'])));
         if (! $needFeCheck) {
             $add('SG-20', 'Konfigurasi Frontend E2E (mode, NEXT_DIST_DIR, backend/API/storage URL)', 'BROWSER,PERF', 'Checked in BROWSER_E2E/PERF profile', 'not_applicable_in_backend_profile', true, 'Deferred to BROWSER_E2E');
+        } elseif ($isProdlike) {
+            $feOk = (($ctx['fe_prodlike_build'] ?? '') === '1')
+                && self::sameOrigin($ctx['fe_backend_url'], 'http://127.0.0.1:8088')
+                && str_starts_with((string) $ctx['fe_api_url'], 'http://127.0.0.1:8088/api')
+                && str_starts_with((string) $ctx['fe_storage_url'], 'http://127.0.0.1:9032');
+            $add('SG-20', 'Konfigurasi Frontend E2E (mode, NEXT_DIST_DIR, backend/API/storage URL)', 'PRODLIKE', 'prodlike_build=1, be=127.0.0.1:8088, storage=127.0.0.1:9032', "prodlike_build=" . ($ctx['fe_prodlike_build'] ?? '') . ", be={$ctx['fe_backend_url']}", $feOk, 'frontend/.env.prodlike.e2e runtime values');
         } else {
             $feOk = ($ctx['fe_e2e_mode'] === 'true')
                 && ($ctx['fe_dist_dir'] === '.next-e2e')
@@ -227,7 +298,11 @@ class E2eSafetyGuard
             throw new \RuntimeException("E2eSafetyGuard BLOCKED [{$profile}]: {$summary}");
         }
 
-        if ($profile !== 'UNIT_SQLITE' && function_exists('app') && app()->bound('env') && app()->environment('e2e')) {
+        $isProdRuntimeGuard = function_exists('app')
+            && app()->bound('env')
+            && (app()->environment('e2e')
+                || ($profile === 'PRODUCTION_LIKE_E2E' && (($_ENV['E2E_PROFILE'] ?? $_SERVER['E2E_PROFILE'] ?? getenv('E2E_PROFILE')) === 'PRODUCTION_LIKE_E2E')));
+        if ($profile !== 'UNIT_SQLITE' && $isProdRuntimeGuard) {
             self::installOutboundAllowlistGuard($profile);
         }
 
@@ -236,7 +311,8 @@ class E2eSafetyGuard
 
     /**
      * Pasang outbound HTTP fail-closed allowlist pada Laravel HTTP Client khusus runtime E2E.
-     * Primary hanya boleh ke [3001, 8001, 9012]; DR hanya boleh ke [8002, 9022].
+     * Primary hanya boleh ke [3001, 8001, 9012]; DR hanya boleh ke [8002, 9022];
+     * PRODUCTION_LIKE_E2E hanya boleh ke host/port prodlike terisolasi.
      */
     public static function installOutboundAllowlistGuard(?string $profile = null): void
     {
@@ -245,21 +321,33 @@ class E2eSafetyGuard
         }
 
         $activeProfile = $profile ?? (string) ($_ENV['E2E_PROFILE'] ?? $_SERVER['E2E_PROFILE'] ?? (getenv('E2E_PROFILE') !== false ? getenv('E2E_PROFILE') : 'INTEGRATION_E2E'));
-        $allowedPorts = $activeProfile === 'DISASTER_RECOVERY_E2E' ? [8002, 9022] : [3001, 8001, 9012];
+        $isProdlike = $activeProfile === 'PRODUCTION_LIKE_E2E';
+        $allowedHosts = $isProdlike
+            ? ['127.0.0.1', 'localhost', 'rustfs-prodlike', 'nginx-backend-prodlike', 'reverb-prodlike', 'frontend-prodlike']
+            : ['127.0.0.1', 'localhost'];
+        $allowedPorts = match ($activeProfile) {
+            'DISASTER_RECOVERY_E2E' => [8002, 9022],
+            'PRODUCTION_LIKE_E2E' => [3002, 8088, 8089, 9032, 9000, 80],
+            default => [3001, 8001, 9012],
+        };
 
         app()->instance('e2e.outbound_guard_installed', $activeProfile);
 
-        Http::globalRequestMiddleware(static function (RequestInterface $request) use ($allowedPorts, $activeProfile): RequestInterface {
+        Http::globalRequestMiddleware(static function (RequestInterface $request) use ($allowedHosts, $allowedPorts, $activeProfile, $isProdlike): RequestInterface {
             $uri = $request->getUri();
             $uriStr = (string) $uri;
             $host = strtolower($uri->getHost());
             $scheme = strtolower($uri->getScheme());
             $port = $uri->getPort() ?? ($scheme === 'https' ? 443 : 80);
 
-            $allowedHost = in_array($host, ['127.0.0.1', 'localhost'], true);
+            $allowedHost = in_array($host, $allowedHosts, true);
             $allowedPort = in_array($port, $allowedPorts, true);
+            $isContainerRustfs = $isProdlike && $host === 'rustfs-prodlike' && $port === 9000;
+            $blockedPattern = $isContainerRustfs
+                ? preg_match(self::BLOCKED_HOST_REGEX, $uriStr) === 1
+                : (preg_match(self::BLOCKED_HOST_REGEX, $uriStr) === 1 || ($isProdlike && in_array($port, [3000, 3001, 5435, 5445, 5446, 8000, 8001, 8002, 8080, 8081, 9000, 9002, 9012, 9022], true)));
 
-            if (! $allowedHost || ! $allowedPort || preg_match(self::BLOCKED_HOST_REGEX, $uriStr) === 1) {
+            if (! $allowedHost || ! $allowedPort || $blockedPattern) {
                 throw new \RuntimeException("FAIL-CLOSED OUTBOUND BLOCKED [{$activeProfile}]: {$uriStr}");
             }
 
@@ -326,9 +414,10 @@ class E2eSafetyGuard
             'cache_prefix' => (string) $cfg('cache.prefix', $envVal('CACHE_PREFIX')),
             'queue_default' => (string) $cfg('queue.default', $envVal('QUEUE_CONNECTION')),
             'broadcast_default' => (string) ($cfg('broadcasting.default') ?? ($envVal('BROADCAST_CONNECTION') ?: 'null')),
-            'reverb_key' => $envVal('REVERB_APP_KEY'),
+            'reverb_key' => (string) $cfg('broadcasting.connections.reverb.key', $envVal('REVERB_APP_KEY')),
             'e2e_service_identity' => $envVal('E2E_SERVICE_IDENTITY'),
             'fe_e2e_mode' => $envVal('NEXT_PUBLIC_E2E_MODE'),
+            'fe_prodlike_build' => $envVal('BKSDA_PRODLIKE_E2E_BUILD'),
             'fe_dist_dir' => $envVal('NEXT_DIST_DIR'),
             'fe_backend_url' => $envVal('NEXT_PUBLIC_BACKEND_URL'),
             'fe_api_url' => $envVal('NEXT_PUBLIC_API_URL'),
@@ -432,7 +521,7 @@ class E2eSafetyGuard
      * @param  array<string, mixed>  $ctx
      * @return list<string>
      */
-    private static function findBlockedUrls(array $ctx, bool $isUnit): array
+    private static function findBlockedUrls(array $ctx, bool $isUnit, bool $isProdlike = false): array
     {
         $fields = $isUnit
             ? ['app_url', 'public_app_url', 'frontend_url']
@@ -441,6 +530,9 @@ class E2eSafetyGuard
                 'signer_endpoint', 's3_endpoint', 's3_url', 'supabase_endpoint', 'supabase_url',
                 'fe_backend_url', 'fe_api_url', 'fe_storage_url',
             ];
+        $allowedHosts = $isProdlike
+            ? ['127.0.0.1', 'localhost', 'db-prodlike', 'rustfs-prodlike', 'nginx-backend-prodlike', 'reverb-prodlike', 'frontend-prodlike']
+            : ['127.0.0.1', 'localhost'];
         $blocked = [];
         foreach ($fields as $key) {
             $val = trim((string) ($ctx[$key] ?? ''));
@@ -453,8 +545,13 @@ class E2eSafetyGuard
             }
             if (! $isUnit) {
                 $host = strtolower((string) parse_url($val, PHP_URL_HOST));
-                if ($host !== '' && ! in_array($host, ['127.0.0.1', 'localhost'], true)) {
-                    $blocked[] = "{$key} (non-loopback host={$host})";
+                $port = parse_url($val, PHP_URL_PORT);
+                if ($host !== '' && ! in_array($host, $allowedHosts, true)) {
+                    $blocked[] = "{$key} (non-allowlisted host={$host})";
+                    continue;
+                }
+                if ($isProdlike && $port !== null && in_array((int) $port, [3000, 3001, 5435, 5445, 5446, 8000, 8001, 8002, 8080, 8081, 9002, 9012, 9022], true)) {
+                    $blocked[] = "{$key} (forbidden prodlike port={$port})";
                 }
             }
         }
@@ -471,11 +568,14 @@ class E2eSafetyGuard
         return rtrim(strtolower(trim($a)), '/') === rtrim(strtolower(trim($b)), '/');
     }
 
-    private static function matchesE2eStoragePath(string $path, bool $isDr, bool $requireSubpath): bool
+    private static function matchesE2eStoragePath(string $path, bool $isDr, bool $requireSubpath, bool $isProdlike = false): bool
     {
         $norm = str_replace('\\', '/', $path);
         if ($isDr) {
             return str_contains($norm, $requireSubpath ? '/storage/e2e/dr/' : '/storage/e2e/dr');
+        }
+        if ($isProdlike) {
+            return str_contains($norm, $requireSubpath ? '/storage/prodlike/' : '/storage/prodlike');
         }
 
         return str_contains($norm, $requireSubpath ? '/storage/e2e/' : '/storage/e2e')
@@ -496,17 +596,24 @@ class E2eSafetyGuard
         }
 
         $isDr = $resolvedProfile === 'DISASTER_RECOVERY_E2E';
-        $e2eEnvFile = $backendRoot . DIRECTORY_SEPARATOR . ($isDr ? '.env.e2e.dr' : '.env.e2e');
-        $e2eStoragePath = $isDr
-            ? ($backendRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'e2e' . DIRECTORY_SEPARATOR . 'dr')
-            : ($backendRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'e2e');
+        $isProdlike = $resolvedProfile === 'PRODUCTION_LIKE_E2E';
+        $e2eEnvFile = $backendRoot . DIRECTORY_SEPARATOR . match (true) {
+            $isDr => '.env.e2e.dr',
+            $isProdlike => '.env.prodlike.e2e',
+            default => '.env.e2e',
+        };
+        $e2eStoragePath = match (true) {
+            $isDr => $backendRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'e2e' . DIRECTORY_SEPARATOR . 'dr',
+            $isProdlike => $backendRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'prodlike',
+            default => $backendRoot . DIRECTORY_SEPARATOR . 'storage' . DIRECTORY_SEPARATOR . 'e2e',
+        };
         $cachedConfig = $backendRoot . DIRECTORY_SEPARATOR . 'bootstrap' . DIRECTORY_SEPARATOR . 'cache' . DIRECTORY_SEPARATOR . 'config.php';
 
         if (! is_file($e2eEnvFile)) {
             throw new \RuntimeException("FAIL-CLOSED: {$e2eEnvFile} tidak ditemukan. Dilarang fallback ke .env development.");
         }
 
-        if (is_file($cachedConfig)) {
+        if (! $isProdlike && is_file($cachedConfig)) {
             throw new \RuntimeException('FAIL-CLOSED: Stale bootstrap/cache/config.php terdeteksi. Hentikan proses agar config dev tidak terbaca.');
         }
 
@@ -517,7 +624,8 @@ class E2eSafetyGuard
             'AWS_ENDPOINT', 'STORAGE_PUBLIC_ENDPOINT', 'AWS_URL', 'MAIL_MAILER',
             'RESEND_API_KEY', 'BREVO_SMTP_KEY', 'BROADCAST_CONNECTION', 'CACHE_STORE',
             'CACHE_PREFIX', 'SESSION_DRIVER', 'SESSION_COOKIE', 'QUEUE_CONNECTION', 'DB_QUEUE',
-            'REVERB_APP_KEY', 'SUPABASE_ENDPOINT', 'SUPABASE_BUCKET', 'SUPABASE_URL',
+            'REVERB_APP_KEY', 'REVERB_APP_SECRET', 'REVERB_APP_ID',
+            'SUPABASE_ENDPOINT', 'SUPABASE_BUCKET', 'SUPABASE_URL',
             'CORS_ALLOW_PRIVATE_NETWORK', 'E2E_SERVICE_IDENTITY', 'E2E_PROFILE', 'E2E_EXPECTED_DB_IDENTITY',
             'DRIVE_PUBLIC_SHARE', 'TWO_FACTOR_ENFORCE',
         ] as $clearKey) {
@@ -562,17 +670,18 @@ class E2eSafetyGuard
         $_ENV['E2E_PROFILE'] = $resolvedProfile;
         $_SERVER['E2E_PROFILE'] = $resolvedProfile;
 
-        $expectedServiceId = $isDr ? 'bksda-drive-e2e-dr-v1' : 'bksda-drive-e2e-v1';
-        $expectedDbPort = $isDr ? '5446' : '5445';
-        $expectedDbName = $isDr ? 'bksda_superapp_e2e_dr' : 'bksda_superapp_e2e';
-        $expectedDbUser = $isDr ? 'bksda_e2e_dr' : 'bksda_e2e';
-        $expectedBucket = $isDr ? 'bksda-drive-e2e-dr' : 'bksda-drive-e2e';
-        $expectedLegacyBucket = $isDr ? 'bksda-e2e-legacy-dr' : 'bksda-e2e-legacy';
+        $expectedServiceId = $isDr ? 'bksda-drive-e2e-dr-v1' : ($isProdlike ? 'bksda-drive-stage7-prodlike-v1' : 'bksda-drive-e2e-v1');
+        $expectedDbPort = $isDr ? ['5446'] : ($isProdlike ? ['5447', '5432'] : ['5445']);
+        $expectedDbName = $isDr ? 'bksda_superapp_e2e_dr' : ($isProdlike ? 'bksda_superapp_prodlike' : 'bksda_superapp_e2e');
+        $expectedDbUser = $isDr ? 'bksda_e2e_dr' : ($isProdlike ? 'bksda_prodlike' : 'bksda_e2e');
+        $expectedBucket = $isDr ? 'bksda-drive-e2e-dr' : ($isProdlike ? 'bksda-drive-prodlike' : 'bksda-drive-e2e');
+        $expectedLegacyBucket = $isDr ? 'bksda-e2e-legacy-dr' : ($isProdlike ? 'bksda-prodlike-legacy' : 'bksda-e2e-legacy');
+        $allowedEnvs = $isProdlike ? ['production', 'e2e'] : ['e2e'];
 
         if (
-            ($_ENV['APP_ENV'] ?? '') !== 'e2e'
+            ! in_array($_ENV['APP_ENV'] ?? '', $allowedEnvs, true)
             || ($_ENV['E2E_SERVICE_IDENTITY'] ?? '') !== $expectedServiceId
-            || ($_ENV['DB_PORT'] ?? '') !== $expectedDbPort
+            || ! in_array((string) ($_ENV['DB_PORT'] ?? ''), $expectedDbPort, true)
             || ($_ENV['DB_DATABASE'] ?? '') !== $expectedDbName
             || ($_ENV['DB_USERNAME'] ?? '') !== $expectedDbUser
             || ($_ENV['DRIVE_BUCKET'] ?? '') !== $expectedBucket

@@ -35,7 +35,8 @@ class ReconcileOrgFoldersCommand extends Command
         $isDryRun = ! (bool) $this->option('apply');
 
         try {
-            TargetEnvironmentGuard::assertPreConnection('drive:reconcile-org-folders', $this->options(), ! $isDryRun);
+            $verifiedTarget = TargetEnvironmentGuard::assertPreConnection('drive:reconcile-org-folders', $this->options(), ! $isDryRun);
+            TargetEnvironmentGuard::assertRuntimeIdentity('drive:reconcile-org-folders', $verifiedTarget);
         } catch (\Throwable $e) {
             $this->error($e->getMessage());
 
@@ -211,16 +212,40 @@ class ReconcileOrgFoldersCommand extends Command
             }
         };
 
+        $buildCanonicalPlan = static function (array $m) use ($verifiedTarget): array {
+            return TargetEnvironmentGuard::buildCanonicalPlan(
+                'drive:reconcile-org-folders',
+                'org_folder_reconcile',
+                $verifiedTarget,
+                [
+                    'changes' => array_values(array_map(static fn (array $c): array => [
+                        'action' => (string) ($c['action'] ?? ''),
+                        'location_id' => $c['location_id'] ?? null,
+                        'drive_unit_id' => $c['drive_unit_id'] ?? null,
+                        'folder_id' => $c['folder_id'] ?? null,
+                        'name' => $c['name'] ?? null,
+                        'unit_id' => $c['unit_id'] ?? null,
+                        'scope' => $c['scope'] ?? null,
+                    ], (array) ($m['changes'] ?? []))),
+                    'manual_review_items' => (array) ($m['manual_review_items'] ?? []),
+                ],
+                [
+                    'summary' => (array) ($m['summary'] ?? []),
+                ],
+                (string) ($m['version'] ?? 'org-folder-reconcile-v1')
+            );
+        };
+
         if ($isDryRun) {
             $execute();
-            $manifest['plan_checksum'] = TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
+            $manifest['plan_checksum'] = TargetEnvironmentGuard::computePlanChecksum($buildCanonicalPlan($manifest));
         } else {
             try {
-                DB::transaction(function () use ($execute, &$manifest): void {
+                DB::transaction(function () use ($execute, $buildCanonicalPlan, &$manifest): void {
                     $execute();
                     TargetEnvironmentGuard::verifyPlanChecksumIfRequired(
                         'drive:reconcile-org-folders',
-                        $manifest['summary'],
+                        $buildCanonicalPlan($manifest),
                         (string) ($this->option('plan-checksum') ?? '')
                     );
                     DriveAccess::clearCache();
@@ -236,7 +261,7 @@ class ReconcileOrgFoldersCommand extends Command
             }
         }
 
-        $manifest['plan_checksum'] = $manifest['plan_checksum'] ?? TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
+        $manifest['plan_checksum'] = $manifest['plan_checksum'] ?? TargetEnvironmentGuard::computePlanChecksum($buildCanonicalPlan($manifest));
         $manifestPath = $this->writeManifest($manifest, $this->option('manifest'));
         $manifest['manifest_path'] = $manifestPath;
         $this->line(json_encode($manifest, JSON_UNESCAPED_SLASHES));

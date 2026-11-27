@@ -7,12 +7,16 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 
 class DriveUpload extends Model
 {
+    public const TYPE_USER_UPLOAD = 'user_upload';
+    public const TYPE_SYSTEM_ARCHIVE = 'system_archive';
+
     public $incrementing = false;
     protected $keyType = 'string';
 
     protected $fillable = [
         'id',
         'user_id',
+        'reservation_type',
         'unit_id',
         'folder_id',
         'filename',
@@ -28,10 +32,17 @@ class DriveUpload extends Model
     protected function casts(): array
     {
         return [
+            'user_id' => 'integer',
+            'unit_id' => 'integer',
             'total_size_bytes' => 'integer',
             'parts_count' => 'integer',
             'expires_at' => 'datetime',
         ];
+    }
+
+    public function isSystemReservation(): bool
+    {
+        return $this->reservation_type === self::TYPE_SYSTEM_ARCHIVE || $this->user_id === null;
     }
 
     public function user(): BelongsTo

@@ -40,12 +40,12 @@ class DriveUnit extends Model
     }
 
     /**
-     * Hitung total kapasitas disk yang sedang direservasi oleh sesi upload aktif (status: initiated dan belum kedaluwarsa).
+     * Hitung total kapasitas disk yang sedang direservasi oleh sesi upload/arsip aktif (status: initiated/completing dan belum kedaluwarsa).
      */
     public function reservedStorageBytes(): int
     {
         return (int) DriveUpload::where('unit_id', $this->id)
-            ->where('status', 'initiated')
+            ->whereIn('status', ['initiated', 'completing'])
             ->where('expires_at', '>', now())
             ->sum('total_size_bytes');
     }

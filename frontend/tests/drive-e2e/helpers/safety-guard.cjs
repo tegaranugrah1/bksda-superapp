@@ -10,7 +10,19 @@ const ALLOWED_BROWSER_HOSTS = new Set([
   "localhost:9012",
 ]);
 
+const ALLOWED_PRODLIKE_HOSTS = new Set([
+  "127.0.0.1:3002",
+  "localhost:3002",
+  "127.0.0.1:8088",
+  "localhost:8088",
+  "127.0.0.1:8089",
+  "localhost:8089",
+  "127.0.0.1:9032",
+  "localhost:9032",
+]);
+
 const FORBIDDEN_HOST_REGEX = /(bksdakaltim\.|supabase\.co|resend\.com|brevo\.com|:8000\b|:9002\b|:9000\b|:3000\b|:5435\b)/i;
+const FORBIDDEN_PRODLIKE_HOST_REGEX = /(bksdakaltim\.|supabase\.co|resend\.com|brevo\.com|:8000\b|:8001\b|:8002\b|:8080\b|:8081\b|:9002\b|:9000\b|:9012\b|:9022\b|:3000\b|:3001\b|:5435\b|:5445\b|:5446\b)/i;
 
 function parseEnvFile(filePath) {
   if (!fs.existsSync(filePath)) {
@@ -35,50 +47,85 @@ function parseEnvFile(filePath) {
   return out;
 }
 
-function validateFrontendEnvConfig(frontendRoot) {
-  const envFile = path.join(frontendRoot, ".env.e2e.local");
+function isForbiddenOriginForProfile(value, profile = "BROWSER_E2E") {
+  const regex = profile === "PRODUCTION_LIKE_E2E" ? FORBIDDEN_PRODLIKE_HOST_REGEX : FORBIDDEN_HOST_REGEX;
+  return regex.test(String(value || ""));
+}
+
+function validateFrontendEnvConfig(frontendRoot, options = {}) {
+  const profile = options.profile || "BROWSER_E2E";
+  const isProdlike = profile === "PRODUCTION_LIKE_E2E";
+  const envFile = path.join(frontendRoot, options.envFileName || (isProdlike ? ".env.prodlike.e2e" : ".env.e2e.local"));
   const env = parseEnvFile(envFile);
 
-  if (env.NEXT_PUBLIC_E2E_MODE !== "true") {
-    throw new Error("FAIL-CLOSED: NEXT_PUBLIC_E2E_MODE harus 'true' di .env.e2e.local");
-  }
-  if (env.NEXT_DIST_DIR !== ".next-e2e") {
-    throw new Error("FAIL-CLOSED: NEXT_DIST_DIR harus '.next-e2e' di .env.e2e.local");
-  }
-  if (!/^http:\/\/(127\.0\.0\.1|localhost):8001\/?$/.test(env.NEXT_PUBLIC_BACKEND_URL || "")) {
-    throw new Error(`FAIL-CLOSED: NEXT_PUBLIC_BACKEND_URL tidak valid: ${env.NEXT_PUBLIC_BACKEND_URL}`);
-  }
-  if (!/^http:\/\/(127\.0\.0\.1|localhost):8001\/api\/?$/.test(env.NEXT_PUBLIC_API_URL || "")) {
-    throw new Error(`FAIL-CLOSED: NEXT_PUBLIC_API_URL tidak valid: ${env.NEXT_PUBLIC_API_URL}`);
-  }
-  if (!/^http:\/\/(127\.0\.0\.1|localhost):9012(\/|$)/.test(env.NEXT_PUBLIC_STORAGE_URL || "")) {
-    throw new Error(`FAIL-CLOSED: NEXT_PUBLIC_STORAGE_URL tidak valid: ${env.NEXT_PUBLIC_STORAGE_URL}`);
+  if (isProdlike) {
+    if (env.BKSDA_PRODLIKE_E2E_BUILD !== "1") {
+      throw new Error("FAIL-CLOSED: BKSDA_PRODLIKE_E2E_BUILD harus '1' untuk PRODUCTION_LIKE_E2E");
+    }
+    if (!["http://127.0.0.1:8088", "http://localhost:8088"].includes((env.NEXT_PUBLIC_BACKEND_URL || "").replace(/\/+$/, ""))) {
+      throw new Error(`FAIL-CLOSED: NEXT_PUBLIC_BACKEND_URL prodlike tidak valid: ${env.NEXT_PUBLIC_BACKEND_URL}`);
+    }
+    if (!/^http:\/\/(127\.0\.0\.1|localhost):8088\/api\/?$/.test(env.NEXT_PUBLIC_API_URL || "")) {
+      throw new Error(`FAIL-CLOSED: NEXT_PUBLIC_API_URL prodlike tidak valid: ${env.NEXT_PUBLIC_API_URL}`);
+    }
+    if (!/^http:\/\/(127\.0\.0\.1|localhost):9032(\/|$)/.test(env.NEXT_PUBLIC_STORAGE_URL || "")) {
+      throw new Error(`FAIL-CLOSED: NEXT_PUBLIC_STORAGE_URL prodlike tidak valid: ${env.NEXT_PUBLIC_STORAGE_URL}`);
+    }
+    if ((env.NEXT_PUBLIC_WS_URL || env.NEXT_PUBLIC_REVERB_HOST) && isForbiddenOriginForProfile(env.NEXT_PUBLIC_WS_URL || env.NEXT_PUBLIC_REVERB_HOST, profile)) {
+      throw new Error("FAIL-CLOSED: Konfigurasi WebSocket prodlike mengarah ke host terlarang");
+    }
+  } else {
+    if (env.NEXT_PUBLIC_E2E_MODE !== "true") {
+      throw new Error("FAIL-CLOSED: NEXT_PUBLIC_E2E_MODE harus 'true' di .env.e2e.local");
+    }
+    if (env.NEXT_DIST_DIR !== ".next-e2e") {
+      throw new Error("FAIL-CLOSED: NEXT_DIST_DIR harus '.next-e2e' di .env.e2e.local");
+    }
+    if (!/^http:\/\/(127\.0\.0\.1|localhost):8001\/?$/.test(env.NEXT_PUBLIC_BACKEND_URL || "")) {
+      throw new Error(`FAIL-CLOSED: NEXT_PUBLIC_BACKEND_URL tidak valid: ${env.NEXT_PUBLIC_BACKEND_URL}`);
+    }
+    if (!/^http:\/\/(127\.0\.0\.1|localhost):8001\/api\/?$/.test(env.NEXT_PUBLIC_API_URL || "")) {
+      throw new Error(`FAIL-CLOSED: NEXT_PUBLIC_API_URL tidak valid: ${env.NEXT_PUBLIC_API_URL}`);
+    }
+    if (!/^http:\/\/(127\.0\.0\.1|localhost):9012(\/|$)/.test(env.NEXT_PUBLIC_STORAGE_URL || "")) {
+      throw new Error(`FAIL-CLOSED: NEXT_PUBLIC_STORAGE_URL tidak valid: ${env.NEXT_PUBLIC_STORAGE_URL}`);
+    }
   }
   for (const [k, v] of Object.entries(env)) {
-    if (FORBIDDEN_HOST_REGEX.test(v)) {
-      throw new Error(`FAIL-CLOSED: ${k} mengarah ke host terlarang: ${v}`);
+    if (isForbiddenOriginForProfile(v, profile)) {
+      throw new Error(`FAIL-CLOSED: ${k} mengarah ke host terlarang (${profile}): ${v}`);
     }
   }
   return env;
 }
 
-async function verifyLiveServerIsolation({ backendUrl = "http://127.0.0.1:8001", frontendUrl = "http://127.0.0.1:3001" } = {}) {
+async function verifyLiveServerIsolation(options = {}) {
+  const profile = options.profile || "BROWSER_E2E";
+  const isProdlike = profile === "PRODUCTION_LIKE_E2E";
+  const backendUrl = options.backendUrl || (isProdlike ? "http://127.0.0.1:8088" : "http://127.0.0.1:8001");
+  const frontendUrl = options.frontendUrl || (isProdlike ? "http://127.0.0.1:3002" : "http://127.0.0.1:3001");
+  const expectedStorageOrigin = isProdlike ? "http://127.0.0.1:9032" : "http://127.0.0.1:9012";
+  const expectedServiceHeader = isProdlike ? "bksda-drive-stage7-prodlike-v1" : "bksda-drive-e2e-v1";
+  const expectedDb = isProdlike ? "bksda_superapp_prodlike" : "bksda_superapp_e2e";
+  const expectedBucket = isProdlike ? "bksda-drive-prodlike" : "bksda-drive-e2e";
+
   const idRes = await fetch(`${backendUrl}/__e2e_identity`);
   if (!idRes.ok) {
     throw new Error(`FAIL-CLOSED: ${backendUrl}/__e2e_identity mengembalikan HTTP ${idRes.status}`);
   }
   const beHeader = idRes.headers.get("x-bksda-e2e-service");
-  if (beHeader !== "bksda-drive-e2e-v1") {
-    throw new Error(`FAIL-CLOSED: Header X-Bksda-E2e-Service backend salah: ${beHeader}`);
+  if (beHeader !== expectedServiceHeader) {
+    throw new Error(`FAIL-CLOSED: Header X-Bksda-E2e-Service backend salah (${profile}): ${beHeader}`);
   }
   const identity = await idRes.json();
+  const validPort = isProdlike ? [5432, 5447].includes(Number(identity.db_port)) : Number(identity.db_port) === 5445;
   if (
     identity.guard_passed !== true ||
-    identity.db_database !== "bksda_superapp_e2e" ||
-    Number(identity.db_port) !== 5445 ||
-    identity.drive_bucket !== "bksda-drive-e2e"
+    identity.db_database !== expectedDb ||
+    !validPort ||
+    identity.drive_bucket !== expectedBucket
   ) {
-    throw new Error(`FAIL-CLOSED: Payload /__e2e_identity tidak lolos validasi: ${JSON.stringify(identity)}`);
+    throw new Error(`FAIL-CLOSED: Payload /__e2e_identity tidak lolos validasi (${profile}): ${JSON.stringify(identity)}`);
   }
 
   const proxyHealthRes = await fetch(`${frontendUrl}/api/health`);
@@ -86,8 +133,8 @@ async function verifyLiveServerIsolation({ backendUrl = "http://127.0.0.1:8001",
     throw new Error(`FAIL-CLOSED: ${frontendUrl}/api/health mengembalikan HTTP ${proxyHealthRes.status}`);
   }
   const proxyHeader = proxyHealthRes.headers.get("x-bksda-e2e-service");
-  if (proxyHeader !== "bksda-drive-e2e-v1") {
-    throw new Error(`FAIL-CLOSED: Proxy /api/health tidak membawa X-Bksda-E2e-Service E2E: ${proxyHeader}`);
+  if (proxyHeader !== expectedServiceHeader) {
+    throw new Error(`FAIL-CLOSED: Proxy /api/health tidak membawa X-Bksda-E2e-Service (${profile}): ${proxyHeader}`);
   }
 
   const pageRes = await fetch(`${frontendUrl}/login`);
@@ -100,13 +147,14 @@ async function verifyLiveServerIsolation({ backendUrl = "http://127.0.0.1:8001",
     throw new Error(`FAIL-CLOSED: Directive connect-src CSP tidak ditemukan pada ${frontendUrl}/login`);
   }
   const connectDirective = connectMatch[1];
+  const expectedBeOrigin = isProdlike ? "http://127.0.0.1:8088" : "http://127.0.0.1:8001";
   if (
-    !connectDirective.includes("http://127.0.0.1:8001") ||
-    !connectDirective.includes("http://127.0.0.1:9012") ||
+    !connectDirective.includes(expectedBeOrigin) ||
+    !connectDirective.includes(expectedStorageOrigin) ||
     /\*/.test(connectDirective) ||
-    FORBIDDEN_HOST_REGEX.test(connectDirective)
+    isForbiddenOriginForProfile(connectDirective, profile)
   ) {
-    throw new Error(`FAIL-CLOSED: CSP connect-src tidak terisolasi secara ketat: ${connectDirective}`);
+    throw new Error(`FAIL-CLOSED: CSP connect-src tidak terisolasi secara ketat (${profile}): ${connectDirective}`);
   }
 
   const frameMatch = csp.match(/frame-src\s+([^;]+)/i);
@@ -115,14 +163,15 @@ async function verifyLiveServerIsolation({ backendUrl = "http://127.0.0.1:8001",
   }
   const frameDirective = frameMatch[1];
   if (
-    !frameDirective.includes("http://127.0.0.1:9012") ||
+    !frameDirective.includes(expectedStorageOrigin) ||
     /\*/.test(frameDirective) ||
-    FORBIDDEN_HOST_REGEX.test(frameDirective)
+    isForbiddenOriginForProfile(frameDirective, profile)
   ) {
-    throw new Error(`FAIL-CLOSED: CSP frame-src tidak terisolasi secara ketat: ${frameDirective}`);
+    throw new Error(`FAIL-CLOSED: CSP frame-src tidak terisolasi secara ketat (${profile}): ${frameDirective}`);
   }
 
   return {
+    profile,
     identity,
     proxyServiceHeader: proxyHeader,
     cspConnectSrc: connectDirective.trim(),
@@ -130,7 +179,9 @@ async function verifyLiveServerIsolation({ backendUrl = "http://127.0.0.1:8001",
   };
 }
 
-async function attachNetworkIsolationGuard(context) {
+async function attachNetworkIsolationGuard(context, options = {}) {
+  const profile = options.profile || "BROWSER_E2E";
+  const allowedHosts = profile === "PRODUCTION_LIKE_E2E" ? ALLOWED_PRODLIKE_HOSTS : ALLOWED_BROWSER_HOSTS;
   const violations = [];
   const onRequest = (req) => {
     const reqUrl = req.url();
@@ -144,22 +195,20 @@ async function attachNetworkIsolationGuard(context) {
       violations.push({ url: reqUrl, reason: "invalid_url" });
       return;
     }
-    if (!ALLOWED_BROWSER_HOSTS.has(parsed.host) || FORBIDDEN_HOST_REGEX.test(reqUrl)) {
+    if (!allowedHosts.has(parsed.host) || isForbiddenOriginForProfile(reqUrl, profile)) {
       violations.push({ url: reqUrl, host: parsed.host, reason: "disallowed_origin" });
     }
   };
   context.on("request", onRequest);
 
   let activeRouteGuard = false;
-  // Intercept & abort strictly FORBIDDEN origins only — do NOT intercept loopback 3001/8001/9012 via Fetch domain
-  // so Chromium handles native CORS preflight, ETag exposure, and Content-Disposition streams without interference.
   try {
     await context.route((url) => {
       const href = url.href || "";
       if (href.startsWith("data:") || href.startsWith("blob:") || href.startsWith("about:")) {
         return false;
       }
-      return !ALLOWED_BROWSER_HOSTS.has(url.host) || FORBIDDEN_HOST_REGEX.test(href);
+      return !allowedHosts.has(url.host) || isForbiddenOriginForProfile(href, profile);
     }, async (route) => {
       const reqUrl = route.request().url();
       let host = "";
@@ -174,8 +223,6 @@ async function attachNetworkIsolationGuard(context) {
     if (!/Protocol error.*(bypassServiceWorker|setRequestInterception)/i.test(err?.message || String(err))) {
       throw err;
     }
-    // Older host Firefox revision rejects bypassServiceWorker in Network.setRequestInterception;
-    // passive context.on("request", onRequest) remains active and still enforces ALLOWED_BROWSER_HOSTS.
   }
 
   violations.activeRouteGuard = activeRouteGuard;
@@ -184,6 +231,7 @@ async function attachNetworkIsolationGuard(context) {
 
 module.exports = {
   ALLOWED_BROWSER_HOSTS,
+  ALLOWED_PRODLIKE_HOSTS,
   parseEnvFile,
   validateFrontendEnvConfig,
   verifyLiveServerIsolation,

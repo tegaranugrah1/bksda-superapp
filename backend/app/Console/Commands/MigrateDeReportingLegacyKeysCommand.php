@@ -41,7 +41,8 @@ class MigrateDeReportingLegacyKeysCommand extends Command
         $isDryRun = ! $isApply && ! $rollbackPath;
 
         try {
-            TargetEnvironmentGuard::assertPreConnection('drive:migrate-dereporting-keys', $this->options(), ! $isDryRun);
+            $verifiedTarget = TargetEnvironmentGuard::assertPreConnection('drive:migrate-dereporting-keys', $this->options(), ! $isDryRun);
+            TargetEnvironmentGuard::assertRuntimeIdentity('drive:migrate-dereporting-keys', $verifiedTarget);
         } catch (\Throwable $e) {
             $this->error($e->getMessage());
 
@@ -152,13 +153,29 @@ class MigrateDeReportingLegacyKeysCommand extends Command
             }
         }
 
-        $manifest['plan_checksum'] = TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
+        $canonicalPlan = TargetEnvironmentGuard::buildCanonicalPlan(
+            'drive:migrate-dereporting-keys',
+            'dereporting_legacy_keys_migration',
+            $verifiedTarget,
+            [
+                'operations' => array_values(array_map(
+                    static fn (array $op): array => (array) ($op['entry'] ?? []),
+                    $plannedOperations
+                )),
+            ],
+            [
+                'summary' => $manifest['summary'],
+            ],
+            (string) $manifest['version']
+        );
+
+        $manifest['plan_checksum'] = TargetEnvironmentGuard::computePlanChecksum($canonicalPlan);
 
         if (! $isDryRun) {
             try {
                 TargetEnvironmentGuard::verifyPlanChecksumIfRequired(
                     'drive:migrate-dereporting-keys',
-                    $manifest['summary'],
+                    $canonicalPlan,
                     (string) ($this->option('plan-checksum') ?? '')
                 );
             } catch (\Throwable $e) {

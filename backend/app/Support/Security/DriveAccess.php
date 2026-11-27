@@ -7,6 +7,7 @@ use App\Models\DriveFile;
 use App\Models\DriveFolder;
 use App\Models\DriveShare;
 use App\Models\DriveUnit;
+use App\Models\DriveUpload;
 use App\Models\User;
 use App\Modules\Bmn\Models\Location;
 use App\Modules\Kepegawaian\Models\Employee;
@@ -626,6 +627,79 @@ class DriveAccess
         return $unitId !== null
             ? self::isOfficeAdministrator($user, $unitId)
             : self::managedUnitIds($user) !== [];
+    }
+
+    /**
+     * SSoT perhitungan kuota unit (`[$usedBytes, $reservedBytes, $quotaBytes]`).
+     *
+     * @return array{0: int, 1: int, 2: int}
+     */
+    public static function resolveUnitQuotaState(int $unitId, bool $lockForUpdate = false, ?string $excludeUploadId = null): array
+    {
+        $unitQuery = DriveUnit::where('id', $unitId);
+        if ($lockForUpdate) {
+            $unitQuery->lockForUpdate();
+        }
+        $unit = $unitQuery->first();
+        if (! $unit) {
+            return [0, 0, -1];
+        }
+
+        $used = (int) DriveFile::withTrashed()
+            ->where('unit_id', $unitId)
+            ->sum('size_bytes');
+
+        $reservedQuery = DriveUpload::where('unit_id', $unitId)
+            ->whereIn('status', ['initiated', 'completing'])
+            ->where('expires_at', '>', now());
+        if ($excludeUploadId !== null && $excludeUploadId !== '') {
+            $reservedQuery->where('id', '!=', $excludeUploadId);
+        }
+        $reserved = (int) $reservedQuery->sum('total_size_bytes');
+
+        return [$used, $reserved, (int) $unit->storage_quota_bytes];
+    }
+
+    /**
+     * Matriks otorisasi endpoint riwayat revisi arsip resmi berbasis kerahasiaan modul sumber.
+     *
+     * @return array{authorized: bool, is_global: bool, cuti_scope: 'global'|'none', st_scope: 'global'|'office'|'none', managed_unit_ids: list<int>, allowed_modules: list<string>}
+     */
+    public static function archiveHistoryAccessFor(User $user): array
+    {
+        if (! self::isEffectiveActiveUser($user)) {
+            return [
+                'authorized' => false,
+                'is_global' => false,
+                'cuti_scope' => 'none',
+                'st_scope' => 'none',
+                'managed_unit_ids' => [],
+                'allowed_modules' => [],
+            ];
+        }
+
+        $isGlobal = self::isGlobalDriveAdmin($user);
+        $managedUnitIds = $isGlobal ? [] : self::managedUnitIds($user);
+        $canCutiGlobal = $isGlobal || ($user->isAdminFor('kepegawaian') && $user->hasPermission('kepegawaian.view'));
+        $canStGlobal = $isGlobal || ($user->isAdminFor('surat_tugas') && $user->hasPermission('surat_tugas.view'));
+        $canStOffice = ! $canStGlobal && $managedUnitIds !== [];
+
+        $allowedModules = [];
+        if ($canCutiGlobal) {
+            $allowedModules[] = 'cuti';
+        }
+        if ($canStGlobal || $canStOffice) {
+            $allowedModules[] = 'surat_tugas';
+        }
+
+        return [
+            'authorized' => $allowedModules !== [],
+            'is_global' => $isGlobal,
+            'cuti_scope' => $canCutiGlobal ? 'global' : 'none',
+            'st_scope' => $canStGlobal ? 'global' : ($canStOffice ? 'office' : 'none'),
+            'managed_unit_ids' => $managedUnitIds,
+            'allowed_modules' => $allowedModules,
+        ];
     }
 
     public static function unitRole(User $user, DriveUnit $unit): ?string

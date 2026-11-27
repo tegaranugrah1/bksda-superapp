@@ -119,6 +119,6 @@ describe('DashboardScreen', () => {
     act(() => {
       onNavigateToModule('profile');
     });
-    expect(mockNavigation.navigate).toHaveBeenCalledWith('Profile');
+    expect(mockNavigation.navigate).toHaveBeenCalledWith('Dashboard', { portalTab: 'profile' });
   });
 });

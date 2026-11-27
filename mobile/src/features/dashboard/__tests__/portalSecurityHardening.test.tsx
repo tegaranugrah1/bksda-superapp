@@ -71,7 +71,8 @@ describe('portal security hardening', () => {
     });
     const html: string = tree.root.findByType('DocHtml' as any).props.html;
     expect(html).not.toMatch(/TEGAR|19990707|PRANATA KOMPUTER TERAMPIL|CUTI\/\d{4}\/001/i);
-    expect(html).toContain('<td>N</td>\n                        <td style="font-weight: bold;">-</td>');
+    expect(html).toContain('<td style="text-align: center;">N</td>');
+    expect(html).toContain('<td style="text-align: center; font-weight: bold; font-size: 9.5px;">-</td>');
     act(() => tree.unmount());
   });
 

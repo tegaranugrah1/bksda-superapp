@@ -2,7 +2,12 @@
 
 namespace App\Jobs;
 
+use App\Models\DriveArchivePending;
 use App\Models\DriveFile;
+use App\Models\DriveUnit;
+use App\Models\DriveUpload;
+use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
+use App\Modules\SuratTugas\Models\AssignmentLetter;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DrRecoveryGatePausedException;
 use App\Support\Security\DriveAccess;
@@ -14,6 +19,7 @@ use Illuminate\Queue\InteractsWithQueue;
 use Illuminate\Queue\SerializesModels;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
 
@@ -34,6 +40,7 @@ class ArchiveOfficialDocument implements ShouldQueue
     public bool $replaceExisting;
     public string $action;
     public ?string $replacementReason;
+    public ?string $expectedSourceSha256;
 
     public function __construct(
         string $sourceModule,
@@ -45,7 +52,8 @@ class ArchiveOfficialDocument implements ShouldQueue
         ?int $userId = null,
         bool $replaceExisting = false,
         string $action = 'archive',
-        ?string $replacementReason = null
+        ?string $replacementReason = null,
+        ?string $expectedSourceSha256 = null
     ) {
         $this->sourceModule = $sourceModule;
         $this->sourceId = (string) $sourceId;
@@ -57,6 +65,39 @@ class ArchiveOfficialDocument implements ShouldQueue
         $this->replaceExisting = $replaceExisting;
         $this->action = $action;
         $this->replacementReason = $replacementReason;
+        $this->expectedSourceSha256 = $expectedSourceSha256 ? strtolower(trim($expectedSourceSha256)) : null;
+    }
+
+    /**
+     * Hitung SHA-256 streaming atas berkas pada disk tertentu tanpa memuat seluruh file ke memori.
+     */
+    public static function computeDiskFileSha256(string $diskName, string $path): ?string
+    {
+        if ($path === '') {
+            return null;
+        }
+        try {
+            $disk = Storage::disk($diskName);
+            if (! $disk->exists($path)) {
+                return null;
+            }
+            $stream = $disk->readStream($path);
+            if (! is_resource($stream)) {
+                return null;
+            }
+            $ctx = hash_init('sha256');
+            while (! feof($stream)) {
+                $chunk = fread($stream, 65536);
+                if ($chunk !== false && $chunk !== '') {
+                    hash_update($ctx, $chunk);
+                }
+            }
+            fclose($stream);
+
+            return hash_final($ctx);
+        } catch (\Throwable) {
+            return null;
+        }
     }
 
     /**
@@ -71,7 +112,8 @@ class ArchiveOfficialDocument implements ShouldQueue
         ?int $unitId = null,
         ?int $userId = null,
         bool $replaceExisting = false,
-        ?string $replacementReason = null
+        ?string $replacementReason = null,
+        ?string $expectedSourceSha256 = null
     ): void {
         $job = new static(
             $sourceModule,
@@ -83,7 +125,8 @@ class ArchiveOfficialDocument implements ShouldQueue
             $userId,
             $replaceExisting,
             'archive',
-            $replacementReason
+            $replacementReason,
+            $expectedSourceSha256
         );
         static::enqueueBestEffort($job, "AutoArchive ({$sourceModule} #{$sourceId})");
     }
@@ -133,6 +176,7 @@ class ArchiveOfficialDocument implements ShouldQueue
                         Storage::forgetDisk('drive');
                     }
                 });
+
                 return;
             }
 
@@ -146,7 +190,8 @@ class ArchiveOfficialDocument implements ShouldQueue
                 $job->userId,
                 $job->replaceExisting,
                 $job->action,
-                $job->replacementReason
+                $job->replacementReason,
+                $job->expectedSourceSha256
             );
         } catch (\Throwable $e) {
             Log::warning("{$label} dispatch skipped: {$e->getMessage()}");
@@ -163,6 +208,7 @@ class ArchiveOfficialDocument implements ShouldQueue
 
         if (($this->action ?? 'archive') === 'delete') {
             $this->withArchiveLock(fn () => $this->handleDelete());
+
             return;
         }
 
@@ -196,12 +242,33 @@ class ArchiveOfficialDocument implements ShouldQueue
 
     private function handleArchive(): void
     {
-        if ($this->isStaleCutiArchive()) {
+        if ($this->isStaleSourceArchive()) {
+            $this->markPendingStale();
             Log::info("AutoArchive: Skipped stale archive for {$this->sourceModule} #{$this->sourceId}.");
+
             return;
         }
 
-        // 1. Idempotency check pada revisi arsip aktif di bawah canonical advisory lock.
+        // 1. Validate source disk and file existence early
+        $srcDisk = Storage::disk($this->sourceDisk);
+        if ($this->sourcePath === '' || ! $srcDisk->exists($this->sourcePath)) {
+            Log::warning("AutoArchive: Source file {$this->sourcePath} not found on disk {$this->sourceDisk}.");
+
+            return;
+        }
+
+        // 2. Hitung SHA-256 & ukuran byte sumber secara streaming sebelum reservasi kuota atau menulis S3
+        [$contentSha256, $sourceByteCount] = $this->measureStreamDigest($srcDisk, $this->sourcePath);
+
+        // 3. Revalidasi freshness termasuk expectedSourceSha256 (mencegah job lama/out-of-order menang atas revisi baru)
+        if ($this->isStaleSourceArchive($contentSha256)) {
+            $this->markPendingStale($contentSha256);
+            Log::info("AutoArchive: Skipped out-of-order/stale hash archive for {$this->sourceModule} #{$this->sourceId}.");
+
+            return;
+        }
+
+        // 4. Cek existing current archive di bawah canonical advisory lock
         $existing = DriveFile::withTrashed()
             ->where('source_module', $this->sourceModule)
             ->where('source_id', $this->sourceId)
@@ -209,14 +276,11 @@ class ArchiveOfficialDocument implements ShouldQueue
             ->first();
 
         if ($existing && ! ($this->replaceExisting ?? false)) {
+            if ($contentSha256 !== null && $existing->content_sha256 === $contentSha256) {
+                $this->resolvePendingArchiveRecord($contentSha256);
+            }
             Log::info("AutoArchive: Document {$this->sourceModule} #{$this->sourceId} is already archived (DriveFile #{$existing->id}). Skipping.");
-            return;
-        }
 
-        // 2. Validate source disk and file existence
-        $srcDisk = Storage::disk($this->sourceDisk);
-        if (! $srcDisk->exists($this->sourcePath)) {
-            Log::warning("AutoArchive: Source file {$this->sourcePath} not found on disk {$this->sourceDisk}.");
             return;
         }
 
@@ -225,14 +289,10 @@ class ArchiveOfficialDocument implements ShouldQueue
         $filename = $this->targetName ?: basename($this->sourcePath);
         $cleanFilename = preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', $filename);
 
-        // 3. Hitung SHA-256 dan ukuran byte sumber secara streaming sebelum unggah ke Drive
-        [$contentSha256, $sourceByteCount] = $this->measureStreamDigest($srcDisk, $this->sourcePath);
-
-        // 4. Tentukan sifat penguncian, unit pemilik, dan folder arsip lebih awal untuk idempotency & kunci non-overwrite
         $isOfficialArchive = in_array($this->sourceModule, DriveAccess::OFFICIAL_ARCHIVE_MODULES, true);
         $shouldLockArchive = $isOfficialArchive;
         if ($this->sourceModule === 'cuti' && ctype_digit($this->sourceId)) {
-            $cutiRow = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::withTrashed()->find((int) $this->sourceId);
+            $cutiRow = EmployeeLeaveRequest::withTrashed()->find((int) $this->sourceId);
             if ($cutiRow && ! in_array(strtoupper((string) $cutiRow->status), ['DISETUJUI', 'APPROVED'], true)) {
                 $shouldLockArchive = false;
             }
@@ -262,7 +322,9 @@ class ArchiveOfficialDocument implements ShouldQueue
             && (int) ($existing->unit_id ?? 0) === (int) ($resolvedUnitId ?? 0)
             && (int) ($existing->folder_id ?? 0) === (int) ($archiveFolder?->id ?? 0)
         ) {
+            $this->resolvePendingArchiveRecord($contentSha256);
             Log::info("AutoArchive: No-op revision for identical official archive {$this->sourceModule} #{$this->sourceId} (DriveFile #{$existing->id}).");
+
             return;
         }
 
@@ -283,11 +345,85 @@ class ArchiveOfficialDocument implements ShouldQueue
             $targetKey = "system_archive/{$year}/{$cleanModule}/{$this->sourceId}_draft_{$shaTag}_{$cleanFilename}";
         }
 
+        // 6. Reservasi kuota atomik jangka pendek (Opsi 1 fail-closed & retriable tanpa menahan lock DB saat stream S3)
+        $systemReservationId = null;
+        $quotaPendingMeta = null;
+
+        if ($resolvedUnitId !== null && Schema::hasTable('drive_uploads') && Schema::hasColumn('drive_uploads', 'reservation_type')) {
+            $reservationResult = DB::transaction(function () use (
+                $resolvedUnitId,
+                $archiveFolder,
+                $cleanFilename,
+                $targetKey,
+                $sourceByteCount,
+                $contentSha256
+            ): array {
+                [$used, $reserved, $quota] = DriveAccess::resolveUnitQuotaState($resolvedUnitId, lockForUpdate: true);
+                if (! DriveUnit::whereKey($resolvedUnitId)->exists()) {
+                    return ['status' => 'no_unit'];
+                }
+
+                if ($quota >= 0 && ($used + $reserved + $sourceByteCount) > $quota) {
+                    $this->upsertPendingQuotaRecord($resolvedUnitId, $cleanFilename, $contentSha256, $sourceByteCount);
+
+                    return [
+                        'status' => 'pending_quota',
+                        'used' => $used,
+                        'reserved' => $reserved,
+                        'quota' => $quota,
+                    ];
+                }
+
+                $reservationId = Str::uuid()->toString();
+                DriveUpload::create([
+                    'id' => $reservationId,
+                    'user_id' => null,
+                    'reservation_type' => DriveUpload::TYPE_SYSTEM_ARCHIVE,
+                    'unit_id' => $resolvedUnitId,
+                    'folder_id' => $archiveFolder?->id,
+                    'filename' => $cleanFilename,
+                    's3_key' => $targetKey,
+                    'staging_s3_key' => $targetKey,
+                    'total_size_bytes' => $sourceByteCount,
+                    'parts_count' => 1,
+                    'status' => 'initiated',
+                    'expires_at' => now()->addMinutes(15),
+                ]);
+
+                return [
+                    'status' => 'reserved',
+                    'reservation_id' => $reservationId,
+                ];
+            });
+
+            if (($reservationResult['status'] ?? '') === 'pending_quota') {
+                $quotaPendingMeta = $reservationResult;
+            } elseif (($reservationResult['status'] ?? '') === 'reserved') {
+                $systemReservationId = (string) $reservationResult['reservation_id'];
+            }
+        }
+
+        if ($quotaPendingMeta !== null) {
+            DriveAccess::recordAudit(null, null, 'drive.archive.pending_quota', [
+                'office_scope' => $resolvedUnitId,
+                'source_module' => $this->sourceModule,
+                'status' => DriveArchivePending::STATUS_PENDING_QUOTA,
+                'required_bytes' => $sourceByteCount,
+                'used_bytes' => (int) ($quotaPendingMeta['used'] ?? 0),
+                'reserved_bytes' => (int) ($quotaPendingMeta['reserved'] ?? 0),
+                'quota_bytes' => (int) ($quotaPendingMeta['quota'] ?? 0),
+            ]);
+            Log::warning("AutoArchive: Kuota unit #{$resolvedUnitId} penuh untuk {$this->sourceModule} #{$this->sourceId} ({$sourceByteCount} B); dicatat sebagai ARCHIVE_PENDING_QUOTA.");
+
+            return;
+        }
+
         $opManifestPath = $this->writeOperationManifest([
             'status' => 'staging',
             'source_module' => $this->sourceModule,
             'source_id' => $this->sourceId,
             'target_key' => $targetKey,
+            'reservation_id' => $systemReservationId,
             'archive_revision' => $nextRevision,
             'expected_sha256' => $contentSha256,
             'expected_bytes' => $sourceByteCount,
@@ -295,31 +431,49 @@ class ArchiveOfficialDocument implements ShouldQueue
             'created_at' => now()->toIso8601String(),
         ]);
 
-        // 6. Stream copy ke disk 'drive' + verifikasi ukuran dan SHA-256 hasil tulis
+        // 7. Stream copy ke disk 'drive' + verifikasi ukuran dan SHA-256 hasil tulis (di luar DB lock)
         $destDisk = Storage::disk('drive');
-        $sourceStream = $srcDisk->readStream($this->sourcePath);
-        if (! $sourceStream) {
-            $this->updateOperationManifest($opManifestPath, 'source_stream_failed');
-            throw new \RuntimeException("AutoArchive: Failed to open readStream from {$this->sourcePath} on disk {$this->sourceDisk}.");
+        try {
+            $sourceStream = $srcDisk->readStream($this->sourcePath);
+            if (! $sourceStream) {
+                $this->updateOperationManifest($opManifestPath, 'source_stream_failed');
+                throw new \RuntimeException("AutoArchive: Failed to open readStream from {$this->sourcePath} on disk {$this->sourceDisk}.");
+            }
+
+            $writeSuccess = $destDisk->writeStream($targetKey, $sourceStream);
+            if (is_resource($sourceStream)) {
+                fclose($sourceStream);
+            }
+            if (! $writeSuccess) {
+                $this->updateOperationManifest($opManifestPath, 'write_failed');
+                throw new \RuntimeException("AutoArchive: Failed to writeStream to {$targetKey} on disk drive.");
+            }
+
+            [$writtenSha256, $writtenByteCount] = $this->measureStreamDigest($destDisk, $targetKey);
+            if (
+                $writtenByteCount !== $sourceByteCount
+                || ($contentSha256 !== null && $writtenSha256 !== $contentSha256)
+            ) {
+                $this->safeDeleteDriveKey($destDisk, $targetKey, null);
+                $this->updateOperationManifest($opManifestPath, 'checksum_mismatch');
+                throw new \RuntimeException("AutoArchive: Verifikasi ukuran/SHA-256 objek {$targetKey} gagal.");
+            }
+        } catch (\Throwable $e) {
+            $this->abortSystemReservation($systemReservationId);
+            throw $e;
         }
 
-        $writeSuccess = $destDisk->writeStream($targetKey, $sourceStream);
-        if (is_resource($sourceStream)) {
-            fclose($sourceStream);
-        }
-        if (! $writeSuccess) {
-            $this->updateOperationManifest($opManifestPath, 'write_failed');
-            throw new \RuntimeException("AutoArchive: Failed to writeStream to {$targetKey} on disk drive.");
-        }
+        // 8. Revalidasi freshness sebelum commit finalisasi DB (menjaga race ketika sumber berubah saat stream S3)
+        if ($this->isStaleSourceArchive($contentSha256)) {
+            $this->safeDeleteDriveKey($destDisk, $targetKey, 'stale pre-commit');
+            $this->abortSystemReservation($systemReservationId);
+            $this->markPendingStale($contentSha256);
+            if ($opManifestPath && is_file($opManifestPath)) {
+                @unlink($opManifestPath);
+            }
+            Log::info("AutoArchive: Aborted pre-commit due to stale source {$this->sourceModule} #{$this->sourceId}.");
 
-        [$writtenSha256, $writtenByteCount] = $this->measureStreamDigest($destDisk, $targetKey);
-        if (
-            $writtenByteCount !== $sourceByteCount
-            || ($contentSha256 !== null && $writtenSha256 !== $contentSha256)
-        ) {
-            $this->safeDeleteDriveKey($destDisk, $targetKey, null);
-            $this->updateOperationManifest($opManifestPath, 'checksum_mismatch');
-            throw new \RuntimeException("AutoArchive: Verifikasi ukuran/SHA-256 objek {$targetKey} gagal.");
+            return;
         }
 
         $sizeBytes = $writtenByteCount;
@@ -347,52 +501,73 @@ class ArchiveOfficialDocument implements ShouldQueue
         $oldDraftKey = ($existing && ! $isOfficialRevisionReplacement) ? $existing->s3_key : null;
         $createdRevisionFile = null;
         $reason = $this->replacementReason ?: 'official_archive_revision';
+        $reservationFailedPendingQuota = false;
 
-        try {
+        $commitMetadata = function () use (
+            $existing,
+            $isOfficialRevisionReplacement,
+            $attributes,
+            $nextRevision,
+            $reason,
+            $resolvedUnitId,
+            $cleanFilename,
+            $sizeBytes,
+            $systemReservationId,
+            $contentSha256,
+            &$createdRevisionFile,
+            &$reservationFailedPendingQuota
+        ): void {
+            if ($resolvedUnitId !== null && $systemReservationId !== null) {
+                DriveUnit::whereKey($resolvedUnitId)->lockForUpdate()->first();
+                $activeRes = DriveUpload::where('id', $systemReservationId)
+                    ->whereIn('status', ['initiated', 'completing'])
+                    ->exists();
+                if (! $activeRes) {
+                    [$used, $reserved, $quota] = DriveAccess::resolveUnitQuotaState($resolvedUnitId, false);
+                    if ($quota >= 0 && ($used + $reserved + $sizeBytes) > $quota) {
+                        $this->upsertPendingQuotaRecord($resolvedUnitId, $cleanFilename, $contentSha256, $sizeBytes);
+                        $reservationFailedPendingQuota = true;
+
+                        return;
+                    }
+                }
+            }
+
             if ($isOfficialRevisionReplacement && $existing) {
-                DB::transaction(function () use (
-                    $existing,
-                    $attributes,
-                    $nextRevision,
-                    $reason,
-                    &$createdRevisionFile
-                ): void {
-                    // Turunkan revisi sebelumnya ke historical locked archive terlebih dahulu agar partial unique index lolos.
-                    DB::table('drive_files')
-                        ->where('id', $existing->id)
-                        ->update([
-                            'is_current_archive' => false,
-                            'is_locked_archive' => true,
-                            'deleted_at' => null,
-                            'superseded_at' => now(),
-                            'replacement_reason' => $reason,
-                            'updated_at' => now(),
-                        ]);
+                // Turunkan revisi sebelumnya ke historical locked archive terlebih dahulu agar partial unique index lolos.
+                DB::table('drive_files')
+                    ->where('id', $existing->id)
+                    ->update([
+                        'is_current_archive' => false,
+                        'is_locked_archive' => true,
+                        'deleted_at' => null,
+                        'superseded_at' => now(),
+                        'replacement_reason' => $reason,
+                        'updated_at' => now(),
+                    ]);
 
-                    $createdRevisionFile = DriveFile::create(array_merge([
-                        'source_module' => $this->sourceModule,
-                        'source_id' => $this->sourceId,
-                        'archive_revision' => $nextRevision,
-                        'is_current_archive' => true,
-                        'superseded_at' => null,
-                        'superseded_by_file_id' => null,
-                        'replacement_reason' => $this->replacementReason,
-                    ], $attributes));
+                $createdRevisionFile = DriveFile::create(array_merge([
+                    'source_module' => $this->sourceModule,
+                    'source_id' => $this->sourceId,
+                    'archive_revision' => $nextRevision,
+                    'is_current_archive' => true,
+                    'superseded_at' => null,
+                    'superseded_by_file_id' => null,
+                    'replacement_reason' => $this->replacementReason,
+                ], $attributes));
 
-                    DB::table('drive_files')
-                        ->where('id', $existing->id)
-                        ->update([
-                            'superseded_by_file_id' => $createdRevisionFile->id,
-                            'updated_at' => now(),
-                        ]);
-                });
+                DB::table('drive_files')
+                    ->where('id', $existing->id)
+                    ->update([
+                        'superseded_by_file_id' => $createdRevisionFile->id,
+                        'updated_at' => now(),
+                    ]);
             } elseif ($existing) {
                 if ($existing->trashed()) {
                     $existing->restore();
                 }
                 $existing->update($attributes);
             } else {
-                // Pembuatan baris pertama berjalan di luar DB::transaction agar listener/integrasi pasca-commit terjamin.
                 DriveFile::create(array_merge([
                     'source_module' => $this->sourceModule,
                     'source_id' => $this->sourceId,
@@ -400,12 +575,39 @@ class ArchiveOfficialDocument implements ShouldQueue
                     'is_current_archive' => true,
                 ], $attributes));
             }
+
+            $this->completeSystemReservation($systemReservationId);
+            $this->resolvePendingArchiveRecord($contentSha256);
+        };
+
+        $needsTransaction = ($isOfficialRevisionReplacement && $existing !== null) || ($resolvedUnitId !== null && $systemReservationId !== null);
+
+        try {
+            if ($needsTransaction) {
+                DB::transaction($commitMetadata);
+            } else {
+                $commitMetadata();
+            }
         } catch (\Throwable $e) {
             if (! $existing || $targetKey !== $existing->s3_key) {
                 $this->safeDeleteDriveKey($destDisk, $targetKey, null);
             }
+            $this->abortSystemReservation($systemReservationId);
             $this->updateOperationManifest($opManifestPath, 'db_rolled_back');
             throw $e;
+        }
+
+        if ($reservationFailedPendingQuota) {
+            if (! $existing || $targetKey !== $existing->s3_key) {
+                $this->safeDeleteDriveKey($destDisk, $targetKey, 'expired reservation over quota');
+            }
+            $this->abortSystemReservation($systemReservationId);
+            if ($opManifestPath && is_file($opManifestPath)) {
+                @unlink($opManifestPath);
+            }
+            Log::warning("AutoArchive: Reservasi sistem {$systemReservationId} berakhir sebelum commit untuk {$this->sourceModule} #{$this->sourceId}; dicatat sebagai ARCHIVE_PENDING_QUOTA.");
+
+            return;
         }
 
         if ($opManifestPath && is_file($opManifestPath)) {
@@ -431,6 +633,118 @@ class ArchiveOfficialDocument implements ShouldQueue
         }
 
         Log::info("AutoArchive: Successfully archived {$this->sourceModule} #{$this->sourceId} (rev {$nextRevision}) to {$targetKey}.");
+    }
+
+    private function upsertPendingQuotaRecord(int $unitId, string $targetName, ?string $sha256, int $requiredBytes): void
+    {
+        if (! Schema::hasTable('drive_archive_pending')) {
+            return;
+        }
+
+        $pending = DriveArchivePending::where('source_module', $this->sourceModule)
+            ->where('source_id', $this->sourceId)
+            ->lockForUpdate()
+            ->first();
+
+        $payload = [
+            'unit_id' => $unitId,
+            'source_disk' => $this->sourceDisk,
+            'source_path' => $this->sourcePath,
+            'target_name' => $targetName,
+            'expected_source_sha256' => $sha256,
+            'required_bytes' => max(0, $requiredBytes),
+            'status' => DriveArchivePending::STATUS_PENDING_QUOTA,
+            'failure_reason' => 'quota_exceeded',
+            'last_attempted_at' => now(),
+            'resolved_at' => null,
+        ];
+
+        if ($pending) {
+            $pending->update(array_merge($payload, [
+                'attempts' => ((int) $pending->attempts) + 1,
+            ]));
+        } else {
+            DriveArchivePending::create(array_merge($payload, [
+                'source_module' => $this->sourceModule,
+                'source_id' => $this->sourceId,
+                'attempts' => 1,
+            ]));
+        }
+    }
+
+    private function resolvePendingArchiveRecord(?string $sha256 = null): void
+    {
+        if (! Schema::hasTable('drive_archive_pending')) {
+            return;
+        }
+
+        DriveArchivePending::where('source_module', $this->sourceModule)
+            ->where('source_id', $this->sourceId)
+            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+            ->when($sha256 !== null, function ($q) use ($sha256): void {
+                $q->where(function ($q2) use ($sha256): void {
+                    $q2->whereNull('expected_source_sha256')
+                        ->orWhere('expected_source_sha256', $sha256);
+                });
+            })
+            ->update([
+                'status' => DriveArchivePending::STATUS_RESOLVED,
+                'failure_reason' => null,
+                'resolved_at' => now(),
+                'updated_at' => now(),
+            ]);
+    }
+
+    private function markPendingStale(?string $actualSha256 = null): void
+    {
+        if (! Schema::hasTable('drive_archive_pending')) {
+            return;
+        }
+
+        $matchSha = $this->expectedSourceSha256 ?: $actualSha256;
+        $query = DriveArchivePending::where('source_module', $this->sourceModule)
+            ->where('source_id', $this->sourceId)
+            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA);
+
+        if ($matchSha !== null) {
+            $query->where('expected_source_sha256', $matchSha);
+        } else {
+            $query->where('source_path', $this->sourcePath);
+        }
+
+        $query->update([
+            'status' => DriveArchivePending::STATUS_SUPERSEDED,
+            'failure_reason' => 'stale_source_superseded',
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function completeSystemReservation(?string $reservationId): void
+    {
+        if ($reservationId === null || $reservationId === '') {
+            return;
+        }
+        DriveUpload::where('id', $reservationId)->update([
+            'status' => 'completed',
+            'updated_at' => now(),
+        ]);
+    }
+
+    private function abortSystemReservation(?string $reservationId): void
+    {
+        if ($reservationId === null || $reservationId === '') {
+            return;
+        }
+        try {
+            DriveUpload::where('id', $reservationId)
+                ->whereIn('status', ['initiated', 'completing'])
+                ->update([
+                    'status' => 'aborted',
+                    'updated_at' => now(),
+                ]);
+        } catch (\Throwable $e) {
+            Log::warning("AutoArchive: Failed to abort system reservation {$reservationId}: {$e->getMessage()}");
+        }
     }
 
     /**
@@ -470,6 +784,7 @@ class ArchiveOfficialDocument implements ShouldQueue
             $file = $dir . DIRECTORY_SEPARATOR . preg_replace('/[^a-zA-Z0-9_\-]/', '_', "{$this->sourceModule}_{$this->sourceId}") . '_' . Str::uuid() . '.json';
             $json = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR);
             @file_put_contents($file, $json . "\n", LOCK_EX);
+
             return $file;
         } catch (\Throwable) {
             return null;
@@ -514,6 +829,7 @@ class ArchiveOfficialDocument implements ShouldQueue
 
         if ($hasAnyLockedRevision) {
             Log::info("AutoArchive: Retained locked official archive revisions for {$this->sourceModule} #{$this->sourceId}.");
+
             return;
         }
 
@@ -529,7 +845,7 @@ class ArchiveOfficialDocument implements ShouldQueue
 
         // Skip stale delete if the cuti row currently points to an active non-deleted scan or is DISETUJUI.
         if ($this->sourceModule === 'cuti' && ctype_digit($this->sourceId)) {
-            $req = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::withTrashed()->find((int) $this->sourceId);
+            $req = EmployeeLeaveRequest::withTrashed()->find((int) $this->sourceId);
             if ($req && ($req->shouldRetainOfficialArchive() || (! $req->trashed() && ! empty($req->scan_surat_izin_path ?: $req->scan_surat_path)))) {
                 return;
             }
@@ -543,18 +859,44 @@ class ArchiveOfficialDocument implements ShouldQueue
         }
     }
 
-    private function isStaleCutiArchive(): bool
+    private function isStaleSourceArchive(?string $actualSha256 = null): bool
     {
-        if ($this->sourceModule !== 'cuti' || ! ctype_digit($this->sourceId)) {
-            return false;
+        if ($this->expectedSourceSha256 !== null && $actualSha256 !== null && ! hash_equals($this->expectedSourceSha256, strtolower($actualSha256))) {
+            return true;
         }
 
-        $req = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::withTrashed()->find((int) $this->sourceId);
-        if (! $req) {
-            return false;
+        if ($this->sourceModule === 'cuti' && ctype_digit($this->sourceId)) {
+            $req = EmployeeLeaveRequest::withTrashed()->find((int) $this->sourceId);
+            if (! $req) {
+                return $this->expectedSourceSha256 !== null;
+            }
+            if ($req->trashed()) {
+                return true;
+            }
+            $cancelled = in_array(strtoupper((string) $req->status), ['DIBATALKAN', 'DITOLAK', 'CANCELLED', 'REJECTED'], true);
+            if ($cancelled && ! $req->hasLockedOfficialArchive()) {
+                return true;
+            }
+
+            return ($req->scan_surat_izin_path ?: $req->scan_surat_path) !== $this->sourcePath;
         }
 
-        return $req->trashed() || ($req->scan_surat_izin_path ?: $req->scan_surat_path) !== $this->sourcePath;
+        if ($this->sourceModule === 'surat_tugas') {
+            $letter = AssignmentLetter::withTrashed()->find($this->sourceId);
+            if (! $letter) {
+                return $this->expectedSourceSha256 !== null;
+            }
+            if ($letter->trashed()) {
+                return true;
+            }
+            if (in_array(strtolower((string) $letter->status), ['rejected', 'ditolak', 'cancelled', 'dibatalkan'], true)) {
+                return true;
+            }
+
+            return $letter->file_surat_path !== $this->sourcePath;
+        }
+
+        return false;
     }
 
     public function failed(\Throwable $exception): void
