@@ -110,6 +110,26 @@ async function runSuite(sharedCtx = null) {
       await page.waitForTimeout(700);
 
       const sideNav = page.locator('nav[aria-label="Ruang penyimpanan BKSDA Drive"]');
+      const awaitApiClick = async (method, predicate, action) => {
+        const respPromise = page.waitForResponse(
+          (r) =>
+            r.request().method() === method &&
+            r.status() === 200 &&
+            (typeof predicate === "string" ? r.url().includes(predicate) : predicate(r.url())),
+          { timeout: 20000 }
+        );
+        await action();
+        await respPromise;
+      };
+      const openSpace = async (buttonName, spaceKey) => {
+        const matcher =
+          spaceKey === "trash"
+            ? (url) => url.includes("/api/drive") && url.includes("filter=trash")
+            : (url) => url.includes("/api/drive") && url.includes(`space=${spaceKey}`) && !url.includes("filter=");
+        await awaitApiClick("GET", matcher, () =>
+          sideNav.getByRole("button", { name: buttonName }).click()
+        );
+      };
 
       // Buka destFolder, pindahkan ke Sampah, pulihkan, lalu ke Sampah & Kosongkan Sampah
       await page.getByText(destFolderName).first().dblclick().catch(async () => {
@@ -117,37 +137,51 @@ async function runSuite(sharedCtx = null) {
       });
       await page.getByText(renamedFile).first().waitFor({ state: "visible", timeout: 15000 });
       await page.getByRole("button", { name: `Opsi berkas ${renamedFile}` }).click();
-      await page.getByRole("menuitem", { name: /Buang ke Sampah/i }).click();
-      await page.waitForTimeout(500);
+      await awaitApiClick("DELETE", "/api/drive/file/", () =>
+        page.getByRole("menuitem", { name: /Buang ke Sampah/i }).click()
+      );
 
-      await sideNav.getByRole("button", { name: "Sampah" }).click();
+      await openSpace("Sampah", "trash");
       await page.getByText(renamedFile).first().waitFor({ state: "visible", timeout: 15000 });
       await page.getByRole("button", { name: `Opsi berkas ${renamedFile}` }).click();
-      await page.getByRole("menuitem", { name: "Pulihkan" }).click();
-      await page.waitForTimeout(500);
+      await awaitApiClick("POST", "/restore", () =>
+        page.getByRole("menuitem", { name: "Pulihkan" }).click()
+      );
 
       // Kembali ke Drive Saya -> destFolder -> Trash lagi lalu Force Delete permanen
-      await sideNav.getByRole("button", { name: "Drive Saya" }).click();
+      await openSpace("Drive Saya", "my");
+      await page.getByText(destFolderName).first().waitFor({ state: "visible", timeout: 15000 });
       await page.getByText(destFolderName).first().click();
       await page.getByText(renamedFile).first().waitFor({ state: "visible", timeout: 15000 });
       await page.getByRole("button", { name: `Opsi berkas ${renamedFile}` }).click();
-      await page.getByRole("menuitem", { name: /Buang ke Sampah/i }).click();
-      await sideNav.getByRole("button", { name: "Sampah" }).click();
+      await awaitApiClick("DELETE", "/api/drive/file/", () =>
+        page.getByRole("menuitem", { name: /Buang ke Sampah/i }).click()
+      );
+
+      await openSpace("Sampah", "trash");
+      await page.getByRole("button", { name: /Kosongkan Sampah/i }).waitFor({ state: "visible", timeout: 15000 });
       await page.getByText(renamedFile).first().waitFor({ state: "visible", timeout: 15000 });
       await page.getByRole("button", { name: `Opsi berkas ${renamedFile}` }).click();
       await page.getByRole("menuitem", { name: "Hapus Permanen" }).click();
-      await page.getByRole("button", { name: /Ya, Hapus Permanen/i }).click();
-      await page.waitForTimeout(700);
+      await awaitApiClick("DELETE", "/force", () =>
+        page.getByRole("button", { name: /Ya, Hapus Permanen/i }).click()
+      );
 
       // Trash folder & Empty Trash
-      await sideNav.getByRole("button", { name: "Drive Saya" }).click();
+      await openSpace("Drive Saya", "my");
       await page.getByText(folderName).first().waitFor({ state: "visible", timeout: 15000 });
       await page.getByRole("button", { name: `Opsi folder ${folderName}` }).click();
-      await page.getByRole("menuitem", { name: /Buang ke Sampah/i }).click();
-      await sideNav.getByRole("button", { name: "Sampah" }).click();
+      await awaitApiClick("DELETE", "/api/drive/folder/", () =>
+        page.getByRole("menuitem", { name: /Buang ke Sampah/i }).click()
+      );
+
+      await openSpace("Sampah", "trash");
+      await page.getByRole("button", { name: /Kosongkan Sampah/i }).waitFor({ state: "visible", timeout: 15000 });
       await page.getByRole("button", { name: /Kosongkan Sampah/i }).click();
-      await page.getByRole("button", { name: /Ya, Kosongkan Sampah/i }).click();
-      await page.waitForTimeout(700);
+      await awaitApiClick("DELETE", "/api/drive/trash/empty", () =>
+        page.getByRole("button", { name: /Ya, Kosongkan Sampah/i }).click()
+      );
+      await page.waitForTimeout(300);
 
       await captureSanitizedScreenshot(page, "stage4-03-personal-empty-trash.png");
       const quotaEnd = Number(

@@ -6,6 +6,7 @@ use App\Http\Controllers\Controller;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Modules\Kepegawaian\Models\EmployeeLeave;
 use App\Modules\Kepegawaian\Models\LeaveType;
+use App\Support\Archive\PendingArchiveStagingService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Http\UploadedFile;
@@ -325,10 +326,14 @@ class EmployeeLeaveController extends Controller
 
             $leaveBalance->fill(['cuti_terpakai_n0' => $approvedDays])->save();
 
+            $newRevisionSeq = $scanSuratIzinPath
+                ? PendingArchiveStagingService::allocateSourceRevisionSeq('cuti', $leaveReq->id)
+                : null;
+
             DB::commit();
 
             if ($scanSuratIzinPath) {
-                $leaveReq->archiveSuratIzin(Auth::id());
+                $leaveReq->archiveSuratIzin(Auth::id(), $newRevisionSeq);
             }
 
             return response()->json([
@@ -418,10 +423,32 @@ class EmployeeLeaveController extends Controller
             ], 422);
         }
 
+        $suratIzinIncoming = $request->file('file_scan_surat_izin') ?: $request->file('file_scan');
+        $precheckLeave = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::where('employee_id', $employeeId)->findOrFail($requestId);
+        $precheckedSuratIzinPath = $precheckLeave->scan_surat_izin_path ?: $precheckLeave->scan_surat_path ?: null;
+        if ($suratIzinIncoming) {
+            try {
+                $precheckedSuratIzinPath = $precheckLeave->protectOfficialScanBeforeReplacement(Auth::id());
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'error' => 'Staging arsip resmi tidak tersedia',
+                    'message' => $e->getMessage(),
+                ], 503);
+            }
+        }
+
+        $newRevisionSeq = null;
         DB::beginTransaction();
         try {
             $employee = Employee::lockForLeaveUpdate($employeeId);
             $leaveReq = \App\Modules\Kepegawaian\Models\EmployeeLeaveRequest::where('employee_id', $employeeId)->lockForUpdate()->findOrFail($requestId);
+            if ($suratIzinIncoming && ($leaveReq->scan_surat_izin_path ?: $leaveReq->scan_surat_path ?: null) !== $precheckedSuratIzinPath) {
+                DB::rollBack();
+                return response()->json([
+                    'error' => 'Konflik pembaruan dokumen',
+                    'message' => 'Berkas surat izin berubah secara bersamaan; silakan ulangi unggahan.',
+                ], 409);
+            }
             $status = strtoupper($validated['status'] ?? $leaveReq->status);
             $leaveTypeObj = LeaveType::forEmployee($validated['jenis_cuti'], $employee);
             $validated['jenis_cuti'] = $leaveTypeObj->nama;
@@ -524,15 +551,20 @@ class EmployeeLeaveController extends Controller
                 }
             }
 
+            if ($suratIzinFile) {
+                $newRevisionSeq = PendingArchiveStagingService::allocateSourceRevisionSeq('cuti', $leaveReq->id);
+                PendingArchiveStagingService::markActivePendingSuperseded('cuti', $leaveReq->id, $newRevisionSeq);
+            }
+
             DB::commit();
 
             $stalePaths = array_values(array_unique(array_filter(array_diff($oldPathsToDelete, $newlyStored))));
-            if ($stalePaths !== []) {
-                Storage::disk('local')->delete($stalePaths);
+            foreach ($stalePaths as $stalePath) {
+                PendingArchiveStagingService::safeDeleteSourceIfUnreferenced('local', $stalePath);
             }
 
             if ($suratIzinFile) {
-                $leaveReq->fresh()?->archiveSuratIzin(Auth::id());
+                $leaveReq->fresh()?->archiveSuratIzin(Auth::id(), $newRevisionSeq);
             }
 
             return response()->json([

@@ -2,8 +2,12 @@
 
 namespace App\Http\Middleware;
 
+use App\Support\Security\DrRecoveryGate;
+use App\Support\Security\DrSecurityOutboxService;
+use Carbon\CarbonImmutable;
 use Closure;
 use Illuminate\Http\Request;
+use Illuminate\Support\Facades\Auth;
 use Symfony\Component\HttpFoundation\Response;
 
 class EnsureAccountSecure
@@ -21,6 +25,39 @@ class EnsureAccountSecure
             return $next($request);
         }
 
+        if ($request->hasSession() && Auth::guard('web')->check()) {
+            $currentEpoch = DrRecoveryGate::currentRecoveryEpoch();
+            $cutoff = DrRecoveryGate::sessionInvalidatedBefore();
+
+            if ($currentEpoch > 0 || $cutoff !== null) {
+                $sessionEpoch = $request->session()->get('dr_recovery_epoch');
+                $issuedAtRaw = $request->session()->get('session_issued_at');
+                $issuedAt = null;
+                if (is_string($issuedAtRaw) && trim($issuedAtRaw) !== '') {
+                    try {
+                        $issuedAt = CarbonImmutable::parse($issuedAtRaw)->utc();
+                    } catch (\Throwable) {
+                        $issuedAt = null;
+                    }
+                }
+
+                $epochInvalid = $currentEpoch > 0 && (! is_numeric($sessionEpoch) || (int) $sessionEpoch < $currentEpoch);
+                $cutoffInvalid = $cutoff !== null && ($issuedAt === null || $issuedAt->lt($cutoff));
+                $viaRemember = Auth::guard('web')->viaRemember();
+
+                if ($viaRemember || $epochInvalid || $cutoffInvalid) {
+                    Auth::guard('web')->logout();
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+
+                    return response()->json([
+                        'reason' => 'dr_session_revoked',
+                        'message' => 'Sesi Anda telah dicabut karena pemulihan sistem. Silakan login kembali.',
+                    ], 401);
+                }
+            }
+        }
+
         // Deactivation applies to every credential path, including recovery allowlisted routes.
         $employee = $user->employee;
         $isInactiveByEmployee = $employee && ! $employee->isEffectiveActive();
@@ -29,7 +66,9 @@ class EnsureAccountSecure
             if ($user->is_active && $isInactiveByEmployee) {
                 $user->update(['is_active' => false]);
             }
-            $user->tokens()->delete();
+            if ($user->tokens()->delete() > 0) {
+                DrSecurityOutboxService::recordTokensRevoked($user, 'middleware_inactive_account', (int) $user->getKey());
+            }
             \Illuminate\Support\Facades\Auth::guard('web')->logout();
             if ($request->hasSession()) {
                 $request->session()->invalidate();

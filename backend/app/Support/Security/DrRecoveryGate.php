@@ -4,9 +4,11 @@ declare(strict_types=1);
 
 namespace App\Support\Security;
 
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Carbon;
 use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 
 /**
  * Fail-closed Disaster Recovery Gate & signed-manifest verification store (Workstream 6D Opsi B).
@@ -37,6 +39,21 @@ final class DrRecoveryGate
         $statePath = self::stateFilePath();
 
         return dirname($statePath) . DIRECTORY_SEPARATOR . basename($statePath, '.json') . '.init-marker.json';
+    }
+
+    public static function interlockFilePath(): string
+    {
+        $override = $_ENV['DRIVE_DR_INTERLOCK_PATH']
+            ?? $_SERVER['DRIVE_DR_INTERLOCK_PATH']
+            ?? getenv('DRIVE_DR_INTERLOCK_PATH');
+
+        if (is_string($override) && trim($override) !== '') {
+            return trim($override);
+        }
+
+        $statePath = self::stateFilePath();
+
+        return dirname($statePath) . DIRECTORY_SEPARATOR . basename($statePath, '.json') . '.interlock.json';
     }
 
     public static function isProductionEnvironment(): bool
@@ -97,6 +114,11 @@ final class DrRecoveryGate
             return 'state_hmac_key_equals_manifest_key';
         }
 
+        $jKey = trim((string) ($_ENV['DRIVE_DR_JOURNAL_SIGNING_KEY'] ?? $_SERVER['DRIVE_DR_JOURNAL_SIGNING_KEY'] ?? getenv('DRIVE_DR_JOURNAL_SIGNING_KEY') ?: ''));
+        if ($jKey !== '' && hash_equals($jKey, $stateKey)) {
+            return 'state_hmac_key_equals_journal_key';
+        }
+
         return null;
     }
 
@@ -133,44 +155,38 @@ final class DrRecoveryGate
         $markerPath = self::initMarkerPath();
         $markerExists = is_file($markerPath);
         $path = self::stateFilePath();
+        $interlockPath = self::interlockFilePath();
 
         if (! is_file($path)) {
-            if ($isProd || $markerExists) {
+            if ($isProd || $markerExists || is_file($interlockPath)) {
                 return true;
             }
             $requireRaw = $_ENV['DRIVE_REQUIRE_RECOVERY_STATE_FILE']
                 ?? $_SERVER['DRIVE_REQUIRE_RECOVERY_STATE_FILE']
                 ?? getenv('DRIVE_REQUIRE_RECOVERY_STATE_FILE');
 
-            return $requireRaw !== false && $requireRaw !== null && filter_var($requireRaw, FILTER_VALIDATE_BOOLEAN);
+            if ($requireRaw !== false && $requireRaw !== null && filter_var($requireRaw, FILTER_VALIDATE_BOOLEAN)) {
+                return true;
+            }
+
+            $dbRow = self::readDbInterlockRow();
+            if ($dbRow !== null && ($dbRow->status ?? null) !== 'OPEN') {
+                return true;
+            }
+
+            return false;
         }
 
-        if (self::validateStateHmacKey($explicitStateKey) !== null) {
+        $verified = self::readVerifiedState($explicitStateKey);
+        if ($verified === null) {
             return true;
         }
-        $stateKey = self::resolveStateHmacKey($explicitStateKey);
+
+        $data = $verified['data'];
+        $stateKey = $verified['state_key'];
+        $expectedHmac = $verified['state_hmac'];
 
         if ($markerExists && ! self::verifyInitMarker($markerPath, $stateKey)) {
-            return true;
-        }
-
-        $raw = @file_get_contents($path);
-        if (! is_string($raw) || trim($raw) === '') {
-            return true;
-        }
-
-        $data = json_decode($raw, true);
-        if (! is_array($data)) {
-            return true;
-        }
-
-        $expectedHmac = (string) ($data['state_hmac_sha256'] ?? '');
-        if ($expectedHmac === '') {
-            return true;
-        }
-        $unsigned = $data;
-        unset($unsigned['state_hmac_sha256'], $unsigned['state_sha256']);
-        if (! hash_equals($expectedHmac, hash_hmac('sha256', self::encodeCanonical($unsigned), $stateKey))) {
             return true;
         }
 
@@ -194,7 +210,55 @@ final class DrRecoveryGate
             }
         }
 
+        if (! self::verifyInterlockFile($stateKey, $data, $expectedHmac)) {
+            return true;
+        }
+
+        if (! self::verifyDbInterlock($data, $expectedHmac)) {
+            return true;
+        }
+
         return false;
+    }
+
+    public static function currentRecoveryEpoch(?string $explicitStateKey = null): int
+    {
+        $verified = self::readVerifiedState($explicitStateKey);
+        $stateEpoch = $verified !== null ? (int) ($verified['data']['recovery_epoch'] ?? 0) : 0;
+        $dbEpoch = self::readDbInterlockEpoch();
+
+        return max(0, $stateEpoch, $dbEpoch);
+    }
+
+    public static function sessionInvalidatedBefore(?string $explicitStateKey = null): ?CarbonImmutable
+    {
+        $candidates = [];
+
+        $verified = self::readVerifiedState($explicitStateKey);
+        $stateCutoff = $verified['data']['session_invalidated_before'] ?? null;
+        if (is_string($stateCutoff) && trim($stateCutoff) !== '') {
+            try {
+                $candidates[] = CarbonImmutable::parse($stateCutoff)->utc();
+            } catch (\Throwable) {
+            }
+        }
+
+        $dbRow = self::readDbInterlockRow();
+        $dbCutoff = $dbRow->session_cutoff_at ?? null;
+        if (is_string($dbCutoff) && trim($dbCutoff) !== '') {
+            try {
+                $candidates[] = CarbonImmutable::parse($dbCutoff)->utc();
+            } catch (\Throwable) {
+            }
+        }
+
+        if ($candidates === []) {
+            return null;
+        }
+
+        usort($candidates, static fn (CarbonImmutable $a, CarbonImmutable $b): int => $b->getPreciseTimestamp(6) <=> $a->getPreciseTimestamp(6));
+
+        return $candidates[0];
     }
 
     /**
@@ -273,11 +337,13 @@ final class DrRecoveryGate
             'database_identity_key' => self::databaseIdentityKey(),
         ];
         $markerPayload['marker_hmac_sha256'] = hash_hmac('sha256', self::encodeCanonical($markerPayload), $stateKey);
-        file_put_contents($markerPath, json_encode($markerPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n", LOCK_EX);
+        self::writeJsonFileAtomic($markerPath, $markerPayload);
 
         $state = [
             'status' => 'RECOVERY_LOCKED',
             'reconcile_status' => 'pending',
+            'recovery_epoch' => 0,
+            'session_invalidated_before' => null,
             'bootstrap_mode' => $mode,
             'bootstrapped_by' => $cleanOp,
             'bootstrapped_at' => $markerPayload['initialized_at'],
@@ -333,6 +399,8 @@ final class DrRecoveryGate
         $state = [
             'status' => 'RECOVERY_LOCKED',
             'reconcile_status' => 'pending',
+            'recovery_epoch' => (int) ($prev['recovery_epoch'] ?? 0),
+            'session_invalidated_before' => $prev['session_invalidated_before'] ?? null,
             'entered_at' => gmdate('c'),
             'entered_by' => trim((string) ($operator ?: 'system')),
             'reason' => $reason,
@@ -353,6 +421,9 @@ final class DrRecoveryGate
         ];
 
         self::writeState($state, $explicitStateKey);
+        if (! self::isLocked($explicitStateKey)) {
+            throw new \RuntimeException('FAIL-CLOSED: Penguncian DR Recovery Gate gagal diverifikasi setelah enterRecovery; jalankan isolasi ingress darurat.');
+        }
 
         return $state;
     }
@@ -379,11 +450,14 @@ final class DrRecoveryGate
         $merged = array_merge([
             'status' => 'RECOVERY_LOCKED',
             'reconcile_status' => 'pending',
+            'recovery_epoch' => (int) ($prev['recovery_epoch'] ?? 0),
+            'session_invalidated_before' => $prev['session_invalidated_before'] ?? null,
             'last_sequence' => 0,
             'storage_isolated' => false,
             'manual_review_confirmed' => false,
         ], $prev, $updates, [
             'status' => 'RECOVERY_LOCKED',
+            'recovery_epoch' => (int) ($updates['recovery_epoch'] ?? ($prev['recovery_epoch'] ?? 0)),
             'reviewed_by' => null,
             'reopened_at' => null,
             'reopened_by' => null,
@@ -406,7 +480,8 @@ final class DrRecoveryGate
         array $verificationSummary = [],
         ?string $reviewer = null,
         bool $requireDualControl = false,
-        ?string $explicitStateKey = null
+        ?string $explicitStateKey = null,
+        ?string $sessionInvalidatedBefore = null
     ): array {
         $prev = self::readState($explicitStateKey);
         if (($prev['reconcile_status'] ?? null) !== 'completed') {
@@ -425,16 +500,28 @@ final class DrRecoveryGate
             }
         }
 
+        $nextEpoch = max(
+            (int) ($prev['recovery_epoch'] ?? 0),
+            self::readInterlockEpoch($explicitStateKey),
+            self::readDbInterlockEpoch()
+        ) + 1;
+        $cutoffIso = $sessionInvalidatedBefore !== null && trim($sessionInvalidatedBefore) !== ''
+            ? CarbonImmutable::parse($sessionInvalidatedBefore)->utc()->format('Y-m-d\TH:i:s.u\Z')
+            : CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u\Z');
+
         $history = is_array($prev['history'] ?? null) ? $prev['history'] : [];
         $history[] = [
             'event' => 'REOPEN_SERVICE',
             'at' => gmdate('c'),
             'by' => $cleanOp,
             'reviewer' => $cleanReviewer,
+            'recovery_epoch' => $nextEpoch,
         ];
 
         $state = array_merge($prev, [
             'status' => 'OPEN',
+            'recovery_epoch' => $nextEpoch,
+            'session_invalidated_before' => $cutoffIso,
             'storage_isolated' => true,
             'manual_review_confirmed' => true,
             'dual_control_required' => $needsDual,
@@ -446,7 +533,15 @@ final class DrRecoveryGate
             'history' => array_slice($history, -20),
         ]);
 
-        self::writeState($state, $explicitStateKey);
+        try {
+            self::writeState($state, $explicitStateKey, true);
+        } catch (\Throwable $e) {
+            try {
+                self::writeState($prev, $explicitStateKey, false);
+            } catch (\Throwable) {
+            }
+            throw $e;
+        }
 
         return $state;
     }
@@ -492,10 +587,19 @@ final class DrRecoveryGate
             throw new \RuntimeException('clearForTests hanya boleh dijalankan pada environment uji.');
         }
 
-        foreach ([self::stateFilePath(), self::initMarkerPath()] as $path) {
+        DrSecurityOutboxService::clearCache();
+
+        foreach ([self::stateFilePath(), self::initMarkerPath(), self::interlockFilePath()] as $path) {
             if (is_file($path)) {
                 @unlink($path);
             }
+        }
+
+        try {
+            if (Schema::hasTable('dr_recovery_interlocks')) {
+                DB::table('dr_recovery_interlocks')->where('id', 1)->delete();
+            }
+        } catch (\Throwable) {
         }
     }
 
@@ -622,9 +726,13 @@ final class DrRecoveryGate
         try {
             $genAt = Carbon::parse((string) $manifest['generated_at']);
             $expAt = Carbon::parse((string) $manifest['expires_at']);
-            Carbon::parse((string) $manifest['token_revocation_cutoff']);
+            $cutoffAt = Carbon::parse((string) $manifest['token_revocation_cutoff']);
         } catch (\Throwable) {
             return ['valid' => false, 'reason_code' => 'invalid_timestamp', 'error' => 'Format timestamp manifest tidak valid.', 'checksum_sha256' => $computedChecksum];
+        }
+
+        if ($cutoffAt->gt(now()->addMinutes(5))) {
+            return ['valid' => false, 'reason_code' => 'invalid_manifest_cutoff', 'error' => 'Cutoff pencabutan token manifest berada di masa depan.', 'checksum_sha256' => $computedChecksum];
         }
 
         if ($genAt->gt(now()->addMinutes(5))) {
@@ -693,30 +801,281 @@ final class DrRecoveryGate
             return ['valid' => false, 'reason_code' => 'two_factor_recovery_decrypt_failed', 'error' => 'APP_KEY runtime gagal mendekripsi two_factor_recovery_codes tersimpan di database restore.', 'checksum_sha256' => $computedChecksum];
         }
 
+        if (array_key_exists('completeness_status', $manifest) && (string) $manifest['completeness_status'] !== 'COMPLETE') {
+            return [
+                'valid' => false,
+                'reason_code' => 'manifest_incomplete_journal',
+                'error' => sprintf('Manifest DR berstatus %s (wajib COMPLETE).', (string) ($manifest['completeness_status'] ?? 'UNKNOWN')),
+                'checksum_sha256' => $computedChecksum,
+            ];
+        }
+
         return ['valid' => true, 'reason_code' => null, 'error' => null, 'checksum_sha256' => $computedChecksum];
     }
 
     /**
      * @param  array<string, mixed>  $data
      */
-    private static function writeState(array $data, ?string $explicitStateKey = null): void
+    private static function writeState(array $data, ?string $explicitStateKey = null, bool $requireDbInterlock = false): void
     {
         $keyErr = self::validateStateHmacKey($explicitStateKey);
         if ($keyErr !== null) {
-            throw new \RuntimeException("FAIL-CLOSED [{$keyErr}]: Kunci HMAC state DR (DRIVE_DR_STATE_HMAC_KEY) wajib valid & terpisah dari APP_KEY maupun manifest key.");
+            throw new \RuntimeException("FAIL-CLOSED [{$keyErr}]: Kunci HMAC state DR (DRIVE_DR_STATE_HMAC_KEY) wajib valid & terpisah dari APP_KEY, manifest key, dan journal key.");
         }
         $stateKey = self::resolveStateHmacKey($explicitStateKey);
 
         $path = self::stateFilePath();
-        $dir = dirname($path);
-        if (! is_dir($dir)) {
-            @mkdir($dir, 0750, true);
+        unset($data['state_hmac_sha256'], $data['state_sha256']);
+        $stateHmac = hash_hmac('sha256', self::encodeCanonical($data), $stateKey);
+        $data['state_hmac_sha256'] = $stateHmac;
+
+        $interlockPayload = [
+            'status' => (string) ($data['status'] ?? 'RECOVERY_LOCKED'),
+            'recovery_epoch' => (int) ($data['recovery_epoch'] ?? 0),
+            'session_invalidated_before' => $data['session_invalidated_before'] ?? null,
+            'last_sequence' => (int) ($data['last_sequence'] ?? 0),
+            'last_manifest_id' => $data['last_manifest_id'] ?? null,
+            'last_manifest_checksum' => $data['last_manifest_checksum'] ?? null,
+            'state_hmac_sha256' => $stateHmac,
+            'target_env' => $data['target_env'] ?? null,
+            'target_db_identity' => $data['target_db_identity'] ?? null,
+            'updated_at' => gmdate('c'),
+        ];
+        $interlockPayload['interlock_hmac_sha256'] = hash_hmac('sha256', self::encodeCanonical($interlockPayload), $stateKey);
+
+        if (($data['status'] ?? 'RECOVERY_LOCKED') !== 'OPEN') {
+            // Untuk penulisan LOCK, coba seluruh layer interlock secara independen agar stale OPEN tidak pernah bertahan.
+            $errors = [];
+            foreach ([[$path, $data], [self::interlockFilePath(), $interlockPayload]] as [$targetPath, $payload]) {
+                try {
+                    self::writeJsonFileAtomic($targetPath, $payload);
+                } catch (\Throwable $e) {
+                    $errors[] = $e->getMessage();
+                }
+            }
+            self::syncInterlockDb($data, $stateHmac, $requireDbInterlock);
+            if ($errors !== []) {
+                throw new \RuntimeException(implode(' | ', $errors));
+            }
+
+            return;
         }
 
-        unset($data['state_hmac_sha256'], $data['state_sha256']);
-        $data['state_hmac_sha256'] = hash_hmac('sha256', self::encodeCanonical($data), $stateKey);
-        file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n", LOCK_EX);
-        @chmod($path, 0640);
+        self::writeJsonFileAtomic($path, $data);
+        self::writeJsonFileAtomic(self::interlockFilePath(), $interlockPayload);
+        self::syncInterlockDb($data, $stateHmac, $requireDbInterlock);
+    }
+
+    /**
+     * @return array{data: array<string, mixed>, state_key: string, state_hmac: string}|null
+     */
+    private static function readVerifiedState(?string $explicitStateKey = null): ?array
+    {
+        $path = self::stateFilePath();
+        if (! is_file($path)) {
+            return null;
+        }
+        if (self::validateStateHmacKey($explicitStateKey) !== null) {
+            return null;
+        }
+        $stateKey = self::resolveStateHmacKey($explicitStateKey);
+
+        $raw = @file_get_contents($path);
+        if (! is_string($raw) || trim($raw) === '') {
+            return null;
+        }
+        $data = json_decode($raw, true);
+        if (! is_array($data)) {
+            return null;
+        }
+
+        $expectedHmac = (string) ($data['state_hmac_sha256'] ?? '');
+        if ($expectedHmac === '') {
+            return null;
+        }
+        $unsigned = $data;
+        unset($unsigned['state_hmac_sha256'], $unsigned['state_sha256']);
+        if (! hash_equals($expectedHmac, hash_hmac('sha256', self::encodeCanonical($unsigned), $stateKey))) {
+            return null;
+        }
+
+        return [
+            'data' => $data,
+            'state_key' => $stateKey,
+            'state_hmac' => $expectedHmac,
+        ];
+    }
+
+    /**
+     * @param  array<string, mixed>  $stateData
+     */
+    private static function verifyInterlockFile(string $stateKey, array $stateData, string $expectedStateHmac): bool
+    {
+        $path = self::interlockFilePath();
+        if (! is_file($path)) {
+            return false;
+        }
+        $raw = @file_get_contents($path);
+        $interlock = is_string($raw) ? json_decode($raw, true) : null;
+        if (! is_array($interlock)) {
+            return false;
+        }
+
+        $sig = (string) ($interlock['interlock_hmac_sha256'] ?? '');
+        if ($sig === '') {
+            return false;
+        }
+        $unsigned = $interlock;
+        unset($unsigned['interlock_hmac_sha256']);
+        if (! hash_equals($sig, hash_hmac('sha256', self::encodeCanonical($unsigned), $stateKey))) {
+            return false;
+        }
+
+        return ($interlock['status'] ?? null) === 'OPEN'
+            && (int) ($interlock['recovery_epoch'] ?? -1) === (int) ($stateData['recovery_epoch'] ?? 0)
+            && is_string($interlock['state_hmac_sha256'] ?? null)
+            && hash_equals($expectedStateHmac, (string) $interlock['state_hmac_sha256']);
+    }
+
+    /**
+     * @param  array<string, mixed>  $stateData
+     */
+    private static function verifyDbInterlock(array $stateData, string $expectedStateHmac): bool
+    {
+        try {
+            $row = DB::table('dr_recovery_interlocks')->where('id', 1)->first();
+        } catch (\Throwable) {
+            return false;
+        }
+
+        if (! $row) {
+            return false;
+        }
+
+        return ($row->status ?? null) === 'OPEN'
+            && (int) ($row->recovery_epoch ?? -1) === (int) ($stateData['recovery_epoch'] ?? 0)
+            && is_string($row->state_hmac_sha256 ?? null)
+            && hash_equals($expectedStateHmac, $row->state_hmac_sha256);
+    }
+
+    private static function readDbInterlockRow(): ?object
+    {
+        try {
+            return DB::table('dr_recovery_interlocks')->where('id', 1)->first();
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    private static function readDbInterlockEpoch(): int
+    {
+        $row = self::readDbInterlockRow();
+
+        return $row ? max(0, (int) ($row->recovery_epoch ?? 0)) : 0;
+    }
+
+    private static function readInterlockEpoch(?string $explicitStateKey = null): int
+    {
+        $path = self::interlockFilePath();
+        if (! is_file($path) || self::validateStateHmacKey($explicitStateKey) !== null) {
+            return 0;
+        }
+        $stateKey = self::resolveStateHmacKey($explicitStateKey);
+        $raw = @file_get_contents($path);
+        $interlock = is_string($raw) ? json_decode($raw, true) : null;
+        if (! is_array($interlock)) {
+            return 0;
+        }
+        $sig = (string) ($interlock['interlock_hmac_sha256'] ?? '');
+        if ($sig === '') {
+            return 0;
+        }
+        $unsigned = $interlock;
+        unset($unsigned['interlock_hmac_sha256']);
+        if (! hash_equals($sig, hash_hmac('sha256', self::encodeCanonical($unsigned), $stateKey))) {
+            return 0;
+        }
+
+        return max(0, (int) ($interlock['recovery_epoch'] ?? 0));
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private static function syncInterlockDb(array $data, string $stateHmac, bool $required): void
+    {
+        try {
+            if (! Schema::hasTable('dr_recovery_interlocks')) {
+                if ($required) {
+                    throw new \RuntimeException('FAIL-CLOSED: Tabel dr_recovery_interlocks tidak tersedia untuk dual-interlock reopen.');
+                }
+
+                return;
+            }
+
+            $cutoff = null;
+            $rawCutoff = $data['session_invalidated_before'] ?? null;
+            if (is_string($rawCutoff) && trim($rawCutoff) !== '') {
+                $cutoff = CarbonImmutable::parse($rawCutoff)->utc()->format('Y-m-d H:i:s.uP');
+            }
+
+            $now = gmdate('Y-m-d H:i:s');
+            $attrs = [
+                'status' => (string) ($data['status'] ?? 'RECOVERY_LOCKED'),
+                'recovery_epoch' => (int) ($data['recovery_epoch'] ?? 0),
+                'session_cutoff_at' => $cutoff,
+                'last_sequence' => (int) ($data['last_sequence'] ?? 0),
+                'last_manifest_id' => $data['last_manifest_id'] ?? null,
+                'last_manifest_checksum' => $data['last_manifest_checksum'] ?? null,
+                'state_hmac_sha256' => $stateHmac,
+                'updated_by' => trim((string) ($data['reopened_by'] ?? $data['entered_by'] ?? 'system')),
+                'updated_at' => $now,
+            ];
+
+            $exists = DB::table('dr_recovery_interlocks')->where('id', 1)->exists();
+            if ($exists) {
+                DB::table('dr_recovery_interlocks')->where('id', 1)->update($attrs);
+            } else {
+                DB::table('dr_recovery_interlocks')->insert(array_merge(['id' => 1, 'created_at' => $now], $attrs));
+            }
+        } catch (\Throwable $e) {
+            if ($required) {
+                throw new \RuntimeException('FAIL-CLOSED: Sinkronisasi dual-interlock database gagal: ' . $e->getMessage(), 0, $e);
+            }
+        }
+    }
+
+    /**
+     * @param  array<string, mixed>  $payload
+     */
+    private static function writeJsonFileAtomic(string $path, array $payload): void
+    {
+        $dir = dirname($path);
+        if (! is_dir($dir) && ! @mkdir($dir, 0750, true) && ! is_dir($dir)) {
+            throw new \RuntimeException("FAIL-CLOSED: Gagal membuat direktori DR state {$dir}.");
+        }
+
+        $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
+        $tmpPath = $path . '.tmp.' . getmypid() . '.' . bin2hex(random_bytes(4));
+
+        try {
+            $written = @file_put_contents($tmpPath, $encoded, LOCK_EX);
+            if ($written !== strlen($encoded)) {
+                throw new \RuntimeException("FAIL-CLOSED: Penulisan atomik file DR {$path} tidak lengkap.");
+            }
+            @chmod($tmpPath, 0640);
+            if (! @rename($tmpPath, $path)) {
+                throw new \RuntimeException("FAIL-CLOSED: Gagal memindahkan file atomik DR {$path}.");
+            }
+            $verified = @file_get_contents($path);
+            if (! is_string($verified) || $verified !== $encoded) {
+                throw new \RuntimeException("FAIL-CLOSED: Verifikasi pasca-tulis file DR {$path} gagal.");
+            }
+        } finally {
+            if (is_file($tmpPath)) {
+                @unlink($tmpPath);
+            }
+        }
     }
 
     private static function verifyInitMarker(string $path, string $stateKey): bool

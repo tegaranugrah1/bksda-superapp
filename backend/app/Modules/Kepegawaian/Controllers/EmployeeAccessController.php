@@ -9,6 +9,7 @@ use App\Modules\Kepegawaian\Models\Employee;
 use App\Modules\Kepegawaian\Models\EmployeeHistory;
 use App\Modules\Kepegawaian\Requests\EmployeeAccessRequest;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\DrSecurityOutboxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Validation\ValidationException;
@@ -242,10 +243,12 @@ class EmployeeAccessController extends Controller
                 if (! empty($validated['password'])) {
                     $updateData['password'] = $validated['password'];
                     $user->tokens()->delete();
+                    DrSecurityOutboxService::recordTokensRevoked($user, 'iam_password_reset', $request->user()?->id);
                 }
 
                 if (! $updateData['is_active']) {
                     $user->tokens()->delete();
+                    DrSecurityOutboxService::recordTokensRevoked($user, 'iam_deactivated', $request->user()?->id);
                 }
 
                 $user->update($updateData);

@@ -11,6 +11,7 @@ use App\Modules\Bmn\Models\Location;
 use App\Modules\DeReporting\Models\DynamicForm;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\DrSecurityOutboxService;
 use App\Support\Security\TargetEnvironmentGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
@@ -142,6 +143,7 @@ class MigrateDriveStage3bCommand extends Command
                             $manifest['summary']['office_admins_cleaned']++;
                             if (! $isDryRun) {
                                 DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                                DrSecurityOutboxService::recordUnitMemberMutation($userId, [$unitId], 'revoked', 'migration_removed_inactive_office_admin', DriveAccess::ROLE_OFFICE_ADMIN);
                                 if ($user) {
                                     DriveAccess::downgradeIamDriveAdminRole($user, 'migration_removed_inactive_office_admin');
                                 }
@@ -158,6 +160,7 @@ class MigrateDriveStage3bCommand extends Command
                             $manifest['summary']['unit_members_downgraded_editor']++;
                             if (! $isDryRun) {
                                 DB::table('drive_unit_members')->where('id', $member->id)->update(['role' => $keepRole, 'updated_at' => now()]);
+                                DrSecurityOutboxService::recordUnitMemberMutation($userId, [$unitId], 'downgraded', 'migration_cleaned_ineligible_office_admin', $keepRole);
                                 DriveAccess::downgradeIamDriveAdminRole($user, 'migration_cleaned_ineligible_office_admin');
                                 DriveAccess::recordAudit(null, null, 'Drive Migration Legacy Office Admin Downgraded', [
                                     'target_user_id' => $userId,
@@ -182,6 +185,7 @@ class MigrateDriveStage3bCommand extends Command
                             }
                             if (! $isDryRun) {
                                 DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                                DrSecurityOutboxService::recordUnitMemberMutation($userId, [$unitId], 'revoked', 'migration_removed_legacy_office_admin', DriveAccess::ROLE_OFFICE_ADMIN);
                                 DriveAccess::downgradeIamDriveAdminRole($user, 'migration_removed_legacy_office_admin');
                                 DriveAccess::recordAudit(null, null, 'Drive Migration Legacy Office Admin Removed', [
                                     'target_user_id' => $userId,
@@ -214,6 +218,7 @@ class MigrateDriveStage3bCommand extends Command
                             DB::table('drive_unit_members')
                                 ->where('id', $member->id)
                                 ->update(['role' => $newRole, 'updated_at' => now()]);
+                            DrSecurityOutboxService::recordUnitMemberMutation($userId, [$unitId], 'assigned', 'migration_iam_sync', $newRole);
 
                             if ($user->role !== DriveAccess::ROLE_SUPER_ADMIN) {
                                 $modules = array_values(array_unique(array_merge(
@@ -252,6 +257,7 @@ class MigrateDriveStage3bCommand extends Command
                         $manifest['summary']['unit_members_removed_inactive']++;
                         if (! $isDryRun) {
                             DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                            DrSecurityOutboxService::recordUnitMemberMutation($userId, [$unitId], 'revoked', 'migration_removed_inactive');
                             if ($user) {
                                 DriveAccess::downgradeIamDriveAdminRole($user, 'migration_removed_inactive');
                             }
@@ -269,6 +275,7 @@ class MigrateDriveStage3bCommand extends Command
                             DB::table('drive_unit_members')
                                 ->where('id', $member->id)
                                 ->update(['role' => $newRole, 'updated_at' => now()]);
+                            DrSecurityOutboxService::recordUnitMemberMutation($userId, [$unitId], 'downgraded', 'migration_approved_non_admin', $newRole);
                             DriveAccess::downgradeIamDriveAdminRole($user, 'migration_approved_non_admin');
                             DriveAccess::recordAudit(null, null, 'Drive Migration Legacy Manager Downgraded', [
                                 'target_user_id' => $userId,
@@ -285,6 +292,7 @@ class MigrateDriveStage3bCommand extends Command
                         if (! $isDryRun) {
                             $reason = $mappedForUnit ? 'ineligible_office_admin_placement' : 'redundant_legacy_manager_covered_by_placement';
                             DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                            DrSecurityOutboxService::recordUnitMemberMutation($userId, [$unitId], 'revoked', $reason);
                             DriveAccess::downgradeIamDriveAdminRole($user, $reason);
                             DriveAccess::recordAudit(null, null, 'Drive Migration Redundant Legacy Manager Removed', [
                                 'target_user_id' => $userId,
@@ -305,6 +313,7 @@ class MigrateDriveStage3bCommand extends Command
                         ];
                         if (! $isDryRun) {
                             DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                            DrSecurityOutboxService::recordUnitMemberMutation($userId, [$unitId], 'revoked', 'unmapped_cross_office_legacy_manager');
                             DriveAccess::downgradeIamDriveAdminRole($user, 'unmapped_cross_office_legacy_manager');
                             DriveAccess::recordAudit(null, null, 'Drive Migration Unmapped Legacy Manager Removed', [
                                 'target_user_id' => $userId,
@@ -594,6 +603,9 @@ class MigrateDriveStage3bCommand extends Command
                             ->where('id', (int) $entry['id'])
                             ->where('role', DriveAccess::ROLE_OFFICE_ADMIN)
                             ->update(['role' => 'editor', 'updated_at' => now()]);
+                        if ($updated > 0 && ! empty($entry['user_id']) && ! empty($entry['drive_unit_id'])) {
+                            DrSecurityOutboxService::recordUnitMemberMutation((int) $entry['user_id'], [(int) $entry['drive_unit_id']], 'downgraded', 'migration_rollback', 'editor');
+                        }
                         $downgradedOfficeAdmins += $updated;
 
                         if (! empty($entry['user_id'])) {

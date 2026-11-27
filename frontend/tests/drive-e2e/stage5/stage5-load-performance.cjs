@@ -4,10 +4,12 @@ const crypto = require("crypto");
 const { spawn, execFileSync } = require("child_process");
 const { BACKEND_ROOT, buildSanitizedBaseEnv, waitForHttp, killProcessTree } = require("../helpers/e2e-env-bridge.cjs");
 const { runStage4Bridge } = require("../stage4/helpers/stage4-php-bridge.cjs");
-const { SecretRedactor, apiJson, provisionOfficeAdminsViaIamHttp } = require("../stage4/helpers/stage4-runtime.cjs");
+const { SecretRedactor, collectStage4RuntimeMetadata, apiJson, provisionOfficeAdminsViaIamHttp } = require("../stage4/helpers/stage4-runtime.cjs");
 
 const BACKEND_URL = "http://127.0.0.1:8001";
-const STAGE5_EVIDENCE_PATH = path.join(BACKEND_ROOT, "storage", "e2e", "runs", "stage5-evidence", "stage5-load-performance.json");
+const STAGE5_EVIDENCE_PATH = process.env.STAGE7_EVIDENCE_DIR
+  ? path.join(path.resolve(process.env.STAGE7_EVIDENCE_DIR), "stage5-evidence", "stage5-load-performance.json")
+  : path.join(BACKEND_ROOT, "storage", "e2e", "runs", "stage5-evidence", "stage5-load-performance.json");
 
 function makeRunId() {
   const iso = new Date().toISOString().replace(/[-:.TZ]/g, "").slice(0, 14);
@@ -587,6 +589,7 @@ async function main() {
       workstream: "5-C Part 1 HTTP Load & Rate Limiters",
       run_id: runId,
       generated_at: new Date().toISOString(),
+      runtime_traceability: collectStage4RuntimeMetadata(),
       classification: "SINGLE_WORKER_HTTP_BASELINE",
       runtime_architecture: {
         backend: "PHP 8.5.3 Windows built-in CLI server (single-worker serial HTTP loop)",

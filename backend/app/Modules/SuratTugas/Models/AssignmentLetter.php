@@ -3,7 +3,9 @@
 namespace App\Modules\SuratTugas\Models;
 
 use App\Jobs\ArchiveOfficialDocument;
+use App\Models\DriveFile;
 use App\Models\User;
+use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DriveAccess;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Modules\Kepegawaian\Models\StExpenseTemplate;
@@ -74,6 +76,45 @@ class AssignmentLetter extends Model
         'sertakan_laporan' => 'boolean',
     ];
 
+    public function isOfficialForArchive(): bool
+    {
+        if (in_array(strtolower((string) $this->status), static::OFFICIAL_STATUSES, true)) {
+            return true;
+        }
+        if ($this->getKey() === null) {
+            return false;
+        }
+
+        return DriveFile::withTrashed()
+            ->where('source_module', 'surat_tugas')
+            ->where('source_id', (string) $this->getKey())
+            ->where('is_locked_archive', true)
+            ->exists();
+    }
+
+    public function protectOfficialFileBeforeMutation(?int $actorUserId = null, string $reason = 'superseded_before_archival'): ?string
+    {
+        $oldPath = $this->file_surat_path;
+        if (! $oldPath || ! $this->isOfficialForArchive()) {
+            return $oldPath ?: null;
+        }
+
+        $unitId = DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $this->getKey(), $actorUserId ?? $this->created_by);
+        $targetName = $this->nomor_surat ? "ST-{$this->nomor_surat}.pdf" : 'dasar-surat.pdf';
+
+        PendingArchiveStagingService::protectSourceBeforeReplacementOrDelete(
+            'surat_tugas',
+            $this->getKey(),
+            $oldPath,
+            $unitId,
+            $targetName,
+            $reason,
+            true
+        );
+
+        return $oldPath;
+    }
+
     public function replaceUploadedFile(UploadedFile $file, ?int $userId = null): string
     {
         $oldPath = $this->file_surat_path;
@@ -85,8 +126,18 @@ class AssignmentLetter extends Model
         $extension = $file->extension();
         $archiveName = $this->nomor_surat ? "ST-{$this->nomor_surat}.{$extension}" : "dasar-surat.{$extension}";
         $sourceSha256 = ArchiveOfficialDocument::computeDiskFileSha256('local', $path);
-        DB::afterCommit(function () use ($oldPath, $path, $archiveName, $userId, $sourceSha256) {
+        $isOfficialNow = $this->isOfficialForArchive();
+        $newSeq = null;
+        if ($isOfficialNow) {
+            $newSeq = PendingArchiveStagingService::allocateSourceRevisionSeq('surat_tugas', $this->getKey());
+            PendingArchiveStagingService::markActivePendingSuperseded('surat_tugas', $this->getKey(), $newSeq);
+        }
+
+        DB::afterCommit(function () use ($oldPath, $path, $archiveName, $userId, $sourceSha256, $isOfficialNow, $newSeq) {
             static::deleteUnreferencedFile($oldPath);
+            if (! $isOfficialNow) {
+                return;
+            }
             $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $this->getKey(), $userId ?? $this->created_by);
             ArchiveOfficialDocument::dispatchBestEffort(
                 'surat_tugas',
@@ -98,7 +149,8 @@ class AssignmentLetter extends Model
                 $userId,
                 true,
                 null,
-                $sourceSha256
+                $sourceSha256,
+                $newSeq
             );
         });
         return $path;
@@ -111,9 +163,11 @@ class AssignmentLetter extends Model
         }
 
         try {
-            if (! static::withTrashed()->where('file_surat_path', $path)->exists()) {
-                Storage::disk('local')->delete($path);
-            }
+            PendingArchiveStagingService::safeDeleteSourceIfUnreferenced(
+                'local',
+                $path,
+                static fn (string $p): bool => static::withTrashed()->where('file_surat_path', $p)->exists()
+            );
         } catch (\Throwable $e) {
             // Cleanup failure must not turn a committed document into an API failure.
             Log::warning('Surat Tugas file cleanup failed.', ['exception' => $e->getMessage()]);

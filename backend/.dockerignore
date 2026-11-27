@@ -15,4 +15,8 @@ storage/framework/views/*
 *.pem
 *.key
 .phpunit.result.cache
-tests
+storage/e2e
+tests/*
+!tests/Security
+tests/Security/*
+!tests/Security/reverb-runtime.php

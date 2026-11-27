@@ -11,7 +11,9 @@ use App\Modules\Kepegawaian\Models\MealAllowanceItem;
 use App\Modules\Kepegawaian\Requests\EmployeeRequest;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
+use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\DrSecurityOutboxService;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
@@ -349,6 +351,7 @@ class EmployeeController extends Controller
                     $targetUser->username = $newNip;
                     $targetUser->name = $employee->nama_lengkap;
                     $targetUser->tokens()->delete();
+                    DrSecurityOutboxService::recordTokensRevoked($targetUser, 'employee_nip_changed', $currentUser?->id);
                     $userMutated = true;
                 }
 
@@ -358,6 +361,7 @@ class EmployeeController extends Controller
                     if ($emailChanged) {
                         $targetUser->email_verified_at = null;
                         $targetUser->tokens()->delete();
+                        DrSecurityOutboxService::recordTokensRevoked($targetUser, 'employee_email_changed', $currentUser?->id);
                         $userMutated = true;
                     }
                 }
@@ -398,6 +402,7 @@ class EmployeeController extends Controller
                     $resolvedUser->update(['is_active' => false]);
                 }
                 $resolvedUser->tokens()->delete();
+                DrSecurityOutboxService::recordTokensRevoked($resolvedUser, 'employee_update_inactive', $currentUser?->id);
                 DriveAccess::revokeInactiveUserAccess($resolvedUser, downgradeIam: true, actor: $currentUser);
                 $userMutated = true;
             }
@@ -508,6 +513,7 @@ class EmployeeController extends Controller
             if ($targetUser) {
                 $targetUser->update(['is_active' => false]);
                 $targetUser->tokens()->delete();
+                DrSecurityOutboxService::recordTokensRevoked($targetUser, 'employee_soft_deleted', $currentUser?->id);
                 DriveAccess::revokeInactiveUserAccess($targetUser, downgradeIam: true, actor: $currentUser);
                 UserAccessChanged::dispatch((int) $targetUser->id);
             }
@@ -554,6 +560,7 @@ class EmployeeController extends Controller
 
             if ($targetUser && ! $targetUser->is_active) {
                 $targetUser->tokens()->delete();
+                DrSecurityOutboxService::recordTokensRevoked($targetUser, 'employee_restored_inactive_user', $currentUser?->id);
                 DriveAccess::revokeInactiveUserAccess($targetUser, downgradeIam: true, actor: $currentUser);
                 UserAccessChanged::dispatch((int) $targetUser->id);
             }
@@ -626,6 +633,7 @@ class EmployeeController extends Controller
             if ($targetUser && $targetUser->role !== 'super_admin') {
                 DriveAccess::revokeInactiveUserAccess($targetUser, downgradeIam: true, actor: $currentUser);
                 $targetUser->tokens()->delete();
+                DrSecurityOutboxService::recordTokensRevoked($targetUser, 'employee_force_destroyed', $currentUser?->id);
                 $targetUser->forceDelete();
             }
             $employee->forceDelete();
@@ -663,8 +671,8 @@ class EmployeeController extends Controller
 
         Employee::deleteUnreferencedProfilePhoto($txOutcome['fotoProfil']);
         $localFiles = array_values(array_unique(array_filter($txOutcome['filesToDelete'])));
-        if ($localFiles !== []) {
-            Storage::disk('local')->delete($localFiles);
+        foreach ($localFiles as $localFile) {
+            PendingArchiveStagingService::safeDeleteSourceIfUnreferenced('local', $localFile);
         }
 
         return response()->json([
@@ -786,23 +794,27 @@ class EmployeeController extends Controller
             ? (string) $customPassword
             : \Illuminate\Support\Str::password(12);
 
-        $user->forceFill([
-            'password' => \Illuminate\Support\Facades\Hash::make($temporaryPassword),
-            'must_change_password' => true,
-        ])->save();
+        DB::transaction(function () use ($user, $temporaryPassword, $employee, $currentUser, $request): void {
+            $user->forceFill([
+                'password' => \Illuminate\Support\Facades\Hash::make($temporaryPassword),
+                'must_change_password' => true,
+                'remember_token' => null,
+            ])->save();
 
-        // Revoke active sessions / bearer tokens upon password reset
-        $user->tokens()->delete();
+            // Revoke active sessions / bearer tokens upon password reset
+            $user->tokens()->delete();
+            DrSecurityOutboxService::recordTokensRevoked($user, 'admin_reset_password', $currentUser?->id);
 
-        // Ponytail: Catat riwayat audit
-        EmployeeHistory::create([
-            'employee_id' => $employee->id,
-            'user_id' => $currentUser?->id,
-            'action' => 'RESET_PASSWORD',
-            'changes' => [],
-            'notes' => 'Reset kata sandi pegawai oleh ' . ($currentUser?->name ?? 'Admin') . ($request->input('mode') === 'send_link' ? ' (kirim link email)' : ' (generate password sementara)'),
-            'created_at' => now(),
-        ]);
+            // Ponytail: Catat riwayat audit
+            EmployeeHistory::create([
+                'employee_id' => $employee->id,
+                'user_id' => $currentUser?->id,
+                'action' => 'RESET_PASSWORD',
+                'changes' => [],
+                'notes' => 'Reset kata sandi pegawai oleh ' . ($currentUser?->name ?? 'Admin') . ($request->input('mode') === 'send_link' ? ' (kirim link email)' : ' (generate password sementara)'),
+                'created_at' => now(),
+            ]);
+        });
 
         return response()->json([
             'message' => 'Password berhasil direset. Pegawai wajib menggantinya saat login berikutnya.',
@@ -829,22 +841,25 @@ class EmployeeController extends Controller
             return response()->json(['message' => 'Akun user untuk pegawai ini tidak ditemukan.'], 404);
         }
 
-        $user->update([
-            'two_factor_secret' => null,
-            'two_factor_recovery_codes' => null,
-            'two_factor_confirmed_at' => null,
-        ]);
-        $user->tokens()->delete();
+        DB::transaction(function () use ($user, $employee, $currentUser): void {
+            $user->update([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
+            ]);
+            $user->tokens()->delete();
+            DrSecurityOutboxService::recordTokensRevoked($user, 'admin_reset_2fa', $currentUser?->id);
 
-        // Ponytail: Catat riwayat audit
-        EmployeeHistory::create([
-            'employee_id' => $employee->id,
-            'user_id' => $currentUser?->id,
-            'action' => 'RESET_2FA',
-            'changes' => [],
-            'notes' => 'Reset Autentikasi 2 Langkah (2FA) pegawai oleh Super Admin (' . ($currentUser?->name ?? 'Super Admin') . ')',
-            'created_at' => now(),
-        ]);
+            // Ponytail: Catat riwayat audit
+            EmployeeHistory::create([
+                'employee_id' => $employee->id,
+                'user_id' => $currentUser?->id,
+                'action' => 'RESET_2FA',
+                'changes' => [],
+                'notes' => 'Reset Autentikasi 2 Langkah (2FA) pegawai oleh Super Admin (' . ($currentUser?->name ?? 'Super Admin') . ')',
+                'created_at' => now(),
+            ]);
+        });
 
         return response()->json([
             'message' => 'Autentikasi 2 Langkah (2FA) untuk ' . ($employee->nama_lengkap ?? $user->name) . ' berhasil direset.',

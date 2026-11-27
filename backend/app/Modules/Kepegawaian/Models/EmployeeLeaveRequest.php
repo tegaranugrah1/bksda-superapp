@@ -3,6 +3,7 @@
 namespace App\Modules\Kepegawaian\Models;
 
 use App\Jobs\ArchiveOfficialDocument;
+use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DriveAccess;
 use Illuminate\Database\Eloquent\Builder;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
@@ -113,38 +114,73 @@ class EmployeeLeaveRequest extends Model
     }
 
     /**
-     * Delete stored local scan files for one slot ('formulir' | 'surat_izin') and return nulled attributes.
+     * Nullify stored local scan attributes for one slot ('formulir' | 'surat_izin') without deleting disk files pre-commit.
+     *
+     * @return array{attributes: array<string, mixed>, paths_to_delete: list<string>}
      */
     public function clearScanSlot(string $slot): array
     {
-        $disk = Storage::disk('local');
+        $pathsToDelete = [];
 
         if ($slot === 'formulir') {
-            if ($this->scan_formulir_path && $disk->exists($this->scan_formulir_path)) {
-                $disk->delete($this->scan_formulir_path);
+            if (! empty($this->scan_formulir_path)) {
+                $pathsToDelete[] = (string) $this->scan_formulir_path;
             }
-            return ['scan_formulir_path' => null, 'scan_formulir_nama' => null];
+
+            return [
+                'attributes' => ['scan_formulir_path' => null, 'scan_formulir_nama' => null],
+                'paths_to_delete' => array_values(array_unique($pathsToDelete)),
+            ];
         }
 
-        if ($this->scan_surat_izin_path && $disk->exists($this->scan_surat_izin_path)) {
-            $disk->delete($this->scan_surat_izin_path);
+        if (! empty($this->scan_surat_izin_path)) {
+            $pathsToDelete[] = (string) $this->scan_surat_izin_path;
         }
-        if ($this->scan_surat_path && $this->scan_surat_path !== $this->scan_surat_izin_path && $disk->exists($this->scan_surat_path)) {
-            $disk->delete($this->scan_surat_path);
+        if (! empty($this->scan_surat_path)) {
+            $pathsToDelete[] = (string) $this->scan_surat_path;
         }
 
         return [
-            'scan_surat_izin_path' => null,
-            'scan_surat_izin_nama' => null,
-            'scan_surat_path' => null,
-            'scan_surat_nama' => null,
+            'attributes' => [
+                'scan_surat_izin_path' => null,
+                'scan_surat_izin_nama' => null,
+                'scan_surat_path' => null,
+                'scan_surat_nama' => null,
+            ],
+            'paths_to_delete' => array_values(array_unique($pathsToDelete)),
         ];
+    }
+
+    /**
+     * Protect existing official Surat Izin file in persistent staging outside DB row locks before replacement/deletion.
+     */
+    public function protectOfficialScanBeforeReplacement(?int $actorUserId = null, string $reason = 'superseded_before_archival'): ?string
+    {
+        $oldPath = $this->scan_surat_izin_path ?: $this->scan_surat_path;
+        if (! $oldPath || ! $this->shouldRetainOfficialArchive()) {
+            return $oldPath ?: null;
+        }
+
+        $ownerUserId = $this->employee?->user?->id ?? $actorUserId;
+        $ownerUnitId = DriveAccess::resolveArchiveOfficeUnitId('cuti', $this->id, $ownerUserId);
+
+        PendingArchiveStagingService::protectSourceBeforeReplacementOrDelete(
+            'cuti',
+            $this->id,
+            $oldPath,
+            $ownerUnitId,
+            $this->scan_surat_izin_nama ?: $this->scan_surat_nama,
+            $reason,
+            true
+        );
+
+        return $oldPath;
     }
 
     /**
      * Dispatch non-blocking background archival (or replacement) of Surat Izin Cuti to BKSDA Drive.
      */
-    public function archiveSuratIzin(?int $userId = null): void
+    public function archiveSuratIzin(?int $userId = null, ?int $sourceRevisionSeq = null): void
     {
         $path = $this->scan_surat_izin_path ?: $this->scan_surat_path;
         if (! $path) {
@@ -154,6 +190,7 @@ class EmployeeLeaveRequest extends Model
         $ownerUserId = $this->employee?->user?->id ?? $userId;
         $ownerUnitId = DriveAccess::resolveArchiveOfficeUnitId('cuti', $this->id, $ownerUserId);
         $sourceSha256 = ArchiveOfficialDocument::computeDiskFileSha256('local', $path);
+        $seq = $sourceRevisionSeq ?? PendingArchiveStagingService::allocateSourceRevisionSeq('cuti', $this->id);
 
         ArchiveOfficialDocument::dispatchBestEffort(
             'cuti',
@@ -165,7 +202,8 @@ class EmployeeLeaveRequest extends Model
             $ownerUserId,
             true,
             null,
-            $sourceSha256
+            $sourceSha256,
+            $seq
         );
     }
 

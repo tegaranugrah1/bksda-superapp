@@ -1,0 +1,295 @@
+name: bksda-stage7-prodlike
+
+x-backend-env: &backend-env
+  APP_NAME: "BKSDA-SuperApp-Stage7-Prodlike"
+  APP_ENV: e2e
+  APP_KEY: ${PRODLIKE_APP_KEY:?PRODLIKE_APP_KEY required}
+  APP_DEBUG: "false"
+  APP_TIMEZONE: Asia/Makassar
+  APP_LOCALE: id
+  APP_FALLBACK_LOCALE: en
+  APP_FAKER_LOCALE: id_ID
+  APP_MAINTENANCE_DRIVER: file
+  E2E_PROFILE: PRODUCTION_LIKE_E2E
+  E2E_SERVICE_IDENTITY: bksda-drive-stage7-prodlike-v1
+  LARAVEL_STORAGE_PATH: /var/www/storage/prodlike
+  APP_URL: http://127.0.0.1:8088
+  PUBLIC_APP_URL: http://127.0.0.1:8088
+  FRONTEND_URL: http://127.0.0.1:3002
+  CORS_ALLOW_PRIVATE_NETWORK: "false"
+  TRUSTED_PROXIES: "127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16"
+  DB_CONNECTION: pgsql
+  DB_HOST: db-prodlike
+  DB_PORT: 5432
+  DB_DATABASE: bksda_superapp_prodlike
+  DB_USERNAME: bksda_prodlike
+  DB_PASSWORD: ${PRODLIKE_PG_APP_PASSWORD:?PRODLIKE_PG_APP_PASSWORD required}
+  CACHE_STORE: database
+  CACHE_PREFIX: bksda_prodlike_cache_
+  SESSION_DRIVER: file
+  SESSION_COOKIE: bksda_prodlike_session
+  QUEUE_CONNECTION: database
+  DB_QUEUE: default
+  BROADCAST_CONNECTION: reverb
+  REVERB_APP_ID: ${PRODLIKE_REVERB_APP_ID:?PRODLIKE_REVERB_APP_ID required}
+  REVERB_APP_KEY: ${PRODLIKE_REVERB_APP_KEY:?PRODLIKE_REVERB_APP_KEY required}
+  REVERB_APP_SECRET: ${PRODLIKE_REVERB_APP_SECRET:?PRODLIKE_REVERB_APP_SECRET required}
+  REVERB_HOST: reverb-prodlike
+  REVERB_PORT: 8089
+  REVERB_SCHEME: http
+  REVERB_SERVER_HOST: 0.0.0.0
+  REVERB_SERVER_PORT: 8089
+  FILESYSTEM_DISK: s3
+  DRIVE_BUCKET: bksda-drive-prodlike
+  AWS_BUCKET: bksda-prodlike-legacy
+  AWS_DEFAULT_REGION: us-east-1
+  AWS_ENDPOINT: http://rustfs-prodlike:9000
+  STORAGE_PUBLIC_ENDPOINT: http://127.0.0.1:9032
+  AWS_USE_PATH_STYLE_ENDPOINT: "true"
+  AWS_ACCESS_KEY_ID: bksda_prodlike_app_s3
+  AWS_SECRET_ACCESS_KEY: ${PRODLIKE_S3_APP_SECRET:?PRODLIKE_S3_APP_SECRET required}
+  MAIL_MAILER: log
+  LOG_CHANNEL: stderr
+  TWO_FACTOR_ENFORCE: "false"
+  DRIVE_PUBLIC_SHARE: "true"
+  DRIVE_DR_RECOVERY_STATE_PATH: /var/www/storage/prodlike/locks/dr-recovery-gate.json
+  DRIVE_REQUIRE_RECOVERY_STATE_FILE: "true"
+  DRIVE_DR_STATE_HMAC_KEY: ${PRODLIKE_DR_STATE_KEY:?PRODLIKE_DR_STATE_KEY required}
+  CORS_ALLOWED_ORIGINS: "http://127.0.0.1:3002,http://localhost:3002"
+  SANCTUM_STATEFUL_DOMAINS: "127.0.0.1:3002,localhost:3002,127.0.0.1:8088"
+  SESSION_SECURE_COOKIE: "false"
+
+services:
+  db-prodlike:
+    image: postgres:15-alpine
+    container_name: bksda-prodlike-db
+    mem_limit: 512m
+    environment:
+      POSTGRES_DB: bksda_superapp_prodlike
+      POSTGRES_USER: ${PRODLIKE_PG_BOOT_USER:?PRODLIKE_PG_BOOT_USER required}
+      POSTGRES_PASSWORD: ${PRODLIKE_PG_BOOT_PASSWORD:?PRODLIKE_PG_BOOT_PASSWORD required}
+      E2E_PG_APP_USER: bksda_prodlike
+      E2E_PG_APP_PASSWORD: ${PRODLIKE_PG_APP_PASSWORD:?PRODLIKE_PG_APP_PASSWORD required}
+      E2E_SERVICE_IDENTITY: bksda-drive-stage7-prodlike-db-v1
+    ports:
+      - "127.0.0.1:5447:5432"
+    volumes:
+      - prodlike-db-data:/var/lib/postgresql/data
+      - ./docker/e2e/postgres-init.sh:/docker-entrypoint-initdb.d/01-init.sh:ro
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${PRODLIKE_PG_BOOT_USER} -d bksda_superapp_prodlike"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - bksda-prodlike-net
+
+  rustfs-prodlike:
+    image: rustfs/rustfs:latest
+    container_name: bksda-prodlike-rustfs
+    mem_limit: 384m
+    command: server /data --address ":9000" --console-address ":9001"
+    environment:
+      RUSTFS_ROOT_USER: ${PRODLIKE_RUSTFS_BOOT_USER:?PRODLIKE_RUSTFS_BOOT_USER required}
+      RUSTFS_ROOT_PASSWORD: ${PRODLIKE_RUSTFS_BOOT_PASSWORD:?PRODLIKE_RUSTFS_BOOT_PASSWORD required}
+    ports:
+      - "127.0.0.1:9032:9000"
+      - "127.0.0.1:9033:9001"
+    volumes:
+      - prodlike-rustfs-data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9000/health/ready"]
+      interval: 5s
+      timeout: 5s
+      retries: 15
+    networks:
+      - bksda-prodlike-net
+
+  backend-prodlike:
+    build:
+      context: ./backend
+      dockerfile: Dockerfile
+    image: bksda-stage7-prodlike-backend:latest
+    container_name: bksda-prodlike-backend
+    mem_limit: 640m
+    environment:
+      <<: *backend-env
+      PHP_FPM_WORKERS: ${PHP_FPM_WORKERS:-4}
+    command:
+      - sh
+      - -c
+      - |
+        mkdir -p /var/www/storage/prodlike/app/private /var/www/storage/prodlike/app/public /var/www/storage/prodlike/framework/cache/data /var/www/storage/prodlike/framework/sessions /var/www/storage/prodlike/framework/views /var/www/storage/prodlike/logs /var/www/storage/prodlike/locks /var/www/storage/prodlike/runs /var/www/storage/prodlike/backups /var/www/storage/prodlike/uploads
+        chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache
+        printf "[www]\nlisten = 0.0.0.0:9000\npm = static\npm.max_children = %s\npm.max_requests = 500\nclear_env = no\n" "$${PHP_FPM_WORKERS:-4}" > /usr/local/etc/php-fpm.d/zz-prodlike.conf
+        exec php-fpm -F
+    volumes:
+      - prodlike-storage:/var/www/storage/prodlike
+      - ./backend/tests/Support/DriveE2E:/var/www/tests/Support/DriveE2E:ro
+    depends_on:
+      db-prodlike:
+        condition: service_healthy
+      rustfs-prodlike:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "php-fpm -t >/dev/null 2>&1 && kill -0 1 2>/dev/null || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - bksda-prodlike-net
+
+  nginx-backend-prodlike:
+    image: nginx:alpine
+    container_name: bksda-prodlike-nginx
+    mem_limit: 64m
+    ports:
+      - "127.0.0.1:8088:80"
+    volumes:
+      - ./deploy/nginx-backend-prodlike.conf:/etc/nginx/conf.d/default.conf:ro
+      - ./backend/public:/var/www/public:ro
+    depends_on:
+      backend-prodlike:
+        condition: service_healthy
+      reverb-prodlike:
+        condition: service_started
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1/_live >/dev/null 2>&1 || exit 1"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+    networks:
+      - bksda-prodlike-net
+
+  reverb-prodlike:
+    image: bksda-stage7-prodlike-backend:latest
+    container_name: bksda-prodlike-reverb
+    mem_limit: 192m
+    environment:
+      <<: *backend-env
+    command:
+      - sh
+      - -c
+      - "mkdir -p /var/www/storage/prodlike/logs /var/www/storage/prodlike/locks && exec /bin/sh /var/www/scripts/reverb-dr-wrapper.sh --host=0.0.0.0 --port=8089"
+    ports:
+      - "127.0.0.1:8089:8089"
+    volumes:
+      - prodlike-storage:/var/www/storage/prodlike
+      - ./backend/tests/Support/DriveE2E:/var/www/tests/Support/DriveE2E:ro
+    depends_on:
+      db-prodlike:
+        condition: service_healthy
+      backend-prodlike:
+        condition: service_started
+    networks:
+      - bksda-prodlike-net
+
+  queue-prodlike-1:
+    image: bksda-stage7-prodlike-backend:latest
+    container_name: bksda-prodlike-queue-1
+    mem_limit: 256m
+    environment:
+      <<: *backend-env
+    command:
+      - sh
+      - -c
+      - "mkdir -p /var/www/storage/prodlike/logs /var/www/storage/prodlike/locks && exec php artisan queue:work database --sleep=1 --tries=3"
+    volumes:
+      - prodlike-storage:/var/www/storage/prodlike
+      - ./backend/tests/Support/DriveE2E:/var/www/tests/Support/DriveE2E:ro
+    depends_on:
+      db-prodlike:
+        condition: service_healthy
+      backend-prodlike:
+        condition: service_started
+    networks:
+      - bksda-prodlike-net
+
+  queue-prodlike-2:
+    image: bksda-stage7-prodlike-backend:latest
+    container_name: bksda-prodlike-queue-2
+    mem_limit: 256m
+    environment:
+      <<: *backend-env
+    command:
+      - sh
+      - -c
+      - "mkdir -p /var/www/storage/prodlike/logs /var/www/storage/prodlike/locks && exec php artisan queue:work database --sleep=1 --tries=3"
+    volumes:
+      - prodlike-storage:/var/www/storage/prodlike
+      - ./backend/tests/Support/DriveE2E:/var/www/tests/Support/DriveE2E:ro
+    depends_on:
+      db-prodlike:
+        condition: service_healthy
+      backend-prodlike:
+        condition: service_started
+    networks:
+      - bksda-prodlike-net
+
+  scheduler-prodlike:
+    image: bksda-stage7-prodlike-backend:latest
+    container_name: bksda-prodlike-scheduler
+    mem_limit: 128m
+    environment:
+      <<: *backend-env
+    command:
+      - sh
+      - -c
+      - "mkdir -p /var/www/storage/prodlike/logs /var/www/storage/prodlike/locks && while true; do php artisan schedule:run || true; sleep 60; done"
+    volumes:
+      - prodlike-storage:/var/www/storage/prodlike
+      - ./backend/tests/Support/DriveE2E:/var/www/tests/Support/DriveE2E:ro
+    depends_on:
+      db-prodlike:
+        condition: service_healthy
+      backend-prodlike:
+        condition: service_started
+    networks:
+      - bksda-prodlike-net
+
+  frontend-prodlike:
+    build:
+      context: ./frontend
+      dockerfile: Dockerfile
+      args:
+        BKSDA_PRODLIKE_E2E_BUILD: "1"
+        NEXT_BACKEND_INTERNAL_URL: http://nginx-backend-prodlike:80
+        NEXT_PUBLIC_BACKEND_URL: http://127.0.0.1:8088
+        NEXT_PUBLIC_API_URL: http://127.0.0.1:8088/api
+        NEXT_PUBLIC_STORAGE_URL: http://127.0.0.1:9032/bksda-drive-prodlike
+        NEXT_PUBLIC_STORAGE_ORIGIN: http://127.0.0.1:9032
+        NEXT_PUBLIC_REVERB_APP_KEY: ${PRODLIKE_REVERB_APP_KEY:?PRODLIKE_REVERB_APP_KEY required}
+        NEXT_PUBLIC_REVERB_HOST: 127.0.0.1
+        NEXT_PUBLIC_REVERB_PORT: "8089"
+        NEXT_PUBLIC_REVERB_SCHEME: http
+    image: bksda-stage7-prodlike-frontend:latest
+    container_name: bksda-prodlike-frontend
+    mem_limit: 512m
+    environment:
+      NODE_ENV: production
+      BKSDA_PRODLIKE_E2E_BUILD: "1"
+      NEXT_BACKEND_INTERNAL_URL: http://nginx-backend-prodlike:80
+      NEXT_PUBLIC_BACKEND_URL: http://127.0.0.1:8088
+      NEXT_PUBLIC_API_URL: http://127.0.0.1:8088/api
+      NEXT_PUBLIC_STORAGE_URL: http://127.0.0.1:9032/bksda-drive-prodlike
+      NEXT_PUBLIC_STORAGE_ORIGIN: http://127.0.0.1:9032
+      NEXT_PUBLIC_REVERB_APP_KEY: ${PRODLIKE_REVERB_APP_KEY:?PRODLIKE_REVERB_APP_KEY required}
+      NEXT_PUBLIC_REVERB_HOST: 127.0.0.1
+      NEXT_PUBLIC_REVERB_PORT: "8089"
+      NEXT_PUBLIC_REVERB_SCHEME: http
+    ports:
+      - "127.0.0.1:3002:3000"
+    depends_on:
+      nginx-backend-prodlike:
+        condition: service_healthy
+    networks:
+      - bksda-prodlike-net
+
+volumes:
+  prodlike-db-data:
+  prodlike-rustfs-data:
+  prodlike-storage:
+
+networks:
+  bksda-prodlike-net:
+    driver: bridge

@@ -1,5 +1,15 @@
 <?php
 
+$driveBucketEnv = env('DRIVE_BUCKET');
+$legacyDriveBucketEnv = env('AWS_DRIVE_BUCKET');
+$trimmedDriveBucket = is_string($driveBucketEnv) ? trim($driveBucketEnv) : '';
+$trimmedLegacyDriveBucket = is_string($legacyDriveBucketEnv) ? trim($legacyDriveBucketEnv) : '';
+$resolvedDriveBucket = $trimmedDriveBucket !== ''
+    ? $trimmedDriveBucket
+    : ($trimmedLegacyDriveBucket !== ''
+        ? $trimmedLegacyDriveBucket
+        : (env('APP_ENV', 'production') === 'production' ? null : 'bksda-drive'));
+
 return [
 
     /*
@@ -14,6 +24,11 @@ return [
     */
 
     'default' => env('FILESYSTEM_DISK', 'local'),
+
+    'drive_bucket_sources' => [
+        'drive_bucket' => $trimmedDriveBucket !== '' ? $trimmedDriveBucket : null,
+        'aws_drive_bucket' => $trimmedLegacyDriveBucket !== '' ? $trimmedLegacyDriveBucket : null,
+    ],
 
     'drive_public_share_enabled' => env('DRIVE_PUBLIC_SHARE', true),
     'drive_presign_download_ttl_minutes' => (int) env('DRIVE_PRESIGN_DOWNLOAD_TTL_MINUTES', 3),
@@ -96,7 +111,7 @@ return [
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
             'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
-            'bucket' => env('DRIVE_BUCKET', 'bksda-drive'),
+            'bucket' => $resolvedDriveBucket,
             'endpoint' => env('AWS_ENDPOINT', 'http://rustfs:9000'),
             'use_path_style_endpoint' => true,
             'retries' => (int) env('S3_RETRIES', 2),
@@ -113,10 +128,27 @@ return [
             'key' => env('AWS_ACCESS_KEY_ID'),
             'secret' => env('AWS_SECRET_ACCESS_KEY'),
             'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
-            'bucket' => env('DRIVE_BUCKET', 'bksda-drive'),
+            'bucket' => $resolvedDriveBucket,
             'endpoint' => env('STORAGE_PUBLIC_ENDPOINT', 'https://storage.bksdakaltim.web.id'),
             'use_path_style_endpoint' => true,
             'throw' => false,
+            'report' => false,
+        ],
+
+        'dr_journal' => [
+            'driver' => 's3',
+            'key' => env('DRIVE_DR_JOURNAL_ACCESS_KEY_ID'),
+            'secret' => env('DRIVE_DR_JOURNAL_SECRET_ACCESS_KEY'),
+            'region' => env('DRIVE_DR_JOURNAL_DEFAULT_REGION', 'us-east-1'),
+            'bucket' => env('DRIVE_DR_JOURNAL_BUCKET'),
+            'endpoint' => env('DRIVE_DR_JOURNAL_ENDPOINT'),
+            'use_path_style_endpoint' => filter_var(env('DRIVE_DR_JOURNAL_USE_PATH_STYLE_ENDPOINT', true), FILTER_VALIDATE_BOOLEAN),
+            'retries' => (int) env('S3_RETRIES', 2),
+            'http' => [
+                'connect_timeout' => (float) env('S3_CONNECT_TIMEOUT', 3),
+                'timeout' => (float) env('S3_HTTP_TIMEOUT', 60),
+            ],
+            'throw' => true,
             'report' => false,
         ],
 

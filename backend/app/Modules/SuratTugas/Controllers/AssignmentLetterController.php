@@ -16,7 +16,10 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Modules\SuratTugas\Services\AssignmentLetterConflictService;
+use App\Jobs\ArchiveOfficialDocument;
 use App\Services\PortalNotificationService;
+use App\Support\Archive\PendingArchiveStagingService;
+use App\Support\Security\DriveAccess;
 use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Support\Facades\Log;
@@ -676,11 +679,27 @@ class AssignmentLetterController extends Controller
             return response()->json(['message' => 'Anda tidak memiliki otorisasi untuk mengubah draft Surat Tugas milik pengguna lain.'], 403);
         }
 
+        $precheckedFilePath = $surat->file_surat_path ?: null;
+        if ($request->hasFile('file_surat') && $precheckedFilePath !== null) {
+            try {
+                $precheckedFilePath = $surat->protectOfficialFileBeforeMutation($user?->id);
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'error' => 'Staging arsip resmi tidak tersedia',
+                    'message' => $e->getMessage(),
+                ], 503);
+            }
+        }
+
         DB::beginTransaction();
         try {
             $surat = AssignmentLetter::lockForUpdate()->findOrFail($cleanId);
             abort_unless($this->authorizeAccess($surat, $request), 403, 'Anda tidak memiliki otorisasi untuk merubah Surat Tugas ini.');
             abort_if(! $isAdmin && (int) $surat->created_by !== (int) $user->id && strtolower((string) $surat->status) === 'draft', 403, 'Anda tidak memiliki otorisasi untuk mengubah draft Surat Tugas milik pengguna lain.');
+            if ($request->hasFile('file_surat') && ($surat->file_surat_path ?: null) !== $precheckedFilePath) {
+                DB::rollBack();
+                return response()->json(['message' => 'Berkas Surat Tugas berubah secara bersamaan; silakan ulangi unggahan.'], 409);
+            }
             $previousEmployees = $surat->employees()->pluck('kpg_employees.id')->all();
             $previousNotificationState = $this->letterNotificationState($surat);
             $this->authorizeOfficialRevision($surat, $user);
@@ -809,6 +828,29 @@ class AssignmentLetterController extends Controller
             $surat->update($updateData);
             $notificationChanged = $previousNotificationState !== $this->letterNotificationState($surat);
 
+            if (in_array($cleanStatus, AssignmentLetter::OFFICIAL_STATUSES, true) && ! empty($surat->file_surat_path)) {
+                $seq = PendingArchiveStagingService::allocateSourceRevisionSeq('surat_tugas', $surat->getKey());
+                $sourcePath = (string) $surat->file_surat_path;
+                $archiveName = $surat->nomor_surat ? "ST-{$surat->nomor_surat}.pdf" : basename($sourcePath);
+                $sourceSha = ArchiveOfficialDocument::computeDiskFileSha256('local', $sourcePath);
+                DB::afterCommit(function () use ($surat, $sourcePath, $archiveName, $user, $sourceSha, $seq): void {
+                    $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $surat->getKey(), $user?->id ?? $surat->created_by);
+                    ArchiveOfficialDocument::dispatchBestEffort(
+                        'surat_tugas',
+                        $surat->getKey(),
+                        'local',
+                        $sourcePath,
+                        $archiveName,
+                        $resolvedUnitId,
+                        $user?->id,
+                        true,
+                        null,
+                        $sourceSha,
+                        $seq
+                    );
+                });
+            }
+
             return $surat;
         });
         if ($surat instanceof JsonResponse) {
@@ -920,8 +962,22 @@ class AssignmentLetterController extends Controller
         if (! Str::isUuid($cleanId) && ! ctype_digit((string) $cleanId) && ! is_numeric($cleanId)) {
             return response()->json(['message' => 'Data surat tugas tidak ditemukan.'], 404);
         }
-        DB::transaction(function () use ($cleanId) {
+        $precheckSurat = AssignmentLetter::onlyTrashed()->findOrFail($cleanId);
+        $precheckedFilePath = $precheckSurat->file_surat_path ?: null;
+        if ($precheckedFilePath !== null) {
+            try {
+                $precheckedFilePath = $precheckSurat->protectOfficialFileBeforeMutation($user->id, 'deleted_source_retained');
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'error' => 'Staging arsip resmi tidak tersedia',
+                    'message' => $e->getMessage(),
+                ], 503);
+            }
+        }
+
+        DB::transaction(function () use ($cleanId, $precheckedFilePath) {
             $surat = AssignmentLetter::onlyTrashed()->lockForUpdate()->findOrFail($cleanId);
+            abort_if(($surat->file_surat_path ?: null) !== $precheckedFilePath, 409, 'Berkas Surat Tugas berubah secara bersamaan; ulangi penghapusan.');
             $path = $surat->file_surat_path;
             $surat->forceDelete();
             DB::afterCommit(fn () => AssignmentLetter::deleteUnreferencedFile($path));
@@ -1106,11 +1162,25 @@ class AssignmentLetterController extends Controller
             return response()->json(['message' => '0 dokumen dihapus permanen.']);
         }
 
-$count = 0;
-        DB::transaction(function () use ($cleanIds, &$count) {
+        $precheckLetters = AssignmentLetter::onlyTrashed()->whereIn('id', $cleanIds)->get();
+        $precheckedPaths = [];
+        foreach ($precheckLetters as $preSurat) {
+            try {
+                $precheckedPaths[(string) $preSurat->id] = $preSurat->protectOfficialFileBeforeMutation($user->id, 'deleted_source_retained');
+            } catch (\Throwable $e) {
+                return response()->json([
+                    'error' => 'Staging arsip resmi tidak tersedia',
+                    'message' => $e->getMessage(),
+                ], 503);
+            }
+        }
+
+        $count = 0;
+        DB::transaction(function () use ($cleanIds, $precheckedPaths, &$count) {
             $letters = AssignmentLetter::onlyTrashed()->whereIn('id', $cleanIds)->orderBy('id')->lockForUpdate()->get();
             $filesToDelete = [];
             foreach ($letters as $surat) {
+                abort_if(array_key_exists((string) $surat->id, $precheckedPaths) && ($surat->file_surat_path ?: null) !== $precheckedPaths[(string) $surat->id], 409, 'Berkas Surat Tugas berubah secara bersamaan; ulangi penghapusan.');
                 if (! empty($surat->file_surat_path)) {
                     $filesToDelete[] = $surat->file_surat_path;
                 }

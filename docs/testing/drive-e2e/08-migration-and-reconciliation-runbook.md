@@ -72,7 +72,7 @@ Memastikan keselarasan penuh struktur `Master Lokasi` (`bmn_locations`: 4 kantor
 
 ### Langkah Eksekusi
 ```bash
-# 1. Audit dev/staging/E2E tanpa menyentuh DB
+# 1. Audit read-only bebas mutasi DB (tetap membuka koneksi SELECT read-only kecuali diblokir TargetEnvironmentGuard pada :5435)
 php artisan drive:reconcile-org-folders --dry-run
 
 # 2. Apply sinkronisasi non-destruktif
@@ -99,3 +99,26 @@ Migrasi aditif Stage 7 ([2026_11_27_000002_add_official_archive_versioning_to_dr
 - **Skema & Invariant DB:** Menambahkan kolom `archive_revision`, `is_current_archive`, `superseded_at`, `superseded_by_file_id`, dan `replacement_reason`; menjaga keutuhan ID, key S3, SHA-256, & lock arsip eksisting; menegakkan partial unique index `drive_files_source_current_unique` (`<= 1` current archive per `(source_module, source_id)`), unique `(source_module, source_id, archive_revision)`, serta constraint PG `CHECK` / trigger SQLite yang melarang `is_current_archive = false` di luar modul `cuti`/`surat_tugas` (melindungi keunikan non-versioned seperti `dereporting`).
 - **Rollback Fail-Closed (`down()`):** Diblokir dengan `RuntimeException` selama masih terdapat baris historis (`is_current_archive = false` atau `archive_revision > 1`).
 - **Alur Revisi `ArchiveOfficialDocument`:** Menggunakan canonical advisory lock PG + operation manifest lokal + key S3 non-overwrite (`_revN_`) + verifikasi byte/SHA-256 pasca-tulis + transaksi atomik penandaan revisi lama sebagai historis tanpa menghapus objek S3 lama + audit log `drive.archive.revision_created`. Arsip historis read-only (`403` pada modifikasi/share/move/trash/force-delete), disembunyikan dari daftar Drive normal & ZIP, namun tetap dihitung dalam kuota unit dan dapat diaudit via `GET /api/drive/admin/archive-history` oleh Super Admin / Admin Kantor sesuai lingkup kantor.
+
+---
+
+## 7. Additive Quota Reservation & Durable Pending State — Opsi A (`2026_11_27_000003_add_system_archive_reservation_and_pending_table`)
+
+Untuk memastikan pembuatan/revisi arsip resmi tidak melewati kuota kantor, tidak memakai akun dummy atau Super Admin, serta tidak menahan lock transaksi DB selama I/O S3 berlangsung, Stage 7.1 menambahkan migrasi aditif terpisah ([2026_11_27_000003_add_system_archive_reservation_and_pending_table.php](file:///e:/bksda-superapp/backend/database/migrations/2026_11_27_000003_add_system_archive_reservation_and_pending_table.php)) tanpa memodifikasi migrasi historis `2026_11_27_000002`:
+
+1. **System-Owned Reservation pada `drive_uploads`:**
+   - Mengubah `drive_uploads.user_id` menjadi `nullable` dan menambah kolom diskriminator `reservation_type` (`'user_upload'` vs `'system_archive'`), beserta index komposit `(unit_id, status, expires_at)` dan `(reservation_type, status, expires_at)`.
+   - Menegakkan constraint level basis data (`drive_uploads_owner_type_check` pada PostgreSQL & trigger `BEFORE INSERT/UPDATE` pada SQLite) sehingga `user_id IS NULL` **hanya sah** untuk `reservation_type = 'system_archive'` dan `reservation_type = 'user_upload'` wajib memiliki `user_id IS NOT NULL`. Endpoint API publik maupun upload user menolak `reservation_type = 'system_archive'` dan cleanup upload user tidak membersihkan reservasi sistem aktif.
+   - Menggunakan invariant tunggal akuntansi kuota unit:
+     `used_bytes + reserved_bytes + incoming_archive_bytes <= quota_bytes`
+2. **Lifecycle Konkuren Bebas Lock Selama S3 I/O:**
+   - Validasi sumber dokumen -> transaksi DB singkat mereservasi kuota pada `drive_uploads` lalu **melepas lock transaksi DB** -> tulis objek ke S3 menggunakan key non-overwrite -> verifikasi byte & SHA-256 -> revalidasi freshness -> transaksi commit `drive_files` & finalisasi/release reservasi + audit. Bila proses gagal sebelum commit, cleanup menggunakan manifest/staging S3 untuk melepaskan reservasi secara aman.
+3. **Tabel `drive_archive_pending` (Status Tertunda Durable):**
+   - Mencatat `(source_module, source_id)` (unique), `unit_id` (FK -> `drive_units` `nullOnDelete`), `source_disk`, `source_path`, `target_name`, `expected_source_sha256`, `required_bytes`, `status` (default `'ARCHIVE_PENDING_QUOTA'`), `failure_reason`, `attempts`, `last_attempted_at`, dan `resolved_at`.
+   - `down()` bersifat *fail-closed* (menolak rollback selama masih ada baris `ARCHIVE_PENDING_QUOTA` atau reservasi aktif `system_archive` pada `drive_uploads`).
+4. **Status Eksekusi Terverifikasi:**
+   - Pada snapshot baseline pra-RC, `2026_11_27_000002` dan `000003` telah dijalankan pada PostgreSQL E2E **`:5445` saja**. Pada **Stage 7 Unified RC**, ditambahkan tiga migrasi aditif tanpa mengubah `000002` maupun `000003`:
+     - `2026_11_27_000004_harden_pending_archive_revision_and_staging`: mengganti unique `(source_module, source_id)` pada `drive_archive_pending` menjadi revision-aware `(source_module, source_id, source_revision_seq)` + `staging_path`/`staging_sha256`/`is_latest_source_revision`/`superseded_at` + mekanisme `PendingArchiveStagingService` (`DEF-01` teratasi, mempertahankan seluruh revisi A→B→A serta melindungi berkas resmi sebelum replace/delete).
+     - `2026_11_27_000005_create_dr_security_outbox_table`: outbox keamanan durable untuk `drive:deliver-dr-journal` & `drive:generate-dr-manifest`.
+     - `2026_11_27_000006_create_dr_recovery_interlocks_table`: dual-interlock DB + file HMAC untuk `DrRecoveryGate`.
+   - `BackfillArchiveDocuments` (`DEF-06`) diselaraskan untuk memfilter `AssignmentLetter::OFFICIAL_STATUSES` dan mendukung pemulihan penuh dari `staging_path` saat `local` sumber sudah dihapus. Database development `:5435` dan production **belum dimigrasi**.

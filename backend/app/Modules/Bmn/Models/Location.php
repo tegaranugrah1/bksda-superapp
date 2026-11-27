@@ -9,6 +9,7 @@ use App\Models\DriveShare;
 use App\Models\DriveUnit;
 use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
+use App\Support\Security\DrSecurityOutboxService;
 use Illuminate\Database\Eloquent\Concerns\HasUuids;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
@@ -77,6 +78,27 @@ class Location extends Model
         'is_active' => 'boolean',
         'drive_unit_id' => 'integer',
     ];
+
+    protected static function booted(): void
+    {
+        $recordLocation = static function (Location $loc, string $reason): void {
+            DrSecurityOutboxService::record('location.security_changed', 'location', (string) $loc->getKey(), [
+                'id' => (string) $loc->getKey(),
+                'location_type' => (string) $loc->location_type,
+                'drive_unit_id' => $loc->drive_unit_id,
+                'is_restricted' => (bool) $loc->is_restricted,
+                'is_active' => (bool) $loc->is_active,
+                'reason' => $reason,
+            ]);
+        };
+
+        static::updated(function (Location $loc) use ($recordLocation) {
+            if ($loc->wasChanged(['parent_id', 'location_type', 'drive_unit_id', 'is_restricted', 'is_active'])) {
+                $recordLocation($loc, 'updated');
+            }
+        });
+        static::deleted(fn (Location $loc) => $recordLocation($loc, 'deleted'));
+    }
 
     public function parent(): BelongsTo
     {

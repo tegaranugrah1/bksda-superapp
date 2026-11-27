@@ -14,18 +14,28 @@ if ($repoRoot === false) {
     exit(1);
 }
 
-$opts = getopt('', ['name::', 'stage::']);
-$snapshotName = is_string($opts['name'] ?? null) && $opts['name'] !== ''
+$opts = getopt('', ['name::', 'stage::', 'out-dir::']);
+$outDirOpt = is_string($opts['out-dir'] ?? null) && trim($opts['out-dir']) !== ''
+    ? rtrim(trim($opts['out-dir']), "/\\")
+    : null;
+$hasExplicitName = is_string($opts['name'] ?? null) && trim($opts['name']) !== '';
+$snapshotName = $hasExplicitName
     ? basename($opts['name'])
-    : 'stage4-post-reacceptance-snapshot';
+    : ($outDirOpt !== null ? basename($outDirOpt) : 'stage4-post-reacceptance-snapshot');
 $stageMode = is_string($opts['stage'] ?? null) && $opts['stage'] !== ''
     ? $opts['stage']
     : 'stage5';
 $patchBaseName = str_replace('-snapshot', '', $snapshotName) . '-tracked.patch';
 
-$snapshotDir = $repoRoot . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'storage'
-    . DIRECTORY_SEPARATOR . 'e2e' . DIRECTORY_SEPARATOR . 'baselines'
-    . DIRECTORY_SEPARATOR . $snapshotName;
+if ($outDirOpt !== null) {
+    $snapshotDir = ($hasExplicitName && basename($outDirOpt) !== $snapshotName)
+        ? $outDirOpt . DIRECTORY_SEPARATOR . $snapshotName
+        : $outDirOpt;
+} else {
+    $snapshotDir = $repoRoot . DIRECTORY_SEPARATOR . 'backend' . DIRECTORY_SEPARATOR . 'storage'
+        . DIRECTORY_SEPARATOR . 'e2e' . DIRECTORY_SEPARATOR . 'baselines'
+        . DIRECTORY_SEPARATOR . $snapshotName;
+}
 
 if (is_dir($snapshotDir)) {
     fwrite(STDERR, "Snapshot sudah ada: {$snapshotDir}\n");
@@ -43,6 +53,8 @@ $runGit = static function (string $args) use ($repoRoot): string {
 
 $branch = $runGit('rev-parse --abbrev-ref HEAD');
 $headSha = $runGit('rev-parse HEAD');
+$gitStatusPorcelain = $runGit('status --porcelain');
+$gitDirty = $gitStatusPorcelain !== '';
 
 // 1. Tracked patch (excluding graphify-out)
 $patchRaw = shell_exec('git -C ' . escapeshellarg($repoRoot) . ' diff --binary HEAD -- ":!graphify-out"') ?? '';
@@ -112,18 +124,39 @@ foreach ($untrackedFiles as $uRel) {
 $explicitFiles = [
     '.gitignore',
     'backend/.gitignore',
+    'backend/.dockerignore',
+    'backend/Dockerfile',
+    'backend/phpunit.xml',
     'frontend/.gitignore',
+    'frontend/Dockerfile',
+    'docker-compose.yml',
+    'docker-compose.prod.yml',
+    'docker-compose.dokploy.yml',
+    'docker-compose.stage7-prodlike.yml',
+    'docker-compose.stage7-worm-probe.yml',
     'docker-compose.e2e.yml',
+    'deploy/nginx-backend.conf',
+    'deploy/nginx-backend-prodlike.conf',
     'docker/e2e/postgres-init.sh',
     'backend/.env.e2e.example',
     'backend/phpunit.e2e.xml',
     'backend/composer.json',
     'backend/routes/api.php',
+    'backend/routes/channels.php',
     'backend/routes/console.php',
     'backend/config/filesystems.php',
     'backend/app/Providers/AppServiceProvider.php',
+    'backend/app/Http/Middleware/EnsureAccountSecure.php',
     'backend/app/Http/Controllers/Api/DriveController.php',
     'backend/app/Http/Controllers/Api/DriveShareController.php',
+    'backend/app/Models/DrSecurityOutbox.php',
+    'backend/app/Models/DriveArchivePending.php',
+    'backend/app/Models/DriveFile.php',
+    'backend/app/Models/DriveFolder.php',
+    'backend/app/Models/DriveShare.php',
+    'backend/app/Models/User.php',
+    'backend/app/Support/Security/DrRecoveryGate.php',
+    'backend/app/Support/Security/DrSecurityOutboxService.php',
     'backend/app/Support/Security/DriveAccess.php',
     'backend/app/Support/Security/DriveFileValidator.php',
     'backend/app/Modules/DeReporting/Controllers/FormBuilderController.php',
@@ -134,17 +167,37 @@ $explicitFiles = [
     'backend/app/Modules/Kepegawaian/Models/Employee.php',
     'backend/app/Modules/Kepegawaian/Models/EmployeeLeaveRequest.php',
     'backend/app/Modules/SuratTugas/Controllers/AssignmentLetterController.php',
+    'backend/app/Modules/SuratTugas/Models/AssignmentLetter.php',
     'backend/app/Modules/SuratTugas/Services/AssignmentLetterConflictService.php',
     'backend/app/Modules/Bmn/Resources/PowerOfAttorneyResource.php',
+    'backend/app/Modules/Bmn/Models/Location.php',
     'backend/app/Http/Controllers/Api/AuthController.php',
+    'backend/app/Events/AdminInboxChanged.php',
+    'backend/app/Events/PortalNotificationCreated.php',
     'backend/app/Events/UserAccessChanged.php',
     'backend/app/Modules/Bmn/Controllers/LocationController.php',
     'backend/app/Jobs/ArchiveOfficialDocument.php',
     'backend/app/Console/Commands/CleanupDriveUploadsCommand.php',
+    'backend/app/Console/Commands/DeliverDrJournalCommand.php',
+    'backend/app/Console/Commands/DriveDrReconcileCommand.php',
+    'backend/app/Console/Commands/GenerateDrManifestCommand.php',
     'backend/app/Console/Commands/PurgeDriveTrashCommand.php',
     'backend/app/Console/Commands/ApplyEmployeeLifecycleCommand.php',
     'backend/app/Console/Commands/MigrateDriveStage3bCommand.php',
     'backend/app/Console/Commands/BackfillArchiveDocuments.php',
+    'backend/tests/Feature/Stage7DrOutboxAndCompletenessTest.php',
+    'backend/tests/Feature/Stage7DualInterlockAndSessionDrTest.php',
+    'backend/tests/Feature/Stage7PendingArchiveRetentionTest.php',
+    'backend/tests/Feature/Stage71ReleaseGateRemediationTest.php',
+    'backend/tests/Feature/Stage7DrGateHardeningTest.php',
+    'backend/tests/Feature/DrRecoveryReconciliationTest.php',
+    'backend/tests/Feature/Stage7ArchiveVersioningAndQueueSafetyTest.php',
+    'backend/tests/Feature/CorsAndDomainHardeningTest.php',
+    'backend/tests/Feature/BroadcastChannelAuthTest.php',
+    'backend/tests/Feature/PortalAuthSecurityTest.php',
+    'backend/tests/Feature/AutoArchiveTest.php',
+    'backend/tests/Feature/EmployeeLeaveRequestTest.php',
+    'backend/tests/Feature/EmployeeLeaveTest.php',
     'backend/.env.e2e.dr.example',
     'frontend/.env.e2e.example',
     'frontend/AGENTS.md',
@@ -171,6 +224,9 @@ foreach ($explicitFiles as $f) {
 
 foreach ([
     'docs/testing/drive-e2e',
+    'backend/database/migrations',
+    'backend/app/Support/Archive',
+    'backend/scripts',
     'backend/tests/Support/DriveE2E',
     'backend/tests/Feature/DriveE2E',
     'backend/tests/Integration/DriveE2E',
@@ -229,8 +285,9 @@ $effectiveConfig = [
 $effCfgPath = $snapshotDir . DIRECTORY_SEPARATOR . 'effective-e2e-config.json';
 file_put_contents($effCfgPath, json_encode($effectiveConfig, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
 
-// 7. Database schema version dari :5445 (non-destructive SELECT)
-$migrationsRaw = shell_exec('docker exec bksda-e2e-db psql -U bksda_e2e -d bksda_superapp_e2e -tAc "SELECT id || \'|\' || batch || \'|\' || migration FROM migrations ORDER BY id DESC LIMIT 15;"') ?? '';
+// 7. Database schema version dari :5445 (non-destructive SELECT) + daftar file migrasi repo
+$nullSink = DIRECTORY_SEPARATOR === '\\' ? '2>NUL' : '2>/dev/null';
+$migrationsRaw = shell_exec('docker exec bksda-e2e-db psql -U bksda_e2e -d bksda_superapp_e2e -tAc "SELECT id || \'|\' || batch || \'|\' || migration FROM migrations ORDER BY id DESC LIMIT 15;" ' . $nullSink) ?? '';
 $migrations = [];
 foreach (preg_split('/\r?\n/', trim((string) $migrationsRaw)) as $mLine) {
     if ($mLine === '') {
@@ -241,12 +298,17 @@ foreach (preg_split('/\r?\n/', trim((string) $migrationsRaw)) as $mLine) {
         $migrations[] = ['id' => (int) $parts[0], 'batch' => (int) $parts[1], 'migration' => $parts[2]];
     }
 }
-$totalMigrations = (int) trim((string) shell_exec('docker exec bksda-e2e-db psql -U bksda_e2e -d bksda_superapp_e2e -tAc "SELECT COUNT(*) FROM migrations;"'));
+$totalMigrations = (int) trim((string) shell_exec('docker exec bksda-e2e-db psql -U bksda_e2e -d bksda_superapp_e2e -tAc "SELECT COUNT(*) FROM migrations;" ' . $nullSink));
+$repoMigrationFiles = glob($repoRoot . '/backend/database/migrations/*.php') ?: [];
+sort($repoMigrationFiles);
 $schemaInfo = [
     'database' => 'bksda_superapp_e2e',
     'port' => 5445,
+    'db_live' => $totalMigrations > 0,
     'total_migrations' => $totalMigrations,
     'latest_migrations' => $migrations,
+    'repo_migration_files_count' => count($repoMigrationFiles),
+    'repo_latest_migrations' => array_map('basename', array_slice($repoMigrationFiles, -10)),
 ];
 file_put_contents($snapshotDir . DIRECTORY_SEPARATOR . 'schema-version.json', json_encode($schemaInfo, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES), LOCK_EX);
 
@@ -279,35 +341,37 @@ $graphifyFileCount = 0;
 $graphifyInventory = [];
 $nonGeneratedFindings = [];
 
-$gitIt = new RecursiveIteratorIterator(
-    new RecursiveDirectoryIterator($graphifyDir, FilesystemIterator::SKIP_DOTS),
-    RecursiveIteratorIterator::LEAVES_ONLY
-);
-foreach ($gitIt as $gFile) {
-    /** @var SplFileInfo $gFile */
-    if (! $gFile->isFile()) {
-        continue;
-    }
-    $full = $gFile->getPathname();
-    $rel = str_replace('\\', '/', ltrim(str_replace($repoRoot, '', $full), '/\\'));
-    $base = $gFile->getFilename();
-    $size = $gFile->getSize();
-    $sha = hash_file('sha256', $full) ?: '';
-    $graphifyTotalBytes += $size;
-    $graphifyFileCount++;
+if (is_dir($graphifyDir)) {
+    $gitIt = new RecursiveIteratorIterator(
+        new RecursiveDirectoryIterator($graphifyDir, FilesystemIterator::SKIP_DOTS),
+        RecursiveIteratorIterator::LEAVES_ONLY
+    );
+    foreach ($gitIt as $gFile) {
+        /** @var SplFileInfo $gFile */
+        if (! $gFile->isFile()) {
+            continue;
+        }
+        $full = $gFile->getPathname();
+        $rel = str_replace('\\', '/', ltrim(str_replace($repoRoot, '', $full), '/\\'));
+        $base = $gFile->getFilename();
+        $size = $gFile->getSize();
+        $sha = hash_file('sha256', $full) ?: '';
+        $graphifyTotalBytes += $size;
+        $graphifyFileCount++;
 
-    $isAstCache = str_starts_with($rel, 'graphify-out/cache/ast/');
-    $isExpectedName = in_array($base, $expectedGraphifyNames, true) || ($isAstCache && str_ends_with($base, '.json'));
-    if (! $isExpectedName) {
-        $nonGeneratedFindings[] = $rel;
-    }
+        $isAstCache = str_starts_with($rel, 'graphify-out/cache/ast/');
+        $isExpectedName = in_array($base, $expectedGraphifyNames, true) || ($isAstCache && str_ends_with($base, '.json'));
+        if (! $isExpectedName) {
+            $nonGeneratedFindings[] = $rel;
+        }
 
-    $graphifyInventory[] = [
-        'path' => $rel,
-        'category' => $isAstCache ? 'generated_ast_cache' : (preg_match('#^graphify-out/\d{4}-\d{2}-\d{2}/#', $rel) ? 'generated_daily_snapshot' : 'generated_root_artifact'),
-        'size_bytes' => $size,
-        'sha256' => $sha,
-    ];
+        $graphifyInventory[] = [
+            'path' => $rel,
+            'category' => $isAstCache ? 'generated_ast_cache' : (preg_match('#^graphify-out/\d{4}-\d{2}-\d{2}/#', $rel) ? 'generated_daily_snapshot' : 'generated_root_artifact'),
+            'size_bytes' => $size,
+            'sha256' => $sha,
+        ];
+    }
 }
 
 // Pastikan tidak ada file manual unik di graphify-out sebelum memutuskan exclude cache
@@ -367,16 +431,26 @@ foreach (file($checksumFile, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES) ?: [
     }
 }
 
-// Ringkasan Stage 4 re-acceptance & baseline regression
-$reacceptSummary = json_decode((string) file_get_contents($repoRoot . '/backend/storage/e2e/runs/stage4_reaccept_20261126175800/stage4-summary.json'), true) ?: [];
-$initialSummary = json_decode((string) file_get_contents($repoRoot . '/backend/storage/e2e/runs/stage4-evidence-initial-20261126080022/stage4-summary.json'), true) ?: [];
+// Ringkasan Stage 4 re-acceptance & baseline regression (opsional jika runs/ ada di repo)
+$reacceptPath = $repoRoot . '/backend/storage/e2e/runs/stage4_reaccept_20261126175800/stage4-summary.json';
+$initialPath = $repoRoot . '/backend/storage/e2e/runs/stage4-evidence-initial-20261126080022/stage4-summary.json';
+$reacceptSummary = is_file($reacceptPath) ? (json_decode((string) file_get_contents($reacceptPath), true) ?: []) : [];
+$initialSummary = is_file($initialPath) ? (json_decode((string) file_get_contents($initialPath), true) ?: []) : [];
+
+$stageLabel = match ($stageMode) {
+    'stage7-rc', 'stage7-unified-rc' => 'stage7-unified-release-candidate',
+    'stage6' => 'stage5-post-execution-baseline',
+    default => 'stage4-post-reacceptance-baseline',
+};
 
 $metadata = [
     'captured_at' => date('c'),
     'snapshot_name' => $snapshotName,
-    'stage' => $stageMode === 'stage6' ? 'stage5-post-execution-baseline' : 'stage4-post-reacceptance-baseline',
+    'stage' => $stageLabel,
     'branch' => $branch,
     'head_commit' => $headSha,
+    'git_sha' => $headSha,
+    'git_dirty' => $gitDirty,
     'tracked_patch_file' => $patchBaseName,
     'tracked_patch_sha256' => $patchSha,
     'tracked_patch_bytes' => strlen($patchRaw),
@@ -434,6 +508,8 @@ file_put_contents($metaPath, json_encode($metadata, JSON_PRETTY_PRINT | JSON_UNE
 echo json_encode([
     'snapshot_dir' => $snapshotDir,
     'head_commit' => $headSha,
+    'git_sha' => $headSha,
+    'git_dirty' => $gitDirty,
     'archived_files_count' => $copiedSourceCount,
     'reconstructibility_files_checked' => $reconstructedVerifiedCount,
     'mismatches' => $checksumMismatches,

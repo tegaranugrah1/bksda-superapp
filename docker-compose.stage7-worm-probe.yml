@@ -1,0 +1,35 @@
+name: bksda-stage7-worm-probe
+
+services:
+  worm-probe-rustfs:
+    image: rustfs/rustfs@sha256:378642b05b7dcb4849fb77ebe6aca4ced1c3f66e7e504247df95a5c9018d3358
+    container_name: bksda-stage7-worm-probe-rustfs
+    restart: "no"
+    command: server /data --address ":9032" --console-address ":9033"
+    environment:
+      RUSTFS_ROOT_USER: ${STAGE7_WORM_PROBE_USER:-stage7wormprobe}
+      RUSTFS_ROOT_PASSWORD: ${STAGE7_WORM_PROBE_PASSWORD:-Stage7WormProbeOnly2026}
+    ports:
+      - "127.0.0.1:9032:9032"
+      - "127.0.0.1:9033:9033"
+    volumes:
+      - stage7-worm-probe-data:/data
+    networks:
+      - bksda-stage7-worm-probe-net
+    mem_limit: 384m
+    cpus: 0.75
+    healthcheck:
+      test: ["CMD", "curl", "-sf", "http://localhost:9032/health/ready"]
+      interval: 5s
+      timeout: 3s
+      retries: 12
+      start_period: 5s
+
+networks:
+  bksda-stage7-worm-probe-net:
+    name: bksda-stage7-worm-probe-net
+    driver: bridge
+
+volumes:
+  stage7-worm-probe-data:
+    name: bksda-stage7-worm-probe-data

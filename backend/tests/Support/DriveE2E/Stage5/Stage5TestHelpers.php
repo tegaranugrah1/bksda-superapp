@@ -23,7 +23,10 @@ trait Stage5TestHelpers
 
     protected function stage5EvidenceDir(): string
     {
-        $dir = IntegrityAndCleanupService::storageRoot() . DIRECTORY_SEPARATOR . 'runs' . DIRECTORY_SEPARATOR . 'stage5-evidence';
+        $envDir = trim((string) (getenv('STAGE7_EVIDENCE_DIR') ?: ''));
+        $dir = $envDir !== ''
+            ? rtrim(str_replace('\\', '/', $envDir), '/') . DIRECTORY_SEPARATOR . 'stage5-evidence'
+            : IntegrityAndCleanupService::storageRoot() . DIRECTORY_SEPARATOR . 'runs' . DIRECTORY_SEPARATOR . 'stage5-evidence';
         if (! is_dir($dir)) {
             mkdir($dir, 0775, true);
         }
@@ -324,9 +327,18 @@ trait Stage5TestHelpers
     protected function writeStage5EvidenceFile(string $filename, array $extraMeta = []): string
     {
         $path = $this->stage5EvidenceDir() . DIRECTORY_SEPARATOR . $filename;
+        $repoRoot = dirname(base_path());
+        $gitSha = trim((string) @shell_exec('git -C ' . escapeshellarg($repoRoot) . ' rev-parse HEAD 2>NUL'));
+        $gitDirty = trim((string) @shell_exec('git -C ' . escapeshellarg($repoRoot) . ' status --porcelain 2>NUL')) !== '';
+        $exts = get_loaded_extensions();
+        sort($exts);
         $payload = $this->recorder->redact(array_merge([
             'run_id' => $this->runId,
             'generated_at' => gmdate('c'),
+            'git_sha' => $gitSha !== '' ? $gitSha : null,
+            'git_dirty' => $gitDirty,
+            'php_modules' => $exts,
+            'php_memory_peak_bytes' => memory_get_peak_usage(true),
             'records_count' => count($this->stage5Records),
             'records' => $this->stage5Records,
         ], $extraMeta));

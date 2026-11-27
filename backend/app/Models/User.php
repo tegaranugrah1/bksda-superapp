@@ -6,6 +6,7 @@ namespace App\Models;
 use App\Events\UserAccessChanged;
 use App\Modules\DeReporting\Models\Bidang;
 use App\Modules\Kepegawaian\Models\Employee;
+use App\Support\Security\DrSecurityOutboxService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Relations\HasOne;
 use Illuminate\Database\Eloquent\SoftDeletes;
@@ -29,6 +30,10 @@ class User extends Authenticatable
             }
         });
 
+        static::created(function (User $user) {
+            DrSecurityOutboxService::recordUserSnapshot($user, 'created');
+        });
+
         static::updated(function (User $user) {
             if ($user->wasChanged(['role', 'access_modules', 'module_roles', 'permissions', 'is_active'])) {
                 event(new UserAccessChanged((int) $user->getKey()));
@@ -44,6 +49,18 @@ class User extends Authenticatable
                 Password::deleteToken($previous);
                 Password::deleteToken($user);
             }
+
+            if ($user->wasChanged(['username', 'email', 'password', 'must_change_password', 'two_factor_confirmed_at', 'role', 'access_modules', 'module_roles', 'permissions', 'is_active', 'deleted_at'])) {
+                DrSecurityOutboxService::recordUserSnapshot($user, 'updated');
+            }
+        });
+
+        static::deleted(function (User $user) {
+            DrSecurityOutboxService::recordUserSnapshot($user, 'deleted');
+        });
+
+        static::restored(function (User $user) {
+            DrSecurityOutboxService::recordUserSnapshot($user, 'restored');
         });
     }
 

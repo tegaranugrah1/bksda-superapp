@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Models\User;
+use App\Support\Security\DrRecoveryGate;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcastNow;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
@@ -15,8 +16,17 @@ class UserAccessChanged implements ShouldBroadcastNow, ShouldDispatchAfterCommit
 
     public function __construct(public int $userId) {}
 
+    public function broadcastWhen(): bool
+    {
+        return ! DrRecoveryGate::isLocked();
+    }
+
     public function broadcastOn(): array
     {
+        if (DrRecoveryGate::isLocked()) {
+            return [];
+        }
+
         $user = User::find($this->userId);
 
         return array_map(

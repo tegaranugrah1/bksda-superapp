@@ -224,9 +224,19 @@ $txOverlap = isset($subResults[1]['start_ts'], $subResults[1]['end_ts'], $subRes
 $osInfo = trim((string) shell_exec('powershell -NoProfile -Command "$os = Get-CimInstance Win32_OperatingSystem; $cpu = (Get-CimInstance Win32_Processor | Measure-Object -Property NumberOfLogicalProcessors -Sum).Sum; $e = Get-PSDrive E; $c = Get-PSDrive C; [PSCustomObject]@{ram_total_gb=[math]::Round($os.TotalVisibleMemorySize/1MB,2); ram_free_gb=[math]::Round($os.FreePhysicalMemory/1MB,2); logical_cpus=$cpu; disk_e_free_gb=[math]::Round($e.Free/1GB,2); disk_c_free_gb=[math]::Round($c.Free/1GB,2)} | ConvertTo-Json -Compress"'));
 $dockerStats = trim((string) shell_exec('docker stats --no-stream --format "{{.Name}}|{{.CPUPerc}}|{{.MemUsage}}|{{.MemPerc}}" bksda-e2e-db bksda-e2e-rustfs bksda-e2e-db-dr bksda-e2e-rustfs-dr'));
 $pgLimits = trim((string) shell_exec('docker exec bksda-e2e-db psql -U bksda_e2e -d bksda_superapp_e2e -tAc "SELECT name || \'=\' || setting FROM pg_settings WHERE name IN (\'max_connections\',\'shared_buffers\',\'work_mem\');"'));
+$pgWaitingLocks = (int) trim((string) shell_exec('docker exec bksda-e2e-db psql -U bksda_e2e -d bksda_superapp_e2e -tAc "SELECT COUNT(*) FROM pg_locks WHERE NOT granted;"'));
+$gitSha = trim((string) shell_exec('git -C ' . escapeshellarg($repoRoot) . ' rev-parse HEAD 2>NUL'));
+$gitDirty = trim((string) shell_exec('git -C ' . escapeshellarg($repoRoot) . ' status --porcelain 2>NUL')) !== '';
+$phpExts = get_loaded_extensions();
+sort($phpExts);
 
 $report = [
     'captured_at' => gmdate('c'),
+    'git_sha' => $gitSha !== '' ? $gitSha : null,
+    'git_dirty' => $gitDirty,
+    'php_modules' => $phpExts,
+    'php_memory_peak_bytes' => memory_get_peak_usage(true),
+    'pg_locks_waiting' => $pgWaitingLocks,
     'safety_guards' => $guardResults,
     'primary_identity' => $priIdentity,
     'dr_identity' => $drIdentity,
@@ -246,7 +256,10 @@ $report = [
     'pg_settings' => array_values(array_filter(explode("\n", str_replace("\r", '', $pgLimits)))),
 ];
 
-$outDir = $backendRoot . '/storage/e2e/runs/stage5-evidence';
+$envEvidenceDir = trim((string) (getenv('STAGE7_EVIDENCE_DIR') ?: ''));
+$outDir = $envEvidenceDir !== ''
+    ? rtrim(str_replace('\\', '/', $envEvidenceDir), '/') . '/stage5-evidence'
+    : $backendRoot . '/storage/e2e/runs/stage5-evidence';
 if (! is_dir($outDir)) {
     mkdir($outDir, 0775, true);
 }

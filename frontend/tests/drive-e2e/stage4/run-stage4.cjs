@@ -3,6 +3,7 @@ const path = require("path");
 const { startIsolatedServers, launchIsolatedBrowser } = require("../helpers/e2e-env-bridge.cjs");
 const {
   STAGE4_EVIDENCE_DIR,
+  collectStage4RuntimeMetadata,
   SecretRedactor,
   detectIdmProcess,
 } = require("./helpers/stage4-runtime.cjs");
@@ -184,6 +185,7 @@ async function main() {
     master_run_id: opts.runId,
     started_at: startedAt,
     finished_at: new Date().toISOString(),
+    runtime_traceability: collectStage4RuntimeMetadata(),
     browser: opts.browser,
     launcher: launched?.launcher || null,
     viewport: opts.viewport,

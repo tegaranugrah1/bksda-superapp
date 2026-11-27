@@ -672,7 +672,7 @@ class IntegrityAndCleanupService
                 \Illuminate\Support\Facades\Schema::hasTable('drive_archive_pending')
                 && ($tracked['kpg_leave_request_ids'] !== [] || $tracked['st_assignment_letter_ids'] !== [])
             ) {
-                $counts['drive_archive_pending'] = DB::table('drive_archive_pending')
+                $pendingQuery = DB::table('drive_archive_pending')
                     ->where(function ($q) use ($tracked): void {
                         if ($tracked['kpg_leave_request_ids'] !== []) {
                             $q->orWhere(function ($q2) use ($tracked): void {
@@ -686,7 +686,42 @@ class IntegrityAndCleanupService
                                     ->whereIn('source_id', array_map('strval', $tracked['st_assignment_letter_ids']));
                             });
                         }
-                    })->delete();
+                    });
+
+                if (\Illuminate\Support\Facades\Schema::hasColumn('drive_archive_pending', 'staging_path')) {
+                    foreach ((clone $pendingQuery)->pluck('staging_path')->filter()->all() as $stgPath) {
+                        $tracked['local_files'][] = (string) $stgPath;
+                    }
+                }
+                $counts['drive_archive_pending'] = $pendingQuery->delete();
+            }
+
+            foreach (['drive_archive_staging_reservations', 'drive_archive_revision_counters'] as $stagingTable) {
+                if (
+                    \Illuminate\Support\Facades\Schema::hasTable($stagingTable)
+                    && ($tracked['kpg_leave_request_ids'] !== [] || $tracked['st_assignment_letter_ids'] !== [])
+                ) {
+                    $qTable = DB::table($stagingTable)->where(function ($q) use ($tracked): void {
+                        if ($tracked['kpg_leave_request_ids'] !== []) {
+                            $q->orWhere(function ($q2) use ($tracked): void {
+                                $q2->where('source_module', 'cuti')
+                                    ->whereIn('source_id', array_map('strval', $tracked['kpg_leave_request_ids']));
+                            });
+                        }
+                        if ($tracked['st_assignment_letter_ids'] !== []) {
+                            $q->orWhere(function ($q2) use ($tracked): void {
+                                $q2->where('source_module', 'surat_tugas')
+                                    ->whereIn('source_id', array_map('strval', $tracked['st_assignment_letter_ids']));
+                            });
+                        }
+                    });
+                    if ($stagingTable === 'drive_archive_staging_reservations') {
+                        foreach ((clone $qTable)->pluck('staging_path')->filter()->all() as $stgPath) {
+                            $tracked['local_files'][] = (string) $stgPath;
+                        }
+                    }
+                    $counts[$stagingTable] = $qTable->delete();
+                }
             }
 
             if ($fileIds !== []) {
@@ -925,6 +960,9 @@ class IntegrityAndCleanupService
             'drive_archive_pending' => \Illuminate\Support\Facades\Schema::hasTable('drive_archive_pending')
                 ? (int) DB::table('drive_archive_pending')->where('status', 'ARCHIVE_PENDING_QUOTA')->count()
                 : 0,
+            'drive_archive_staging_reservations' => \Illuminate\Support\Facades\Schema::hasTable('drive_archive_staging_reservations')
+                ? (int) DB::table('drive_archive_staging_reservations')->whereIn('status', ['reserved', 'staged'])->count()
+                : 0,
             'drive_shares' => (int) DB::table('drive_shares')->count(),
             'drive_stars' => (int) DB::table('drive_stars')->count(),
             'non_org_drive_folders' => (int) DB::table('drive_folders')
@@ -951,6 +989,7 @@ class IntegrityAndCleanupService
         $driveMultiparts = self::listMultipartUploadsCount($s3Client, $driveBucket);
         $legacyMultiparts = self::listMultipartUploadsCount($s3Client, $legacyBucket);
         $runtimeHygiene = self::inspectRuntimeHygiene($excludeRunId);
+        $orphanStagingFiles = self::listLocalStagingLeftovers();
 
         $orphanDbCount = array_sum($dbOrphans);
         $orphanS3Count = count($driveLeftover) + count($legacyLeftover);
@@ -962,12 +1001,15 @@ class IntegrityAndCleanupService
             'clean' => (
                 $orphanDbCount === 0
                 && $orphanS3Count === 0
+                && $orphanStagingFiles === []
                 && $incompleteMultipartCount === 0
                 && $staleLockCount === 0
                 && $staleRunsCount === 0
             ),
             'orphan_db_count' => $orphanDbCount,
             'orphan_s3_count' => $orphanS3Count,
+            'orphan_local_staging_count' => count($orphanStagingFiles),
+            'orphan_local_staging_files' => $orphanStagingFiles,
             'incomplete_multipart_count' => $incompleteMultipartCount,
             'stale_lock_count' => $staleLockCount,
             'stale_runs' => $runtimeHygiene['stale_runs'],
@@ -1239,6 +1281,31 @@ class IntegrityAndCleanupService
     private static function isAllowedE2eBucket(string $bucket): bool
     {
         return in_array($bucket, ['bksda-drive-e2e', 'bksda-e2e-legacy', 'bksda-drive-e2e-dr', 'bksda-e2e-legacy-dr'], true);
+    }
+
+    /**
+     * @return list<string>
+     */
+    private static function listLocalStagingLeftovers(): array
+    {
+        $stagingRoot = self::storageRoot() . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'private' . DIRECTORY_SEPARATOR . 'archive-pending';
+        if (! is_dir($stagingRoot)) {
+            return [];
+        }
+
+        $leftovers = [];
+        $it = new \RecursiveIteratorIterator(
+            new \RecursiveDirectoryIterator($stagingRoot, \FilesystemIterator::SKIP_DOTS)
+        );
+        foreach ($it as $fileInfo) {
+            if ($fileInfo->isFile()) {
+                $norm = str_replace('\\', '/', $fileInfo->getPathname());
+                $prefix = str_replace('\\', '/', self::storageRoot() . DIRECTORY_SEPARATOR . 'app' . DIRECTORY_SEPARATOR . 'private' . DIRECTORY_SEPARATOR);
+                $leftovers[] = str_starts_with($norm, $prefix) ? substr($norm, strlen($prefix)) : $norm;
+            }
+        }
+
+        return $leftovers;
     }
 
     private static function deleteDirectory(string $dir): void

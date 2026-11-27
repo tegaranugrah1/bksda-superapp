@@ -10,6 +10,7 @@ use App\Models\DriveUnit;
 use App\Modules\Bmn\Models\Location;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\DrSecurityOutboxService;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
@@ -382,16 +383,17 @@ class LocationController extends Controller
                         $fileIds = array_values(array_unique(array_merge($fileIds, $unitFileIds)));
                     }
 
-                    $revokedCount = 0;
+                    $revokedShareIds = [];
                     if (! empty($fileIds)) {
-                        $revokedCount += DriveShare::whereIn('file_id', $fileIds)
-                            ->where('share_type', 'public')
-                            ->delete();
+                        $revokedShareIds = array_merge($revokedShareIds, DriveShare::whereIn('file_id', $fileIds)->where('share_type', 'public')->pluck('id')->all());
                     }
                     if (! empty($allFolderIds)) {
-                        $revokedCount += DriveShare::whereIn('folder_id', $allFolderIds)
-                            ->where('share_type', 'public')
-                            ->delete();
+                        $revokedShareIds = array_merge($revokedShareIds, DriveShare::whereIn('folder_id', $allFolderIds)->where('share_type', 'public')->pluck('id')->all());
+                    }
+                    $revokedShareIds = array_values(array_unique(array_map('intval', $revokedShareIds)));
+                    $revokedCount = $revokedShareIds !== [] ? DriveShare::whereIn('id', $revokedShareIds)->delete() : 0;
+                    if ($revokedShareIds !== []) {
+                        DrSecurityOutboxService::recordBulkSharesRevoked($revokedShareIds, 'location_deactivated', $request->user()?->id);
                     }
 
                     DriveAccess::recordAudit($request, $request->user(), 'Drive Location Deactivated', [
@@ -475,7 +477,11 @@ class LocationController extends Controller
             if (! empty($folderIds)) {
                 $descIds = DriveFolder::collectDescendantIds($folderIds, withTrashed: true);
                 $allIds = array_unique(array_merge($folderIds, $descIds));
-                DriveShare::whereIn('folder_id', $allIds)->delete();
+                $shareIds = DriveShare::whereIn('folder_id', $allIds)->pluck('id')->all();
+                if ($shareIds !== []) {
+                    DriveShare::whereIn('id', $shareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'location_destroyed', $request->user()?->id);
+                }
                 DriveFolder::withTrashed()->whereIn('id', $allIds)->forceDelete();
             }
 

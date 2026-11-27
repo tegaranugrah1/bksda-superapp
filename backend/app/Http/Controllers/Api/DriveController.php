@@ -15,6 +15,7 @@ use App\Modules\Bmn\Models\Location;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Support\Security\DriveAccess;
 use App\Support\Security\DriveFileValidator;
+use App\Support\Security\DrSecurityOutboxService;
 use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
@@ -583,11 +584,26 @@ class DriveController extends Controller
             DB::transaction(function () use ($allFolderIds, $files) {
                 $fileIds = $files->pluck('id')->all();
                 if (! empty($fileIds)) {
-                    DriveShare::whereIn('file_id', $fileIds)->delete();
+                    $fileShareIds = DriveShare::whereIn('file_id', $fileIds)->pluck('id')->all();
+                    if ($fileShareIds !== []) {
+                        DriveShare::whereIn('id', $fileShareIds)->delete();
+                        DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'drive_force_delete_folder_files');
+                    }
                     DB::table('drive_stars')->whereIn('file_id', $fileIds)->delete();
+                    foreach ($files as $f) {
+                        DrSecurityOutboxService::record('drive_file.security_changed', 'drive_file', (int) $f->id, [
+                            'id' => (int) $f->id,
+                            's3_key' => $f->s3_key,
+                            'reason' => 'force_deleted',
+                        ]);
+                    }
                     DriveFile::withTrashed()->whereIn('id', $fileIds)->forceDelete();
                 }
-                DriveShare::whereIn('folder_id', $allFolderIds)->delete();
+                $folderShareIds = DriveShare::whereIn('folder_id', $allFolderIds)->pluck('id')->all();
+                if ($folderShareIds !== []) {
+                    DriveShare::whereIn('id', $folderShareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($folderShareIds, 'drive_force_delete_folders');
+                }
                 DB::table('drive_stars')->whereIn('folder_id', $allFolderIds)->delete();
                 DriveFolder::withTrashed()->whereIn('id', $allFolderIds)->forceDelete();
             });
@@ -599,7 +615,11 @@ class DriveController extends Controller
             }
 
             DB::transaction(function () use ($model) {
-                DriveShare::where('file_id', $model->id)->delete();
+                $fileShareIds = DriveShare::where('file_id', $model->id)->pluck('id')->all();
+                if ($fileShareIds !== []) {
+                    DriveShare::whereIn('id', $fileShareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'drive_force_delete_file');
+                }
                 DB::table('drive_stars')->where('file_id', $model->id)->delete();
                 $model->forceDelete();
             });
@@ -664,7 +684,11 @@ class DriveController extends Controller
                 continue;
             }
             DB::transaction(function () use ($file, &$deletedFiles) {
-                DriveShare::where('file_id', $file->id)->delete();
+                $shareIds = DriveShare::where('file_id', $file->id)->pluck('id')->all();
+                if ($shareIds !== []) {
+                    DriveShare::whereIn('id', $shareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'drive_empty_trash_file');
+                }
                 DB::table('drive_stars')->where('file_id', $file->id)->delete();
                 $file->forceDelete();
                 $deletedFiles++;
@@ -688,7 +712,11 @@ class DriveController extends Controller
                     $failedCount++;
                 } else {
                     DB::transaction(function () use ($cf, &$deletedFiles) {
-                        DriveShare::where('file_id', $cf->id)->delete();
+                        $shareIds = DriveShare::where('file_id', $cf->id)->pluck('id')->all();
+                        if ($shareIds !== []) {
+                            DriveShare::whereIn('id', $shareIds)->delete();
+                            DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'drive_empty_trash_folder_file');
+                        }
                         DB::table('drive_stars')->where('file_id', $cf->id)->delete();
                         $cf->forceDelete();
                         $deletedFiles++;
@@ -701,7 +729,11 @@ class DriveController extends Controller
             }
 
             DB::transaction(function () use ($allTreeIds, &$deletedFolders) {
-                DriveShare::whereIn('folder_id', $allTreeIds)->delete();
+                $folderShareIds = DriveShare::whereIn('folder_id', $allTreeIds)->pluck('id')->all();
+                if ($folderShareIds !== []) {
+                    DriveShare::whereIn('id', $folderShareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($folderShareIds, 'drive_empty_trash_folder');
+                }
                 DB::table('drive_stars')->whereIn('folder_id', $allTreeIds)->delete();
                 $deletedFolders += DriveFolder::withTrashed()->whereIn('id', $allTreeIds)->forceDelete();
             });
@@ -1877,6 +1909,15 @@ class DriveController extends Controller
                 ->where('id', '!=', $folder->id)
                 ->update($descendantUpdates);
 
+            $descendantIds = array_values(array_diff($allFolderIds, [$folder->id]));
+            if ($descendantIds !== [] && ($changingUnit || ($destParent && $destParent->is_restricted))) {
+                DrSecurityOutboxService::record('drive.folder_tree_moved', 'drive_folder', (int) $folder->id, [
+                    'root_folder_id' => (int) $folder->id,
+                    'unit_id' => $targetUnitId,
+                    'restricted_folder_ids' => ($destParent && $destParent->is_restricted) ? $descendantIds : [],
+                ]);
+            }
+
             if ($changingUnit) {
                 $fileUpdates = ['unit_id' => $targetUnitId];
                 if ($targetUnitId === null) {
@@ -1888,7 +1929,11 @@ class DriveController extends Controller
             if ($destParent && DriveAccess::resolveFolderHierarchyState($destParent)['restricted']) {
                 $movedFileIds = DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->pluck('id')->all();
                 if (! empty($movedFileIds)) {
-                    DriveShare::whereIn('file_id', $movedFileIds)->where('share_type', 'public')->delete();
+                    $pubShareIds = DriveShare::whereIn('file_id', $movedFileIds)->where('share_type', 'public')->pluck('id')->all();
+                    if ($pubShareIds !== []) {
+                        DriveShare::whereIn('id', $pubShareIds)->delete();
+                        DrSecurityOutboxService::recordBulkSharesRevoked($pubShareIds, 'drive_move_folder_restricted', $request->user()?->id);
+                    }
                 }
             }
         });
@@ -2628,7 +2673,11 @@ class DriveController extends Controller
                     $folderUpdate['is_restricted'] = true;
                 }
                 DriveFolder::withTrashed()->whereIn('id', $folderIds)->update($folderUpdate);
-                DriveShare::whereIn('folder_id', $folderIds)->delete();
+                $folderShareIds = DriveShare::whereIn('folder_id', $folderIds)->pluck('id')->all();
+                if ($folderShareIds !== []) {
+                    DriveShare::whereIn('id', $folderShareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($folderShareIds, 'handover_personal_folders');
+                }
                 $movedCount['folders'] = count($folderIds);
             }
 
@@ -2642,10 +2691,40 @@ class DriveController extends Controller
                     'user_id' => $targetUser->id,
                     'unit_id' => $destUnit?->id,
                 ]);
-                DriveShare::whereIn('file_id', $fileIds)->delete();
+                $fileShareIds = DriveShare::whereIn('file_id', $fileIds)->pluck('id')->all();
+                if ($fileShareIds !== []) {
+                    DriveShare::whereIn('id', $fileShareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'handover_personal_files');
+                }
                 $movedCount['files'] = count($fileIds);
                 $movedCount['total_bytes'] = $totalBytes;
             }
+
+            $handedOverFolders = ! empty($folderIds)
+                ? DriveFolder::withTrashed()
+                    ->whereIn('id', $folderIds)
+                    ->get(['id', 'unit_id', 'user_id', 'parent_id', 'name', 'is_restricted', 'is_system_managed', 'folder_scope'])
+                    ->map(static fn (DriveFolder $f): array => $f->only(['id', 'unit_id', 'user_id', 'parent_id', 'name', 'is_restricted', 'is_system_managed', 'folder_scope']))
+                    ->all()
+                : [];
+            $handedOverFiles = ! empty($fileIds)
+                ? DriveFile::withTrashed()
+                    ->whereIn('id', $fileIds)
+                    ->get(['id', 'user_id', 'unit_id', 'folder_id'])
+                    ->map(static fn (DriveFile $f): array => $f->only(['id', 'user_id', 'unit_id', 'folder_id']))
+                    ->all()
+                : [];
+
+            DrSecurityOutboxService::record('drive.handover_personal', 'user', (int) $fromUser->id, [
+                'from_user_id' => (int) $fromUser->id,
+                'to_user_id' => (int) $targetUser->id,
+                'unit_id' => $destUnit?->id,
+                'archive_folder' => $archiveFolder->only(['id', 'unit_id', 'user_id', 'parent_id', 'name', 'is_restricted', 'folder_scope']),
+                'handed_over_folders' => $handedOverFolders,
+                'handed_over_files' => $handedOverFiles,
+                'file_ids' => $fileIds,
+                'folder_ids' => $folderIds,
+            ]);
         });
 
         if ($errorResp !== null) {
@@ -2740,6 +2819,10 @@ class DriveController extends Controller
                 }
                 DriveFolder::withTrashed()->whereIn('id', $allFolderIds)->update(['user_id' => $targetUser->id]);
                 DriveFile::withTrashed()->whereIn('folder_id', $allFolderIds)->update(['user_id' => $targetUser->id]);
+                DrSecurityOutboxService::record('drive.ownership_transferred', 'drive_folder', (int) $model->id, [
+                    'folder_ids' => $allFolderIds,
+                    'to_user_id' => (int) $targetUser->id,
+                ], (int) $user->id);
             });
             if ($quotaExceeded) {
                 return response()->json(['message' => 'Kuota Drive pribadi pengguna tujuan tidak mencukupi.'], 422);

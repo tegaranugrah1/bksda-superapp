@@ -11,6 +11,7 @@ use Illuminate\Http\Request;
 use Illuminate\Mail\Events\MessageSent;
 use Illuminate\Queue\Events\JobProcessing;
 use Illuminate\Support\Facades\Event;
+use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\RateLimiter;
 use Illuminate\Support\Facades\URL;
@@ -32,6 +33,8 @@ class AppServiceProvider extends ServiceProvider
      */
     public function boot(): void
     {
+        $this->validateDriveBucketConfiguration();
+
         RateLimiter::for('login', function (Request $request) {
             $raw = $request->input('username');
             $username = is_string($raw) ? Str::lower(trim($raw)) : '';
@@ -118,5 +121,35 @@ class AppServiceProvider extends ServiceProvider
                 sprintf('FAIL-CLOSED: Eksekusi queue job "%s" diblokir saat DR Recovery Gate aktif.', $event->job->resolveName())
             );
         });
+    }
+
+    private function validateDriveBucketConfiguration(): void
+    {
+        $sources = (array) config('filesystems.drive_bucket_sources', []);
+        $canonical = trim((string) ($sources['drive_bucket'] ?? ''));
+        $legacy = trim((string) ($sources['aws_drive_bucket'] ?? ''));
+
+        if ($canonical !== '' && $legacy !== '' && $canonical !== $legacy) {
+            throw new \RuntimeException(
+                sprintf('FAIL-CLOSED: Konflik konfigurasi DRIVE_BUCKET (%s) dan AWS_DRIVE_BUCKET (%s).', $canonical, $legacy)
+            );
+        }
+
+        $driveBucket = trim((string) (config('filesystems.disks.drive.bucket') ?? ''));
+        $signerBucket = trim((string) (config('filesystems.disks.drive_signer.bucket') ?? ''));
+
+        if ($driveBucket !== $signerBucket) {
+            throw new \RuntimeException('FAIL-CLOSED: Bucket disk drive dan drive_signer tidak sinkron.');
+        }
+
+        if ($this->app->environment('production') && ($driveBucket === '' || $signerBucket === '')) {
+            throw new \RuntimeException(
+                'FAIL-CLOSED: DRIVE_BUCKET wajib dikonfigurasi di environment production (fallback bksda-drive dilarang).'
+            );
+        }
+
+        if ($canonical === '' && $legacy !== '' && $this->app->bound('log')) {
+            Log::warning('DEPRECATION: AWS_DRIVE_BUCKET bersifat legacy; migrasikan konfigurasi ke DRIVE_BUCKET.');
+        }
     }
 }

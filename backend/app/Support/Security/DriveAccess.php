@@ -1835,6 +1835,7 @@ class DriveAccess
                     ->whereIn('drive_unit_id', $removedUnitIds)
                     ->where('role', self::ROLE_OFFICE_ADMIN)
                     ->delete();
+                DrSecurityOutboxService::recordUnitMemberMutation((int) $user->id, $removedUnitIds, 'revoked', 'reassigned_via_iam', self::ROLE_OFFICE_ADMIN, $actor?->id);
 
                 foreach ($removedUnitIds as $oldUnitId) {
                     if (self::emitOfficeAdminRevocationAudit($request, $actor, $user, $oldUnitId, 'reassigned_via_iam')) {
@@ -1854,6 +1855,7 @@ class DriveAccess
                     DB::table('drive_unit_members')
                         ->where('id', $existingTarget->id)
                         ->update(['role' => self::ROLE_OFFICE_ADMIN, 'updated_at' => now()]);
+                    DrSecurityOutboxService::recordUnitMemberMutation((int) $user->id, [$targetUnitId], 'assigned', 'iam_kepegawaian', self::ROLE_OFFICE_ADMIN, $actor?->id);
                 }
             } else {
                 DB::table('drive_unit_members')->insert([
@@ -1863,6 +1865,7 @@ class DriveAccess
                     'created_at' => now(),
                     'updated_at' => now(),
                 ]);
+                DrSecurityOutboxService::recordUnitMemberMutation((int) $user->id, [$targetUnitId], 'assigned', 'iam_kepegawaian', self::ROLE_OFFICE_ADMIN, $actor?->id);
             }
 
             self::clearCache();
@@ -1901,6 +1904,7 @@ class DriveAccess
                 ->where('user_id', $user->id)
                 ->where('role', self::ROLE_OFFICE_ADMIN)
                 ->delete();
+            DrSecurityOutboxService::recordUnitMemberMutation((int) $user->id, $beforeUnitIds, 'revoked', 'revoked_via_iam', self::ROLE_OFFICE_ADMIN, $actor?->id);
 
             self::clearCache();
 
@@ -1999,15 +2003,24 @@ class DriveAccess
             ->map(fn ($id) => (int) $id)
             ->all();
 
-        DB::table('drive_unit_members')->where('user_id', $user->id)->delete();
+        $deletedUnitMembers = DB::table('drive_unit_members')->where('user_id', $user->id)->delete();
+        if ($deletedUnitMembers > 0 || $previousManagedUnits !== []) {
+            DrSecurityOutboxService::recordUnitMemberMutation((int) $user->id, $previousManagedUnits, 'revoked_all', 'user_inactive_or_deleted', null, $actor?->id);
+        }
 
         if ($downgradeIam) {
             self::downgradeIamDriveAdminRole($user, 'user_inactive_or_deleted', $actor);
         }
 
         if (self::hasTableCached('drive_shares')) {
-            DriveShare::where('user_id', $user->id)->delete();
-            DriveShare::where('created_by', $user->id)->where('share_type', 'public')->delete();
+            $shareIdsToRevoke = DriveShare::where('user_id', $user->id)
+                ->orWhere(fn ($q) => $q->where('created_by', $user->id)->where('share_type', 'public'))
+                ->pluck('id')
+                ->all();
+            if ($shareIdsToRevoke !== []) {
+                DriveShare::whereIn('id', $shareIdsToRevoke)->delete();
+                DrSecurityOutboxService::recordBulkSharesRevoked($shareIdsToRevoke, 'user_inactive_or_deleted', $actor?->id);
+            }
         }
 
         if (self::hasTableCached('drive_folders') && self::hasTableCached('drive_files')) {
@@ -2081,6 +2094,7 @@ class DriveAccess
                 ->where('user_id', $user->id)
                 ->where('drive_unit_id', (int) $oldUnitId)
                 ->delete();
+            DrSecurityOutboxService::recordUnitMemberMutation((int) $user->id, [(int) $oldUnitId], 'revoked', 'employee_transferred_unit');
 
             if ($wasOfficeAdmin || $hadIamDriveAdmin) {
                 self::downgradeIamDriveAdminRole($user, 'employee_transferred_unit');
@@ -2110,6 +2124,7 @@ class DriveAccess
                     ->where('user_id', $user->id)
                     ->where('role', self::ROLE_OFFICE_ADMIN)
                     ->delete();
+                DrSecurityOutboxService::recordUnitMemberMutation((int) $user->id, $revokedUnits, 'revoked', $reason, self::ROLE_OFFICE_ADMIN);
 
                 self::downgradeIamDriveAdminRole($user, $reason);
                 foreach ($revokedUnits as $uId) {
@@ -2213,21 +2228,35 @@ class DriveAccess
         if ($oldUnitId === null && $oldLocationId === null && $oldResor === null) {
             if (self::hasTableCached('drive_shares')) {
                 $orgFolderSubquery = DriveFolder::withTrashed()->whereNotNull('unit_id')->select('id');
-                DriveShare::where('user_id', $userId)->whereIn('folder_id', $orgFolderSubquery)->delete();
+                $orgFolderShareIds = DriveShare::where('user_id', $userId)->whereIn('folder_id', $orgFolderSubquery)->pluck('id')->all();
 
                 $orgFileSubquery = DriveFile::withTrashed()->whereNotNull('unit_id')->select('id');
-                DriveShare::where('user_id', $userId)->whereIn('file_id', $orgFileSubquery)->delete();
+                $orgFileShareIds = DriveShare::where('user_id', $userId)->whereIn('file_id', $orgFileSubquery)->pluck('id')->all();
+
+                $allOrgShareIds = array_values(array_unique(array_merge($orgFolderShareIds, $orgFileShareIds)));
+                if ($allOrgShareIds !== []) {
+                    DriveShare::whereIn('id', $allOrgShareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($allOrgShareIds, 'revoke_user_org_shares');
+                }
             }
 
             if ($ownerId) {
-                DriveFolder::withTrashed()
+                $movedFolders = DriveFolder::withTrashed()
                     ->whereNotNull('unit_id')
                     ->where('user_id', $userId)
                     ->update(['user_id' => $ownerId]);
-                DriveFile::withTrashed()
+                $movedFiles = DriveFile::withTrashed()
                     ->whereNotNull('unit_id')
                     ->where('user_id', $userId)
                     ->update(['user_id' => $ownerId]);
+                if ($movedFolders > 0 || $movedFiles > 0) {
+                    DrSecurityOutboxService::record('drive.org_ownership_reassigned', 'user', $userId, [
+                        'from_user_id' => $userId,
+                        'to_user_id' => $ownerId,
+                        'folders_updated' => $movedFolders,
+                        'files_updated' => $movedFiles,
+                    ]);
+                }
             }
 
             return;
@@ -2257,7 +2286,11 @@ class DriveAccess
 
         if (! empty($targetFolderIds)) {
             if (self::hasTableCached('drive_shares')) {
-                DriveShare::where('user_id', $userId)->whereIn('folder_id', $targetFolderIds)->delete();
+                $fShareIds = DriveShare::where('user_id', $userId)->whereIn('folder_id', $targetFolderIds)->pluck('id')->all();
+                if ($fShareIds !== []) {
+                    DriveShare::whereIn('id', $fShareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($fShareIds, 'revoke_user_unit_folder_shares');
+                }
             }
             if ($ownerId) {
                 DriveFolder::withTrashed()
@@ -2282,11 +2315,14 @@ class DriveAccess
 
         if (! empty($fileIds)) {
             if (self::hasTableCached('drive_shares')) {
-                DriveShare::where('user_id', $userId)->whereIn('file_id', $fileIds)->delete();
-                DriveShare::where('created_by', $userId)
-                    ->where('share_type', 'public')
-                    ->whereIn('file_id', $fileIds)
-                    ->delete();
+                $fileShareIds = DriveShare::whereIn('file_id', $fileIds)
+                    ->where(fn ($q) => $q->where('user_id', $userId)->orWhere(fn ($q2) => $q2->where('created_by', $userId)->where('share_type', 'public')))
+                    ->pluck('id')
+                    ->all();
+                if ($fileShareIds !== []) {
+                    DriveShare::whereIn('id', $fileShareIds)->delete();
+                    DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'revoke_user_unit_file_shares');
+                }
             }
             if ($ownerId) {
                 DriveFile::withTrashed()

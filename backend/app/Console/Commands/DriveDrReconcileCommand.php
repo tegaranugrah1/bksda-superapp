@@ -8,9 +8,12 @@ use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\DrSecurityOutboxService;
 use App\Support\Security\TargetEnvironmentGuard;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
 /**
@@ -71,8 +74,10 @@ class DriveDrReconcileCommand extends Command
                 'locked' => $locked,
                 'status' => $state['status'] ?? ($locked ? 'RECOVERY_LOCKED' : 'UNINITIALIZED'),
                 'reconcile_status' => $state['reconcile_status'] ?? 'none',
+                'recovery_epoch' => DrRecoveryGate::currentRecoveryEpoch($stateKey !== '' ? $stateKey : null),
                 'is_production' => DrRecoveryGate::isProductionEnvironment(),
                 'state_file_exists' => is_file(DrRecoveryGate::stateFilePath()),
+                'interlock_file_exists' => is_file(DrRecoveryGate::interlockFilePath()),
                 'init_marker_exists' => is_file(DrRecoveryGate::initMarkerPath()),
                 'state_key_error' => DrRecoveryGate::validateStateHmacKey($stateKey !== '' ? $stateKey : null, $signingKey !== '' ? $signingKey : null),
             ], JSON_UNESCAPED_SLASHES));
@@ -172,14 +177,14 @@ class DriveDrReconcileCommand extends Command
 
         $manifestPath = trim((string) ($this->option('manifest') ?? ''));
         if ($manifestPath === '' || ! is_file($manifestPath)) {
-            $this->recordFailure('manifest_missing', 'File manifest DR tidak ditemukan.', $stateKey);
+            $this->reportOrRecordFailure($apply, 'manifest_missing', 'File manifest DR tidak ditemukan.', $stateKey);
 
             return self::FAILURE;
         }
 
         $manifest = json_decode((string) file_get_contents($manifestPath), true);
         if (! is_array($manifest)) {
-            $this->recordFailure('manifest_corrupt_json', 'Manifest DR bukan JSON yang valid.', $stateKey);
+            $this->reportOrRecordFailure($apply, 'manifest_corrupt_json', 'Manifest DR bukan JSON yang valid.', $stateKey);
 
             return self::FAILURE;
         }
@@ -199,7 +204,7 @@ class DriveDrReconcileCommand extends Command
         ]);
 
         if (! $check['valid']) {
-            $this->recordFailure((string) $check['reason_code'], (string) $check['error'], $this->resolveStateHmacKey());
+            $this->reportOrRecordFailure($apply, (string) $check['reason_code'], (string) $check['error'], $stateKey);
 
             return self::FAILURE;
         }
@@ -274,6 +279,9 @@ class DriveDrReconcileCommand extends Command
         $counts = [
             'users' => 0,
             'tokens_revoked' => 0,
+            'sessions_wiped' => 0,
+            'session_files_wiped' => 0,
+            'remember_tokens_cleared' => 0,
             'employees' => 0,
             'unit_members' => 0,
             'shares_revoked' => 0,
@@ -286,7 +294,8 @@ class DriveDrReconcileCommand extends Command
         try {
             $s3ObjectsToDelete = [];
 
-            DB::transaction(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
+            DrSecurityOutboxService::withoutRecording(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
+                DB::transaction(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
                 // 1. Reconcile User IAM states & revoke stale tokens under canonical lock
                 foreach ((array) ($manifest['users'] ?? []) as $u) {
                     $uid = (int) ($u['id'] ?? 0);
@@ -483,7 +492,20 @@ class DriveDrReconcileCommand extends Command
                         $s3ObjectsToDelete[] = $key;
                     }
                 }
+
+                // 8. Wipe DB sessions and persistent remember_token credentials atomically on DR reconciliation
+                if (Schema::hasTable('sessions')) {
+                    $counts['sessions_wiped'] += DB::table('sessions')->delete();
+                }
+                if (Schema::hasColumn('users', 'remember_token')) {
+                    $counts['remember_tokens_cleared'] += DB::table('users')
+                        ->whereNotNull('remember_token')
+                        ->update(['remember_token' => null]);
+                }
+                });
             });
+
+            $counts['session_files_wiped'] = $this->wipeSessionFiles();
 
             // Delete S3 objects strictly AFTER DB commit; idempotent on missing keys
             $s3ObjectsToDelete = array_values(array_unique(array_filter($s3ObjectsToDelete)));
@@ -514,12 +536,15 @@ class DriveDrReconcileCommand extends Command
             return self::FAILURE;
         }
 
+        $sessionCutoffAt = CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u\Z');
+
         $checkpointData = DrRecoveryGate::signCheckpoint([
             'manifest_id' => $manifest['manifest_id'],
             'sequence' => (int) $manifest['sequence'],
             'checksum_sha256' => $check['checksum_sha256'],
             'target_env' => $targetEnv,
             'target_db_identity' => $targetDb,
+            'session_invalidated_before' => $sessionCutoffAt,
             'applied_counts' => $counts,
             'invariants_clean' => true,
             'operator' => $operator,
@@ -539,6 +564,7 @@ class DriveDrReconcileCommand extends Command
             'last_manifest_checksum' => $check['checksum_sha256'],
             'last_sequence' => (int) $manifest['sequence'],
             'token_revocation_cutoff' => $manifest['token_revocation_cutoff'],
+            'session_invalidated_before' => $sessionCutoffAt,
             'revoke_all_tokens_before_cutoff' => ! empty($manifest['revoke_all_tokens_before_cutoff']),
             'revoke_token_user_ids' => array_values(array_map('intval', (array) ($manifest['revoke_token_user_ids'] ?? []))),
             'checkpoint_path' => $checkpointPath,
@@ -709,6 +735,14 @@ class DriveDrReconcileCommand extends Command
             })
             ->count();
 
+        $staleRememberTokens = Schema::hasColumn('users', 'remember_token')
+            ? DB::table('users')->whereNotNull('remember_token')->count()
+            : 0;
+        $staleDbSessions = Schema::hasTable('sessions')
+            ? DB::table('sessions')->count()
+            : 0;
+        $staleSessionFiles = $this->countSessionFiles();
+
         $driveDriver = (string) config('filesystems.disks.drive.driver', '');
         $storageConfigValid = match ($driveDriver) {
             's3' => trim((string) config('filesystems.disks.drive.bucket', '')) !== ''
@@ -722,13 +756,71 @@ class DriveDrReconcileCommand extends Command
                 && $staleAdmins === 0
                 && $unrevokedCutoffTokens === 0
                 && $staleInactiveOrTargetedTokens === 0
+                && $staleRememberTokens === 0
+                && $staleDbSessions === 0
+                && $staleSessionFiles === 0
                 && $storageConfigValid,
             'active_users_with_inactive_employee' => $inactiveEmpActiveUsers,
             'stale_office_admin_members' => $staleAdmins,
             'unrevoked_cutoff_tokens' => $unrevokedCutoffTokens,
             'stale_inactive_or_targeted_tokens' => $staleInactiveOrTargetedTokens,
+            'stale_remember_tokens' => $staleRememberTokens,
+            'stale_db_sessions' => $staleDbSessions,
+            'stale_session_files' => $staleSessionFiles,
             'storage_config_valid' => $storageConfigValid,
         ];
+    }
+
+    private function wipeSessionFiles(): int
+    {
+        $dir = (string) config('session.files', '');
+        if ($dir === '' || ! is_dir($dir)) {
+            return 0;
+        }
+
+        $removed = 0;
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..' || str_starts_with($entry, '.')) {
+                continue;
+            }
+            $full = $dir . DIRECTORY_SEPARATOR . $entry;
+            if (is_file($full) && @unlink($full)) {
+                $removed++;
+            }
+        }
+
+        return $removed;
+    }
+
+    private function countSessionFiles(): int
+    {
+        $dir = (string) config('session.files', '');
+        if ($dir === '' || ! is_dir($dir)) {
+            return 0;
+        }
+
+        $count = 0;
+        foreach (scandir($dir) ?: [] as $entry) {
+            if ($entry === '.' || $entry === '..' || str_starts_with($entry, '.')) {
+                continue;
+            }
+            if (is_file($dir . DIRECTORY_SEPARATOR . $entry)) {
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    private function reportOrRecordFailure(bool $apply, string $code, string $message, string $stateKey = ''): void
+    {
+        if ($apply) {
+            $this->recordFailure($code, $message, $stateKey);
+
+            return;
+        }
+
+        $this->error("FAIL-CLOSED [{$code}]: {$message}");
     }
 
     private function resolveExternalSigningKey(): string

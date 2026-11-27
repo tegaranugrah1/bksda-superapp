@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Security\DrSecurityOutboxService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Support\Facades\Hash;
@@ -32,6 +33,31 @@ class DriveShare extends Model
     protected $hidden = [
         'password_hash',
     ];
+
+    protected static function booted(): void
+    {
+        $recordShare = static function (DriveShare $share, string $eventType): void {
+            DrSecurityOutboxService::record($eventType, 'drive_share', (int) $share->getKey(), [
+                'id' => (int) $share->getKey(),
+                'file_id' => $share->file_id,
+                'folder_id' => $share->folder_id,
+                'user_id' => $share->user_id,
+                'unit_id' => $share->unit_id,
+                'share_type' => (string) $share->share_type,
+                'role' => (string) $share->role,
+                'expires_at' => $share->expires_at?->toIso8601String(),
+                'created_by' => $share->created_by,
+            ]);
+        };
+
+        static::created(fn (DriveShare $share) => $recordShare($share, 'drive_share.created'));
+        static::updated(function (DriveShare $share) use ($recordShare) {
+            if ($share->wasChanged(['role', 'expires_at', 'user_id', 'unit_id', 'share_type'])) {
+                $recordShare($share, 'drive_share.updated');
+            }
+        });
+        static::deleted(fn (DriveShare $share) => $recordShare($share, 'drive_share.revoked'));
+    }
 
     public function file(): BelongsTo
     {

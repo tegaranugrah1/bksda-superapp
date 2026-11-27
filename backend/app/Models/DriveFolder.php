@@ -2,6 +2,7 @@
 
 namespace App\Models;
 
+use App\Support\Security\DrSecurityOutboxService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -33,6 +34,34 @@ class DriveFolder extends Model
             'is_restricted' => 'boolean',
             'is_system_managed' => 'boolean',
         ];
+    }
+
+    protected static function booted(): void
+    {
+        $recordFolder = static function (DriveFolder $folder, string $reason): void {
+            DrSecurityOutboxService::record('drive_folder.security_changed', 'drive_folder', (int) $folder->getKey(), [
+                'id' => (int) $folder->getKey(),
+                'unit_id' => $folder->unit_id,
+                'location_id' => $folder->location_id,
+                'user_id' => $folder->user_id,
+                'parent_id' => $folder->parent_id,
+                'is_restricted' => (bool) $folder->is_restricted,
+                'deleted_at' => $folder->deleted_at?->toIso8601String(),
+                'reason' => $reason,
+            ]);
+        };
+
+        static::created(function (DriveFolder $folder) use ($recordFolder) {
+            if ($folder->is_restricted) {
+                $recordFolder($folder, 'created_restricted');
+            }
+        });
+        static::updated(function (DriveFolder $folder) use ($recordFolder) {
+            if ($folder->wasChanged(['unit_id', 'location_id', 'user_id', 'is_restricted', 'deleted_at'])) {
+                $recordFolder($folder, 'updated');
+            }
+        });
+        static::deleted(fn (DriveFolder $folder) => $recordFolder($folder, $folder->isForceDeleting() ? 'force_deleted' : 'deleted'));
     }
 
     public function unit(): BelongsTo

@@ -6,8 +6,33 @@ const { BACKEND_ROOT, FRONTEND_ROOT, startIsolatedServers, launchIsolatedBrowser
 const { attachNetworkIsolationGuard } = require("../../helpers/safety-guard.cjs");
 const { runStage4Bridge } = require("./stage4-php-bridge.cjs");
 
-const STAGE4_EVIDENCE_DIR = path.join(BACKEND_ROOT, "storage", "e2e", "runs", "stage4-evidence");
+const STAGE4_EVIDENCE_DIR = process.env.STAGE7_EVIDENCE_DIR
+  ? path.join(path.resolve(process.env.STAGE7_EVIDENCE_DIR), "stage4-evidence")
+  : path.join(BACKEND_ROOT, "storage", "e2e", "runs", "stage4-evidence");
 const SCREENSHOTS_DIR = path.join(STAGE4_EVIDENCE_DIR, "screenshots");
+
+function collectStage4RuntimeMetadata() {
+  const repoRoot = path.dirname(BACKEND_ROOT);
+  let gitSha = null;
+  let gitDirty = null;
+  let phpModules = [];
+  try {
+    gitSha = execFileSync("git", ["-C", repoRoot, "rev-parse", "HEAD"], { encoding: "utf8" }).trim();
+    gitDirty = execFileSync("git", ["-C", repoRoot, "status", "--porcelain"], { encoding: "utf8" }).trim() !== "";
+  } catch {}
+  try {
+    phpModules = execFileSync("php", ["-m"], { encoding: "utf8" })
+      .split(/\r?\n/)
+      .map((l) => l.trim())
+      .filter((l) => l && !l.startsWith("["));
+  } catch {}
+  return {
+    git_sha: gitSha,
+    git_dirty: gitDirty,
+    php_modules: phpModules,
+    node_memory_peak_mb: Number((process.memoryUsage().rss / (1024 * 1024)).toFixed(2)),
+  };
+}
 
 const VALID_STATUSES = new Set([
   "PASS",
@@ -351,16 +376,63 @@ async function loginViaUi(page, frontendUrl, { username, password, totpSecret, n
   await clearBrowserSession(page);
   await page.goto(`${frontendUrl}/login`, { waitUntil: "networkidle" });
   const userInput = page.locator('input[name="username"]');
+  const passInput = page.locator('input[name="password"]');
   await userInput.waitFor({ state: "visible", timeout: 20000 });
-  await userInput.fill(username);
-  await page.locator('input[name="password"]').fill(password);
+  for (let attempt = 0; attempt < 4; attempt += 1) {
+    await userInput.click();
+    await userInput.fill(username);
+    await passInput.click();
+    await passInput.fill(password);
+    await page.waitForTimeout(150);
+    if ((await userInput.inputValue()) === username && (await passInput.inputValue()) === password) {
+      break;
+    }
+  }
 
-  const loginRespPromise = page.waitForResponse(
-    (res) => res.url().includes("/api/login") && !res.url().includes("/2fa") && res.request().method() === "POST",
-    { timeout: 30000 }
-  );
-  await page.locator('button[type="submit"]').click();
-  const loginResp = await loginRespPromise;
+  const loginNetTrace = [];
+  const onReq = (req) => {
+    if (/\/login/i.test(req.url())) {
+      loginNetTrace.push(`REQ ${req.method()} ${redactor.redactString(req.url())}`);
+    }
+  };
+  const onRes = (res) => {
+    if (/\/login/i.test(res.url())) {
+      loginNetTrace.push(`RES ${res.status()} ${res.request().method()} ${redactor.redactString(res.url())}`);
+    }
+  };
+  const onFail = (req) => {
+    loginNetTrace.push(`FAIL ${req.method()} ${redactor.redactString(req.url())} (${req.failure()?.errorText || "unknown"})`);
+  };
+  page.on("request", onReq);
+  page.on("response", onRes);
+  page.on("requestfailed", onFail);
+
+  let loginResp;
+  try {
+    const loginRespPromise = page.waitForResponse(
+      (res) => res.url().includes("/api/login") && !res.url().includes("/2fa") && res.request().method() === "POST",
+      { timeout: 30000 }
+    );
+    await page.locator('button[type="submit"]').click();
+    loginResp = await loginRespPromise;
+  } catch (err) {
+    const domState = await page
+      .evaluate(() => ({
+        url: window.location.href,
+        userValLen: (document.querySelector('input[name="username"]')?.value || "").length,
+        passValLen: (document.querySelector('input[name="password"]')?.value || "").length,
+        submitDisabled: Boolean(document.querySelector('button[type="submit"]')?.disabled),
+        formErrors: Array.from(document.querySelectorAll("p.text-rose-500, [role='alert']")).map((n) => n.textContent?.trim()),
+      }))
+      .catch((e) => ({ evalError: e?.message || String(e) }));
+    throw new Error(
+      `${err?.message || String(err)} | login_diag=${JSON.stringify({ domState, trace: loginNetTrace.slice(-10) })}`
+    );
+  } finally {
+    page.off("request", onReq);
+    page.off("response", onRes);
+    page.off("requestfailed", onFail);
+  }
   if (loginResp.status() >= 400) {
     const errBody = await loginResp.text().catch(() => "");
     throw new Error(`UI login API returned HTTP ${loginResp.status()} for ${username}: ${redactor.redactString(errBody)}`);
@@ -798,6 +870,7 @@ module.exports = {
   FRONTEND_ROOT,
   STAGE4_EVIDENCE_DIR,
   SCREENSHOTS_DIR,
+  collectStage4RuntimeMetadata,
   SecretRedactor,
   generateTotp,
   detectIdmProcess,

@@ -5,6 +5,7 @@ namespace App\Modules\Kepegawaian\Models;
 use App\Events\UserAccessChanged;
 use App\Models\User;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\DrSecurityOutboxService;
 use Illuminate\Database\Eloquent\Factories\HasFactory;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\HasOne;
@@ -452,6 +453,30 @@ class Employee extends Model
                 $employee->nomor_rekening = null;
             }
         });
+
+        $recordEmployee = static function (Employee $employee, string $reason): void {
+            DrSecurityOutboxService::record('employee.snapshot', 'employee', (int) $employee->getKey(), [
+                'id' => (int) $employee->getKey(),
+                'nip' => (string) $employee->nip,
+                'location_id' => $employee->location_id,
+                'satuan_kerja' => $employee->satuan_kerja,
+                'resor' => $employee->resor,
+                'is_active' => (bool) $employee->is_active && ! $employee->trashed(),
+                'inactive_reason' => $employee->inactive_reason,
+                'inactive_effective_date' => $employee->inactive_effective_date?->toDateString(),
+                'deleted_at' => $employee->deleted_at?->toIso8601String(),
+                'reason' => $reason,
+            ]);
+        };
+
+        static::created(fn (Employee $employee) => $recordEmployee($employee, 'created'));
+        static::updated(function (Employee $employee) use ($recordEmployee) {
+            if ($employee->wasChanged(['nip', 'location_id', 'satuan_kerja', 'resor', 'is_active', 'inactive_reason', 'inactive_effective_date', 'deleted_at'])) {
+                $recordEmployee($employee, 'updated');
+            }
+        });
+        static::deleted(fn (Employee $employee) => $recordEmployee($employee, 'deleted'));
+        static::restored(fn (Employee $employee) => $recordEmployee($employee, 'restored'));
     }
 
     /**
@@ -743,6 +768,7 @@ class Employee extends Model
                 if ($isEffectiveNow && $user) {
                     $user->update(['is_active' => false]);
                     $user->tokens()->delete();
+                    DrSecurityOutboxService::recordTokensRevoked($user, 'employee_lifecycle_deactivate', $actor?->id);
                     DriveAccess::revokeInactiveUserAccess($user, downgradeIam: true, actor: $actor);
                     UserAccessChanged::dispatch((int) $user->id);
                 }
@@ -794,6 +820,7 @@ class Employee extends Model
                         $user->update(['is_active' => false]);
                     }
                     $user->tokens()->delete();
+                    DrSecurityOutboxService::recordTokensRevoked($user, 'employee_lifecycle_reactivate', $actor?->id);
                     DriveAccess::revokeInactiveUserAccess($user, downgradeIam: true, actor: $actor);
                     UserAccessChanged::dispatch((int) $user->id);
                 }

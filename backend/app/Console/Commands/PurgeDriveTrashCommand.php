@@ -6,6 +6,7 @@ use App\Models\DriveFile;
 use App\Models\DriveFolder;
 use App\Models\DriveShare;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\DrSecurityOutboxService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
@@ -59,9 +60,15 @@ class PurgeDriveTrashCommand extends Command
                     }
                 }
 
-                DriveShare::where('file_id', $file->id)->delete();
-                \Illuminate\Support\Facades\DB::table('drive_stars')->where('file_id', $file->id)->delete();
-                $file->forceDelete();
+                DB::transaction(function () use ($file): void {
+                    $shareIds = DriveShare::where('file_id', $file->id)->pluck('id')->all();
+                    if ($shareIds !== []) {
+                        DriveShare::whereIn('id', $shareIds)->delete();
+                        DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'purge_drive_trash_file');
+                    }
+                    DB::table('drive_stars')->where('file_id', $file->id)->delete();
+                    $file->forceDelete();
+                });
                 $purgedFiles++;
             } catch (\Throwable $e) {
                 Log::warning("Gagal force delete DriveFile #{$file->id}: {$e->getMessage()}");
@@ -107,12 +114,27 @@ class PurgeDriveTrashCommand extends Command
                 DB::transaction(function () use ($allFolderIds, $childFiles) {
                     $childFileIds = $childFiles->pluck('id')->all();
                     if (! empty($childFileIds)) {
-                        DriveShare::whereIn('file_id', $childFileIds)->delete();
+                        $fileShareIds = DriveShare::whereIn('file_id', $childFileIds)->pluck('id')->all();
+                        if ($fileShareIds !== []) {
+                            DriveShare::whereIn('id', $fileShareIds)->delete();
+                            DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'purge_drive_trash_folder_files');
+                        }
                         DB::table('drive_stars')->whereIn('file_id', $childFileIds)->delete();
+                        foreach ($childFiles as $cf) {
+                            DrSecurityOutboxService::record('drive_file.security_changed', 'drive_file', (int) $cf->id, [
+                                'id' => (int) $cf->id,
+                                's3_key' => $cf->s3_key,
+                                'reason' => 'force_deleted',
+                            ]);
+                        }
                         DriveFile::withTrashed()->whereIn('id', $childFileIds)->forceDelete();
                     }
 
-                    DriveShare::whereIn('folder_id', $allFolderIds)->delete();
+                    $folderShareIds = DriveShare::whereIn('folder_id', $allFolderIds)->pluck('id')->all();
+                    if ($folderShareIds !== []) {
+                        DriveShare::whereIn('id', $folderShareIds)->delete();
+                        DrSecurityOutboxService::recordBulkSharesRevoked($folderShareIds, 'purge_drive_trash_folders');
+                    }
                     DB::table('drive_stars')->whereIn('folder_id', $allFolderIds)->delete();
                     foreach (array_reverse($allFolderIds) as $fid) {
                         DriveFolder::withTrashed()->where('id', $fid)->forceDelete();

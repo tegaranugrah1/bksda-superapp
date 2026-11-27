@@ -1,6 +1,6 @@
-# Proposal Infrastruktur Production-Like Multi-Worker (`7B` & `7C`)
+# Proposal & Verifikasi Infrastruktur Production-Like Multi-Worker (`7B` & `7C` / Workstream `7.3`)
 
-**Status:** `PROPOSAL_ONLY — MENUNGGU PERSETUJUAN EKSPLISIT` (belum ada `docker pull`, `docker build`, maupun startup stack production-like yang dijalankan).  
+**Status:** `EXECUTED & VERIFIED ON ISOLATED STAGE 7.3` (`PRODUCTION_LIKE_E2E` terisolasi pada `:5447`/`:9032`/`:8088`/`:8089`/`:3002`, bersih di-teardown `down -v`; **`PRODUCTION DEPLOYMENT: NOT AUTHORIZED`**)  
 **Tanggal:** 2026-11-27  
 **Target Domain Kanonik:** FE `https://bksdakaltim.web.id` | API `https://api.bksdakaltim.web.id` | Storage `https://storage.bksdakaltim.web.id`
 
@@ -64,8 +64,21 @@ Jika disetujui untuk dijalankan, pengujian akan mengeksekusi minimal skenario be
 
 ---
 
-## 5. Daftar Persetujuan Eksplisit yang Diperlukan Sebelum Eksekusi
+## 5. Hasil Eksekusi Empiris Workstream 7.3 (`docker-compose.stage7-prodlike.yml`)
 
-1. Izin mengeksekusi `docker pull` untuk `php:8.4-fpm-alpine`, `composer:2`, dan (jika frontend diikutkan) `node:22-alpine`.
-2. Izin mengeksekusi `docker build` & menyalakan stack `docker-compose.stage7-prodlike.yml` sementara selama verifikasi (dengan batas RAM `~2,6 GiB`), lalu mematikannya bersih setelah selesai.
-3. Konfirmasi cakupan uji apakah `7C` mencakup build & serve kontainer `frontend` Next.js production (`NEXT_PUBLIC_STORAGE_ORIGIN=https://storage.bksdakaltim.web.id`) secara lokal di atas host loop, atau backend FPM + queue + nginx + RustFS saja.
+Setelah persetujuan resmi diterbitkan, seluruh stack 9-service production-like (`db-prodlike:5447`, `rustfs-prodlike:9032`, `backend-prodlike`, `nginx-backend-prodlike:8088`, `reverb-prodlike:8089`, `queue-prodlike-1`, `queue-prodlike-2`, `scheduler-prodlike`, `frontend-prodlike:3002`) berhasil di-build, diverifikasi preflight guard (`APP_ENV=production` spoofed ditolak `exit 1`; `/api/health` pra-bootstrap `503`; pasca `--init-bootstrap=fresh_install` + `--apply` + `--reopen --require-dual-control` mengembalikan `200`, `guard_passed: true`, `php_version: "8.4.28"`, `cache_store: "database"`, `queue_default: "database"`, `broadcast_default: "reverb"`), diuji beban penuh via `stage7-prodlike-runner.cjs` (`stage7-prodlike-evidence.json`, `exit 0`), lalu dihentikan & dihapus bersih (`docker compose down -v`, `0` listener tersisa pada `5447, 9032, 9033, 8088, 8089, 3002`).
+
+### A. Tiga Temuan Production-Fidelity Nyata yang Terdeteksi Saat Build/Boot 7.3
+1. **`backend/.dockerignore` mengecualikan `tests/Security/reverb-runtime.php`:** `backend/Dockerfile` memanggil `php tests/Security/reverb-runtime.php`, namun `backend/.dockerignore` sebelumnya mengecualikan seluruh `tests` (dan tidak mengecualikan `storage/e2e`), sehingga `docker build` produksi gagal hingga diperbaiki (konteks build mengecil ke `57.11kB`, verifikasi `pcntl` & `POSIX` lulus).
+2. **`frontend/Dockerfile` belum meneruskan `ARG NEXT_BACKEND_INTERNAL_URL`:** `next.config.ts` menggabungkan target `rewrites()` ke `.next/routes-manifest.json` pada saat *build-time*; tanpa `ARG`/`ENV NEXT_BACKEND_INTERNAL_URL=http://nginx-backend-prodlike:80`, kontainer standalone mengarah ke `127.0.0.1:8088` (`FE_PROXY_HEALTH` gagal hingga diperbaiki -> `200 OK`).
+3. **Urutan Start Worker Antrean vs Migrasi Awal:** Kontainer `queue-prodlike-1/2` yang start sebelum `artisan migrate --force` selesai sempat keluar (`SQLSTATE[42P01] relation "cache" does not exist`) sehingga memerlukan jaminan urutan migrasi DB/restart sebelum worker aktif memproses antrean.
+
+### B. Ringkasan Metrik Empiris `stage7-prodlike-evidence.json`
+- **Reverb WebSocket & Cache/Rate-Limiter (`database`):** Handshake WS `pusher:connection_established` sukses langsung via `:8089` (`7.63 ms`) & proxy Nginx `:8088` (`4.2 ms`); 6x burst login via Nginx multi-worker menghasilkan `[422, 422, 422, 422, 422, 429]`.
+- **Dual Queue Worker + Advisory Lock + DR Pause/Resume + Scheduler:** 2 kontainer `queue:work` serempak -> `jobs_remaining=0`, `current_archive_count=1`, `failed_delta=0`; saat DR Gate aktif (`503`), `paused_jobs_count=2` tetap di antrean dengan `max_attempts_during_pause=0`, `failed_during_pause_delta=0`, dan pasca `--reopen` (seq `4`) seluruh job tuntas (`jobs_remaining_after_resume=0`, `current_archive_after_resume=1`, `failed_final_delta=0`, HTTP `200`); `schedule:run` & `drive:reconcile-org-folders --dry-run` keluar `0`.
+- **PHP-FPM Scaling Benchmark (`0` HTTP 5xx di seluruh tier):**
+  - `workers_2` (`3` proses): 5VU `12.43 ops/s` (`p50=230.79/p95=485.24ms`), 10VU `13.54`, 20VU `11.64`, 41VU `11.7 ops/s` (`p50=1654.64/p95=4210.34/p99=4331.44ms`).
+  - `workers_4` (`5` proses): 5VU `20.77 ops/s` (`p50=118.98/p95=301.96ms`), 10VU `22.3`, 20VU `22.1`, 41VU `18.56 ops/s` (`p50=1166.92/p95=2740.52/p99=2788.82ms`).
+  - `workers_8` (`9` proses): 5VU `20.67 ops/s` (`p50=135.46/p95=307.7ms`), 10VU `26.61`, 20VU `26.69`, 41VU `20.31 ops/s` (`p50=1061.63/p95=2615.35/p99=2661.58ms`).
+- **Konsumsi RAM Kontainer (`workers_8`, total `< 500 MiB` terukur):** `db` `50.17MiB`, `rustfs` `113.1MiB`, `backend` `87.77MiB`, `nginx` `13.9MiB`, `reverb` `45.39MiB`, `queue-1` `63.34MiB`, `queue-2` `62.93MiB`, `scheduler` `15.77MiB`, `frontend` `44.86MiB`.
+- **Validasi Streaming & Media Besar pada `PHP 8.4.28` `memory_limit=128M`:** GeoJSON `10.485.696 B` (`201`, `2097.21 ms`), GeoJSON over-limit `10.485.761 B` (`422`, `258.68 ms`), KML `51.372.681 B` (`6.243` placemark, `201`, `3125.06 ms`), multipart `500 MiB` (`524.288.000 B`, `20` part -> `201` + SHA-256 download match `true`, `33479.22 ms`), serta streaming ZIP (`2.098.450 B`) `5x` sekuensial + `2x` paralel seluruhnya `200 OK` dengan `php_fpm_oom_detected: false`.

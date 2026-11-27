@@ -111,6 +111,38 @@ final class BackupRestoreDrManager
 
         $migrationsCount = (int) trim($this->runPsqlQuery('bksda-e2e-db', 'SELECT count(*) FROM migrations;'));
 
+        // 3. Snapshot persistent local staging (archive-pending + archive-ops) dengan SHA-256 inventory
+        $localStagingFiles = [];
+        $primaryStorageRoot = $this->backendRoot . '/storage/e2e';
+        foreach (['app/private/archive-pending', 'app/archive-ops'] as $subDir) {
+            $absSubDir = $primaryStorageRoot . '/' . $subDir;
+            if (! is_dir($absSubDir)) {
+                continue;
+            }
+            $it = new \RecursiveIteratorIterator(
+                new \RecursiveDirectoryIterator($absSubDir, \FilesystemIterator::SKIP_DOTS)
+            );
+            foreach ($it as $fileInfo) {
+                if (! $fileInfo->isFile()) {
+                    continue;
+                }
+                $absFile = str_replace('\\', '/', $fileInfo->getPathname());
+                $relUnderStorage = ltrim(substr($absFile, strlen(str_replace('\\', '/', $primaryStorageRoot))), '/');
+                $archiveName = 'local_staging/' . sha1($relUnderStorage) . '.bin';
+                $destFile = $backupDir . '/' . $archiveName;
+                if (! is_dir(dirname($destFile))) {
+                    mkdir(dirname($destFile), 0775, true);
+                }
+                copy($absFile, $destFile);
+                $localStagingFiles[] = [
+                    'storage_rel_path' => $relUnderStorage,
+                    'archive_file' => $archiveName,
+                    'size_bytes' => (int) filesize($destFile),
+                    'sha256' => hash_file('sha256', $destFile) ?: '',
+                ];
+            }
+        }
+
         $manifest = [
             'manifest_version' => 1,
             'backup_id' => $backupId,
@@ -128,6 +160,8 @@ final class BackupRestoreDrManager
             ],
             'objects_count' => count($objects),
             'objects' => $objects,
+            'local_staging_count' => count($localStagingFiles),
+            'local_staging_files' => $localStagingFiles,
             'active_skew_marker' => $activeSkewMarker,
             'timing_ms' => [
                 'pg_dump_ms' => $dbDumpMs,
@@ -212,6 +246,15 @@ final class BackupRestoreDrManager
             }
         }
 
+        // Check 5b: Integritas SHA-256 local persistent staging (jika ada)
+        foreach ($manifest['local_staging_files'] ?? [] as $stg) {
+            $stgPath = rtrim(str_replace('\\', '/', $backupDir), '/') . '/' . (string) ($stg['archive_file'] ?? '');
+            $sha = is_file($stgPath) ? (hash_file('sha256', $stgPath) ?: '') : '';
+            if ($sha === '' || $sha !== (string) ($stg['sha256'] ?? '')) {
+                throw new \RuntimeException('RESTORE BLOCKED [Check-5b Local Staging Corrupted]: checksum berkas staging ' . ($stg['storage_rel_path'] ?? '?') . ' gagal.');
+            }
+        }
+
         return $manifest;
     }
 
@@ -285,6 +328,36 @@ SQL;
         }
         $s3RestoreMs = round((microtime(true) - $tS3Start) * 1000, 2);
 
+        // 2b. Sinkronisasi berkas local persistent staging (archive-pending + archive-ops) ke DR storage
+        $drStorageRoot = $this->backendRoot . '/storage/e2e/dr';
+        foreach (['app/private/archive-pending', 'app/archive-ops'] as $subDir) {
+            $absDrSubDir = $drStorageRoot . '/' . $subDir;
+            if (is_dir($absDrSubDir)) {
+                $it = new \RecursiveIteratorIterator(
+                    new \RecursiveDirectoryIterator($absDrSubDir, \FilesystemIterator::SKIP_DOTS),
+                    \RecursiveIteratorIterator::CHILD_FIRST
+                );
+                foreach ($it as $entry) {
+                    $entry->isDir() ? @rmdir($entry->getPathname()) : @unlink($entry->getPathname());
+                }
+            }
+        }
+        $restoredLocalStaging = 0;
+        foreach ($manifest['local_staging_files'] ?? [] as $stg) {
+            $rel = ltrim(str_replace('\\', '/', (string) ($stg['storage_rel_path'] ?? '')), '/');
+            if ($rel === '' || str_contains($rel, '..')) {
+                continue;
+            }
+            $src = rtrim(str_replace('\\', '/', $backupDir), '/') . '/' . (string) ($stg['archive_file'] ?? '');
+            $dest = $drStorageRoot . '/' . $rel;
+            if (! is_dir(dirname($dest))) {
+                mkdir(dirname($dest), 0775, true);
+            }
+            copy($src, $dest);
+            @chmod($dest, 0640);
+            $restoredLocalStaging++;
+        }
+
         // Fail-closed 6D: pg_restore tidak boleh membuka layanan secara otomatis -> langsung kunci Recovery Gate
         $this->clearDrGateStateFiles();
         $enterGate = $this->runDrArtisanCommand('drive:dr-reconcile', [
@@ -302,6 +375,7 @@ SQL;
             'db_restore_ms' => $dbRestoreMs,
             's3_restore_ms' => $s3RestoreMs,
             'restored_objects' => $restoredObjects,
+            'restored_local_staging_files' => $restoredLocalStaging,
             'recovery_gate_locked' => true,
         ];
     }

@@ -3,6 +3,7 @@
 namespace App\Events;
 
 use App\Models\User;
+use App\Support\Security\DrRecoveryGate;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
@@ -20,12 +21,17 @@ class AdminInboxChanged implements ShouldBroadcast, ShouldDispatchAfterCommit, S
     ) {
     }
 
+    public function broadcastWhen(): bool
+    {
+        return ! DrRecoveryGate::isLocked();
+    }
+
     /**
      * Get the channels the event should broadcast on.
      */
     public function broadcastOn(): array
     {
-        if (! in_array($this->module, ['surat_tugas', 'kepegawaian', 'bmn'], true)) {
+        if (DrRecoveryGate::isLocked() || ! in_array($this->module, ['surat_tugas', 'kepegawaian', 'bmn'], true)) {
             return [];
         }
 

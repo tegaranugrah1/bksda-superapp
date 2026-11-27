@@ -4,6 +4,7 @@ namespace App\Events;
 
 use App\Models\PortalNotification;
 use App\Models\User;
+use App\Support\Security\DrRecoveryGate;
 use Illuminate\Broadcasting\PrivateChannel;
 use Illuminate\Contracts\Broadcasting\ShouldBroadcast;
 use Illuminate\Contracts\Broadcasting\ShouldRescue;
@@ -18,11 +19,20 @@ class PortalNotificationCreated implements ShouldBroadcast, ShouldDispatchAfterC
     {
     }
 
+    public function broadcastWhen(): bool
+    {
+        return ! DrRecoveryGate::isLocked();
+    }
+
     /**
      * Get the channels the event should broadcast on.
      */
     public function broadcastOn(): array
     {
+        if (DrRecoveryGate::isLocked()) {
+            return [];
+        }
+
         $user = User::find($this->notification->user_id);
         $channels = [];
         foreach ($user?->broadcastTokenIds() ?? [] as $tokenId) {

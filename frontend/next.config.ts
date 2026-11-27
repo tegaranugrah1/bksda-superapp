@@ -5,6 +5,9 @@ const isDev = process.env.NODE_ENV !== "production";
 const isExplicitE2e =
     process.env.NODE_ENV !== "production" &&
     process.env.NEXT_PUBLIC_E2E_MODE === "true";
+const isProdlikeE2eBuild =
+    process.env.NODE_ENV === "production" &&
+    process.env.BKSDA_PRODLIKE_E2E_BUILD === "1";
 
 const devConnectSources = isDev
     ? "http://localhost:8000 http://127.0.0.1:8000 http://localhost:9000 http://localhost:9002 http://192.168.100.183:8000 http://192.168.100.183:9000 http://192.168.100.183:9002 http://192.168.100.176:8000 ws://localhost:8080 ws://127.0.0.1:8080 ws://192.168.100.183:8080 ws://192.168.100.183:3000 ws://192.168.100.183:8081"
@@ -41,16 +44,106 @@ const e2eConnectList = isExplicitE2e
 
 const e2eConnectSources = e2eConnectList.join(" ");
 
+if (process.env.NODE_ENV === "production" && process.env.NEXT_PUBLIC_E2E_MODE === "true") {
+    throw new Error("FAIL-CLOSED: NEXT_PUBLIC_E2E_MODE=true terlarang pada NODE_ENV=production.");
+}
+
+const forbiddenProdlikeRegex = /(bksdakaltim\.|supabase\.co|resend\.com|brevo\.com|:8000\b|:8001\b|:8002\b|:8080\b|:8081\b|:9000\b|:9002\b|:9012\b|:9022\b|:3000\b|:3001\b|:5435\b|:5445\b|:5446\b)/i;
+
+if (isProdlikeE2eBuild) {
+    if (process.env.NEXT_DIST_DIR === ".next-e2e") {
+        throw new Error("FAIL-CLOSED [BKSDA_PRODLIKE_E2E_BUILD]: NEXT_DIST_DIR tidak boleh .next-e2e pada build prodlike.");
+    }
+    for (const [k, rawVal] of [
+        ["NEXT_PUBLIC_BACKEND_URL", process.env.NEXT_PUBLIC_BACKEND_URL || ""],
+        ["NEXT_PUBLIC_API_URL", process.env.NEXT_PUBLIC_API_URL || ""],
+        ["NEXT_PUBLIC_STORAGE_URL", process.env.NEXT_PUBLIC_STORAGE_URL || ""],
+        ["NEXT_PUBLIC_STORAGE_ORIGIN", process.env.NEXT_PUBLIC_STORAGE_ORIGIN || ""],
+        ["NEXT_PUBLIC_WS_URL", process.env.NEXT_PUBLIC_WS_URL || ""],
+        ["NEXT_PUBLIC_REVERB_HOST", process.env.NEXT_PUBLIC_REVERB_HOST || ""],
+        ["NEXT_E2E_CONNECT_SOURCES", process.env.NEXT_E2E_CONNECT_SOURCES || ""],
+    ]) {
+        const val = rawVal.trim();
+        if (!val) continue;
+        if (val.includes("*") || forbiddenProdlikeRegex.test(val)) {
+            throw new Error(`FAIL-CLOSED [BKSDA_PRODLIKE_E2E_BUILD]: ${k} memuat origin/wildcard terlarang: ${val}`);
+        }
+        const tokens = val.split(/\s+/).filter(Boolean);
+        for (const token of tokens) {
+            if (/^(https?|wss?):\/\//i.test(token)) {
+                const parsed = new URL(token);
+                if (!["127.0.0.1", "localhost"].includes(parsed.hostname)) {
+                    throw new Error(`FAIL-CLOSED [BKSDA_PRODLIKE_E2E_BUILD]: ${k} wajib memakai loopback 127.0.0.1/localhost: ${token}`);
+                }
+                if (!["8088", "8089", "9032", "3002"].includes(parsed.port)) {
+                    throw new Error(`FAIL-CLOSED [BKSDA_PRODLIKE_E2E_BUILD]: ${k} memakai port di luar profil prodlike: ${token}`);
+                }
+            } else if (!["127.0.0.1", "localhost"].includes(token)) {
+                throw new Error(`FAIL-CLOSED [BKSDA_PRODLIKE_E2E_BUILD]: Host ${k} tidak valid untuk prodlike: ${token}`);
+            }
+        }
+    }
+    if (process.env.NEXT_PUBLIC_REVERB_PORT && !["8088", "8089"].includes(process.env.NEXT_PUBLIC_REVERB_PORT.trim())) {
+        throw new Error(`FAIL-CLOSED [BKSDA_PRODLIKE_E2E_BUILD]: NEXT_PUBLIC_REVERB_PORT tidak valid: ${process.env.NEXT_PUBLIC_REVERB_PORT}`);
+    }
+    if (process.env.NEXT_BACKEND_INTERNAL_URL) {
+        const internal = new URL(process.env.NEXT_BACKEND_INTERNAL_URL.trim());
+        const internalAllowed =
+            (["127.0.0.1", "localhost"].includes(internal.hostname) && internal.port === "8088") ||
+            internal.hostname === "nginx-backend-prodlike";
+        if (!internalAllowed || forbiddenProdlikeRegex.test(process.env.NEXT_BACKEND_INTERNAL_URL)) {
+            throw new Error(`FAIL-CLOSED [BKSDA_PRODLIKE_E2E_BUILD]: NEXT_BACKEND_INTERNAL_URL tidak terisolasi: ${process.env.NEXT_BACKEND_INTERNAL_URL}`);
+        }
+    }
+} else if (process.env.NODE_ENV === "production") {
+    if (process.env.NEXT_DIST_DIR === ".next-e2e") {
+        throw new Error("FAIL-CLOSED: NEXT_DIST_DIR=.next-e2e terlarang pada production build standar.");
+    }
+    const localOrE2ePattern = /(127\.0\.0\.1|localhost|:8088\b|:8089\b|:9032\b|:8001\b|:9012\b|:3001\b|:3002\b|:9002\b|:8000\b|:3000\b)/i;
+    for (const [k, rawVal] of [
+        ["NEXT_PUBLIC_BACKEND_URL", process.env.NEXT_PUBLIC_BACKEND_URL || ""],
+        ["NEXT_PUBLIC_API_URL", process.env.NEXT_PUBLIC_API_URL || ""],
+        ["NEXT_PUBLIC_STORAGE_URL", process.env.NEXT_PUBLIC_STORAGE_URL || ""],
+        ["NEXT_PUBLIC_STORAGE_ORIGIN", process.env.NEXT_PUBLIC_STORAGE_ORIGIN || ""],
+        ["NEXT_PUBLIC_WS_URL", process.env.NEXT_PUBLIC_WS_URL || ""],
+        ["NEXT_PUBLIC_REVERB_HOST", process.env.NEXT_PUBLIC_REVERB_HOST || ""],
+    ]) {
+        const val = rawVal.trim();
+        if (val && localOrE2ePattern.test(val)) {
+            throw new Error(`FAIL-CLOSED [PRODUCTION]: ${k} mengarah ke origin lokal/E2E tanpa BKSDA_PRODLIKE_E2E_BUILD=1: ${val}`);
+        }
+    }
+}
+
 const prodConnectSources =
     "https://bksdakaltim.web.id https://api.bksdakaltim.web.id wss://api.bksdakaltim.web.id https://storage.bksdakaltim.web.id";
 
+const prodlikeConnectSources =
+    "http://127.0.0.1:8088 http://localhost:8088 ws://127.0.0.1:8088 ws://localhost:8088 ws://127.0.0.1:8089 ws://localhost:8089 http://127.0.0.1:9032 http://localhost:9032";
+
 const connectSrcDirective = (
-    isExplicitE2e
-        ? `connect-src 'self' ${e2eConnectSources}`
-        : `connect-src 'self' ${devConnectSources} ${prodConnectSources}`
+    isProdlikeE2eBuild
+        ? `connect-src 'self' ${prodlikeConnectSources}`
+        : isExplicitE2e
+          ? `connect-src 'self' ${e2eConnectSources}`
+          : `connect-src 'self' ${devConnectSources} ${prodConnectSources}`
 )
     .replace(/\s+/g, " ")
     .trim();
+
+const prodlikeStorageFrameOrigins = Array.from(
+    new Set(
+        [
+            extractStrictOrigin(process.env.NEXT_PUBLIC_STORAGE_ORIGIN, ["http:"]),
+            extractStrictOrigin(process.env.NEXT_PUBLIC_STORAGE_URL, ["http:"]),
+            "http://127.0.0.1:9032",
+            "http://localhost:9032",
+        ].filter(
+            (origin): origin is string =>
+                origin !== null && /^http:\/\/(localhost|127\.0\.0\.1):9032$/.test(origin)
+        )
+    )
+);
 
 const e2eStorageFrameOrigins = Array.from(
     new Set(
@@ -95,13 +188,15 @@ const verifiedProdFallbackStorageOrigins = [
     "https://storage.bksdakaltim.web.id",
 ];
 
-const storageFrameOrigins = isExplicitE2e
-    ? e2eStorageFrameOrigins
-    : isDev
-      ? devStorageFrameOrigins
-      : configuredProdStorageOrigins.length > 0
-        ? configuredProdStorageOrigins
-        : verifiedProdFallbackStorageOrigins;
+const storageFrameOrigins = isProdlikeE2eBuild
+    ? prodlikeStorageFrameOrigins
+    : isExplicitE2e
+      ? e2eStorageFrameOrigins
+      : isDev
+        ? devStorageFrameOrigins
+        : configuredProdStorageOrigins.length > 0
+          ? configuredProdStorageOrigins
+          : verifiedProdFallbackStorageOrigins;
 
 const frameSrcDirective = [
     "frame-src 'self' blob: data: https://www.youtube.com https://www.youtube-nocookie.com",
@@ -131,7 +226,9 @@ const nextConfig: NextConfig = {
     distDir:
         isExplicitE2e && process.env.NEXT_DIST_DIR === ".next-e2e"
             ? ".next-e2e"
-            : ".next",
+            : isProdlikeE2eBuild && process.env.NEXT_DIST_DIR
+              ? process.env.NEXT_DIST_DIR
+              : ".next",
 
     allowedDevOrigins: ["192.168.100.183", "192.168.100.176", "127.0.0.1", "localhost"],
 
@@ -179,6 +276,7 @@ const nextConfig: NextConfig = {
 
     async rewrites() {
         const backendUrl =
+            process.env.NEXT_BACKEND_INTERNAL_URL ||
             process.env.NEXT_PUBLIC_BACKEND_URL ||
             (process.env.NEXT_PUBLIC_API_URL ? process.env.NEXT_PUBLIC_API_URL.replace(/\/api\/?$/, "") : null) ||
             (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "https://api.bksdakaltim.web.id");

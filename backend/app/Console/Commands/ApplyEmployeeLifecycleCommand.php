@@ -65,6 +65,7 @@ class ApplyEmployeeLifecycleCommand extends Command
                     if ($user && ! $user->trashed()) {
                         $user->update(['is_active' => false]);
                         $user->tokens()->delete();
+                        \App\Support\Security\DrSecurityOutboxService::recordTokensRevoked($user, 'apply_employee_lifecycle_command');
                         \App\Support\Security\DriveAccess::revokeInactiveUserAccess($user);
                         \App\Events\UserAccessChanged::dispatch((int) $user->id);
                     }

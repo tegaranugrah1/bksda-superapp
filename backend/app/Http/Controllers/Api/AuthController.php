@@ -14,8 +14,11 @@ use App\Modules\Agent\Services\PhoneSanitizerService;
 use App\Modules\Bmn\Models\AssetLoan;
 use App\Modules\Bmn\Resources\AssetResource;
 use App\Modules\Kepegawaian\Models\Employee;
+use App\Support\Security\DrRecoveryGate;
+use App\Support\Security\DrSecurityOutboxService;
 use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
+use Carbon\CarbonImmutable;
 use Illuminate\Http\JsonResponse;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
@@ -63,6 +66,7 @@ class AuthController extends Controller
                 if ($lockedUser->is_active && $isInactiveByEmployee) {
                     $lockedUser->update(['is_active' => false]);
                     $lockedUser->tokens()->delete();
+                    DrSecurityOutboxService::recordTokensRevoked($lockedUser, 'login_inactive_employee');
                     \App\Support\Security\DriveAccess::revokeInactiveUserAccess($lockedUser);
                     UserAccessChanged::dispatch((int) $lockedUser->id);
                 }
@@ -119,6 +123,7 @@ class AuthController extends Controller
         \Illuminate\Support\Facades\Auth::guard('web')->login($authenticatedUser, true);
         if ($request->hasSession()) {
             $request->session()->regenerate();
+            $this->stampDrSessionMetadata($request);
         }
 
         // Return sesuai format Rule 5.1
@@ -173,6 +178,7 @@ class AuthController extends Controller
             && ! Auth::guard('web')->check()) {
             Auth::guard('web')->login($user);
             $request->session()->regenerate();
+            $this->stampDrSessionMetadata($request);
             $request->session()->put('mobile_realtime_credential', encrypt($request->bearerToken()));
         }
 
@@ -328,11 +334,16 @@ class AuthController extends Controller
         // Revoke persistent bearers even when Sanctum selected a cookie session.
         $user = $request->user();
         if ($user) {
-            $user->tokens()->delete();
+            if ($user->tokens()->delete() > 0) {
+                DrSecurityOutboxService::recordTokensRevoked($user, 'user_logout', (int) $user->getKey());
+            }
         }
 
         // Logout dari guard session dan invalidate session cookie
         \Illuminate\Support\Facades\Auth::guard('web')->logout();
+        if ($user) {
+            $user->forceFill(['remember_token' => null])->save();
+        }
         if ($request->hasSession()) {
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -354,18 +365,23 @@ class AuthController extends Controller
             [, $lockedUser] = Employee::lockEmployeeAndUser(null, $authUser->username);
             $targetUser = $lockedUser ?? $authUser;
 
-            $targetUser->update([
+            $targetUser->forceFill([
                 'password' => Hash::make($request->new_password),
                 'must_change_password' => false,
-            ]);
+                'remember_token' => null,
+            ])->save();
 
             // Password change is a credential reset event; revoke every issued token under canonical lock.
             $targetUser->tokens()->delete();
+            DrSecurityOutboxService::recordTokensRevoked($targetUser, 'change_password', (int) $targetUser->id);
             UserAccessChanged::dispatch((int) $targetUser->id);
         });
 
         // Invalidate session cookie for web guard if active
         \Illuminate\Support\Facades\Auth::guard('web')->logout();
+        if ($authUser) {
+            $authUser->forceFill(['remember_token' => null])->save();
+        }
         if ($request->hasSession()) {
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -769,6 +785,7 @@ class AuthController extends Controller
 
                     // Cabut semua token sesi aktif secara atomik di bawah canonical lock.
                     $target->tokens()->delete();
+                    DrSecurityOutboxService::recordTokensRevoked($target, 'reset_password', (int) $target->id);
                     UserAccessChanged::dispatch((int) $target->id);
 
                     return $target->fresh();
@@ -992,6 +1009,7 @@ class AuthController extends Controller
                     \App\Support\Security\DriveAccess::revokeInactiveUserAccess($lockedUser);
                 }
                 $lockedUser->tokens()->delete();
+                DrSecurityOutboxService::recordTokensRevoked($lockedUser, 'login_2fa_inactive');
                 UserAccessChanged::dispatch((int) $lockedUser->id);
 
                 return ['status' => 'inactive'];
@@ -1082,6 +1100,7 @@ class AuthController extends Controller
         \Illuminate\Support\Facades\Auth::guard('web')->login($user, true);
         if ($request->hasSession()) {
             $request->session()->regenerate();
+            $this->stampDrSessionMetadata($request);
         }
 
         return response()->json([
@@ -1089,6 +1108,16 @@ class AuthController extends Controller
             'token' => $token,
             'message' => 'Verifikasi dua langkah berhasil',
         ]);
+    }
+
+    private function stampDrSessionMetadata(Request $request): void
+    {
+        if (! $request->hasSession()) {
+            return;
+        }
+
+        $request->session()->put('dr_recovery_epoch', DrRecoveryGate::currentRecoveryEpoch());
+        $request->session()->put('session_issued_at', CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u\Z'));
     }
 
     /**

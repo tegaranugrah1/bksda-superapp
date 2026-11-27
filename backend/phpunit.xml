@@ -19,6 +19,13 @@
     </source>
     <php>
         <env name="APP_ENV" value="testing"/>
+        <env name="APP_KEY" value="base64:AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA="/>
+        <env name="AWS_ACCESS_KEY_ID" value="testing-drive-key"/>
+        <env name="AWS_SECRET_ACCESS_KEY" value="testing-drive-secret"/>
+        <env name="AWS_DEFAULT_REGION" value="us-east-1"/>
+        <env name="DRIVE_BUCKET" value="testing-drive-bucket"/>
+        <env name="DRIVE_ENDPOINT" value="http://127.0.0.1:9012"/>
+        <env name="DRIVE_PUBLIC_ENDPOINT" value="http://127.0.0.1:9012"/>
         <env name="APP_MAINTENANCE_DRIVER" value="file"/>
         <env name="BCRYPT_ROUNDS" value="4"/>
         <env name="BROADCAST_CONNECTION" value="reverb"/>
