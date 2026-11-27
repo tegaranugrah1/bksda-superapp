@@ -29,8 +29,8 @@ class IntegrityAndCleanupService
     public static function storageRoot(): string
     {
         $root = str_replace('\\', '/', app()->storagePath());
-        if (! str_contains($root, '/storage/e2e')) {
-            throw new \RuntimeException("FAIL-CLOSED: storagePath bukan /storage/e2e: {$root}");
+        if (! str_contains($root, '/storage/e2e') && ! str_contains($root, '/storage/prodlike')) {
+            throw new \RuntimeException("FAIL-CLOSED: storagePath bukan /storage/e2e atau /storage/prodlike: {$root}");
         }
 
         return app()->storagePath();
@@ -1275,12 +1275,21 @@ class IntegrityAndCleanupService
     {
         $envProfile = (string) ($_ENV['E2E_PROFILE'] ?? $_SERVER['E2E_PROFILE'] ?? (getenv('E2E_PROFILE') !== false ? getenv('E2E_PROFILE') : 'INTEGRATION_E2E'));
 
-        return $envProfile === 'DISASTER_RECOVERY_E2E' ? 'DISASTER_RECOVERY_E2E' : 'INTEGRATION_E2E';
+        return in_array($envProfile, ['DISASTER_RECOVERY_E2E', 'PRODUCTION_LIKE_E2E'], true)
+            ? $envProfile
+            : 'INTEGRATION_E2E';
     }
 
     private static function isAllowedE2eBucket(string $bucket): bool
     {
-        return in_array($bucket, ['bksda-drive-e2e', 'bksda-e2e-legacy', 'bksda-drive-e2e-dr', 'bksda-e2e-legacy-dr'], true);
+        return in_array($bucket, [
+            'bksda-drive-e2e',
+            'bksda-e2e-legacy',
+            'bksda-drive-e2e-dr',
+            'bksda-e2e-legacy-dr',
+            'bksda-drive-prodlike',
+            'bksda-prodlike-legacy',
+        ], true);
     }
 
     /**
@@ -1314,7 +1323,7 @@ class IntegrityAndCleanupService
             return;
         }
         $normalized = str_replace('\\', '/', $dir);
-        if (! str_contains($normalized, '/storage/e2e/')) {
+        if (! str_contains($normalized, '/storage/e2e/') && ! str_contains($normalized, '/storage/prodlike/')) {
             return;
         }
         foreach (scandir($dir) ?: [] as $item) {
