@@ -39,6 +39,7 @@ class Stage7DrGateHardeningTest extends TestCase
 
         $this->tempDir = storage_path('framework/testing/stage7_dr_' . Str::random(8));
         mkdir($this->tempDir, 0775, true);
+        config()->set('filesystems.archive_ops_dir', $this->tempDir . '/archive-ops');
         $this->setEnvVar('DRIVE_DR_RECOVERY_STATE_PATH', $this->tempDir . '/dr-gate.json');
     }
 
@@ -97,6 +98,9 @@ class Stage7DrGateHardeningTest extends TestCase
             'expires_at' => gmdate('c', time() + 3600),
             'token_revocation_cutoff' => gmdate('c', time() - 5),
             'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint((string) config('app.key')),
+            'completeness_status' => 'COMPLETE',
+            'authoritative_cutoff_id' => 'cutoff-hardening-' . $sequence,
+            'authoritative_cutoff_seq' => max(1, $sequence),
             'revoke_all_tokens_before_cutoff' => false,
             'users' => [],
             'unit_members' => [],

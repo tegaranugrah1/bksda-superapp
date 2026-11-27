@@ -256,6 +256,7 @@ class LocationController extends Controller
         $wasActive = (bool) $location->is_active;
 
         DB::transaction(function () use ($request, $location, $validated, $parent, $newType, $newName, $newUnitKerja, $wasActive) {
+            DrSecurityOutboxService::acquireWriterLocks(["location:{$location->id}"]);
             $oldName = $location->name;
             $oldDriveUnitId = $location->effectiveDriveUnitId();
             $oldUnitKerja = $location->effectiveUnitKerja();
@@ -391,6 +392,9 @@ class LocationController extends Controller
                         $revokedShareIds = array_merge($revokedShareIds, DriveShare::whereIn('folder_id', $allFolderIds)->where('share_type', 'public')->pluck('id')->all());
                     }
                     $revokedShareIds = array_values(array_unique(array_map('intval', $revokedShareIds)));
+                    if ($revokedShareIds !== []) {
+                        DrSecurityOutboxService::acquireWriterLocks(array_map(static fn (int $sid): string => "drive_share:{$sid}", $revokedShareIds));
+                    }
                     $revokedCount = $revokedShareIds !== [] ? DriveShare::whereIn('id', $revokedShareIds)->delete() : 0;
                     if ($revokedShareIds !== []) {
                         DrSecurityOutboxService::recordBulkSharesRevoked($revokedShareIds, 'location_deactivated', $request->user()?->id);
@@ -471,13 +475,26 @@ class LocationController extends Controller
             }
         }
 
-        DB::transaction(function () use ($location, $folderIds) {
-            Employee::where('location_id', $location->id)->update(['location_id' => null]);
-
+        DB::transaction(function () use ($request, $location, $folderIds) {
+            $lockKeys = ["location:{$location->id}"];
+            $allIds = [];
+            $shareIds = [];
             if (! empty($folderIds)) {
                 $descIds = DriveFolder::collectDescendantIds($folderIds, withTrashed: true);
-                $allIds = array_unique(array_merge($folderIds, $descIds));
+                $allIds = array_values(array_unique(array_merge($folderIds, $descIds)));
+                foreach ($allIds as $fid) {
+                    $lockKeys[] = "drive_folder:{$fid}";
+                }
                 $shareIds = DriveShare::whereIn('folder_id', $allIds)->pluck('id')->all();
+                foreach ($shareIds as $sid) {
+                    $lockKeys[] = "drive_share:{$sid}";
+                }
+            }
+            DrSecurityOutboxService::acquireWriterLocks($lockKeys);
+
+            Employee::where('location_id', $location->id)->update(['location_id' => null]);
+
+            if (! empty($allIds)) {
                 if ($shareIds !== []) {
                     DriveShare::whereIn('id', $shareIds)->delete();
                     DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'location_destroyed', $request->user()?->id);

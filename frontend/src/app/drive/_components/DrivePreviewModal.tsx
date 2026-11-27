@@ -65,7 +65,7 @@ export function DrivePreviewModal({ file, onClose }: DrivePreviewModalProps) {
     api
       .get(`/drive/files/${file.id}/url?download=1`)
       .then((resp) => {
-        window.open(resp.data.url, "_blank", "noopener,noreferrer");
+        window.location.href = resp.data.url;
       })
       .catch(() => {
         toast.error("Gagal memulai unduhan.");

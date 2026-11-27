@@ -155,21 +155,39 @@ function generateTotp(base32Secret, timeStepOffset = 0) {
 }
 
 function detectIdmProcess() {
+  let pids = [];
+  let idmwfpDriverRunning = false;
   try {
     const out = execFileSync("tasklist", ["/FI", "IMAGENAME eq IDMan.exe", "/FO", "CSV", "/NH"], {
       encoding: "utf8",
       windowsHide: true,
     });
-    const pids = out
+    pids = out
       .trim()
       .split(/\r?\n/)
       .filter((line) => /IDMan\.exe/i.test(line))
       .map((line) => line.replace(/"/g, "").split(",")[1])
       .filter(Boolean);
-    return { idm_running: pids.length > 0, pids };
   } catch {
-    return { idm_running: false, pids: [] };
+    pids = [];
   }
+  if (process.platform === "win32") {
+    try {
+      const scOut = execFileSync("sc.exe", ["query", "idmwfp"], {
+        encoding: "utf8",
+        windowsHide: true,
+      });
+      idmwfpDriverRunning = /STATE\s*:\s*4\s+RUNNING/i.test(scOut);
+    } catch {
+      idmwfpDriverRunning = false;
+    }
+  }
+  return {
+    idm_running: pids.length > 0 || idmwfpDriverRunning,
+    idm_process_running: pids.length > 0,
+    idmwfp_driver_running: idmwfpDriverRunning,
+    pids,
+  };
 }
 
 function sha256File(filePath) {
@@ -554,6 +572,22 @@ async function verifyBrowserDownload(page, triggerFn, downloadsDir, { expectedSh
   const ctx = page.context();
   const openedPopups = [];
 
+  const mergeIdmInfo = (idmNow) => {
+    const idmProcessRunning = Boolean(idmBefore.idm_process_running || idmNow.idm_process_running);
+    const idmwfpDriverRunning = Boolean(idmBefore.idmwfp_driver_running || idmNow.idmwfp_driver_running);
+    const pids = Array.from(new Set([...(idmBefore.pids || []), ...(idmNow.pids || [])]));
+    const activeSources = [];
+    if (idmProcessRunning) activeSources.push("IDMan.exe");
+    if (idmwfpDriverRunning) activeSources.push("Windows kernel driver idmwfp");
+    return {
+      idm_running: Boolean(idmBefore.idm_running || idmNow.idm_running),
+      idm_process_running: idmProcessRunning,
+      idmwfp_driver_running: idmwfpDriverRunning,
+      pids,
+      blocker_summary: activeSources.join(" + ") || "none",
+    };
+  };
+
   try {
     const downloadPromise = new Promise((resolve, reject) => {
       let settled = false;
@@ -590,17 +624,13 @@ async function verifyBrowserDownload(page, triggerFn, downloadsDir, { expectedSh
     const download = await downloadPromise;
     const failure = await download.failure();
     if (failure) {
-      const idmNow = detectIdmProcess();
-      const idmInfo = {
-        idm_running: Boolean(idmBefore.idm_running || idmNow.idm_running),
-        pids: Array.from(new Set([...(idmBefore.pids || []), ...(idmNow.pids || [])])),
-      };
+      const idmInfo = mergeIdmInfo(detectIdmProcess());
       return {
         status: idmInfo.idm_running ? "ENVIRONMENT_BLOCKER" : "FAIL",
         label,
         idm_info: idmInfo,
         failure,
-        reason: idmInfo.idm_running ? "Browser download intercepted/aborted while host IDMan.exe is active." : failure,
+        reason: idmInfo.idm_running ? `Browser download intercepted/aborted while ${idmInfo.blocker_summary} is active.` : failure,
       };
     }
     const targetPath = path.join(downloadsDir, `${Date.now()}_${download.suggestedFilename() || "artifact.bin"}`);
@@ -608,11 +638,7 @@ async function verifyBrowserDownload(page, triggerFn, downloadsDir, { expectedSh
     const stat = fs.statSync(targetPath);
     const actualSha256 = sha256File(targetPath);
     fs.unlinkSync(targetPath);
-    const idmNow = detectIdmProcess();
-    const idmInfo = {
-      idm_running: Boolean(idmBefore.idm_running || idmNow.idm_running),
-      pids: Array.from(new Set([...(idmBefore.pids || []), ...(idmNow.pids || [])])),
-    };
+    const idmInfo = mergeIdmInfo(detectIdmProcess());
     if (stat.size === 0) {
       return {
         status: idmInfo.idm_running ? "ENVIRONMENT_BLOCKER" : "FAIL",
@@ -641,17 +667,13 @@ async function verifyBrowserDownload(page, triggerFn, downloadsDir, { expectedSh
       idm_info: idmInfo,
     };
   } catch (err) {
-    const idmNow = detectIdmProcess();
-    const idmInfo = {
-      idm_running: Boolean(idmBefore.idm_running || idmNow.idm_running),
-      pids: Array.from(new Set([...(idmBefore.pids || []), ...(idmNow.pids || [])])),
-    };
+    const idmInfo = mergeIdmInfo(detectIdmProcess());
     return {
       status: idmInfo.idm_running ? "ENVIRONMENT_BLOCKER" : "FAIL",
       label,
       idm_info: idmInfo,
       reason: idmInfo.idm_running
-        ? `Playwright download event timeout (${timeoutMs}ms) while OS-level IDMan.exe is running: ${err.message}`
+        ? `Playwright download event timeout (${timeoutMs}ms) while OS-level ${idmInfo.blocker_summary} is active: ${err.message}`
         : `Download failed: ${err.message}`,
     };
   } finally {

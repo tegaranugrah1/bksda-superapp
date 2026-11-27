@@ -6,6 +6,7 @@ namespace App\Console\Commands;
 
 use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
+use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
 use App\Support\Security\DrSecurityOutboxService;
@@ -38,6 +39,8 @@ class DriveDrReconcileCommand extends Command
                             {--confirm-target= : Konfirmasi target eksplisit untuk target production}
                             {--plan-checksum= : Checksum SHA-256 rencana --dry-run (wajib untuk --apply pada production)}
                             {--checkpoint= : Path file checkpoint JSON idempoten}
+                            {--backup-manifest-file= : Path file backup-manifest.json untuk verifikasi inventaris pending & staging lokal}
+                            {--backup-manifest-key-file= : Path file kunci HMAC backup manifest (opsional)}
                             {--operator= : Identitas operator yang menjalankan pemulihan}
                             {--reviewer= : Identitas reviewer kedua berbeda dari operator (wajib pada production/--require-dual-control)}
                             {--require-dual-control : Paksa verifikasi dual-control reviewer berbeda saat --reopen}
@@ -207,6 +210,33 @@ class DriveDrReconcileCommand extends Command
             $this->reportOrRecordFailure($apply, (string) $check['reason_code'], (string) $check['error'], $stateKey);
 
             return self::FAILURE;
+        }
+
+        $sameManifestIdentity = $minSeq > 0
+            && (int) $manifest['sequence'] === $minSeq
+            && ($manifest['manifest_id'] === ($state['last_manifest_id'] ?? null))
+            && hash_equals((string) ($state['last_manifest_checksum'] ?? ''), $check['checksum_sha256']);
+
+        $cutoffId = trim((string) ($manifest['authoritative_cutoff_id'] ?? ''));
+        $cutoffSeq = (int) ($manifest['authoritative_cutoff_seq'] ?? 0);
+        if (! $sameManifestIdentity) {
+            $consumedCutoffs = array_values(array_map('strval', (array) ($state['consumed_cutoff_ids'] ?? [])));
+            $lastVerifiedCutoffSeq = (int) ($state['last_verified_cutoff_seq'] ?? 0);
+            if ($cutoffId !== '' && in_array($cutoffId, $consumedCutoffs, true)) {
+                $this->reportOrRecordFailure($apply, 'replayed_authoritative_cutoff', "authoritative_cutoff_id '{$cutoffId}' sudah pernah dikonsumsi pada rekonsiliasi sebelumnya.", $stateKey);
+
+                return self::FAILURE;
+            }
+            if ($cutoffSeq < $lastVerifiedCutoffSeq) {
+                $this->reportOrRecordFailure($apply, 'stale_authoritative_cutoff', "authoritative_cutoff_seq ({$cutoffSeq}) lebih kecil daripada cutoff sebelumnya ({$lastVerifiedCutoffSeq}).", $stateKey);
+
+                return self::FAILURE;
+            }
+            if (isset($manifest['authoritative_cutoff_epoch']) && (int) $manifest['authoritative_cutoff_epoch'] !== (int) ($state['recovery_epoch'] ?? 0)) {
+                $this->reportOrRecordFailure($apply, 'authoritative_cutoff_epoch_mismatch', 'authoritative_cutoff_epoch manifest tidak cocok dengan recovery_epoch aktif.', $stateKey);
+
+                return self::FAILURE;
+            }
         }
 
         $dryCounts = [
@@ -529,7 +559,18 @@ class DriveDrReconcileCommand extends Command
             return self::FAILURE;
         }
 
-        $postCheck = $this->runPostReconcileInvariantCheck();
+        $backupManifestOpt = trim((string) ($this->option('backup-manifest-file') ?? ''));
+        $backupManifestSha = $backupManifestOpt !== '' && is_file($backupManifestOpt)
+            ? (hash_file('sha256', $backupManifestOpt) ?: null)
+            : null;
+
+        $postCheck = $this->runPostReconcileInvariantCheck([
+            'token_revocation_cutoff' => $manifest['token_revocation_cutoff'],
+            'revoke_all_tokens_before_cutoff' => ! empty($manifest['revoke_all_tokens_before_cutoff']),
+            'revoke_token_user_ids' => array_values(array_map('intval', (array) ($manifest['revoke_token_user_ids'] ?? []))),
+            'backup_manifest_path' => $backupManifestOpt !== '' ? $backupManifestOpt : null,
+            'backup_manifest_sha256' => $backupManifestSha,
+        ]);
         if (! $postCheck['clean']) {
             $this->recordFailure('post_reconcile_invariant_failed', json_encode($postCheck, JSON_UNESCAPED_SLASHES) ?: 'invariant failed', $stateKey);
 
@@ -542,6 +583,10 @@ class DriveDrReconcileCommand extends Command
             'manifest_id' => $manifest['manifest_id'],
             'sequence' => (int) $manifest['sequence'],
             'checksum_sha256' => $check['checksum_sha256'],
+            'authoritative_cutoff_id' => $cutoffId,
+            'authoritative_cutoff_seq' => $cutoffSeq,
+            'backup_manifest_path' => $backupManifestOpt !== '' ? $backupManifestOpt : null,
+            'backup_manifest_sha256' => $backupManifestSha,
             'target_env' => $targetEnv,
             'target_db_identity' => $targetDb,
             'session_invalidated_before' => $sessionCutoffAt,
@@ -557,12 +602,23 @@ class DriveDrReconcileCommand extends Command
         }
         file_put_contents($checkpointPath, json_encode($checkpointData, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
 
+        $prevConsumed = array_values(array_map('strval', (array) ($state['consumed_cutoff_ids'] ?? [])));
+        if ($cutoffId !== '' && ! in_array($cutoffId, $prevConsumed, true)) {
+            $prevConsumed[] = $cutoffId;
+        }
+        $prevConsumed = array_slice($prevConsumed, -100);
+        $newVerifiedCutoffSeq = max((int) ($state['last_verified_cutoff_seq'] ?? 0), $cutoffSeq);
+
         // Recovery gate TETAP LOCKED hingga operator menjalankan --reopen teraudit!
         DrRecoveryGate::updateRecoveryState([
             'reconcile_status' => 'completed',
             'last_manifest_id' => $manifest['manifest_id'],
             'last_manifest_checksum' => $check['checksum_sha256'],
             'last_sequence' => (int) $manifest['sequence'],
+            'last_verified_cutoff_seq' => $newVerifiedCutoffSeq,
+            'consumed_cutoff_ids' => $prevConsumed,
+            'backup_manifest_path' => $backupManifestOpt !== '' ? $backupManifestOpt : ($state['backup_manifest_path'] ?? null),
+            'backup_manifest_sha256' => $backupManifestSha ?? ($state['backup_manifest_sha256'] ?? null),
             'token_revocation_cutoff' => $manifest['token_revocation_cutoff'],
             'session_invalidated_before' => $sessionCutoffAt,
             'revoke_all_tokens_before_cutoff' => ! empty($manifest['revoke_all_tokens_before_cutoff']),
@@ -751,6 +807,8 @@ class DriveDrReconcileCommand extends Command
             default => false,
         };
 
+        $stagingCheck = $this->verifyPendingArchiveStagingCompleteness($state);
+
         return [
             'clean' => $inactiveEmpActiveUsers === 0
                 && $staleAdmins === 0
@@ -759,7 +817,8 @@ class DriveDrReconcileCommand extends Command
                 && $staleRememberTokens === 0
                 && $staleDbSessions === 0
                 && $staleSessionFiles === 0
-                && $storageConfigValid,
+                && $storageConfigValid
+                && ($stagingCheck['clean'] ?? false) === true,
             'active_users_with_inactive_employee' => $inactiveEmpActiveUsers,
             'stale_office_admin_members' => $staleAdmins,
             'unrevoked_cutoff_tokens' => $unrevokedCutoffTokens,
@@ -768,7 +827,261 @@ class DriveDrReconcileCommand extends Command
             'stale_db_sessions' => $staleDbSessions,
             'stale_session_files' => $staleSessionFiles,
             'storage_config_valid' => $storageConfigValid,
+            'pending_archive_staging' => $stagingCheck,
         ];
+    }
+
+    /**
+     * Validasi kelengkapan & integritas persistent local staging, reservation, op manifest, & backup inventory (R4).
+     * Tidak pernah menghapus file sumber atau staging sebelum verifikasi selesai.
+     *
+     * @param  array<string, mixed>  $state
+     * @return array<string, mixed>
+     */
+    private function verifyPendingArchiveStagingCompleteness(array $state = []): array
+    {
+        $issues = [];
+        $checkedPending = 0;
+        $checkedStagingFiles = 0;
+
+        if (! Schema::hasTable('drive_archive_pending')) {
+            return ['clean' => true, 'checked_pending' => 0, 'checked_staging_files' => 0, 'issues' => []];
+        }
+
+        $hasSeqCol = Schema::hasColumn('drive_archive_pending', 'source_revision_seq');
+        $hasReservationsTable = Schema::hasTable('drive_archive_staging_reservations');
+
+        $opsDir = \App\Support\Archive\PendingArchiveStagingService::operationManifestDir();
+        $stagingOpsByPath = [];
+        if (is_dir($opsDir)) {
+            foreach (glob($opsDir . DIRECTORY_SEPARATOR . '*.json') ?: [] as $opFile) {
+                $base = basename($opFile);
+                $rawOp = @file_get_contents($opFile);
+                $decodedOp = is_string($rawOp) ? json_decode($rawOp, true) : null;
+                if (! is_array($decodedOp)) {
+                    $issues[] = "corrupt_operation_manifest:{$base}";
+
+                    continue;
+                }
+
+                $opStatus = (string) ($decodedOp['status'] ?? '');
+                if (str_starts_with($base, 'staging_')) {
+                    $stgRel = trim((string) ($decodedOp['staging_path'] ?? ''));
+                    if ($stgRel === '' || $opStatus !== 'staged') {
+                        $issues[] = "incomplete_staging_op_manifest:{$base}";
+
+                        continue;
+                    }
+                    $stagingOpsByPath[$stgRel] = $decodedOp;
+                } elseif (in_array($opStatus, ['staging', 'incomplete', 'reserved'], true)) {
+                    $issues[] = "incomplete_archive_op_manifest:{$base}:{$opStatus}";
+                }
+            }
+        }
+
+        $pendingRows = DB::table('drive_archive_pending')
+            ->where('status', 'ARCHIVE_PENDING_QUOTA')
+            ->orderBy('source_module')
+            ->orderBy('source_id')
+            ->orderBy('id')
+            ->get();
+
+        foreach ($pendingRows as $row) {
+            $checkedPending++;
+            $label = "{$row->source_module}:{$row->source_id}#" . ($hasSeqCol ? (int) ($row->source_revision_seq ?? 0) : (int) $row->id);
+
+            $owningOffice = $hasSeqCol ? ($row->owning_office_unit_id ?? $row->unit_id ?? null) : ($row->unit_id ?? null);
+            if ($owningOffice === null || (int) $owningOffice <= 0) {
+                $issues[] = "pending_missing_owning_office:{$label}";
+            }
+
+            $expectedSourceSha = strtolower(trim((string) ($row->expected_source_sha256 ?? '')));
+            if ($hasSeqCol && ((int) ($row->source_revision_seq ?? 0) < 1 || $expectedSourceSha === '')) {
+                $issues[] = "pending_missing_revision_or_sha:{$label}";
+            }
+
+            $srcDisk = trim((string) ($row->source_disk ?? 'local'));
+            $srcPath = trim((string) ($row->source_path ?? ''));
+            $sourceValid = false;
+            if ($srcDisk !== '' && $srcPath !== '' && $expectedSourceSha !== '') {
+                try {
+                    $srcMeasured = PendingArchiveStagingService::measureLocalFile($srcDisk, $srcPath);
+                    $sourceValid = hash_equals($expectedSourceSha, $srcMeasured['sha256']);
+                } catch (\Throwable) {
+                    $sourceValid = false;
+                }
+            }
+
+            $stagingPath = $hasSeqCol ? trim((string) ($row->staging_path ?? '')) : '';
+            if ($stagingPath === '') {
+                if (! $sourceValid) {
+                    $issues[] = "pending_source_missing_or_corrupt:{$label}";
+                }
+
+                continue;
+            }
+
+            // Revisi bergantung pada persistent staging -> file, streaming SHA-256, op manifest, & reservation wajib utuh.
+            $checkedStagingFiles++;
+            $expectedStgSha = strtolower(trim((string) ($row->staging_sha256 ?? $expectedSourceSha)));
+            $expectedStgSize = (int) ($row->staging_size_bytes ?? 0);
+
+            try {
+                $stgMeasured = PendingArchiveStagingService::measureLocalFile('local', $stagingPath);
+                if ($expectedStgSize > 0 && $stgMeasured['size_bytes'] !== $expectedStgSize) {
+                    $issues[] = "staging_size_mismatch:{$label}";
+                }
+                if ($expectedStgSha === '' || ! hash_equals($expectedStgSha, $stgMeasured['sha256'])) {
+                    $issues[] = "staging_checksum_mismatch:{$label}";
+                }
+            } catch (\Throwable) {
+                $issues[] = "staging_file_missing:{$label}";
+            }
+
+            $opManifest = $stagingOpsByPath[$stagingPath] ?? null;
+            if (! is_array($opManifest)) {
+                $issues[] = "staging_op_manifest_missing:{$label}";
+            } else {
+                $opSha = strtolower(trim((string) ($opManifest['staging_sha256'] ?? '')));
+                $opSize = (int) ($opManifest['size_bytes'] ?? -1);
+                $opSeq = (int) ($opManifest['source_revision_seq'] ?? -1);
+                $opUnit = (int) ($opManifest['owning_office_unit_id'] ?? -1);
+                if (
+                    ($expectedStgSha !== '' && ! hash_equals($expectedStgSha, $opSha))
+                    || ($expectedStgSize > 0 && $opSize !== $expectedStgSize)
+                    || ($hasSeqCol && $opSeq !== (int) ($row->source_revision_seq ?? 0))
+                    || ($owningOffice !== null && $opUnit !== (int) $owningOffice)
+                ) {
+                    $issues[] = "staging_op_manifest_mismatch:{$label}";
+                }
+            }
+
+            if ($hasReservationsTable) {
+                $resRow = DB::table('drive_archive_staging_reservations')
+                    ->where('staging_path', $stagingPath)
+                    ->where('status', 'staged')
+                    ->first();
+                if (! $resRow || ($expectedStgSize > 0 && (int) $resRow->size_bytes !== $expectedStgSize)) {
+                    $issues[] = "staging_reservation_inconsistent:{$label}";
+                }
+            }
+        }
+
+        // Cek inventaris terhadap trusted backup manifest (mendeteksi hilangnya metadata DB maupun file staging pasca-restore)
+        $optBackupPath = trim((string) ($this->option('backup-manifest-file') ?? ''));
+        $backupPath = $optBackupPath !== '' ? $optBackupPath : trim((string) ($state['backup_manifest_path'] ?? ''));
+        $expectedBackupSha = $optBackupPath === '' ? trim((string) ($state['backup_manifest_sha256'] ?? '')) : '';
+
+        if ($backupPath !== '') {
+            if (! is_file($backupPath)) {
+                $issues[] = 'backup_manifest_missing';
+            } else {
+                $actualBackupSha = hash_file('sha256', $backupPath) ?: '';
+                if ($expectedBackupSha !== '' && ! hash_equals($expectedBackupSha, $actualBackupSha)) {
+                    $issues[] = 'backup_manifest_changed_since_apply';
+                }
+
+                $bm = json_decode((string) @file_get_contents($backupPath), true);
+                if (! is_array($bm)) {
+                    $issues[] = 'backup_manifest_corrupt_json';
+                } else {
+                    $bmKey = $this->resolveBackupManifestKey();
+                    $hasSig = is_string($bm['signature_hmac_sha256'] ?? null) && trim((string) $bm['signature_hmac_sha256']) !== '';
+                    if ($hasSig || $bmKey !== '' || DrRecoveryGate::isProductionEnvironment()) {
+                        if ($bmKey === '' || ! $hasSig) {
+                            $issues[] = 'backup_manifest_signature_missing';
+                        } else {
+                            $unsignedBm = $bm;
+                            unset($unsignedBm['signature_hmac_sha256']);
+                            $expectedSig = hash_hmac('sha256', DrSecurityOutboxService::canonicalJson($unsignedBm), $bmKey);
+                            if (! hash_equals($expectedSig, (string) $bm['signature_hmac_sha256'])) {
+                                $issues[] = 'backup_manifest_signature_invalid';
+                            }
+                        }
+                    }
+
+                    foreach ((array) ($bm['expected_pending_records'] ?? []) as $expRec) {
+                        if (! is_array($expRec)) {
+                            $issues[] = 'backup_manifest_invalid_pending_entry';
+
+                            continue;
+                        }
+                        $q = DB::table('drive_archive_pending')
+                            ->where('source_module', (string) ($expRec['source_module'] ?? ''))
+                            ->where('source_id', (string) ($expRec['source_id'] ?? ''))
+                            ->where('status', 'ARCHIVE_PENDING_QUOTA');
+                        if ($hasSeqCol && isset($expRec['source_revision_seq'])) {
+                            $q->where('source_revision_seq', (int) $expRec['source_revision_seq']);
+                        }
+                        $found = $q->first();
+                        $expLabel = ($expRec['source_module'] ?? '?') . ':' . ($expRec['source_id'] ?? '?') . '#' . ($expRec['source_revision_seq'] ?? '?');
+                        if (! $found) {
+                            $issues[] = "backup_pending_metadata_missing:{$expLabel}";
+
+                            continue;
+                        }
+                        if ($hasSeqCol) {
+                            if ((int) ($found->owning_office_unit_id ?? 0) !== (int) ($expRec['owning_office_unit_id'] ?? 0)) {
+                                $issues[] = "backup_pending_office_mismatch:{$expLabel}";
+                            }
+                            if (! hash_equals(strtolower((string) ($expRec['expected_source_sha256'] ?? '')), strtolower((string) ($found->expected_source_sha256 ?? '')))) {
+                                $issues[] = "backup_pending_sha_mismatch:{$expLabel}";
+                            }
+                            if ((string) ($found->staging_path ?? '') !== (string) ($expRec['staging_path'] ?? '')) {
+                                $issues[] = "backup_pending_staging_path_mismatch:{$expLabel}";
+                            }
+                        }
+                    }
+
+                    foreach ((array) ($bm['local_staging_files'] ?? []) as $stgFile) {
+                        if (! is_array($stgFile)) {
+                            continue;
+                        }
+                        $rel = ltrim(str_replace('\\', '/', (string) ($stgFile['storage_rel_path'] ?? '')), '/');
+                        if ($rel === '' || str_contains($rel, '..')) {
+                            $issues[] = 'backup_invalid_staging_rel_path';
+
+                            continue;
+                        }
+                        $abs = storage_path($rel);
+                        if (! is_file($abs)) {
+                            $issues[] = "backup_staging_file_missing:{$rel}";
+
+                            continue;
+                        }
+                        $checkedStagingFiles++;
+                        $actualSize = (int) @filesize($abs);
+                        $actualSha = @hash_file('sha256', $abs) ?: '';
+                        if (isset($stgFile['size_bytes']) && $actualSize !== (int) $stgFile['size_bytes']) {
+                            $issues[] = "backup_staging_file_size_mismatch:{$rel}";
+                        }
+                        if (! hash_equals(strtolower((string) ($stgFile['sha256'] ?? '')), strtolower($actualSha))) {
+                            $issues[] = "backup_staging_file_sha_mismatch:{$rel}";
+                        }
+                    }
+                }
+            }
+        }
+
+        return [
+            'clean' => $issues === [],
+            'checked_pending' => $checkedPending,
+            'checked_staging_files' => $checkedStagingFiles,
+            'issues' => array_slice($issues, 0, 25),
+        ];
+    }
+
+    private function resolveBackupManifestKey(): string
+    {
+        $keyFile = trim((string) ($this->option('backup-manifest-key-file') ?? ''));
+        if ($keyFile !== '' && is_file($keyFile)) {
+            $raw = trim((string) @file_get_contents($keyFile));
+            if ($raw !== '') {
+                return $raw;
+            }
+        }
+
+        return $this->resolveExternalSigningKey();
     }
 
     private function wipeSessionFiles(): int

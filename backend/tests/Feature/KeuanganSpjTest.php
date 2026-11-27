@@ -6,6 +6,7 @@ use App\Models\User;
 use App\Modules\Keuangan\Models\Spj;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\SyntheticSpjExcelFixture;
 use Tests\TestCase;
 
 class KeuanganSpjTest extends TestCase
@@ -13,16 +14,35 @@ class KeuanganSpjTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+    private ?string $originalStoragePath = null;
+    private ?string $syntheticStoragePath = null;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->originalStoragePath = $this->app->storagePath();
+        $this->syntheticStoragePath = SyntheticSpjExcelFixture::createStorageRoot();
+        $this->app->useStoragePath($this->syntheticStoragePath);
+
         $this->user = User::factory()->create([
             'username' => 'testadmin_' . uniqid(),
             'role' => 'admin',
             'access_modules' => ['keuangan'],
         ]);
         Sanctum::actingAs($this->user);
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            if ($this->originalStoragePath !== null && isset($this->app)) {
+                $this->app->useStoragePath($this->originalStoragePath);
+            }
+            SyntheticSpjExcelFixture::cleanup($this->syntheticStoragePath);
+        } finally {
+            $this->syntheticStoragePath = null;
+            parent::tearDown();
+        }
     }
 
     public function test_can_create_spj_and_calculate_total(): void

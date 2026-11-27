@@ -9,6 +9,7 @@ use App\Models\DriveShare;
 use App\Models\DriveUnit;
 use App\Models\User;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\DrSecurityOutboxService;
 use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
@@ -84,15 +85,18 @@ class DriveShareController extends Controller
             $expiresAt = ! empty($validated['expires_in_days']) ? now()->addDays((int) $validated['expires_in_days']) : null;
             $passwordHash = ! empty($validated['password']) ? Hash::make($validated['password']) : null;
 
-            $share = DriveShare::create([
-                'file_id' => $file->id,
-                'share_type' => 'public',
-                'role' => 'viewer',
-                'token' => $token,
-                'password_hash' => $passwordHash,
-                'expires_at' => $expiresAt,
-                'created_by' => $user->id,
-            ]);
+            $share = DrSecurityOutboxService::transactionalMutation(
+                ["drive_file:{$file->id}"],
+                fn () => DriveShare::create([
+                    'file_id' => $file->id,
+                    'share_type' => 'public',
+                    'role' => 'viewer',
+                    'token' => $token,
+                    'password_hash' => $passwordHash,
+                    'expires_at' => $expiresAt,
+                    'created_by' => $user->id,
+                ])
+            );
 
             DriveAccess::recordAudit($request, $user, 'Drive Public Share Created', [
                 'resource_type' => 'file',
@@ -120,17 +124,20 @@ class DriveShareController extends Controller
         }
 
         $role = $validated['role'] ?? 'viewer';
-        $share = DriveShare::updateOrCreate(
-            [
-                'file_id' => $file->id,
-                'share_type' => 'internal',
-                'user_id' => $target['user_id'],
-                'unit_id' => $target['unit_id'],
-            ],
-            [
-                'role' => $role,
-                'created_by' => $user->id,
-            ]
+        $share = DrSecurityOutboxService::transactionalMutation(
+            ["drive_file:{$file->id}"],
+            fn () => DriveShare::updateOrCreate(
+                [
+                    'file_id' => $file->id,
+                    'share_type' => 'internal',
+                    'user_id' => $target['user_id'],
+                    'unit_id' => $target['unit_id'],
+                ],
+                [
+                    'role' => $role,
+                    'created_by' => $user->id,
+                ]
+            )
         );
 
         DriveAccess::recordAudit($request, $user, 'Drive Internal Share Created', [
@@ -228,17 +235,20 @@ class DriveShareController extends Controller
         }
 
         $role = $validated['role'] ?? 'viewer';
-        $share = DriveShare::updateOrCreate(
-            [
-                'folder_id' => $folder->id,
-                'share_type' => 'internal',
-                'user_id' => $target['user_id'],
-                'unit_id' => $target['unit_id'],
-            ],
-            [
-                'role' => $role,
-                'created_by' => $user->id,
-            ]
+        $share = DrSecurityOutboxService::transactionalMutation(
+            ["drive_folder:{$folder->id}"],
+            fn () => DriveShare::updateOrCreate(
+                [
+                    'folder_id' => $folder->id,
+                    'share_type' => 'internal',
+                    'user_id' => $target['user_id'],
+                    'unit_id' => $target['unit_id'],
+                ],
+                [
+                    'role' => $role,
+                    'created_by' => $user->id,
+                ]
+            )
         );
 
         DriveAccess::recordAudit($request, $user, 'Drive Folder Share Created', [
@@ -311,7 +321,14 @@ class DriveShareController extends Controller
         $shareType = $share->share_type;
         $shareFileId = $share->file_id;
         $shareFolderId = $share->folder_id;
-        $share->delete();
+        $lockKeys = ["drive_share:{$share->id}"];
+        if ($shareFileId) {
+            $lockKeys[] = "drive_file:{$shareFileId}";
+        }
+        if ($shareFolderId) {
+            $lockKeys[] = "drive_folder:{$shareFolderId}";
+        }
+        DrSecurityOutboxService::transactionalMutation($lockKeys, fn () => $share->delete());
 
         DriveAccess::recordAudit($request, $user, 'Drive Share Revoked', [
             'share_id' => $shareId,

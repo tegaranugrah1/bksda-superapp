@@ -1797,6 +1797,8 @@ class DriveAccess
             ];
         }
 
+        DrSecurityOutboxService::acquireWriterLocks(["drive_unit_member:{$user->id}", "user:{$user->id}"]);
+
         $beforeUnitIds = DB::table('drive_unit_members')
             ->where('user_id', $user->id)
             ->where('role', self::ROLE_OFFICE_ADMIN)
@@ -1999,6 +2001,19 @@ class DriveAccess
             throw new \RuntimeException('Fail-closed: Tabel otorisasi Drive (drive_unit_members) tidak ditemukan saat mencabut akses user nonaktif.');
         }
 
+        if (DB::transactionLevel() === 0) {
+            DrSecurityOutboxService::transactionalMutation(
+                ["drive_unit_member:{$user->id}", "user:{$user->id}"],
+                static function () use ($user, $downgradeIam, $actor, $request): void {
+                    self::revokeInactiveUserAccess($user, $downgradeIam, $actor, $request);
+                }
+            );
+
+            return;
+        }
+
+        DrSecurityOutboxService::acquireWriterLocks(["drive_unit_member:{$user->id}", "user:{$user->id}"]);
+
         $previousManagedUnits = DB::table('drive_unit_members')
             ->where('user_id', $user->id)
             ->where('role', self::ROLE_OFFICE_ADMIN)
@@ -2051,6 +2066,19 @@ class DriveAccess
         if (! $user) {
             return;
         }
+
+        if (DB::transactionLevel() === 0) {
+            DrSecurityOutboxService::transactionalMutation(
+                ["drive_unit_member:{$user->id}", "employee:{$employee->id}", "user:{$user->id}"],
+                static function () use ($employee, $oldPlacement, $user): void {
+                    self::syncEmployeePlacement($employee, $oldPlacement, $user);
+                }
+            );
+
+            return;
+        }
+
+        DrSecurityOutboxService::acquireWriterLocks(["drive_unit_member:{$user->id}", "employee:{$employee->id}", "user:{$user->id}"]);
 
         $isActive = $employee->isEffectiveActive();
         $newUnitId = $isActive ? self::resolveEmployeeDriveUnitId($employee) : null;

@@ -115,6 +115,37 @@ class Employee extends Model
     {
         $cleanUsername = $username !== null ? trim($username) : '';
 
+        if (! DrSecurityOutboxService::isSuppressed() && DB::getDriverName() === 'pgsql' && DB::transactionLevel() > 0) {
+            $lockKeys = [];
+            $peekNip = $cleanUsername;
+            if ($employeeId !== null) {
+                $empRow = static::withTrashed()->whereKey((int) $employeeId)->first(['id', 'nip']);
+                if ($empRow) {
+                    $lockKeys[] = "employee:{$empRow->id}";
+                    $peekNip = trim((string) $empRow->nip);
+                } else {
+                    $lockKeys[] = 'employee:' . (int) $employeeId;
+                }
+            } elseif ($cleanUsername !== '') {
+                $empId = static::withTrashed()->where('nip', $cleanUsername)->value('id');
+                if ($empId) {
+                    $lockKeys[] = "employee:{$empId}";
+                }
+            }
+            if ($peekNip !== '') {
+                $uq = User::query();
+                if ($withTrashedUser) {
+                    $uq->withTrashed();
+                }
+                $uId = $uq->where('username', $peekNip)->value('id');
+                if ($uId) {
+                    $lockKeys[] = "user:{$uId}";
+                    $lockKeys[] = "drive_unit_member:{$uId}";
+                }
+            }
+            DrSecurityOutboxService::acquireWriterLocks($lockKeys);
+        }
+
         $employee = null;
         if ($employeeId !== null) {
             $employee = static::withTrashed()->lockForUpdate()->find((int) $employeeId);
@@ -477,6 +508,7 @@ class Employee extends Model
         });
         static::deleted(fn (Employee $employee) => $recordEmployee($employee, 'deleted'));
         static::restored(fn (Employee $employee) => $recordEmployee($employee, 'restored'));
+        DrSecurityOutboxService::registerAdvisoryLockHooks(static::class, 'employee');
     }
 
     /**

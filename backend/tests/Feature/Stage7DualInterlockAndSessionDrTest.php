@@ -49,6 +49,7 @@ class Stage7DualInterlockAndSessionDrTest extends TestCase
         $this->tempDir = storage_path('framework/testing/stage7_interlock_' . Str::random(8));
         $this->sessionDir = $this->tempDir . '/sessions';
         mkdir($this->sessionDir, 0775, true);
+        config()->set('filesystems.archive_ops_dir', $this->tempDir . '/archive-ops');
 
         $this->setEnvVar('DRIVE_DR_RECOVERY_STATE_PATH', $this->tempDir . '/dr-gate.json');
         $this->setEnvVar('DRIVE_DR_STATE_HMAC_KEY', self::STATE_KEY);
@@ -106,6 +107,9 @@ class Stage7DualInterlockAndSessionDrTest extends TestCase
             'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint(),
             'token_revocation_cutoff' => gmdate('c'),
             'completeness_status' => 'COMPLETE',
+            'authoritative_cutoff_id' => 'cutoff-interlock-' . $seq . '-' . Str::random(4),
+            'authoritative_cutoff_seq' => max(1, $seq),
+            'authoritative_cutoff_epoch' => DrRecoveryGate::currentRecoveryEpoch(),
         ];
         $signed = DrRecoveryGate::signManifest($payload, self::MANIFEST_KEY);
         $path = $this->tempDir . "/manifest-{$seq}.json";
@@ -319,5 +323,402 @@ class Stage7DualInterlockAndSessionDrTest extends TestCase
                 'socket_id' => '1234.5678',
             ])
             ->assertStatus(503);
+    }
+
+    public function test_r2_separate_process_concurrent_enter_recovery_and_reopen_never_leaves_stale_open(): void
+    {
+        $sharedDb = $this->tempDir . DIRECTORY_SEPARATOR . 'shared-interlock.sqlite';
+        $pdo = new \PDO('sqlite:' . $sharedDb);
+        $pdo->setAttribute(\PDO::ATTR_ERRMODE, \PDO::ERRMODE_EXCEPTION);
+        $pdo->exec('CREATE TABLE IF NOT EXISTS dr_recovery_interlocks (
+            id INTEGER PRIMARY KEY,
+            status VARCHAR(64) NOT NULL,
+            recovery_epoch INTEGER NOT NULL DEFAULT 0,
+            session_cutoff_at DATETIME NULL,
+            last_sequence INTEGER NOT NULL DEFAULT 0,
+            last_manifest_id VARCHAR(128) NULL,
+            last_manifest_checksum VARCHAR(128) NULL,
+            state_hmac_sha256 VARCHAR(128) NULL,
+            updated_by VARCHAR(128) NULL,
+            created_at DATETIME NULL,
+            updated_at DATETIME NULL
+        )');
+        $pdo = null;
+
+        $statePath = $this->tempDir . DIRECTORY_SEPARATOR . 'race-gate.json';
+        $this->setEnvVar('DRIVE_DR_RECOVERY_STATE_PATH', $statePath);
+        $origDefault = config('database.default');
+        config()->set('database.connections.race_sqlite', [
+            'driver' => 'sqlite',
+            'database' => $sharedDb,
+            'prefix' => '',
+            'foreign_key_constraints' => true,
+        ]);
+        config()->set('database.default', 'race_sqlite');
+
+        // Siapkan state reconciled sehingga worker `reopen` sah mencoba membuka gate saat worker `enter` berlomba mengunci.
+        DrRecoveryGate::enterRecovery('pre_race', 'phpunit-setup');
+        DrRecoveryGate::updateRecoveryState(['reconcile_status' => 'completed', 'last_manifest_sequence' => 1], 'DR_RECONCILE_APPLIED', 'phpunit-setup');
+
+        $workerPath = $this->tempDir . DIRECTORY_SEPARATOR . 'dr_race_worker.php';
+        $backendRoot = base_path();
+        $workerCode = <<<'PHP'
+<?php
+declare(strict_types=1);
+$backendRoot = $argv[1];
+$action = $argv[2];
+$dbPath = $argv[3];
+$goFile = $argv[4];
+require $backendRoot . '/vendor/autoload.php';
+$app = require $backendRoot . '/bootstrap/app.php';
+$kernel = $app->make(Illuminate\Contracts\Console\Kernel::class);
+$kernel->bootstrap();
+config()->set('database.default', 'sqlite');
+config()->set('database.connections.sqlite.database', $dbPath);
+\Illuminate\Support\Facades\DB::purge('sqlite');
+
+$deadline = microtime(true) + 5.0;
+while (! is_file($goFile) && microtime(true) < $deadline) {
+    usleep(5000);
+}
+
+$results = ['ok' => 0, 'fail' => 0, 'locked_reads' => 0, 'errors' => []];
+for ($i = 0; $i < 6; $i++) {
+    try {
+        if ($action === 'enter') {
+            \App\Support\Security\DrRecoveryGate::enterRecovery('concurrent_race', 'proc-enter-' . $i);
+            $results['ok']++;
+        } elseif ($action === 'reopen') {
+            \App\Support\Security\DrRecoveryGate::reopen('op-race', true, true, [], 'rev-race', true);
+            $results['ok']++;
+        } elseif ($action === 'read') {
+            if (\App\Support\Security\DrRecoveryGate::isLocked()) {
+                $results['locked_reads']++;
+            }
+            $results['ok']++;
+        }
+    } catch (\Throwable $e) {
+        $results['fail']++;
+        $results['errors'][] = $e->getMessage();
+    }
+    usleep(3000);
+}
+echo json_encode($results) . "\n";
+PHP;
+        file_put_contents($workerPath, $workerCode);
+
+        $goFile = $this->tempDir . DIRECTORY_SEPARATOR . 'race.go';
+        $env = array_merge($_ENV, [
+            'APP_ENV' => 'testing',
+            'APP_KEY' => (string) config('app.key'),
+            'DB_CONNECTION' => 'sqlite',
+            'DB_DATABASE' => $sharedDb,
+            'DRIVE_DR_RECOVERY_STATE_PATH' => $statePath,
+            'DRIVE_DR_STATE_HMAC_KEY' => self::STATE_KEY,
+            'DRIVE_DR_MANIFEST_HMAC_KEY' => self::MANIFEST_KEY,
+        ]);
+
+        $procs = [];
+        try {
+            foreach (['enter', 'reopen', 'read'] as $role) {
+                $cmd = [PHP_BINARY, $workerPath, $backendRoot, $role, $sharedDb, $goFile];
+                $desc = [0 => ['pipe', 'r'], 1 => ['pipe', 'w'], 2 => ['pipe', 'w']];
+                $p = proc_open($cmd, $desc, $pipes, $backendRoot, $env);
+                $this->assertIsResource($p, "Failed spawning worker {$role}");
+                fclose($pipes[0]);
+                $procs[$role] = ['proc' => $p, 'stdout' => $pipes[1], 'stderr' => $pipes[2]];
+            }
+
+            // Lepaskan ketiga proses secara serentak untuk menguji flock cross-process nyata.
+            file_put_contents($goFile, '1');
+
+            $outputs = [];
+            foreach ($procs as $role => $entry) {
+                $out = stream_get_contents($entry['stdout']);
+                $err = stream_get_contents($entry['stderr']);
+                fclose($entry['stdout']);
+                fclose($entry['stderr']);
+                $exit = proc_close($entry['proc']);
+                $this->assertSame(0, $exit, "Worker {$role} exited {$exit}: {$err}");
+                $decoded = json_decode(trim((string) $out), true);
+                $this->assertIsArray($decoded, "Worker {$role} invalid JSON: {$out} / {$err}");
+                $outputs[$role] = $decoded;
+            }
+            $procs = [];
+
+            $this->assertSame(6, $outputs['enter']['ok']);
+            $this->assertSame(6, $outputs['read']['ok']);
+
+            // Setelah enterRecovery() berjalan dalam race, enterRecovery yang menyusul atau menolak reopen tidak boleh meninggalkan stale OPEN
+            $this->assertTrue(DrRecoveryGate::isLocked(), 'Race must never leave stale OPEN after enterRecovery');
+            $finalState = DrRecoveryGate::readState();
+            $this->assertSame('RECOVERY_LOCKED', $finalState['status']);
+            $this->assertSame('RECOVERY_LOCKED', DB::connection('race_sqlite')->table('dr_recovery_interlocks')->where('id', 1)->value('status'));
+        } finally {
+            foreach ($procs as $entry) {
+                @fclose($entry['stdout']);
+                @fclose($entry['stderr']);
+                @proc_terminate($entry['proc']);
+                @proc_close($entry['proc']);
+            }
+            config()->set('database.default', $origDefault);
+            DB::disconnect('race_sqlite');
+            DB::purge('race_sqlite');
+        }
+    }
+
+    public function test_r2_fault_injection_lock_write_rename_db_down_crash_and_stale_pg_restore(): void
+    {
+        DrRecoveryGate::enterRecovery('fault_test', 'phpunit');
+        DrRecoveryGate::updateRecoveryState(['reconcile_status' => 'completed', 'last_manifest_sequence' => 1], 'DR_RECONCILE_APPLIED', 'phpunit');
+
+        try {
+            // 1. Lock acquisition failure -> fail-closed LOCKED pada reader & mutator throw tanpa permissive fallback
+            DrRecoveryGate::setTestFaultMode('lock_fail');
+            $this->assertTrue(DrRecoveryGate::isLocked());
+            $lockThrew = false;
+            try {
+                DrRecoveryGate::reopen('op-1', true, true, [], 'rev-1', true);
+            } catch (\RuntimeException) {
+                $lockThrew = true;
+            }
+            $this->assertTrue($lockThrew);
+
+            // 2. Write failure pada state file saat reopen -> throw & tetap fail-closed LOCKED
+            DrRecoveryGate::setTestFaultMode('write_fail', DrRecoveryGate::stateFilePath());
+            $writeThrew = false;
+            try {
+                DrRecoveryGate::reopen('op-1', true, true, [], 'rev-1', true);
+            } catch (\RuntimeException) {
+                $writeThrew = true;
+            } finally {
+                DrRecoveryGate::setTestFaultMode(null);
+            }
+            $this->assertTrue($writeThrew);
+            $this->assertTrue(DrRecoveryGate::isLocked());
+
+            // 3. Rename failure pada state file saat reopen -> throw & rollback tetap LOCKED
+            DrRecoveryGate::setTestFaultMode('rename_fail', DrRecoveryGate::stateFilePath());
+            $renameThrew = false;
+            try {
+                DrRecoveryGate::reopen('op-1', true, true, [], 'rev-1', true);
+            } catch (\RuntimeException) {
+                $renameThrew = true;
+            } finally {
+                DrRecoveryGate::setTestFaultMode(null);
+            }
+            $this->assertTrue($renameThrew);
+            $this->assertTrue(DrRecoveryGate::isLocked());
+        } finally {
+            DrRecoveryGate::setTestFaultMode(null);
+        }
+
+        // 4. Process crash simulation: leftover .tmp + truncated/corrupt state file -> fail-closed LOCKED
+        file_put_contents(DrRecoveryGate::stateFilePath() . '.tmp', '{"status":"OPEN"');
+        file_put_contents(DrRecoveryGate::stateFilePath(), '{"status":"OPEN",');
+        $this->assertTrue(DrRecoveryGate::isLocked());
+
+        // 5. DB unavailable saat isLocked() & reopen() -> fail-closed; saat initBootstrap/enterRecovery -> tidak deadlock
+        $origDefault = config('database.default');
+        config()->set('database.connections.broken_pg', [
+            'driver' => 'sqlite',
+            'database' => $this->tempDir . '/missing_dir/no.sqlite',
+        ]);
+        try {
+            DrRecoveryGate::enterRecovery('before_db_down', 'phpunit');
+            DrRecoveryGate::updateRecoveryState(['reconcile_status' => 'completed', 'last_manifest_sequence' => 2], 'DR_RECONCILE_APPLIED', 'phpunit');
+
+            config()->set('database.default', 'broken_pg');
+            DB::purge('broken_pg');
+
+            $this->assertTrue(DrRecoveryGate::isLocked());
+            $reopenDownThrew = false;
+            try {
+                DrRecoveryGate::reopen('op-1', true, true, [], 'rev-1', true);
+            } catch (\RuntimeException) {
+                $reopenDownThrew = true;
+            }
+            $this->assertTrue($reopenDownThrew);
+
+            // LOCKED-first bootstrap/enterRecovery tetap non-blocking saat DB tidak tersedia
+            @unlink(DrRecoveryGate::initMarkerPath());
+            $bootState = DrRecoveryGate::initBootstrap('fresh_install', 'bootstrap_db_down', 'testing', ':memory:');
+            $this->assertSame('RECOVERY_LOCKED', $bootState['status']);
+            $enterState = DrRecoveryGate::enterRecovery('db_down_enter', 'phpunit');
+            $this->assertSame('RECOVERY_LOCKED', $enterState['status']);
+        } finally {
+            config()->set('database.default', $origDefault);
+            DB::purge('broken_pg');
+        }
+
+        // 6. Simulasi pg_restore menghidupkan kembali dr_recovery_interlocks = OPEN saat state file hilang -> fail-closed LOCKED
+        @unlink(DrRecoveryGate::stateFilePath());
+        @unlink(DrRecoveryGate::interlockFilePath());
+        DB::table('dr_recovery_interlocks')->updateOrInsert(['id' => 1], [
+            'status' => 'OPEN',
+            'recovery_epoch' => 99,
+            'state_hmac_sha256' => str_repeat('a', 64),
+            'updated_at' => now(),
+        ]);
+        $this->assertTrue(DrRecoveryGate::isLocked());
+    }
+
+    public function test_r4_runtime_verify_pending_archive_staging_completeness_enforced_on_apply_and_reopen(): void
+    {
+        $origStoragePath = $this->app->storagePath();
+        $origLocalRoot = config('filesystems.disks.local.root');
+        $tmpStorage = $this->tempDir . DIRECTORY_SEPARATOR . 'r4-storage';
+        mkdir($tmpStorage . '/app/private', 0775, true);
+        mkdir($tmpStorage . '/app/archive-ops', 0775, true);
+
+        $this->app->useStoragePath($tmpStorage);
+        config()->set('filesystems.disks.local.root', $tmpStorage . '/app/private');
+        config()->set('filesystems.archive_ops_dir', $tmpStorage . '/app/archive-ops');
+        \Illuminate\Support\Facades\Storage::forgetDisk('local');
+
+        try {
+            $unit = \App\Models\DriveUnit::create([
+                'name' => 'SKW R4 Runtime',
+                'slug' => 'skw-r4-' . Str::random(4),
+                'storage_quota_bytes' => 100,
+            ]);
+
+            // A. Source-backed pending row (file sumber asli masih ada & SHA cocok, tanpa staging_path)
+            $srcRel = 'cuti_scans/surat_izin/r4-source-backed.pdf';
+            $srcBytes = '%PDF-1.4 SOURCE_BACKED_' . str_repeat('S', 64);
+            \Illuminate\Support\Facades\Storage::disk('local')->put($srcRel, $srcBytes);
+            $srcSha = hash('sha256', $srcBytes);
+            DB::table('drive_archive_pending')->insert([
+                'source_module' => 'cuti',
+                'source_id' => '901',
+                'source_revision_seq' => 1,
+                'is_latest_source_revision' => true,
+                'unit_id' => $unit->id,
+                'owning_office_unit_id' => $unit->id,
+                'source_disk' => 'local',
+                'source_path' => $srcRel,
+                'target_name' => 'r4-source-backed.pdf',
+                'expected_source_sha256' => $srcSha,
+                'required_bytes' => strlen($srcBytes),
+                'status' => 'ARCHIVE_PENDING_QUOTA',
+                'attempts' => 1,
+                'created_at' => now(),
+                'updated_at' => now(),
+            ]);
+
+            // B. Staging-reliant pending row (file sumber asli sudah hilang, mengandalkan archive-pending + archive-ops + reservation)
+            $tmpSrcForStage = 'cuti_scans/surat_izin/r4-will-be-deleted.pdf';
+            $stgBytes = '%PDF-1.4 STAGING_RELIANT_' . str_repeat('T', 96);
+            \Illuminate\Support\Facades\Storage::disk('local')->put($tmpSrcForStage, $stgBytes);
+            $seq2 = \App\Support\Archive\PendingArchiveStagingService::allocateSourceRevisionSeq('cuti', '902');
+            $staged = \App\Support\Archive\PendingArchiveStagingService::stagePendingRevision(
+                'cuti',
+                '902',
+                $seq2,
+                'local',
+                $tmpSrcForStage,
+                'r4-staged.pdf',
+                $unit->id,
+                true
+            );
+            \Illuminate\Support\Facades\Storage::disk('local')->delete($tmpSrcForStage);
+
+            $stagingRel = (string) $staged->staging_path;
+            $stagingAbs = $tmpStorage . '/app/private/' . str_replace('/', DIRECTORY_SEPARATOR, $stagingRel);
+            $this->assertFileExists($stagingAbs);
+
+            // Buat backup manifest HMAC valid berisi expected_pending_records & local_staging_files
+            $bmPayload = [
+                'expected_pending_records' => [
+                    [
+                        'source_module' => 'cuti',
+                        'source_id' => '901',
+                        'source_revision_seq' => 1,
+                        'owning_office_unit_id' => $unit->id,
+                        'expected_source_sha256' => $srcSha,
+                        'staging_path' => '',
+                    ],
+                    [
+                        'source_module' => 'cuti',
+                        'source_id' => '902',
+                        'source_revision_seq' => $seq2,
+                        'owning_office_unit_id' => $unit->id,
+                        'expected_source_sha256' => (string) $staged->expected_source_sha256,
+                        'staging_path' => $stagingRel,
+                    ],
+                ],
+                'local_staging_files' => [
+                    [
+                        'storage_rel_path' => 'app/private/' . $stagingRel,
+                        'size_bytes' => (int) $staged->staging_size_bytes,
+                        'sha256' => (string) $staged->staging_sha256,
+                    ],
+                ],
+            ];
+            $bmPayload['signature_hmac_sha256'] = hash_hmac(
+                'sha256',
+                \App\Support\Security\DrSecurityOutboxService::canonicalJson($bmPayload),
+                self::MANIFEST_KEY
+            );
+            $bmPath = $this->tempDir . '/backup-manifest-valid.json';
+            file_put_contents($bmPath, json_encode($bmPayload, JSON_PRETTY_PRINT));
+
+            $unsignedBmPath = $this->tempDir . '/backup-manifest-unsigned.json';
+            $bmUnsigned = $bmPayload;
+            unset($bmUnsigned['signature_hmac_sha256']);
+            file_put_contents($unsignedBmPath, json_encode($bmUnsigned, JSON_PRETTY_PRINT));
+
+            DrRecoveryGate::enterRecovery('dr_r4_test', 'phpunit');
+            $m1 = $this->buildSignedManifest(1);
+            $cp = $this->tempDir . '/cp-r4.json';
+
+            // 1. Unsigned backup manifest -> ditolak fail-closed, gate tetap LOCKED
+            $this->assertSame(1, Artisan::call('drive:dr-reconcile', [
+                '--apply' => true,
+                '--manifest' => $m1,
+                '--checkpoint' => $cp,
+                '--backup-manifest-file' => $unsignedBmPath,
+            ]));
+            $this->assertTrue(DrRecoveryGate::isLocked());
+
+            // 2. Staging korup -> ditolak fail-closed
+            $origStgBytes = (string) file_get_contents($stagingAbs);
+            file_put_contents($stagingAbs, $origStgBytes . 'CORRUPT');
+            $this->assertSame(1, Artisan::call('drive:dr-reconcile', [
+                '--apply' => true,
+                '--manifest' => $m1,
+                '--checkpoint' => $cp,
+                '--backup-manifest-file' => $bmPath,
+            ]));
+            $this->assertTrue(DrRecoveryGate::isLocked());
+            file_put_contents($stagingAbs, $origStgBytes);
+
+            // 3. Staging complete + backup manifest valid -> --apply & --reopen SUKSES
+            $this->assertSame(0, Artisan::call('drive:dr-reconcile', [
+                '--apply' => true,
+                '--manifest' => $m1,
+                '--checkpoint' => $cp,
+                '--backup-manifest-file' => $bmPath,
+            ]), Artisan::output());
+            $this->assertTrue(DrRecoveryGate::isLocked());
+
+            $this->assertSame(0, Artisan::call('drive:dr-reconcile', [
+                '--reopen' => true,
+                '--checkpoint' => $cp,
+                '--operator' => 'op-r4',
+                '--reviewer' => 'rev-r4',
+                '--require-dual-control' => true,
+                '--storage-isolated' => true,
+                '--confirm-manual-review' => true,
+            ]), Artisan::output());
+            $this->assertFalse(DrRecoveryGate::isLocked());
+            // Source-backed & staging files tidak boleh dihapus oleh reconcile sebelum backfill!
+            $this->assertFileExists($stagingAbs);
+            $this->assertTrue(\Illuminate\Support\Facades\Storage::disk('local')->exists($srcRel));
+        } finally {
+            $this->app->useStoragePath($origStoragePath);
+            config()->set('filesystems.disks.local.root', $origLocalRoot);
+            \Illuminate\Support\Facades\Storage::forgetDisk('local');
+        }
     }
 }

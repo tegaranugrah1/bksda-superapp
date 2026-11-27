@@ -795,6 +795,7 @@ class EmployeeController extends Controller
             : \Illuminate\Support\Str::password(12);
 
         DB::transaction(function () use ($user, $temporaryPassword, $employee, $currentUser, $request): void {
+            DrSecurityOutboxService::acquireWriterLocks(["employee:{$employee->id}", "user:{$user->id}"]);
             $user->forceFill([
                 'password' => \Illuminate\Support\Facades\Hash::make($temporaryPassword),
                 'must_change_password' => true,
@@ -842,6 +843,7 @@ class EmployeeController extends Controller
         }
 
         DB::transaction(function () use ($user, $employee, $currentUser): void {
+            DrSecurityOutboxService::acquireWriterLocks(["employee:{$employee->id}", "user:{$user->id}"]);
             $user->update([
                 'two_factor_secret' => null,
                 'two_factor_recovery_codes' => null,

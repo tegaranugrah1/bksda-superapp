@@ -98,6 +98,7 @@ class Location extends Model
             }
         });
         static::deleted(fn (Location $loc) => $recordLocation($loc, 'deleted'));
+        DrSecurityOutboxService::registerAdvisoryLockHooks(static::class, 'location');
     }
 
     public function parent(): BelongsTo

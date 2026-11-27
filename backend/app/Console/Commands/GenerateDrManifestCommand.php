@@ -24,11 +24,17 @@ class GenerateDrManifestCommand extends Command
                             {--journal-key-file= : Path file kunci online DRIVE_DR_JOURNAL_SIGNING_KEY}
                             {--journal-key-id= : Identitas key_id utama jika memakai --journal-key-file}
                             {--journal-verify-keys-file= : File JSON map {key_id: secret} untuk rotasi kunci jurnal}
+                            {--authoritative-cutoff-file= : Path JSON artifact authoritative_incident_cutoff independen}
+                            {--cutoff-key-file= : Path file kunci otoritas DRIVE_DR_CUTOFF_SIGNING_KEY (0400)}
+                            {--cutoff-key-id= : Identitas key_id kunci cutoff yang diharapkan}
+                            {--cutoff-verify-keys-file= : File JSON map {key_id: secret} untuk kunci cutoff}
+                            {--source-env= : Identitas environment sumber insiden (default APP_ENV)}
+                            {--source-db= : Identitas database sumber insiden (default --target-db)}
                             {--target-env= : Environment target manifest}
                             {--target-db= : Database target manifest}
                             {--sequence=1 : Nomor urut manifest DR}
                             {--previous-sequence=0 : Nomor urut manifest sebelumnya}
-                            {--authoritative-watermark-file= : Path JSON watermark eksternal otoritatif}
+                            {--authoritative-watermark-file= : Alias backward-compatible untuk --authoritative-cutoff-file}
                             {--expected-high-watermark-seq=0 : High-watermark minimum yang wajib tercapai}
                             {--allow-incomplete-candidate : Izinkan penulisan candidate unsigned saat investigasi tidak lengkap}';
 
@@ -76,7 +82,9 @@ class GenerateDrManifestCommand extends Command
         $completenessStatus = 'COMPLETE';
         $completenessReason = 'verified_complete';
         $eventsBySeq = [];
+        $eventsByOutboxId = [];
         $maxBatchSeq = 0;
+        $maxVerifiedOutboxId = 0;
 
         foreach ($batchFiles as $path) {
             $decoded = json_decode((string) $disk->get($path), true);
@@ -118,6 +126,11 @@ class GenerateDrManifestCommand extends Command
 
                 $eventsBySeq[$seq] = $ev;
                 $maxBatchSeq = max($maxBatchSeq, $seq);
+                $outboxId = (int) ($ev['outbox_id'] ?? 0);
+                if ($outboxId > 0) {
+                    $eventsByOutboxId[$outboxId] = $ev;
+                    $maxVerifiedOutboxId = max($maxVerifiedOutboxId, $outboxId);
+                }
             }
         }
 
@@ -156,7 +169,8 @@ class GenerateDrManifestCommand extends Command
             }
         }
 
-        // Evaluasi authoritative external watermark / sealed checkpoint (anti blind-tail-loss)
+        // Pisahkan tegas online_checkpoint (sealed_checkpoint / delivery_watermark) vs authoritative_incident_cutoff.
+        // Online checkpoint TIDAK PERNAH boleh mempromosikan status menjadi COMPLETE tanpa cutoff otoritatif independen.
         $hasInvalidCheckpoint = false;
         $bestSealed = $this->resolveBestSealedCheckpoint($disk, $checkpointFiles, $keyMap, $hasInvalidCheckpoint);
         if ($hasInvalidCheckpoint && $completenessStatus === 'COMPLETE') {
@@ -176,60 +190,93 @@ class GenerateDrManifestCommand extends Command
             }
         }
 
-        $authWatermarkFile = trim((string) ($this->option('authoritative-watermark-file') ?? ''));
-        $fileWatermarkSeq = 0;
-        $fileWatermarkHash = null;
-        if ($authWatermarkFile !== '') {
-            $rawAuth = is_file($authWatermarkFile) ? json_decode((string) file_get_contents($authWatermarkFile), true) : null;
-            if (! is_array($rawAuth)) {
+        $targetEnv = trim((string) ($this->option('target-env') ?: config('app.env')));
+        $targetDb = trim((string) ($this->option('target-db') ?: DrRecoveryGate::currentDatabaseName()));
+        $sourceEnv = trim((string) ($this->option('source-env') ?: config('app.env')));
+        $sourceDb = trim((string) ($this->option('source-db') ?: $targetDb));
+
+        $optCutoffFile = trim((string) ($this->option('authoritative-cutoff-file') ?? ''));
+        $optLegacyFile = trim((string) ($this->option('authoritative-watermark-file') ?? ''));
+        $verifiedCutoff = null;
+
+        if ($optCutoffFile !== '' && $optLegacyFile !== '' && $optCutoffFile !== $optLegacyFile) {
+            if ($completenessStatus === 'COMPLETE') {
                 $completenessStatus = 'INCOMPLETE';
-                $completenessReason = 'authoritative_watermark_file_corrupt';
-            } elseif ((isset($rawAuth['signature_hmac_sha256']) || isset($rawAuth['key_id'])) && ! $this->verifySignedObject($rawAuth, $keyMap, hasBatchSha: false)) {
-                $completenessStatus = 'INCOMPLETE';
-                $completenessReason = 'authoritative_watermark_signature_invalid';
-            } else {
-                $fileWatermarkSeq = max(0, (int) ($rawAuth['last_journal_seq'] ?? $rawAuth['sealed_through_seq'] ?? 0));
-                $fileWatermarkHash = isset($rawAuth['last_event_hash']) ? (string) $rawAuth['last_event_hash'] : null;
+                $completenessReason = 'conflicting_authoritative_cutoff_options';
             }
         }
+
+        $effectiveCutoffFile = $optCutoffFile !== '' ? $optCutoffFile : $optLegacyFile;
 
         $expectedMinSeq = max(
             0,
             (int) $this->option('expected-high-watermark-seq'),
-            $fileWatermarkSeq,
+            $bestSealed ? (int) ($bestSealed['sealed_through_seq'] ?? 0) : 0,
             $externalWatermark ? (int) ($externalWatermark['last_journal_seq'] ?? 0) : 0
         );
 
+        if ($completenessStatus === 'COMPLETE' && $expectedMinSeq > $lastVerifiedSeq) {
+            $completenessStatus = 'INCOMPLETE';
+            $completenessReason = "missing_tail_events:expected_{$expectedMinSeq}_got_{$lastVerifiedSeq}";
+        }
+
         if ($completenessStatus === 'COMPLETE') {
-            if ($bestSealed === null && $authWatermarkFile === '') {
+            if ($effectiveCutoffFile === '') {
                 $completenessStatus = 'UNKNOWN';
-                $completenessReason = 'missing_authoritative_watermark';
-            } elseif ($expectedMinSeq > $lastVerifiedSeq) {
-                $completenessStatus = 'INCOMPLETE';
-                $completenessReason = "missing_tail_events:expected_{$expectedMinSeq}_got_{$lastVerifiedSeq}";
-            } elseif ($bestSealed !== null) {
-                $sealedSeq = (int) ($bestSealed['sealed_through_seq'] ?? -1);
-                if ($sealedSeq < $lastVerifiedSeq) {
+                $completenessReason = 'missing_authoritative_incident_cutoff';
+            } else {
+                $rawAuth = is_file($effectiveCutoffFile) ? json_decode((string) file_get_contents($effectiveCutoffFile), true) : null;
+                if (! is_array($rawAuth)) {
                     $completenessStatus = 'INCOMPLETE';
-                    $completenessReason = "stale_sealed_checkpoint:sealed_{$sealedSeq}_journal_{$lastVerifiedSeq}";
-                } elseif ($sealedSeq > $lastVerifiedSeq) {
-                    $completenessStatus = 'INCOMPLETE';
-                    $completenessReason = "missing_tail_events:sealed_{$sealedSeq}_got_{$lastVerifiedSeq}";
-                } elseif (! hash_equals((string) ($bestSealed['last_event_hash'] ?? ''), $prevHash)) {
-                    $completenessStatus = 'INCOMPLETE';
-                    $completenessReason = 'sealed_checkpoint_hash_mismatch';
-                } elseif ((int) ($bestSealed['pending_outbox_count'] ?? 1) !== 0) {
-                    $completenessStatus = 'INCOMPLETE';
-                    $completenessReason = 'sealed_checkpoint_has_pending_outbox';
+                    $completenessReason = 'authoritative_cutoff_file_corrupt';
+                } else {
+                    $cutoffKeyMap = $this->resolveCutoffVerificationKeyMap($keyMap);
+                    if ($cutoffKeyMap === []) {
+                        $completenessStatus = 'INCOMPLETE';
+                        $completenessReason = 'authoritative_cutoff_key_missing_or_invalid';
+                    } else {
+                        $gateState = DrRecoveryGate::readState();
+                        $cutoffCheck = DrSecurityOutboxService::verifyAuthoritativeCutoff($rawAuth, $cutoffKeyMap, [
+                            'source_env' => $sourceEnv,
+                            'source_db_identity' => $sourceDb,
+                            'recovery_epoch' => DrRecoveryGate::currentRecoveryEpoch(),
+                            'last_verified_cutoff_seq' => (int) ($gateState['last_verified_cutoff_seq'] ?? 0),
+                            'consumed_cutoff_ids' => array_values(array_map('strval', (array) ($gateState['consumed_cutoff_ids'] ?? []))),
+                        ]);
+
+                        if (! $cutoffCheck['valid']) {
+                            $completenessStatus = 'INCOMPLETE';
+                            $completenessReason = (string) $cutoffCheck['reason_code'];
+                        } else {
+                            $cutoffSeq = (int) $rawAuth['cutoff_seq'];
+                            $committedOutboxId = (int) $rawAuth['last_committed_outbox_id'];
+                            $committedUuid = (string) ($rawAuth['last_committed_event_uuid'] ?? '');
+                            $cutoffHash = (string) $rawAuth['last_event_hash'];
+
+                            if ($cutoffSeq > $lastVerifiedSeq) {
+                                $completenessStatus = 'INCOMPLETE';
+                                $completenessReason = "missing_tail_events:cutoff_{$cutoffSeq}_got_{$lastVerifiedSeq}";
+                            } elseif ($committedOutboxId > $maxVerifiedOutboxId) {
+                                $completenessStatus = 'INCOMPLETE';
+                                $completenessReason = "missing_committed_outbox_events:outbox_{$committedOutboxId}_got_{$maxVerifiedOutboxId}";
+                            } elseif ($committedOutboxId > 0 && (! isset($eventsByOutboxId[$committedOutboxId]) || ! hash_equals($committedUuid, (string) ($eventsByOutboxId[$committedOutboxId]['event_uuid'] ?? '')))) {
+                                $completenessStatus = 'INCOMPLETE';
+                                $completenessReason = "committed_source_event_mismatch:outbox_{$committedOutboxId}";
+                            } elseif ($cutoffSeq < $lastVerifiedSeq || $committedOutboxId < $maxVerifiedOutboxId) {
+                                $completenessStatus = 'INCOMPLETE';
+                                $completenessReason = "stale_cutoff_unverified_post_cutoff_events:cutoff_{$cutoffSeq}_journal_{$lastVerifiedSeq}";
+                            } elseif (! hash_equals($cutoffHash, $prevHash)) {
+                                $completenessStatus = 'INCOMPLETE';
+                                $completenessReason = 'authoritative_cutoff_hash_mismatch';
+                            } else {
+                                $verifiedCutoff = $rawAuth;
+                            }
+                        }
+                    }
                 }
-            } elseif ($fileWatermarkHash !== null && ! hash_equals($fileWatermarkHash, $prevHash)) {
-                $completenessStatus = 'INCOMPLETE';
-                $completenessReason = 'authoritative_watermark_hash_mismatch';
             }
         }
 
-        $targetEnv = trim((string) ($this->option('target-env') ?: config('app.env')));
-        $targetDb = trim((string) ($this->option('target-db') ?: DrRecoveryGate::currentDatabaseName()));
         $projected = $this->projectManifestPayload(
             array_values($eventsBySeq),
             [
@@ -239,7 +286,8 @@ class GenerateDrManifestCommand extends Command
                 'previous_sequence' => max(0, (int) $this->option('previous-sequence')),
                 'generated_at' => gmdate('c'),
                 'expires_at' => now()->addHours(12)->toIso8601String(),
-                'source_env' => (string) config('app.env'),
+                'source_env' => $sourceEnv,
+                'source_db_identity' => $sourceDb,
                 'target_env' => $targetEnv,
                 'target_db_identity' => $targetDb,
                 'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint(),
@@ -248,12 +296,17 @@ class GenerateDrManifestCommand extends Command
                 'journal_from_seq' => $lastVerifiedSeq > 0 ? 1 : 0,
                 'journal_to_seq' => $lastVerifiedSeq,
                 'last_event_hash' => $prevHash,
-                'sealed_checkpoint_id' => $bestSealed['checkpoint_id'] ?? null,
+                'online_sealed_checkpoint_id' => $bestSealed['checkpoint_id'] ?? null,
+                'authoritative_cutoff_id' => $verifiedCutoff['cutoff_id'] ?? null,
+                'authoritative_cutoff_seq' => $verifiedCutoff !== null ? (int) $verifiedCutoff['cutoff_seq'] : null,
+                'authoritative_cutoff_outbox_id' => $verifiedCutoff !== null ? (int) $verifiedCutoff['last_committed_outbox_id'] : null,
+                'authoritative_cutoff_epoch' => $verifiedCutoff !== null ? (int) $verifiedCutoff['recovery_epoch'] : null,
+                'authoritative_cutoff_hash' => $verifiedCutoff['last_event_hash'] ?? null,
             ]
         );
 
         if ($sign) {
-            if ($completenessStatus !== 'COMPLETE') {
+            if ($completenessStatus !== 'COMPLETE' || $verifiedCutoff === null) {
                 $this->error("FAIL-CLOSED [{$completenessReason}]: Manifest status {$completenessStatus} tidak boleh ditandatangani untuk --apply.");
                 $this->line(json_encode([
                     'action' => 'generate_dr_manifest',
@@ -261,7 +314,8 @@ class GenerateDrManifestCommand extends Command
                     'completeness_reason' => $completenessReason,
                     'signed' => false,
                     'journal_to_seq' => $lastVerifiedSeq,
-                    'sealed_checkpoint_id' => $bestSealed['checkpoint_id'] ?? null,
+                    'online_sealed_checkpoint_id' => $bestSealed['checkpoint_id'] ?? null,
+                    'authoritative_cutoff_id' => null,
                     'out' => null,
                 ], JSON_UNESCAPED_SLASHES));
 
@@ -269,18 +323,34 @@ class GenerateDrManifestCommand extends Command
             }
 
             $manifestSigningKey = $this->resolveManifestSigningKey();
-            if ($manifestSigningKey === '') {
-                $this->error('FAIL-CLOSED [manifest_signing_key_missing]: Kunci DRIVE_DR_MANIFEST_HMAC_KEY wajib tersedia untuk --sign.');
+            if ($manifestSigningKey === '' || strlen($manifestSigningKey) < 16) {
+                $this->error('FAIL-CLOSED [manifest_signing_key_missing]: Kunci DRIVE_DR_MANIFEST_HMAC_KEY wajib >= 16 karakter untuk --sign.');
 
                 return self::FAILURE;
             }
 
-            foreach ($keyMap as $jk) {
-                if (hash_equals($jk, $manifestSigningKey)) {
-                    $this->error('FAIL-CLOSED [key_separation_violation]: Manifest HMAC key tidak boleh sama dengan Journal Signing Key.');
+            try {
+                DrSecurityOutboxService::assertDistinctFromOtherKeys('DRIVE_DR_MANIFEST_HMAC_KEY', 'key_separation_violation', $manifestSigningKey, [
+                    'DRIVE_DR_CUTOFF_SIGNING_KEY' => implode(',', $cutoffKeyMap ?? []),
+                ]);
+                foreach ($keyMap as $jk) {
+                    if (hash_equals($jk, $manifestSigningKey)) {
+                        $this->error('FAIL-CLOSED [key_separation_violation]: Manifest HMAC key tidak boleh sama dengan Journal Signing Key.');
 
-                    return self::FAILURE;
+                        return self::FAILURE;
+                    }
                 }
+                foreach (($cutoffKeyMap ?? []) as $ck) {
+                    if (hash_equals($ck, $manifestSigningKey)) {
+                        $this->error('FAIL-CLOSED [key_separation_violation]: Manifest HMAC key tidak boleh sama dengan Cutoff Signing Key.');
+
+                        return self::FAILURE;
+                    }
+                }
+            } catch (\Throwable $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
             }
 
             $projected = DrRecoveryGate::signManifest($projected, $manifestSigningKey);
@@ -300,7 +370,8 @@ class GenerateDrManifestCommand extends Command
             'completeness_reason' => $completenessReason,
             'signed' => $sign && $completenessStatus === 'COMPLETE',
             'journal_to_seq' => $lastVerifiedSeq,
-            'sealed_checkpoint_id' => $bestSealed['checkpoint_id'] ?? null,
+            'online_sealed_checkpoint_id' => $bestSealed['checkpoint_id'] ?? null,
+            'authoritative_cutoff_id' => $verifiedCutoff['cutoff_id'] ?? null,
             'out' => $outPath !== '' ? $outPath : null,
         ], JSON_UNESCAPED_SLASHES));
 
@@ -339,18 +410,7 @@ class GenerateDrManifestCommand extends Command
      */
     private function resolveJournalVerificationKeyMap(): array
     {
-        $map = [];
-        $verifyFile = trim((string) ($this->option('journal-verify-keys-file') ?? ''));
-        if ($verifyFile !== '' && is_file($verifyFile)) {
-            $decoded = json_decode((string) file_get_contents($verifyFile), true);
-            if (is_array($decoded)) {
-                foreach ($decoded as $kId => $secret) {
-                    if (is_string($kId) && is_string($secret) && trim($kId) !== '' && strlen(trim($secret)) >= 16) {
-                        $map[trim($kId)] = trim($secret);
-                    }
-                }
-            }
-        }
+        $map = $this->loadKeyMapFromJsonFile(trim((string) ($this->option('journal-verify-keys-file') ?? '')));
 
         $prevJson = trim((string) ($_ENV['DRIVE_DR_JOURNAL_PREVIOUS_KEYS'] ?? $_SERVER['DRIVE_DR_JOURNAL_PREVIOUS_KEYS'] ?? getenv('DRIVE_DR_JOURNAL_PREVIOUS_KEYS') ?: ''));
         if ($prevJson !== '') {
@@ -371,6 +431,71 @@ class GenerateDrManifestCommand extends Command
             );
             $map[$primary['key_id']] = $primary['key'];
         } catch (\Throwable) {
+        }
+
+        return $map;
+    }
+
+    /**
+     * @param  array<string, string>  $journalKeyMap
+     * @return array<string, string>
+     */
+    private function resolveCutoffVerificationKeyMap(array $journalKeyMap): array
+    {
+        $map = $this->loadKeyMapFromJsonFile(trim((string) ($this->option('cutoff-verify-keys-file') ?? '')));
+        $manifestKey = $this->resolveManifestSigningKey();
+        $overrides = $manifestKey !== '' ? ['DRIVE_DR_MANIFEST_HMAC_KEY' => $manifestKey] : [];
+
+        try {
+            $primary = DrSecurityOutboxService::resolveAndValidateCutoffSigningKey(
+                $this->option('cutoff-key-file') ? (string) $this->option('cutoff-key-file') : null,
+                $this->option('cutoff-key-id') ? (string) $this->option('cutoff-key-id') : null,
+                $overrides
+            );
+            $map[$primary['key_id']] = $primary['key'];
+        } catch (\Throwable) {
+        }
+
+        $validated = [];
+        foreach ($map as $kId => $secret) {
+            try {
+                DrSecurityOutboxService::assertDistinctFromOtherKeys('DRIVE_DR_CUTOFF_SIGNING_KEY', 'cutoff_key', $secret, $overrides);
+                $collidesJournal = false;
+                foreach ($journalKeyMap as $jk) {
+                    if (hash_equals($jk, $secret)) {
+                        $collidesJournal = true;
+                        break;
+                    }
+                }
+                if (! $collidesJournal) {
+                    $validated[$kId] = $secret;
+                }
+            } catch (\Throwable) {
+            }
+        }
+
+        return $validated;
+    }
+
+    /**
+     * @return array<string, string>
+     */
+    private function loadKeyMapFromJsonFile(string $path): array
+    {
+        if ($path === '' || ! is_file($path)) {
+            return [];
+        }
+
+        $decoded = json_decode((string) file_get_contents($path), true);
+        if (! is_array($decoded)) {
+            return [];
+        }
+
+        $map = [];
+        foreach ($decoded as $kId => $secret) {
+            if (is_string($kId) && is_string($secret) && trim($kId) !== '' && strlen(trim($secret)) >= 16) {
+                $map[trim($kId)] = trim($secret);
+            }
         }
 
         return $map;

@@ -1044,7 +1044,7 @@ class ArchiveOfficialDocument implements ShouldQueue
     private function writeOperationManifest(array $payload): ?string
     {
         try {
-            $dir = storage_path('app/archive-ops');
+            $dir = PendingArchiveStagingService::operationManifestDir();
             if (! is_dir($dir) && ! @mkdir($dir, 0750, true) && ! is_dir($dir)) {
                 return null;
             }

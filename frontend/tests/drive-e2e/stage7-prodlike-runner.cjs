@@ -151,6 +151,117 @@ async function testWebSocketHandshake(wsUrl) {
   });
 }
 
+async function connectAndSubscribePrivateChannel(wsUrl, bearerToken, channelName, timeoutMs = 8000) {
+  return new Promise((resolve, reject) => {
+    const t0 = performance.now();
+    let settled = false;
+    let socketId = null;
+    let authStatus = null;
+    let resolveClosed;
+    const closedPromise = new Promise((r) => {
+      resolveClosed = r;
+    });
+    const finishClosed = (reason, code = null) => {
+      resolveClosed({ closed: true, code, reason, closed_at_ms: performance.now() });
+    };
+
+    const timer = setTimeout(() => {
+      if (!settled) {
+        settled = true;
+        try { ws.close(); } catch {}
+        reject(new Error(`WS private subscribe timeout (${channelName})`));
+      }
+    }, timeoutMs);
+
+    const ws = new globalThis.WebSocket(wsUrl);
+    ws.addEventListener("close", (ev) => {
+      finishClosed(ev.reason || "ws_close", ev.code ?? null);
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error(`WS closed before subscribe (${ev.code})`));
+      }
+    });
+    ws.addEventListener("error", () => {
+      finishClosed("ws_error");
+      if (!settled) {
+        settled = true;
+        clearTimeout(timer);
+        reject(new Error(`WS error before subscribe (${wsUrl})`));
+      }
+    });
+    ws.addEventListener("message", async (ev) => {
+      if (settled) return;
+      let parsed = null;
+      try { parsed = JSON.parse(String(ev.data)); } catch { return; }
+
+      if (parsed?.event === "pusher:connection_established" && !socketId) {
+        try {
+          const dataObj = typeof parsed.data === "string" ? JSON.parse(parsed.data) : parsed.data;
+          socketId = dataObj?.socket_id || null;
+          const authRes = await httpJson(`${BACKEND_URL}/api/broadcasting/auth`, {
+            method: "POST",
+            headers: authHeaders(bearerToken),
+            body: JSON.stringify({ socket_id: socketId, channel_name: channelName }),
+          });
+          authStatus = authRes.status;
+          if (authStatus !== 200 || !authRes.json?.auth) {
+            throw new Error(`broadcasting/auth returned HTTP ${authStatus}`);
+          }
+          ws.send(JSON.stringify({
+            event: "pusher:subscribe",
+            data: { auth: authRes.json.auth, channel: channelName },
+          }));
+        } catch (err) {
+          settled = true;
+          clearTimeout(timer);
+          try { ws.close(); } catch {}
+          reject(err);
+        }
+      } else if (parsed?.event === "pusher_internal:subscription_succeeded" && parsed?.channel === channelName) {
+        settled = true;
+        clearTimeout(timer);
+        resolve({
+          ws,
+          socketId,
+          authStatus,
+          channel: channelName,
+          ms: Number((performance.now() - t0).toFixed(2)),
+          closedPromise,
+        });
+      }
+    });
+  });
+}
+
+async function waitContainerRunning(containerName, timeoutMs = 20000) {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    try {
+      const out = execDocker(["inspect", "--format", "{{.State.Running}}|{{.HostConfig.RestartPolicy.Name}}", containerName]);
+      const [running, policy] = out.split("|");
+      if (running === "true") {
+        return { running: true, restart_policy: policy || null };
+      }
+    } catch {}
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`Container ${containerName} gagal kembali running dalam ${timeoutMs}ms`);
+}
+
+async function waitWsListenerStopped(wsUrl, timeoutMs = 15000) {
+  const deadline = Date.now() + timeoutMs;
+  let last = null;
+  while (Date.now() < deadline) {
+    last = await testWebSocketHandshake(wsUrl);
+    if (!last.ok) {
+      return { stopped: true, probe: last, stopped_at_ms: performance.now() };
+    }
+    await new Promise((r) => setTimeout(r, 500));
+  }
+  throw new Error(`WS listener masih aktif pada ${wsUrl}: ${JSON.stringify(last)}`);
+}
+
 async function uploadBufferSingle(token, filename, mime, buf, unitId, folderId, redactor) {
   const initRes = await httpJson(`${BACKEND_URL}/api/drive/upload/init`, {
     method: "POST",
@@ -353,11 +464,19 @@ function verifyManifestKeyAbsentFromRuntimeContainers() {
   const findings = [];
   for (const c of RUNTIME_CONTAINERS) {
     const envRaw = execDocker(["inspect", "--format", "{{range .Config.Env}}{{println .}}{{end}}", c]);
-    const hasKey = envRaw.split(/\r?\n/).some((line) => line.startsWith("DRIVE_DR_MANIFEST_HMAC_KEY="));
-    findings.push({ container: c, manifest_hmac_key_absent: !hasKey });
+    const envLines = envRaw.split(/\r?\n/);
+    const hasManifestKey = envLines.some((line) => line.startsWith("DRIVE_DR_MANIFEST_HMAC_KEY="));
+    const hasCutoffKey = envLines.some((line) => line.startsWith("DRIVE_DR_CUTOFF_SIGNING_KEY="));
+    findings.push({
+      container: c,
+      manifest_hmac_key_absent: !hasManifestKey,
+      cutoff_key_absent: !hasCutoffKey,
+    });
   }
   return {
-    passed: findings.every((f) => f.manifest_hmac_key_absent),
+    passed: findings.every((f) => f.manifest_hmac_key_absent && f.cutoff_key_absent),
+    manifest_hmac_key_present_in_runtime: findings.some((f) => !f.manifest_hmac_key_absent),
+    cutoff_key_present_in_runtime: findings.some((f) => !f.cutoff_key_absent),
     containers: findings,
   };
 }
@@ -370,11 +489,13 @@ async function sampleFpmWorkerPids(sampleCount = 12) {
   let lastMemLimit = null;
   let lastSessionDriver = null;
   let manifestPresentInAny = false;
+  let cutoffPresentInAny = false;
   for (const r of responses) {
     if (r.json?.worker_pid) pids.add(Number(r.json.worker_pid));
     if (r.json?.memory_limit) lastMemLimit = r.json.memory_limit;
     if (r.json?.session_driver) lastSessionDriver = r.json.session_driver;
     if (r.json?.manifest_hmac_key_present_in_runtime) manifestPresentInAny = true;
+    if (r.json?.cutoff_key_present_in_runtime) cutoffPresentInAny = true;
   }
   return {
     sample_count: sampleCount,
@@ -383,6 +504,7 @@ async function sampleFpmWorkerPids(sampleCount = 12) {
     memory_limit: lastMemLimit,
     session_driver: lastSessionDriver,
     manifest_hmac_key_present_in_runtime: manifestPresentInAny,
+    cutoff_key_present_in_runtime: cutoffPresentInAny,
   };
 }
 
@@ -434,6 +556,7 @@ async function main() {
     key_separation_runtime_check: verifyManifestKeyAbsentFromRuntimeContainers(),
     preflight: {},
     reverb_ws: {},
+    reverb_dr_lock: {},
     cache_rate_limiter: {},
     queue_and_dr_pause: {},
     scheduler_and_org: {},
@@ -498,16 +621,227 @@ async function main() {
     throw new Error(`Rate limiter failed: ${JSON.stringify(evidence.cache_rate_limiter)}`);
   }
 
-  // 4. Queue Workers Advisory Lock + Long DR Gate Pause (>3 cycles) & Scheduler
-  // One-shot operator command receives DRIVE_DR_MANIFEST_HMAC_KEY transiently via docker exec -e only.
-  const qOut = execDocker([
+  // 4. Queue Advisory Lock + R5 Reverb Runtime DR-Lock + Queue >90s Pause/Resume & Scheduler
+  const uBalaiForWs = session.accounts.find((a) => a.code === "USR-BALAI-1");
+  const advOut = execDocker(["exec", "-u", "www-data", "bksda-prodlike-backend", "php", "/var/www/tests/Support/DriveE2E/prodlike_probe.php", "--advisory-lock"]);
+  const advRes = JSON.parse(advOut);
+  if (!advRes.ok) {
+    throw new Error(`Advisory lock probe failed: ${advOut}`);
+  }
+
+  const wsTokenId = String(uBalaiForWs.token).split("|")[0];
+  const privateChannel = `private-App.Models.User.${uBalaiForWs.user_id}.${wsTokenId}`;
+  const openWsUrl = `${REVERB_DIRECT_URL}/app/${reverbKey}?protocol=7&client=js&version=8.4.0&flash=false`;
+  const proxyWsUrl = `${REVERB_PROXY_URL}/app/${reverbKey}?protocol=7&client=js&version=8.4.0&flash=false`;
+
+  // 4a. Open live authenticated WS + private channel subscription before entering DR lock
+  const liveConn = await connectAndSubscribePrivateChannel(openWsUrl, uBalaiForWs.token, privateChannel);
+  const tLockEnterStartMs = performance.now();
+  const beginRaw = execDocker(["exec", "-u", "www-data", "bksda-prodlike-backend", "php", "/var/www/tests/Support/DriveE2E/prodlike_probe.php", "--dr-pause-begin"]);
+  const beginRes = JSON.parse(beginRaw);
+
+  // 4b. Verify existing WS disconnect + listener isolation on :8089 and :8088
+  const [wsCloseInfo, directStopInfo, proxyStopInfo] = await Promise.all([
+    Promise.race([
+      liveConn.closedPromise,
+      new Promise((_, rej) => setTimeout(() => rej(new Error("Existing WS client did not disconnect on DR lock")), 15000)),
+    ]),
+    waitWsListenerStopped(openWsUrl, 15000),
+    waitWsListenerStopped(proxyWsUrl, 15000),
+  ]);
+  const wsIsolationMs = Math.round(
+    Math.max(wsCloseInfo.closed_at_ms, directStopInfo.stopped_at_ms, proxyStopInfo.stopped_at_ms) - tLockEnterStartMs
+  );
+
+  // 4c. Channel auth 503 + all 3 broadcast event classes rejected while LOCKED
+  const lockedAuthRes = await httpJson(`${BACKEND_URL}/api/broadcasting/auth`, {
+    method: "POST",
+    headers: authHeaders(uBalaiForWs.token),
+    body: JSON.stringify({ socket_id: "1234.5678", channel_name: privateChannel }),
+  });
+  const bcCheckRaw = execDocker(["exec", "-u", "www-data", "bksda-prodlike-backend", "php", "/var/www/tests/Support/DriveE2E/prodlike_probe.php", "--dr-pause-broadcast-check"]);
+  const bcCheckRes = JSON.parse(bcCheckRaw);
+
+  // 4d. Restart reverb-prodlike while LOCKED -> restart: unless-stopped brings container up, wrapper keeps WS stopped
+  execDocker(["restart", "bksda-prodlike-reverb"]);
+  const reverbStateAfterRestart = await waitContainerRunning("bksda-prodlike-reverb", 20000);
+  await new Promise((r) => setTimeout(r, 4000));
+  const postRestartDirectWs = await testWebSocketHandshake(openWsUrl);
+  const postRestartProxyWs = await testWebSocketHandshake(proxyWsUrl);
+  const postRestartAuthRes = await httpJson(`${BACKEND_URL}/api/broadcasting/auth`, {
+    method: "POST",
+    headers: authHeaders(uBalaiForWs.token),
+    body: JSON.stringify({ socket_id: "1234.5679", channel_name: privateChannel }),
+  });
+
+  // 4e. Exercise actual worker reservation + Queue::before release(60) via queue:work --once inside queue-1
+  const maxInitialJobId = Array.isArray(beginRes.initial_job_ids) && beginRes.initial_job_ids.length
+    ? Math.max(...beginRes.initial_job_ids)
+    : Number(beginRes.max_job_id_before_dispatch || 0);
+  execDocker(["exec", "-u", "www-data", "bksda-prodlike-queue-1", "php", "/var/www/artisan", "queue:work", "database", "--once", "--tries=3"]);
+  execDocker(["exec", "-u", "www-data", "bksda-prodlike-queue-1", "php", "/var/www/artisan", "queue:work", "database", "--once", "--tries=3"]);
+  const sampleCycle1 = JSON.parse(
+    execDocker(["exec", "-u", "www-data", "bksda-prodlike-backend", "php", "/var/www/tests/Support/DriveE2E/prodlike_probe.php", "--dr-pause-sample"])
+  );
+
+  // 4f. Restart queue workers while LOCKED, wait past cycle-1 release(60) expiry, reserve+release(60) a 2nd time, and sustain >90s pause
+  execDocker(["restart", "bksda-prodlike-queue-1", "bksda-prodlike-queue-2"]);
+  const [q1RestartState, q2RestartState] = await Promise.all([
+    waitContainerRunning("bksda-prodlike-queue-1", 20000),
+    waitContainerRunning("bksda-prodlike-queue-2", 20000),
+  ]);
+
+  const cycle1MaxAvailableAt = Math.max(...(sampleCycle1.jobs || []).map((j) => Number(j.available_at || 0)), 0);
+  const waitUntilCycle1DueMs = Math.max(0, (cycle1MaxAvailableAt - Number(sampleCycle1.db_now || 0) + 3) * 1000);
+  if (waitUntilCycle1DueMs > 0) {
+    await new Promise((r) => setTimeout(r, waitUntilCycle1DueMs));
+  }
+
+  execDocker(["exec", "-u", "www-data", "bksda-prodlike-queue-2", "php", "/var/www/artisan", "queue:work", "database", "--once", "--tries=3"]);
+  execDocker(["exec", "-u", "www-data", "bksda-prodlike-queue-2", "php", "/var/www/artisan", "queue:work", "database", "--once", "--tries=3"]);
+
+  const elapsedSoFarMs = performance.now() - tLockEnterStartMs;
+  const remainingTo95sMs = Math.max(0, 95000 - elapsedSoFarMs);
+  if (remainingTo95sMs > 0) {
+    await new Promise((r) => setTimeout(r, remainingTo95sMs));
+  }
+
+  const cycle1MaxId = Number(sampleCycle1?.max_job_id || maxInitialJobId);
+  const sampleCycle2 = JSON.parse(
+    execDocker(["exec", "-u", "www-data", "bksda-prodlike-backend", "php", "/var/www/tests/Support/DriveE2E/prodlike_probe.php", "--dr-pause-sample"])
+  );
+  const totalPauseDurationMs = Math.round(performance.now() - tLockEnterStartMs);
+
+  // 4g. Authorized --apply + --reopen (one-off DRIVE_DR_MANIFEST_HMAC_KEY via docker exec -e only)
+  const resumeRaw = execDocker([
     "exec", "-u", "www-data",
     "-e", `DRIVE_DR_MANIFEST_HMAC_KEY=${dockerEnv.PRODLIKE_DR_MANIFEST_KEY || ""}`,
-    "bksda-prodlike-backend", "php", "/var/www/tests/Support/DriveE2E/prodlike_probe.php", "--queue-and-dr-pause",
+    "bksda-prodlike-backend", "php", "/var/www/tests/Support/DriveE2E/prodlike_probe.php", "--dr-pause-resume",
   ]);
-  evidence.queue_and_dr_pause = JSON.parse(qOut);
+  const resumeRes = JSON.parse(resumeRaw);
+
+  // 4h. Verify Reverb auto-resumes via wrapper without manual restart -> reconnect + reauthorization succeed
+  let reopenedConn = null;
+  let reopenErr = null;
+  const reopenDeadline = Date.now() + 20000;
+  while (Date.now() < reopenDeadline) {
+    try {
+      reopenedConn = await connectAndSubscribePrivateChannel(openWsUrl, uBalaiForWs.token, privateChannel, 6000);
+      break;
+    } catch (e) {
+      reopenErr = e.message;
+      await new Promise((r) => setTimeout(r, 1000));
+    }
+  }
+  const reopenedWsOk = Boolean(reopenedConn && reopenedConn.authStatus === 200);
+  const reopenedWsSummary = reopenedConn
+    ? {
+        ok: true,
+        auth_status: reopenedConn.authStatus,
+        channel: reopenedConn.channel,
+        ms: reopenedConn.ms,
+      }
+    : { ok: false, error: reopenErr || "reconnect_failed" };
+  if (reopenedConn?.ws) {
+    try { reopenedConn.ws.close(); } catch {}
+  }
+
+  evidence.reverb_dr_lock = {
+    passed: Boolean(
+      liveConn.authStatus === 200
+      && wsCloseInfo.closed
+      && directStopInfo.stopped
+      && proxyStopInfo.stopped
+      && lockedAuthRes.status === 503
+      && bcCheckRes.ok
+      && reverbStateAfterRestart.running
+      && reverbStateAfterRestart.restart_policy === "unless-stopped"
+      && !postRestartDirectWs.ok
+      && !postRestartProxyWs.ok
+      && postRestartAuthRes.status === 503
+      && reopenedWsOk
+    ),
+    ws_isolation_ms: wsIsolationMs,
+    pre_lock_subscription: {
+      auth_status: liveConn.authStatus,
+      channel: liveConn.channel,
+      ms: liveConn.ms,
+    },
+    disconnect_on_lock: {
+      closed: wsCloseInfo.closed,
+      code: wsCloseInfo.code,
+      reason: wsCloseInfo.reason,
+      direct_8089_stopped: directStopInfo.stopped,
+      proxy_8088_stopped: proxyStopInfo.stopped,
+    },
+    locked_channel_auth_status: lockedAuthRes.status,
+    broadcast_rejection_checks: bcCheckRes,
+    locked_container_restart: {
+      container: "bksda-prodlike-reverb",
+      running: reverbStateAfterRestart.running,
+      restart_policy: reverbStateAfterRestart.restart_policy,
+      direct_8089_rejected_after_restart: !postRestartDirectWs.ok,
+      proxy_8088_rejected_after_restart: !postRestartProxyWs.ok,
+      channel_auth_status_after_restart: postRestartAuthRes.status,
+    },
+    post_reopen_reconnect_and_reauth: reopenedWsSummary,
+  };
+  if (!evidence.reverb_dr_lock.passed) {
+    throw new Error(`Reverb DR-lock acceptance failed: ${JSON.stringify(evidence.reverb_dr_lock)}`);
+  }
+
+  const queuePauseOk = Boolean(
+    advRes.ok
+    && beginRes.ok
+    && sampleCycle1?.jobs_count === 2
+    && sampleCycle1?.min_job_id > maxInitialJobId
+    && sampleCycle1?.min_delay_sec >= 55
+    && sampleCycle1?.archived_count === 0
+    && sampleCycle1?.failed_delta === 0
+    && q1RestartState.running && q1RestartState.restart_policy === "unless-stopped"
+    && q2RestartState.running && q2RestartState.restart_policy === "unless-stopped"
+    && totalPauseDurationMs >= 90000
+    && sampleCycle2?.jobs_count === 2
+    && sampleCycle2?.min_job_id > cycle1MaxId
+    && sampleCycle2?.min_delay_sec >= 55
+    && sampleCycle2?.archived_count === 0
+    && sampleCycle2?.failed_delta === 0
+    && sampleCycle2?.http_health_status === 503
+    && resumeRes.ok
+  );
+
+  evidence.queue_and_dr_pause = {
+    ok: queuePauseOk,
+    advisory_lock_test: advRes,
+    dr_pause_resume_test: {
+      initial_job_ids: beginRes.initial_job_ids,
+      pause_duration_ms: totalPauseDurationMs,
+      cycle_1_reserved_and_released: {
+        job_ids: sampleCycle1?.job_ids,
+        min_job_id: sampleCycle1?.min_job_id,
+        max_attempts: sampleCycle1?.max_attempts,
+        min_delay_sec: sampleCycle1?.min_delay_sec,
+        failed_delta: sampleCycle1?.failed_delta,
+        archived_count: sampleCycle1?.archived_count,
+      },
+      worker_restarts_while_locked: {
+        queue_1: q1RestartState,
+        queue_2: q2RestartState,
+      },
+      cycle_2_post_90s_pause: {
+        job_ids: sampleCycle2?.job_ids,
+        min_job_id: sampleCycle2?.min_job_id,
+        max_attempts: sampleCycle2?.max_attempts,
+        min_delay_sec: sampleCycle2?.min_delay_sec,
+        failed_delta: sampleCycle2?.failed_delta,
+        archived_count: sampleCycle2?.archived_count,
+        http_status_during_pause: sampleCycle2?.http_health_status,
+      },
+      resume: resumeRes,
+    },
+  };
   if (!evidence.queue_and_dr_pause.ok) {
-    throw new Error(`Queue/DR pause probe failed: ${qOut}`);
+    throw new Error(`Queue/DR >90s pause probe failed: ${JSON.stringify(evidence.queue_and_dr_pause)}`);
   }
   const schOut = execDocker(["exec", "-u", "www-data", "bksda-prodlike-backend", "php", "/var/www/tests/Support/DriveE2E/prodlike_probe.php", "--scheduler-and-org"]);
   evidence.scheduler_and_org = JSON.parse(schOut);
@@ -547,8 +881,8 @@ async function main() {
 
     const fpmProcCount = Number(execDocker(["exec", "bksda-prodlike-backend", "sh", "-c", "ps -o pid,comm | grep php-fpm | wc -l"]));
     const pidProbe = await sampleFpmWorkerPids(Math.max(12, workers * 3));
-    if (pidProbe.manifest_hmac_key_present_in_runtime) {
-      throw new Error(`DRIVE_DR_MANIFEST_HMAC_KEY leaked into backend-prodlike runtime on workers=${workers}`);
+    if (pidProbe.manifest_hmac_key_present_in_runtime || pidProbe.cutoff_key_present_in_runtime) {
+      throw new Error(`DR signing key leaked into backend-prodlike runtime on workers=${workers}`);
     }
 
     const tiers = {};

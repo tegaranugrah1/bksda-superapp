@@ -62,6 +62,7 @@ class DriveFolder extends Model
             }
         });
         static::deleted(fn (DriveFolder $folder) => $recordFolder($folder, $folder->isForceDeleting() ? 'force_deleted' : 'deleted'));
+        DrSecurityOutboxService::registerAdvisoryLockHooks(static::class, 'drive_folder');
     }
 
     public function unit(): BelongsTo

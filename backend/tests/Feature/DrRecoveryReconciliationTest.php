@@ -41,6 +41,7 @@ class DrRecoveryReconciliationTest extends TestCase
 
         $this->tempDir = rtrim(sys_get_temp_dir(), '/\\') . DIRECTORY_SEPARATOR . 'bksda-dr-test-' . bin2hex(random_bytes(4));
         mkdir($this->tempDir, 0775, true);
+        config()->set('filesystems.archive_ops_dir', $this->tempDir . DIRECTORY_SEPARATOR . 'archive-ops');
 
         putenv('DRIVE_DR_RECOVERY_MODE');
         putenv('DRIVE_REQUIRE_RECOVERY_STATE_FILE');
@@ -320,6 +321,9 @@ class DrRecoveryReconciliationTest extends TestCase
             'expires_at' => now()->addHour()->toIso8601String(),
             'token_revocation_cutoff' => now()->toIso8601String(),
             'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint(),
+            'completeness_status' => 'COMPLETE',
+            'authoritative_cutoff_id' => 'cutoff-dr-test-' . $sequence,
+            'authoritative_cutoff_seq' => max(1, $sequence),
         ];
     }
 

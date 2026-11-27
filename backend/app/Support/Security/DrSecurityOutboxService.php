@@ -16,6 +16,9 @@ use Illuminate\Support\Str;
  */
 final class DrSecurityOutboxService
 {
+    public const LOCK_NAMESPACE_DELIVERY_BARRIER = 7042005;
+    public const LOCK_NAMESPACE_ENTITY = 7042100;
+
     private const BLOCKED_EXACT_KEYS = [
         'password',
         'password_hash',
@@ -68,6 +71,98 @@ final class DrSecurityOutboxService
     }
 
     /**
+     * Peroleh shared delivery-barrier & per-entity advisory locks (PostgreSQL) secara deterministik
+     * SEBELUM mutasi entitas atau alokasi outbox untuk mencegah visibility gap & lock inversion.
+     *
+     * @param  list<string>  $entityKeys
+     */
+    public static function acquireWriterLocks(array $entityKeys): void
+    {
+        if (DB::getDriverName() !== 'pgsql') {
+            return;
+        }
+
+        // Urutan lock selalu: shared barrier 7042005 -> sorted entity keys (7042100, hashtext).
+        DB::statement('SELECT pg_advisory_xact_lock_shared(?)', [self::LOCK_NAMESPACE_DELIVERY_BARRIER]);
+
+        $normalized = [];
+        foreach ($entityKeys as $rawKey) {
+            $k = trim((string) $rawKey);
+            if ($k !== '') {
+                $normalized[$k] = $k;
+            }
+        }
+        if ($normalized === []) {
+            return;
+        }
+
+        $sorted = array_values($normalized);
+        sort($sorted, SORT_STRING);
+
+        foreach ($sorted as $entityKey) {
+            DB::statement('SELECT pg_advisory_xact_lock(?, hashtext(?))', [self::LOCK_NAMESPACE_ENTITY, $entityKey]);
+        }
+    }
+
+    /**
+     * Jalankan mutasi security-critical dalam transaksi atomik dengan advisory lock sebelum menulis baris.
+     *
+     * @template T
+     *
+     * @param  list<string>  $entityKeys
+     * @param  callable(): T  $callback
+     * @return T
+     */
+    public static function transactionalMutation(array $entityKeys, callable $callback): mixed
+    {
+        return DB::transaction(static function () use ($entityKeys, $callback) {
+            self::acquireWriterLocks($entityKeys);
+
+            return $callback();
+        }, 3);
+    }
+
+    /**
+     * Daftarkan hook Eloquent pre-mutasi untuk memastikan advisory lock diperoleh sebelum SQL write dalam TX.
+     *
+     * @param  class-string<\Illuminate\Database\Eloquent\Model>  $modelClass
+     */
+    public static function registerAdvisoryLockHooks(string $modelClass, string $aggregateType): void
+    {
+        $lockModel = static function ($model) use ($aggregateType): void {
+            if (self::isSuppressed() || DB::getDriverName() !== 'pgsql' || DB::transactionLevel() === 0) {
+                return;
+            }
+
+            $keys = [];
+            $id = $model->getKey();
+            if ($id !== null && $id !== '') {
+                $keys[] = "{$aggregateType}:{$id}";
+                if ($aggregateType === 'user') {
+                    $keys[] = "drive_unit_member:{$id}";
+                }
+            }
+            if ($aggregateType === 'drive_share') {
+                if (! empty($model->file_id)) {
+                    $keys[] = "drive_file:{$model->file_id}";
+                }
+                if (! empty($model->folder_id)) {
+                    $keys[] = "drive_folder:{$model->folder_id}";
+                }
+            }
+
+            self::acquireWriterLocks($keys);
+        };
+
+        foreach (['creating', 'updating', 'deleting'] as $event) {
+            $modelClass::$event($lockModel);
+        }
+        if (method_exists($modelClass, 'restoring')) {
+            $modelClass::restoring($lockModel);
+        }
+    }
+
+    /**
      * Rekam event mutasi keamanan secara atomik di dalam transaksi DB caller.
      *
      * @param  array<string, mixed>  $payload
@@ -109,6 +204,11 @@ final class DrSecurityOutboxService
         $sanitized = self::sanitizePayload($payload);
         $canonicalPayload = self::canonicalJson($sanitized);
         $payloadSha = hash('sha256', $canonicalPayload);
+
+        // Pastikan writer dalam transaksi Postgres tetap memegang shared delivery barrier.
+        if (DB::getDriverName() === 'pgsql' && DB::transactionLevel() > 0) {
+            DB::statement('SELECT pg_advisory_xact_lock_shared(?)', [self::LOCK_NAMESPACE_DELIVERY_BARRIER]);
+        }
 
         return DrSecurityOutbox::create([
             'event_uuid' => (string) Str::uuid(),
@@ -226,52 +326,23 @@ final class DrSecurityOutboxService
     }
 
     /**
-     * Resolusi & validasi kunci HMAC jurnal online (terpisah dari APP_KEY, state key, dan manifest key).
+     * Resolusi & validasi kunci HMAC jurnal online (terpisah dari APP_KEY, state key, manifest key, dan cutoff key).
      *
+     * @param  array<string, string>  $otherKeyOverrides
      * @return array{key: string, key_id: string}
      */
-    public static function resolveAndValidateJournalSigningKey(?string $keyFile = null, ?string $explicitKeyId = null): array
-    {
-        $rawKey = '';
-        if ($keyFile !== null && trim($keyFile) !== '') {
-            $path = trim($keyFile);
-            if (! is_file($path)) {
-                throw new \RuntimeException("FAIL-CLOSED: File kunci journal signing tidak ditemukan: {$path}.");
-            }
-            $rawKey = trim((string) @file_get_contents($path));
-        } else {
-            $envKey = $_ENV['DRIVE_DR_JOURNAL_SIGNING_KEY']
-                ?? $_SERVER['DRIVE_DR_JOURNAL_SIGNING_KEY']
-                ?? getenv('DRIVE_DR_JOURNAL_SIGNING_KEY');
-            $rawKey = is_string($envKey) ? trim($envKey) : '';
-        }
+    public static function resolveAndValidateJournalSigningKey(
+        ?string $keyFile = null,
+        ?string $explicitKeyId = null,
+        array $otherKeyOverrides = []
+    ): array {
+        $rawKey = self::readKeyFromFileOrEnv($keyFile, 'DRIVE_DR_JOURNAL_SIGNING_KEY', 'journal signing');
 
         if ($rawKey === '' || strlen($rawKey) < 16) {
             throw new \RuntimeException('FAIL-CLOSED [journal_key_missing]: DRIVE_DR_JOURNAL_SIGNING_KEY wajib >= 16 karakter.');
         }
 
-        $appKey = trim((string) config('app.key', ''));
-        if ($appKey !== '') {
-            if (hash_equals($appKey, $rawKey)) {
-                throw new \RuntimeException('FAIL-CLOSED [journal_key_equals_app_key]: DRIVE_DR_JOURNAL_SIGNING_KEY wajib terpisah dari APP_KEY.');
-            }
-            if (str_starts_with($appKey, 'base64:')) {
-                $decoded = base64_decode(substr($appKey, 7), true);
-                if (is_string($decoded) && $decoded !== '' && hash_equals($decoded, $rawKey)) {
-                    throw new \RuntimeException('FAIL-CLOSED [journal_key_equals_app_key]: DRIVE_DR_JOURNAL_SIGNING_KEY wajib terpisah dari APP_KEY.');
-                }
-            }
-        }
-
-        $stateKey = DrRecoveryGate::resolveStateHmacKey();
-        if ($stateKey !== '' && hash_equals($stateKey, $rawKey)) {
-            throw new \RuntimeException('FAIL-CLOSED [journal_key_equals_state_key]: DRIVE_DR_JOURNAL_SIGNING_KEY wajib terpisah dari DRIVE_DR_STATE_HMAC_KEY.');
-        }
-
-        $manifestKey = trim((string) ($_ENV['DRIVE_DR_MANIFEST_HMAC_KEY'] ?? $_SERVER['DRIVE_DR_MANIFEST_HMAC_KEY'] ?? getenv('DRIVE_DR_MANIFEST_HMAC_KEY') ?: ''));
-        if ($manifestKey !== '' && hash_equals($manifestKey, $rawKey)) {
-            throw new \RuntimeException('FAIL-CLOSED [journal_key_equals_manifest_key]: DRIVE_DR_JOURNAL_SIGNING_KEY wajib terpisah dari DRIVE_DR_MANIFEST_HMAC_KEY.');
-        }
+        self::assertDistinctFromOtherKeys('DRIVE_DR_JOURNAL_SIGNING_KEY', 'journal_key', $rawKey, $otherKeyOverrides);
 
         $keyId = trim((string) ($explicitKeyId ?: ($_ENV['DRIVE_DR_JOURNAL_KEY_ID'] ?? $_SERVER['DRIVE_DR_JOURNAL_KEY_ID'] ?? getenv('DRIVE_DR_JOURNAL_KEY_ID') ?: 'journal-key-v1')));
 
@@ -279,6 +350,195 @@ final class DrSecurityOutboxService
             'key' => $rawKey,
             'key_id' => $keyId !== '' ? $keyId : 'journal-key-v1',
         ];
+    }
+
+    /**
+     * Resolusi & validasi kunci HMAC otoritas authoritative incident cutoff (independen dari ke-4 kunci lainnya).
+     *
+     * @param  array<string, string>  $otherKeyOverrides
+     * @return array{key: string, key_id: string}
+     */
+    public static function resolveAndValidateCutoffSigningKey(
+        ?string $keyFile = null,
+        ?string $explicitKeyId = null,
+        array $otherKeyOverrides = []
+    ): array {
+        $rawKey = self::readKeyFromFileOrEnv($keyFile, 'DRIVE_DR_CUTOFF_SIGNING_KEY', 'cutoff signing');
+
+        if ($rawKey === '' || strlen($rawKey) < 16) {
+            throw new \RuntimeException('FAIL-CLOSED [cutoff_key_missing]: DRIVE_DR_CUTOFF_SIGNING_KEY wajib >= 16 karakter.');
+        }
+
+        self::assertDistinctFromOtherKeys('DRIVE_DR_CUTOFF_SIGNING_KEY', 'cutoff_key', $rawKey, $otherKeyOverrides);
+
+        $keyId = trim((string) ($explicitKeyId ?: ($_ENV['DRIVE_DR_CUTOFF_KEY_ID'] ?? $_SERVER['DRIVE_DR_CUTOFF_KEY_ID'] ?? getenv('DRIVE_DR_CUTOFF_KEY_ID') ?: 'cutoff-key-v1')));
+
+        return [
+            'key' => $rawKey,
+            'key_id' => $keyId !== '' ? $keyId : 'cutoff-key-v1',
+        ];
+    }
+
+    /**
+     * Tandatangani artifact authoritative_incident_cutoff dengan kunci otoritas independen.
+     *
+     * @param  array<string, mixed>  $payload
+     * @return array<string, mixed>
+     */
+    public static function signAuthoritativeCutoff(array $payload, string $cutoffKey, string $keyId = 'cutoff-key-v1'): array
+    {
+        if (strlen($cutoffKey) < 16) {
+            throw new \InvalidArgumentException('DRIVE_DR_CUTOFF_SIGNING_KEY minimal 16 karakter.');
+        }
+
+        unset($payload['signature_hmac_sha256']);
+        $normalized = array_merge([
+            'artifact_type' => 'authoritative_incident_cutoff',
+            'key_id' => $keyId,
+        ], $payload);
+        $normalized['key_id'] = trim((string) ($normalized['key_id'] ?? $keyId)) ?: 'cutoff-key-v1';
+        $normalized['signature_hmac_sha256'] = hash_hmac('sha256', self::canonicalJson($normalized), $cutoffKey);
+
+        return $normalized;
+    }
+
+    /**
+     * Verifikasi ketat artifact authoritative_incident_cutoff terhadap key map, identitas source, epoch, expiry, & anti-rollback.
+     *
+     * @param  array<string, mixed>  $cutoff
+     * @param  array<string, string>  $cutoffKeyMap
+     * @param  array{source_env: string, source_db_identity: string, recovery_epoch: int, last_verified_cutoff_seq?: int, consumed_cutoff_ids?: list<string>}  $expected
+     * @return array{valid: bool, reason_code: ?string, error: ?string}
+     */
+    public static function verifyAuthoritativeCutoff(array $cutoff, array $cutoffKeyMap, array $expected): array
+    {
+        if (($cutoff['artifact_type'] ?? null) !== 'authoritative_incident_cutoff') {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_invalid_type', 'error' => 'artifact_type wajib authoritative_incident_cutoff.'];
+        }
+
+        foreach (['source_env', 'source_db_identity', 'last_event_hash', 'issued_at', 'expires_at', 'cutoff_id', 'key_id', 'signature_hmac_sha256'] as $reqStr) {
+            if (! is_string($cutoff[$reqStr] ?? null) || trim((string) $cutoff[$reqStr]) === '') {
+                return ['valid' => false, 'reason_code' => 'authoritative_cutoff_missing_field', 'error' => "Field wajib cutoff hilang/kosong: {$reqStr}."];
+            }
+        }
+
+        foreach (['recovery_epoch', 'cutoff_seq', 'last_committed_outbox_id'] as $reqInt) {
+            $val = $cutoff[$reqInt] ?? null;
+            if (! is_int($val) && ! (is_string($val) && ctype_digit($val))) {
+                return ['valid' => false, 'reason_code' => 'authoritative_cutoff_missing_field', 'error' => "Field integer wajib cutoff tidak valid: {$reqInt}."];
+            }
+            if ((int) $val < 0) {
+                return ['valid' => false, 'reason_code' => 'authoritative_cutoff_invalid_range', 'error' => "Field {$reqInt} tidak boleh negatif."];
+            }
+        }
+
+        $committedOutboxId = (int) $cutoff['last_committed_outbox_id'];
+        if ($committedOutboxId > 0 && (! is_string($cutoff['last_committed_event_uuid'] ?? null) || trim((string) $cutoff['last_committed_event_uuid']) === '')) {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_missing_committed_event_uuid', 'error' => 'last_committed_event_uuid wajib diisi bila last_committed_outbox_id > 0.'];
+        }
+
+        $keyId = trim((string) $cutoff['key_id']);
+        $sig = (string) $cutoff['signature_hmac_sha256'];
+        if (! isset($cutoffKeyMap[$keyId])) {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_signature_invalid', 'error' => "key_id cutoff '{$keyId}' tidak dikenali."];
+        }
+
+        $forSig = $cutoff;
+        unset($forSig['signature_hmac_sha256']);
+        if (! hash_equals($sig, hash_hmac('sha256', self::canonicalJson($forSig), $cutoffKeyMap[$keyId]))) {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_signature_invalid', 'error' => 'Signature HMAC-SHA256 authoritative cutoff tidak valid.'];
+        }
+
+        if (strcasecmp((string) $cutoff['source_env'], (string) $expected['source_env']) !== 0) {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_source_env_mismatch', 'error' => 'source_env cutoff tidak cocok dengan sumber pemulihan.'];
+        }
+
+        if ((string) $cutoff['source_db_identity'] !== (string) $expected['source_db_identity']) {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_source_db_mismatch', 'error' => 'source_db_identity cutoff tidak cocok.'];
+        }
+
+        if ((int) $cutoff['recovery_epoch'] !== (int) $expected['recovery_epoch']) {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_epoch_mismatch', 'error' => 'recovery_epoch cutoff tidak cocok dengan epoch recovery aktif.'];
+        }
+
+        try {
+            $issuedAt = \Illuminate\Support\Carbon::parse((string) $cutoff['issued_at']);
+            $expiresAt = \Illuminate\Support\Carbon::parse((string) $cutoff['expires_at']);
+        } catch (\Throwable) {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_invalid_timestamp', 'error' => 'Format timestamp cutoff tidak valid.'];
+        }
+
+        if ($issuedAt->gt(now()->addMinutes(5))) {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_future_issued', 'error' => 'issued_at cutoff berada di masa depan.'];
+        }
+        if ($expiresAt->lte($issuedAt) || now()->gt($expiresAt)) {
+            return ['valid' => false, 'reason_code' => 'authoritative_cutoff_expired', 'error' => 'Authoritative incident cutoff sudah kedaluwarsa.'];
+        }
+
+        $lastVerifiedSeq = (int) ($expected['last_verified_cutoff_seq'] ?? 0);
+        if ((int) $cutoff['cutoff_seq'] < $lastVerifiedSeq) {
+            return ['valid' => false, 'reason_code' => 'stale_authoritative_cutoff', 'error' => 'cutoff_seq lebih kecil dari cutoff yang telah terpasang sebelumnya (rollback ditolak).'];
+        }
+
+        $consumedIds = array_map('strval', (array) ($expected['consumed_cutoff_ids'] ?? []));
+        if (in_array((string) $cutoff['cutoff_id'], $consumedIds, true)) {
+            return ['valid' => false, 'reason_code' => 'replayed_authoritative_cutoff', 'error' => 'cutoff_id sudah pernah dikonsumsi pada rekonsiliasi sebelumnya (replay ditolak).'];
+        }
+
+        return ['valid' => true, 'reason_code' => null, 'error' => null];
+    }
+
+    /**
+     * @param  array<string, string>  $otherOverrides
+     */
+    public static function assertDistinctFromOtherKeys(string $envName, string $codePrefix, string $candidateKey, array $otherOverrides = []): void
+    {
+        $appKey = trim((string) ($otherOverrides['APP_KEY'] ?? config('app.key', '')));
+        if ($appKey !== '') {
+            if (hash_equals($appKey, $candidateKey)) {
+                throw new \RuntimeException("FAIL-CLOSED [{$codePrefix}_equals_app_key]: {$envName} wajib terpisah dari APP_KEY.");
+            }
+            if (str_starts_with($appKey, 'base64:')) {
+                $decoded = base64_decode(substr($appKey, 7), true);
+                if (is_string($decoded) && $decoded !== '' && hash_equals($decoded, $candidateKey)) {
+                    throw new \RuntimeException("FAIL-CLOSED [{$codePrefix}_equals_app_key]: {$envName} wajib terpisah dari APP_KEY.");
+                }
+            }
+        }
+
+        $peers = [
+            'DRIVE_DR_STATE_HMAC_KEY' => [$codePrefix . '_equals_state_key', trim((string) ($otherOverrides['DRIVE_DR_STATE_HMAC_KEY'] ?? DrRecoveryGate::resolveStateHmacKey()))],
+            'DRIVE_DR_JOURNAL_SIGNING_KEY' => [$codePrefix . '_equals_journal_key', trim((string) ($otherOverrides['DRIVE_DR_JOURNAL_SIGNING_KEY'] ?? ($_ENV['DRIVE_DR_JOURNAL_SIGNING_KEY'] ?? $_SERVER['DRIVE_DR_JOURNAL_SIGNING_KEY'] ?? getenv('DRIVE_DR_JOURNAL_SIGNING_KEY') ?: '')))],
+            'DRIVE_DR_MANIFEST_HMAC_KEY' => [$codePrefix . '_equals_manifest_key', trim((string) ($otherOverrides['DRIVE_DR_MANIFEST_HMAC_KEY'] ?? ($_ENV['DRIVE_DR_MANIFEST_HMAC_KEY'] ?? $_SERVER['DRIVE_DR_MANIFEST_HMAC_KEY'] ?? getenv('DRIVE_DR_MANIFEST_HMAC_KEY') ?: '')))],
+            'DRIVE_DR_CUTOFF_SIGNING_KEY' => [$codePrefix . '_equals_cutoff_key', trim((string) ($otherOverrides['DRIVE_DR_CUTOFF_SIGNING_KEY'] ?? ($_ENV['DRIVE_DR_CUTOFF_SIGNING_KEY'] ?? $_SERVER['DRIVE_DR_CUTOFF_SIGNING_KEY'] ?? getenv('DRIVE_DR_CUTOFF_SIGNING_KEY') ?: '')))],
+        ];
+
+        foreach ($peers as $peerName => [$errCode, $peerVal]) {
+            if ($peerName === $envName || $peerVal === '') {
+                continue;
+            }
+            if (hash_equals($peerVal, $candidateKey)) {
+                throw new \RuntimeException("FAIL-CLOSED [{$errCode}]: {$envName} wajib terpisah dari {$peerName}.");
+            }
+        }
+    }
+
+    private static function readKeyFromFileOrEnv(?string $keyFile, string $envName, string $label): string
+    {
+        if ($keyFile !== null && trim($keyFile) !== '') {
+            $path = trim($keyFile);
+            if (! is_file($path)) {
+                throw new \RuntimeException("FAIL-CLOSED: File kunci {$label} tidak ditemukan: {$path}.");
+            }
+
+            return trim((string) @file_get_contents($path));
+        }
+
+        $envKey = $_ENV[$envName]
+            ?? $_SERVER[$envName]
+            ?? getenv($envName);
+
+        return is_string($envKey) ? trim($envKey) : '';
     }
 
     /**

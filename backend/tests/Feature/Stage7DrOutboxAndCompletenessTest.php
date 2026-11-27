@@ -31,6 +31,7 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
     private const JOURNAL_KEY_V1 = 'stage7-test-journal-hmac-key-v1-32chars';
     private const JOURNAL_KEY_V2 = 'stage7-test-journal-hmac-key-v2-32chars';
     private const MANIFEST_KEY = 'stage7-test-manifest-hmac-key-distinct32';
+    private const CUTOFF_KEY = 'stage7-test-cutoff-hmac-key-distinct32ch';
 
     protected function setUp(): void
     {
@@ -48,12 +49,15 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
             'DRIVE_DR_JOURNAL_KEY_ID',
             'DRIVE_DR_JOURNAL_PREVIOUS_KEYS',
             'DRIVE_DR_MANIFEST_HMAC_KEY',
+            'DRIVE_DR_CUTOFF_SIGNING_KEY',
+            'DRIVE_DR_CUTOFF_KEY_ID',
         ] as $k) {
             $this->savedEnv[$k] = getenv($k);
         }
 
         $this->tempDir = storage_path('framework/testing/stage7_outbox_' . Str::random(8));
         mkdir($this->tempDir, 0775, true);
+        config()->set('filesystems.archive_ops_dir', $this->tempDir . '/archive-ops');
 
         $this->setEnvVar('DRIVE_DR_RECOVERY_STATE_PATH', $this->tempDir . '/dr-gate.json');
         $this->setEnvVar('DRIVE_DR_STATE_HMAC_KEY', self::STATE_KEY);
@@ -61,6 +65,9 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $this->setEnvVar('DRIVE_DR_JOURNAL_KEY_ID', 'journal-key-v1');
         $this->setEnvVar('DRIVE_DR_JOURNAL_PREVIOUS_KEYS', '');
         $this->setEnvVar('DRIVE_DR_MANIFEST_HMAC_KEY', self::MANIFEST_KEY);
+        // Trust boundary: normal runtime & delivery worker do NOT carry DRIVE_DR_CUTOFF_SIGNING_KEY.
+        $this->setEnvVar('DRIVE_DR_CUTOFF_SIGNING_KEY', null);
+        $this->setEnvVar('DRIVE_DR_CUTOFF_KEY_ID', null);
     }
 
     protected function tearDown(): void
@@ -118,6 +125,59 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $decoded = json_decode((string) $lastLine, true);
 
         return ['exit' => $code, 'output' => $out, 'json' => is_array($decoded) ? $decoded : []];
+    }
+
+    /**
+     * @param  array<string, mixed>  $overrides
+     * @return array{cutoff_file: string, key_file: string, artifact: array<string, mixed>}
+     */
+    private function issueAuthoritativeCutoff(
+        ?int $seqOverride = null,
+        ?string $outPath = null,
+        array $overrides = [],
+        string $signingKey = self::CUTOFF_KEY,
+        string $keyId = 'cutoff-key-v1'
+    ): array {
+        $lastDelivered = DB::table('dr_security_outbox')
+            ->where('status', 'delivered')
+            ->orderByDesc('journal_seq')
+            ->first();
+        $lastCommitted = DB::table('dr_security_outbox')
+            ->orderByDesc('id')
+            ->first();
+
+        $cutoffSeq = $seqOverride ?? ($lastDelivered ? (int) $lastDelivered->journal_seq : 0);
+        $outboxId = $lastCommitted ? (int) $lastCommitted->id : ($lastDelivered ? (int) $lastDelivered->id : $cutoffSeq);
+        $eventUuid = $lastCommitted ? (string) $lastCommitted->event_uuid : ($cutoffSeq > 0 ? (string) Str::uuid() : '');
+        $eventHash = $lastDelivered ? (string) $lastDelivered->event_hash : str_repeat('0', 64);
+
+        $payload = array_merge([
+            'artifact_type' => 'authoritative_incident_cutoff',
+            'source_env' => (string) config('app.env'),
+            'source_db_identity' => DrRecoveryGate::currentDatabaseName(),
+            'recovery_epoch' => DrRecoveryGate::currentRecoveryEpoch(),
+            'cutoff_seq' => $cutoffSeq,
+            'last_committed_outbox_id' => $outboxId,
+            'last_committed_event_uuid' => $eventUuid,
+            'last_event_hash' => $eventHash,
+            'issued_at' => now()->toIso8601String(),
+            'expires_at' => now()->addHour()->toIso8601String(),
+            'cutoff_id' => 'cutoff-' . Str::random(10),
+            'key_id' => $keyId,
+        ], $overrides);
+
+        $signed = DrSecurityOutboxService::signAuthoritativeCutoff($payload, $signingKey, $keyId);
+        $cutoffPath = $outPath ?? ($this->tempDir . '/auth-cutoff-' . Str::random(6) . '.json');
+        file_put_contents($cutoffPath, json_encode($signed, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+
+        $keyPath = $this->tempDir . '/cutoff-' . Str::random(6) . '.key';
+        file_put_contents($keyPath, $signingKey);
+
+        return [
+            'cutoff_file' => $cutoffPath,
+            'key_file' => $keyPath,
+            'artifact' => $signed,
+        ];
     }
 
     /**
@@ -209,8 +269,17 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $this->assertSame(0, $deliver['exit'], $deliver['output']);
         $this->assertNotNull($deliver['json']['sealed_checkpoint']);
 
+        // Masuk mode recovery terlebih dahulu agar authoritative cutoff terikat pada recovery_epoch aktif.
+        DrRecoveryGate::enterRecovery('test_restore', 'dr_reconcile_unit_test');
+        $cutoff = $this->issueAuthoritativeCutoff();
+
         $manifestPath = $this->tempDir . '/manifest-signed.json';
-        $gen = $this->runGenerateManifest(['--sign' => true, '--out' => $manifestPath]);
+        $gen = $this->runGenerateManifest([
+            '--sign' => true,
+            '--out' => $manifestPath,
+            '--authoritative-cutoff-file' => $cutoff['cutoff_file'],
+            '--cutoff-key-file' => $cutoff['key_file'],
+        ]);
         $this->assertSame(0, $gen['exit'], $gen['output']);
         $this->assertSame('COMPLETE', $gen['json']['completeness_status']);
         $this->assertTrue($gen['json']['signed']);
@@ -226,7 +295,6 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         // Simulasi DB snapshot stale sebelum mutasi terakhir, lalu reconcile dengan manifest signed
         DB::table('drive_files')->where('id', $file->id)->update(['user_id' => $exUser->id]);
         DB::table('kpg_employees')->where('id', $emp->id)->update(['is_active' => true]);
-        DrRecoveryGate::enterRecovery('test_restore', 'dr_reconcile_unit_test');
 
         $outboxBeforeReconcile = DB::table('dr_security_outbox')->count();
         $checkpointPath = $this->tempDir . '/reconcile-checkpoint.json';
@@ -281,12 +349,12 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
 
         // Event 101-105 committed di DB primer tetapi hilang sebelum delivery/crash DB
         $this->seedSecurityEvents(5);
-        $authWatermark = $this->tempDir . '/auth-watermark.json';
-        file_put_contents($authWatermark, json_encode(['last_journal_seq' => 105]));
+        $cutoff = $this->issueAuthoritativeCutoff(105);
 
         $gen = $this->runGenerateManifest([
             '--sign' => true,
-            '--authoritative-watermark-file' => $authWatermark,
+            '--authoritative-watermark-file' => $cutoff['cutoff_file'],
+            '--cutoff-key-file' => $cutoff['key_file'],
         ]);
         $this->assertNotSame(0, $gen['exit']);
         $this->assertSame('INCOMPLETE', $gen['json']['completeness_status']);
@@ -306,7 +374,7 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $gen = $this->runGenerateManifest(['--sign' => true]);
         $this->assertNotSame(0, $gen['exit']);
         $this->assertSame('UNKNOWN', $gen['json']['completeness_status']);
-        $this->assertSame('missing_authoritative_watermark', $gen['json']['completeness_reason']);
+        $this->assertSame('missing_authoritative_incident_cutoff', $gen['json']['completeness_reason']);
     }
 
     public function test_05_stale_sealed_checkpoint_fails_closed_incomplete(): void
@@ -318,10 +386,27 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $this->seedSecurityEvents(2);
         $this->runDeliver();
 
-        $gen = $this->runGenerateManifest(['--sign' => true]);
-        $this->assertNotSame(0, $gen['exit']);
-        $this->assertSame('INCOMPLETE', $gen['json']['completeness_status']);
-        $this->assertStringContainsString('stale_sealed_checkpoint', (string) $gen['json']['completeness_reason']);
+        // 1. Tanpa authoritative cutoff -> UNKNOWN (online_checkpoint tidak dapat mempromosikan COMPLETE)
+        $genNoCutoff = $this->runGenerateManifest(['--sign' => true]);
+        $this->assertNotSame(0, $genNoCutoff['exit']);
+        $this->assertSame('UNKNOWN', $genNoCutoff['json']['completeness_status']);
+        $this->assertSame('missing_authoritative_incident_cutoff', $genNoCutoff['json']['completeness_reason']);
+
+        // 2. Dengan authoritative cutoff stale (seq=2 saat journal sudah seq=4) -> INCOMPLETE stale_cutoff_unverified_post_cutoff_events
+        $staleCutoff = $this->issueAuthoritativeCutoff(2, null, [
+            'cutoff_seq' => 2,
+            'last_committed_outbox_id' => 2,
+            'last_committed_event_uuid' => (string) DB::table('dr_security_outbox')->where('journal_seq', 2)->value('event_uuid'),
+            'last_event_hash' => (string) DB::table('dr_security_outbox')->where('journal_seq', 2)->value('event_hash'),
+        ]);
+        $genStale = $this->runGenerateManifest([
+            '--sign' => true,
+            '--authoritative-cutoff-file' => $staleCutoff['cutoff_file'],
+            '--cutoff-key-file' => $staleCutoff['key_file'],
+        ]);
+        $this->assertNotSame(0, $genStale['exit']);
+        $this->assertSame('INCOMPLETE', $genStale['json']['completeness_status']);
+        $this->assertStringContainsString('stale_cutoff_unverified_post_cutoff_events', (string) $genStale['json']['completeness_reason']);
     }
 
     public function test_06_concurrent_transaction_ordering_is_monotonic_and_hash_chained(): void
@@ -342,8 +427,13 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $seqs = DB::table('dr_security_outbox')->orderBy('id')->pluck('journal_seq')->all();
         $this->assertSame([1, 2, 3, 4], array_map('intval', $seqs));
 
-        $gen = $this->runGenerateManifest(['--sign' => true]);
-        $this->assertSame(0, $gen['exit']);
+        $cutoff = $this->issueAuthoritativeCutoff();
+        $gen = $this->runGenerateManifest([
+            '--sign' => true,
+            '--authoritative-cutoff-file' => $cutoff['cutoff_file'],
+            '--cutoff-key-file' => $cutoff['key_file'],
+        ]);
+        $this->assertSame(0, $gen['exit'], $gen['output']);
         $this->assertSame('COMPLETE', $gen['json']['completeness_status']);
     }
 
@@ -376,10 +466,15 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $batches = collect(Storage::disk('dr_journal')->files('batches'))->sort()->values();
         $origRaw = Storage::disk('dr_journal')->get($batches[0]);
 
-        // Duplicate delivery identik wajib dide-duplikasi bersih -> tetap COMPLETE
+        // Duplicate delivery identik wajib dide-duplikasi bersih -> tetap COMPLETE saat cutoff valid
+        $cutoff = $this->issueAuthoritativeCutoff();
         Storage::disk('dr_journal')->put('batches/duplicate-copy.json', $origRaw);
-        $genDup = $this->runGenerateManifest(['--sign' => true]);
-        $this->assertSame(0, $genDup['exit']);
+        $genDup = $this->runGenerateManifest([
+            '--sign' => true,
+            '--authoritative-cutoff-file' => $cutoff['cutoff_file'],
+            '--cutoff-key-file' => $cutoff['key_file'],
+        ]);
+        $this->assertSame(0, $genDup['exit'], $genDup['output']);
         $this->assertSame('COMPLETE', $genDup['json']['completeness_status']);
 
         // Conflicting duplicate dengan payload berbeda namun seq sama -> ditolak INCOMPLETE
@@ -413,7 +508,12 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $this->assertSame(0, DB::table('dr_security_outbox')->where('status', '!=', 'delivered')->count());
         $this->assertTrue(Storage::disk('dr_journal')->exists('watermarks/latest.json'));
 
-        $gen = $this->runGenerateManifest(['--sign' => true]);
+        $cutoff = $this->issueAuthoritativeCutoff();
+        $gen = $this->runGenerateManifest([
+            '--sign' => true,
+            '--authoritative-cutoff-file' => $cutoff['cutoff_file'],
+            '--cutoff-key-file' => $cutoff['key_file'],
+        ]);
         $this->assertSame(0, $gen['exit'], $gen['output']);
         $this->assertSame((int) $rows->last()->journal_seq, (int) $gen['json']['journal_to_seq']);
     }
@@ -444,15 +544,15 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
 
         // Commit 2 event baru (4..5) yang masih pending di DB primer sebelum DB primer hilang
         $this->seedSecurityEvents(2);
-        $externalAuth = $this->tempDir . '/external-db-watermark.json';
-        file_put_contents($externalAuth, json_encode(['last_journal_seq' => 5]));
+        $cutoff = $this->issueAuthoritativeCutoff(5);
 
         // Simulasikan DB outbox kosong pasca restore snapshot lama
         DB::table('dr_security_outbox')->truncate();
 
         $gen = $this->runGenerateManifest([
             '--sign' => true,
-            '--authoritative-watermark-file' => $externalAuth,
+            '--authoritative-watermark-file' => $cutoff['cutoff_file'],
+            '--cutoff-key-file' => $cutoff['key_file'],
         ]);
         $this->assertNotSame(0, $gen['exit']);
         $this->assertSame('INCOMPLETE', $gen['json']['completeness_status']);
@@ -524,9 +624,14 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $this->assertNotSame(0, $genWithoutV1['exit']);
         $this->assertSame('INCOMPLETE', $genWithoutV1['json']['completeness_status']);
 
-        // Dengan DRIVE_DR_JOURNAL_PREVIOUS_KEYS -> verifikasi lintas rotasi COMPLETE
+        // Dengan DRIVE_DR_JOURNAL_PREVIOUS_KEYS + cutoff otoritatif -> verifikasi lintas rotasi COMPLETE
         $this->setEnvVar('DRIVE_DR_JOURNAL_PREVIOUS_KEYS', json_encode(['journal-key-v1' => self::JOURNAL_KEY_V1]));
-        $genWithV1 = $this->runGenerateManifest(['--sign' => true]);
+        $cutoff = $this->issueAuthoritativeCutoff();
+        $genWithV1 = $this->runGenerateManifest([
+            '--sign' => true,
+            '--authoritative-cutoff-file' => $cutoff['cutoff_file'],
+            '--cutoff-key-file' => $cutoff['key_file'],
+        ]);
         $this->assertSame(0, $genWithV1['exit'], $genWithV1['output']);
         $this->assertSame('COMPLETE', $genWithV1['json']['completeness_status']);
         $this->assertSame(4, (int) $genWithV1['json']['journal_to_seq']);
@@ -564,6 +669,9 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
             'target_db_identity' => DrRecoveryGate::currentDatabaseName(),
             'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint(),
             'token_revocation_cutoff' => now()->addHours(2)->toIso8601String(),
+            'completeness_status' => 'COMPLETE',
+            'authoritative_cutoff_id' => 'cutoff-test-15',
+            'authoritative_cutoff_seq' => 1,
         ];
 
         $expected = [
@@ -584,5 +692,185 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         $resIncomplete = DrRecoveryGate::verifySignedManifest($signedIncomplete, self::MANIFEST_KEY, $expected);
         $this->assertFalse($resIncomplete['valid']);
         $this->assertSame('manifest_incomplete_journal', $resIncomplete['reason_code']);
+    }
+
+    public function test_16_r1_stale_sealed_checkpoint_without_authoritative_cutoff_returns_unknown_and_keeps_gate_locked(): void
+    {
+        // Skenario eksak REV-05: seal online checkpoint di 100 -> commit 101..105 -> DB primer musnah -> tanpa cutoff -> UNKNOWN
+        $this->seedSecurityEvents(100);
+        $deliver = $this->runDeliver(['--limit' => 50, '--seal-checkpoint' => true]);
+        $this->assertSame(0, $deliver['exit'], $deliver['output']);
+        $this->assertNull(getenv('DRIVE_DR_CUTOFF_SIGNING_KEY') ?: null);
+
+        $this->seedSecurityEvents(5);
+        $cutoff105 = $this->issueAuthoritativeCutoff(105);
+
+        // Simulasikan DB primer hilang & gate LOCKED (epoch = 1)
+        DB::table('dr_security_outbox')->truncate();
+        DrRecoveryGate::enterRecovery('primary_db_lost', 'rev05_exact_test');
+        $cutoff105Epoch1 = $this->issueAuthoritativeCutoff(
+            105,
+            null,
+            [
+                'last_committed_outbox_id' => $cutoff105['artifact']['last_committed_outbox_id'],
+                'last_committed_event_uuid' => $cutoff105['artifact']['last_committed_event_uuid'],
+                'last_event_hash' => $cutoff105['artifact']['last_event_hash'],
+                'recovery_epoch' => DrRecoveryGate::currentRecoveryEpoch(),
+            ]
+        );
+
+        $manifestOut = $this->tempDir . '/rev05-manifest.json';
+
+        // 1. Tanpa authoritative cutoff (hanya ada sealed_checkpoint=100 & delivery watermark=100) -> WAJIB UNKNOWN, tolak --sign!
+        $genNoCutoff = $this->runGenerateManifest(['--sign' => true, '--out' => $manifestOut]);
+        $this->assertNotSame(0, $genNoCutoff['exit']);
+        $this->assertSame('UNKNOWN', $genNoCutoff['json']['completeness_status']);
+        $this->assertSame('missing_authoritative_incident_cutoff', $genNoCutoff['json']['completeness_reason']);
+        $this->assertFalse($genNoCutoff['json']['signed']);
+        $this->assertFileDoesNotExist($manifestOut);
+        $this->assertTrue(DrRecoveryGate::isLocked());
+
+        // 2. Dengan authoritative cutoff 105 saat external journal baru 100 -> WAJIB INCOMPLETE missing_tail_events, tolak --sign!
+        $genIncomplete = $this->runGenerateManifest([
+            '--sign' => true,
+            '--out' => $manifestOut,
+            '--authoritative-cutoff-file' => $cutoff105Epoch1['cutoff_file'],
+            '--cutoff-key-file' => $cutoff105Epoch1['key_file'],
+        ]);
+        $this->assertNotSame(0, $genIncomplete['exit']);
+        $this->assertSame('INCOMPLETE', $genIncomplete['json']['completeness_status']);
+        $this->assertStringContainsString('missing_tail_events', (string) $genIncomplete['json']['completeness_reason']);
+        $this->assertFalse($genIncomplete['json']['signed']);
+        $this->assertFileDoesNotExist($manifestOut);
+        $this->assertTrue(DrRecoveryGate::isLocked());
+    }
+
+    public function test_17_r1_five_key_separation_and_cutoff_tamper_forgery_expiry_replay_anti_rollback_rejected(): void
+    {
+        $this->seedSecurityEvents(3);
+        $this->runDeliver(['--seal-checkpoint' => true]);
+        DrRecoveryGate::enterRecovery('incident_cutoff_hardening', 'r1_cutoff_checks');
+
+        $valid = $this->issueAuthoritativeCutoff();
+        $manifestOut = $this->tempDir . '/r1-manifest.json';
+
+        // 1. Key separation: cutoff key == manifest key, journal key, state key, atau APP_KEY wajib ditolak
+        foreach ([
+            ['key' => self::MANIFEST_KEY, 'code' => 'key_separation_violation'],
+            ['key' => self::JOURNAL_KEY_V1, 'code' => 'cutoff_key_equals_journal_key'],
+            ['key' => self::STATE_KEY, 'code' => 'cutoff_key_equals_state_key'],
+            ['key' => (string) config('app.key'), 'code' => 'cutoff_key_equals_app_key'],
+        ] as $idx => $badPeer) {
+            $badArtifact = $this->issueAuthoritativeCutoff(null, null, [], $badPeer['key'], 'cutoff-bad-' . $idx);
+            $resBadKey = $this->runGenerateManifest([
+                '--sign' => true,
+                '--out' => $manifestOut,
+                '--authoritative-cutoff-file' => $badArtifact['cutoff_file'],
+                '--cutoff-key-file' => $badArtifact['key_file'],
+            ]);
+            $this->assertNotSame(0, $resBadKey['exit'], "Key collision {$badPeer['code']} must fail");
+        }
+
+        // 2. Tolak unsigned artifact, wrong-key signature, sealed_checkpoint, delivery_watermark, wrong env/db/epoch, expired, future
+        $unsignedPath = $this->tempDir . '/unsigned-cutoff.json';
+        $unsigned = $valid['artifact'];
+        unset($unsigned['signature_hmac_sha256']);
+        file_put_contents($unsignedPath, json_encode($unsigned));
+        $rUnsigned = $this->runGenerateManifest(['--sign' => true, '--authoritative-cutoff-file' => $unsignedPath, '--cutoff-key-file' => $valid['key_file']]);
+        $this->assertNotSame(0, $rUnsigned['exit']);
+        $this->assertSame('authoritative_cutoff_missing_field', $rUnsigned['json']['completeness_reason']);
+
+        $journalSigned = $this->issueAuthoritativeCutoff(null, null, [], self::JOURNAL_KEY_V1, 'cutoff-key-v1');
+        $rJournalSigned = $this->runGenerateManifest(['--sign' => true, '--authoritative-cutoff-file' => $journalSigned['cutoff_file'], '--cutoff-key-file' => $valid['key_file']]);
+        $this->assertNotSame(0, $rJournalSigned['exit']);
+        $this->assertSame('authoritative_cutoff_signature_invalid', $rJournalSigned['json']['completeness_reason']);
+
+        $sealedCheckpointRel = Storage::disk('dr_journal')->files('checkpoints')[0];
+        $sealedCheckpointAbs = $this->tempDir . '/sealed-cp.json';
+        file_put_contents($sealedCheckpointAbs, (string) Storage::disk('dr_journal')->get($sealedCheckpointRel));
+        $rSealedFed = $this->runGenerateManifest(['--sign' => true, '--authoritative-watermark-file' => $sealedCheckpointAbs, '--cutoff-key-file' => $valid['key_file']]);
+        $this->assertNotSame(0, $rSealedFed['exit']);
+        $this->assertSame('authoritative_cutoff_invalid_type', $rSealedFed['json']['completeness_reason']);
+
+        foreach ([
+            ['override' => ['source_env' => 'production'], 'reason' => 'authoritative_cutoff_source_env_mismatch'],
+            ['override' => ['source_db_identity' => 'wrong_db'], 'reason' => 'authoritative_cutoff_source_db_mismatch'],
+            ['override' => ['recovery_epoch' => 999], 'reason' => 'authoritative_cutoff_epoch_mismatch'],
+            ['override' => ['expires_at' => now()->subMinute()->toIso8601String()], 'reason' => 'authoritative_cutoff_expired'],
+            ['override' => ['issued_at' => now()->addMinutes(15)->toIso8601String(), 'expires_at' => now()->addHours(2)->toIso8601String()], 'reason' => 'authoritative_cutoff_future_issued'],
+        ] as $case) {
+            $bad = $this->issueAuthoritativeCutoff(null, null, $case['override']);
+            $res = $this->runGenerateManifest([
+                '--sign' => true,
+                '--authoritative-watermark-file' => $bad['cutoff_file'],
+                '--cutoff-key-file' => $bad['key_file'],
+            ]);
+            $this->assertNotSame(0, $res['exit']);
+            $this->assertSame($case['reason'], $res['json']['completeness_reason']);
+        }
+
+        // 3. Valid cutoff matching delivered 3 events -> COMPLETE -> --apply -> simpan anti-rollback -> replay & stale ditolak!
+        $resOk = $this->runGenerateManifest([
+            '--sign' => true,
+            '--out' => $manifestOut,
+            '--authoritative-cutoff-file' => $valid['cutoff_file'],
+            '--cutoff-key-file' => $valid['key_file'],
+        ]);
+        $this->assertSame(0, $resOk['exit'], $resOk['output']);
+        $this->assertSame('COMPLETE', $resOk['json']['completeness_status']);
+        $this->assertTrue($resOk['json']['signed']);
+
+        $cpPath = $this->tempDir . '/r1-reconcile-cp.json';
+        $recOk = Artisan::call('drive:dr-reconcile', [
+            '--manifest' => $manifestOut,
+            '--checkpoint' => $cpPath,
+            '--apply' => true,
+        ]);
+        $this->assertSame(0, $recOk, Artisan::output());
+
+        // Replay cutoff_id yang sudah dikonsumsi wajib ditolak pada generate-manifest maupun --apply kedua
+        $resReplay = $this->runGenerateManifest([
+            '--sign' => true,
+            '--authoritative-cutoff-file' => $valid['cutoff_file'],
+            '--cutoff-key-file' => $valid['key_file'],
+        ]);
+        $this->assertNotSame(0, $resReplay['exit']);
+        $this->assertSame('replayed_authoritative_cutoff', $resReplay['json']['completeness_reason']);
+
+        $staleCutoff = $this->issueAuthoritativeCutoff(2, null, ['cutoff_seq' => 2]);
+        $resStale = $this->runGenerateManifest([
+            '--sign' => true,
+            '--authoritative-cutoff-file' => $staleCutoff['cutoff_file'],
+            '--cutoff-key-file' => $staleCutoff['key_file'],
+        ]);
+        $this->assertNotSame(0, $resStale['exit']);
+        $this->assertSame('stale_authoritative_cutoff', $resStale['json']['completeness_reason']);
+    }
+
+    public function test_18_r1_complete_with_valid_authoritative_cutoff_105_after_delivery_catchup(): void
+    {
+        $this->seedSecurityEvents(100);
+        $this->runDeliver(['--limit' => 50, '--seal-checkpoint' => true]);
+        $this->seedSecurityEvents(5);
+
+        // Semua 105 event berhasil di-deliver sebelum primary hilang -> cutoff 105 cocok 100% -> COMPLETE
+        $deliver2 = $this->runDeliver(['--limit' => 50]);
+        $this->assertSame(0, $deliver2['exit'], $deliver2['output']);
+
+        DrRecoveryGate::enterRecovery('full_catchup_test', 'r1_complete_105');
+        $cutoff105 = $this->issueAuthoritativeCutoff(105);
+        $manifestOut = $this->tempDir . '/manifest-105.json';
+
+        $gen = $this->runGenerateManifest([
+            '--sign' => true,
+            '--out' => $manifestOut,
+            '--authoritative-cutoff-file' => $cutoff105['cutoff_file'],
+            '--cutoff-key-file' => $cutoff105['key_file'],
+        ]);
+        $this->assertSame(0, $gen['exit'], $gen['output']);
+        $this->assertSame('COMPLETE', $gen['json']['completeness_status']);
+        $this->assertSame(105, (int) $gen['json']['journal_to_seq']);
+        $this->assertTrue($gen['json']['signed']);
+        $this->assertFileExists($manifestOut);
     }
 }

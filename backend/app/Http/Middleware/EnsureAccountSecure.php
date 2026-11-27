@@ -63,12 +63,14 @@ class EnsureAccountSecure
         $isInactiveByEmployee = $employee && ! $employee->isEffectiveActive();
 
         if (! $user->is_active || $isInactiveByEmployee) {
-            if ($user->is_active && $isInactiveByEmployee) {
-                $user->update(['is_active' => false]);
-            }
-            if ($user->tokens()->delete() > 0) {
-                DrSecurityOutboxService::recordTokensRevoked($user, 'middleware_inactive_account', (int) $user->getKey());
-            }
+            DrSecurityOutboxService::transactionalMutation(["user:{$user->id}"], function () use ($user, $isInactiveByEmployee): void {
+                if ($user->is_active && $isInactiveByEmployee) {
+                    $user->update(['is_active' => false]);
+                }
+                if ($user->tokens()->delete() > 0) {
+                    DrSecurityOutboxService::recordTokensRevoked($user, 'middleware_inactive_account', (int) $user->getKey());
+                }
+            });
             \Illuminate\Support\Facades\Auth::guard('web')->logout();
             if ($request->hasSession()) {
                 $request->session()->invalidate();

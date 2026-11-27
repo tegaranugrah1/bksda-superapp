@@ -111,6 +111,15 @@ final class BackupRestoreDrManager
 
         $migrationsCount = (int) trim($this->runPsqlQuery('bksda-e2e-db', 'SELECT count(*) FROM migrations;'));
 
+        $pendingRowsJson = trim($this->runPsqlQuery(
+            'bksda-e2e-db',
+            "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT source_module, source_id, source_revision_seq, owning_office_unit_id, expected_source_sha256, staging_path FROM drive_archive_pending WHERE status = 'ARCHIVE_PENDING_QUOTA' ORDER BY source_module, source_id, source_revision_seq, id) t;"
+        ));
+        $expectedPendingRecords = json_decode($pendingRowsJson !== '' ? $pendingRowsJson : '[]', true);
+        if (! is_array($expectedPendingRecords)) {
+            $expectedPendingRecords = [];
+        }
+
         // 3. Snapshot persistent local staging (archive-pending + archive-ops) dengan SHA-256 inventory
         $localStagingFiles = [];
         $primaryStorageRoot = $this->backendRoot . '/storage/e2e';
@@ -160,6 +169,7 @@ final class BackupRestoreDrManager
             ],
             'objects_count' => count($objects),
             'objects' => $objects,
+            'expected_pending_records' => $expectedPendingRecords,
             'local_staging_count' => count($localStagingFiles),
             'local_staging_files' => $localStagingFiles,
             'active_skew_marker' => $activeSkewMarker,
@@ -246,12 +256,53 @@ final class BackupRestoreDrManager
             }
         }
 
-        // Check 5b: Integritas SHA-256 local persistent staging (jika ada)
-        foreach ($manifest['local_staging_files'] ?? [] as $stg) {
+        // Check 5b: Integritas SHA-256 local persistent staging & archive-ops (count + hash + op manifest JSON + expected pending)
+        $localStagingEntries = $manifest['local_staging_files'] ?? [];
+        if (! is_array($localStagingEntries)) {
+            throw new \RuntimeException('RESTORE BLOCKED [Check-5b Local Staging Invalid]: local_staging_files bukan array.');
+        }
+        if (array_key_exists('local_staging_count', $manifest) && (int) $manifest['local_staging_count'] !== count($localStagingEntries)) {
+            throw new \RuntimeException('RESTORE BLOCKED [Check-5b Local Staging Count Mismatch]: local_staging_count tidak cocok dengan jumlah local_staging_files.');
+        }
+        $stagingByRel = [];
+        foreach ($localStagingEntries as $stg) {
+            $rel = ltrim(str_replace('\\', '/', (string) ($stg['storage_rel_path'] ?? '')), '/');
             $stgPath = rtrim(str_replace('\\', '/', $backupDir), '/') . '/' . (string) ($stg['archive_file'] ?? '');
             $sha = is_file($stgPath) ? (hash_file('sha256', $stgPath) ?: '') : '';
             if ($sha === '' || $sha !== (string) ($stg['sha256'] ?? '')) {
                 throw new \RuntimeException('RESTORE BLOCKED [Check-5b Local Staging Corrupted]: checksum berkas staging ' . ($stg['storage_rel_path'] ?? '?') . ' gagal.');
+            }
+            if (isset($stg['size_bytes']) && (int) filesize($stgPath) !== (int) $stg['size_bytes']) {
+                throw new \RuntimeException('RESTORE BLOCKED [Check-5b Local Staging Size Mismatch]: ukuran berkas staging ' . ($stg['storage_rel_path'] ?? '?') . ' tidak cocok.');
+            }
+            if (str_starts_with($rel, 'app/archive-ops/') && str_ends_with($rel, '.json')) {
+                $decodedOp = json_decode((string) file_get_contents($stgPath), true);
+                if (! is_array($decodedOp)) {
+                    throw new \RuntimeException("RESTORE BLOCKED [Check-5b Local Staging Corrupt OpManifest]: {$rel} bukan JSON valid.");
+                }
+            }
+            if ($rel !== '') {
+                $stagingByRel[$rel] = $stg;
+            }
+        }
+        foreach ((array) ($manifest['expected_pending_records'] ?? []) as $expRec) {
+            $expRel = ltrim((string) ($expRec['staging_path'] ?? ''), '/');
+            if ($expRel === '') {
+                continue;
+            }
+            $expectedPrivateRel = str_starts_with($expRel, 'app/private/') ? $expRel : 'app/private/' . $expRel;
+            if (! isset($stagingByRel[$expectedPrivateRel])) {
+                throw new \RuntimeException("RESTORE BLOCKED [Check-5b Local Staging Missing Expected Entry]: {$expectedPrivateRel} tidak ada pada snapshot.");
+            }
+            $hasOpManifest = false;
+            foreach (array_keys($stagingByRel) as $relKey) {
+                if (str_starts_with($relKey, 'app/archive-ops/staging_') && str_ends_with($relKey, '.json')) {
+                    $hasOpManifest = true;
+                    break;
+                }
+            }
+            if (! $hasOpManifest) {
+                throw new \RuntimeException('RESTORE BLOCKED [Check-5b Local Staging Missing OpManifest]: tidak ada berkas app/archive-ops/staging_*.json.');
             }
         }
 
@@ -421,6 +472,9 @@ SQL;
             'expires_at' => $expIso,
             'token_revocation_cutoff' => $authoritativeState['captured_at'] ?? $nowIso,
             'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint((string) $drEnv['APP_KEY']),
+            'completeness_status' => 'COMPLETE',
+            'authoritative_cutoff_id' => 'e2e-cutoff-' . $manifestId,
+            'authoritative_cutoff_seq' => max(1, $sequence),
             'users' => $authoritativeState['users'] ?? [],
             'unit_members' => $authoritativeState['unit_members'] ?? [],
             'unit_member_user_ids' => $authoritativeState['unit_member_user_ids'] ?? [],

@@ -2,16 +2,22 @@
 
 declare(strict_types=1);
 
+use App\Events\AdminInboxChanged;
+use App\Events\PortalNotificationCreated;
+use App\Events\UserAccessChanged;
 use App\Jobs\ArchiveOfficialDocument;
 use App\Models\DriveFile;
 use App\Models\DriveFolder;
 use App\Models\DriveUnit;
+use App\Models\PortalNotification;
 use App\Models\User;
 use App\Modules\Bmn\Models\Location;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
+use Illuminate\Broadcasting\BroadcastEvent;
+use Illuminate\Contracts\Broadcasting\Factory as BroadcastingFactory;
 use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Http;
@@ -51,6 +57,8 @@ function signedManifestFile(int $sequence, string $manifestId, string $path): st
         'token_revocation_cutoff' => $now,
         'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint((string) config('app.key')),
         'completeness_status' => 'COMPLETE',
+        'authoritative_cutoff_id' => 'prodlike-cutoff-' . $manifestId,
+        'authoritative_cutoff_seq' => max(1, $sequence),
         'users' => [],
         'unit_members' => [],
         'unit_member_user_ids' => [],
@@ -352,19 +360,18 @@ if ($mode === '--seed') {
     exit(0);
 }
 
-if ($mode === '--queue-and-dr-pause') {
+function runAdvisoryLockCheck(): array
+{
     DB::table('jobs')->delete();
     $uBalai1 = User::where('username', 'PL_USR-BALAI-1')->firstOrFail();
     $emp1 = Employee::where('nip', 'PL_USR-BALAI-1')->firstOrFail();
     $balaiUnitId = (int) DriveUnit::where('slug', 'balai-samarinda')->value('id');
     $tag = bin2hex(random_bytes(4));
-
     $failedBefore = (int) DB::table('failed_jobs')->count();
     $pdfHeader = "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
 
-    // 1. Uji 2 pekerja database queue serentak pada source_module + source_id yang sama (pg_advisory_lock)
     $rel1 = "cuti_scans/surat_izin/pl_adv_{$tag}.pdf";
-    Storage::disk('local')->put($rel1, $pdfHeader . str_repeat("A", 128));
+    Storage::disk('local')->put($rel1, $pdfHeader . str_repeat('A', 128));
     $leave1 = EmployeeLeaveRequest::create([
         'employee_id' => $emp1->id,
         'nomor_pengajuan' => "PL-CUTI-{$tag}-1",
@@ -399,6 +406,308 @@ if ($mode === '--queue-and-dr-pause') {
         ->where('is_current_archive', true)
         ->count();
     $failedAfterAdv = (int) DB::table('failed_jobs')->count();
+
+    return [
+        'ok' => $advJobsRemaining === 0 && $currentArchivesCount === 1 && $failedAfterAdv === $failedBefore,
+        'jobs_remaining' => $advJobsRemaining,
+        'current_archive_count' => $currentArchivesCount,
+        'failed_delta' => $failedAfterAdv - $failedBefore,
+    ];
+}
+
+function drPauseProbeFile(): string
+{
+    return '/var/www/storage/prodlike/runs/dr-pause-probe.json';
+}
+
+function readDrPauseProbe(): array
+{
+    $raw = @file_get_contents(drPauseProbeFile());
+    $data = is_string($raw) ? json_decode($raw, true) : null;
+    if (! is_array($data) || empty($data['needle']) || empty($data['leave_id'])) {
+        throw new \RuntimeException('dr-pause-probe.json belum ada atau tidak valid.');
+    }
+
+    return $data;
+}
+
+function sampleTrackedPauseJobs(array $meta): array
+{
+    $needle = (string) $meta['needle'];
+    $leaveId = (string) $meta['leave_id'];
+    $failedBefore = (int) ($meta['failed_before'] ?? 0);
+    $rows = DB::table('jobs')
+        ->where('payload', 'like', "%{$needle}%")
+        ->orderBy('id')
+        ->get(['id', 'attempts', 'reserved_at', 'available_at', 'created_at']);
+
+    $jobs = [];
+    $delays = [];
+    $attemptsValues = [];
+    $jobIds = [];
+    foreach ($rows as $row) {
+        $delay = (int) $row->available_at - (int) $row->created_at;
+        $delays[] = $delay;
+        $attemptsValues[] = (int) $row->attempts;
+        $jobIds[] = (int) $row->id;
+        $jobs[] = [
+            'id' => (int) $row->id,
+            'attempts' => (int) $row->attempts,
+            'reserved_at' => $row->reserved_at !== null ? (int) $row->reserved_at : null,
+            'available_at' => (int) $row->available_at,
+            'created_at' => (int) $row->created_at,
+            'delay_sec' => $delay,
+        ];
+    }
+
+    $failedNow = (int) DB::table('failed_jobs')->count();
+    $archivedCount = (int) DriveFile::where('source_module', 'cuti')
+        ->where('source_id', $leaveId)
+        ->where('is_current_archive', true)
+        ->count();
+    $httpHealth = null;
+    try {
+        $httpHealth = Http::timeout(5)->get('http://nginx-backend-prodlike:80/api/health')->status();
+    } catch (\Throwable) {
+        $httpHealth = 0;
+    }
+
+    return [
+        'ok' => true,
+        'locked' => DrRecoveryGate::isLocked(),
+        'db_now' => time(),
+        'jobs_count' => count($jobs),
+        'job_ids' => $jobIds,
+        'min_job_id' => $jobIds !== [] ? min($jobIds) : null,
+        'max_job_id' => $jobIds !== [] ? max($jobIds) : null,
+        'attempts_values' => $attemptsValues,
+        'max_attempts' => $attemptsValues !== [] ? max($attemptsValues) : -1,
+        'min_delay_sec' => $delays !== [] ? min($delays) : 0,
+        'max_delay_sec' => $delays !== [] ? max($delays) : 0,
+        'jobs' => $jobs,
+        'failed_jobs_count' => $failedNow,
+        'failed_delta' => $failedNow - $failedBefore,
+        'archived_count' => $archivedCount,
+        'http_health_status' => $httpHealth,
+    ];
+}
+
+if ($mode === '--advisory-lock') {
+    $adv = runAdvisoryLockCheck();
+    echo json_encode($adv, JSON_UNESCAPED_SLASHES) . "\n";
+    exit($adv['ok'] ? 0 : 1);
+}
+
+if ($mode === '--dr-pause-begin') {
+    $uBalai1 = User::where('username', 'PL_USR-BALAI-1')->firstOrFail();
+    $emp1 = Employee::where('nip', 'PL_USR-BALAI-1')->firstOrFail();
+    $balaiUnitId = (int) DriveUnit::where('slug', 'balai-samarinda')->value('id');
+    $tag = bin2hex(random_bytes(4));
+    $failedBefore = (int) DB::table('failed_jobs')->count();
+    $pdfHeader = "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
+
+    $enterCode = Artisan::call('drive:dr-reconcile', [
+        '--enter-recovery' => true,
+        '--operator' => 'stage7-op',
+        '--target-env' => (string) config('app.env', 'e2e'),
+        '--target-host' => 'db-prodlike',
+        '--target-port' => '5432',
+        '--target-db' => DrRecoveryGate::currentDatabaseName(),
+    ]);
+    if ($enterCode !== 0 || ! DrRecoveryGate::isLocked()) {
+        throw new \RuntimeException('Gagal enter-recovery pada probe DR pause.');
+    }
+    $lockEnteredAtMs = (int) round(microtime(true) * 1000);
+
+    $rel2 = "cuti_scans/surat_izin/pl_pause_{$tag}.pdf";
+    Storage::disk('local')->put($rel2, $pdfHeader . str_repeat('B', 128));
+    $leave2 = EmployeeLeaveRequest::create([
+        'employee_id' => $emp1->id,
+        'nomor_pengajuan' => "PL-CUTI-{$tag}-2",
+        'tanggal_pengajuan' => now()->toDateString(),
+        'jenis_cuti' => 'Cuti Tahunan',
+        'alasan_cuti' => 'Uji DR pause >90s worker cycles',
+        'jumlah_hari' => 1,
+        'tanggal_mulai' => now()->toDateString(),
+        'tanggal_selesai' => now()->toDateString(),
+        'alamat_menjalankan_cuti' => 'Samarinda',
+        'status' => 'DISETUJUI',
+        'scan_surat_izin_path' => $rel2,
+        'scan_surat_izin_nama' => "pl-pause-{$tag}.pdf",
+    ]);
+
+    $needle2 = "pl-pause-{$tag}.pdf";
+    $maxIdBefore = (int) (DB::table('jobs')->max('id') ?? 0);
+    ArchiveOfficialDocument::dispatch('cuti', (string) $leave2->id, 'local', $rel2, $needle2, $balaiUnitId, (int) $uBalai1->id, true);
+    ArchiveOfficialDocument::dispatch('cuti', (string) $leave2->id, 'local', $rel2, $needle2, $balaiUnitId, (int) $uBalai1->id, true);
+    $initialIds = DB::table('jobs')
+        ->where('id', '>', $maxIdBefore)
+        ->where('payload', 'like', "%{$needle2}%")
+        ->orderBy('id')
+        ->pluck('id')
+        ->map(static fn ($v): int => (int) $v)
+        ->all();
+
+    $meta = [
+        'tag' => $tag,
+        'leave_id' => (int) $leave2->id,
+        'needle' => $needle2,
+        'failed_before' => $failedBefore,
+        'max_job_id_before_dispatch' => $maxIdBefore,
+        'initial_job_ids' => $initialIds,
+        'lock_entered_at_ms' => $lockEnteredAtMs,
+    ];
+    file_put_contents(drPauseProbeFile(), json_encode($meta, JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
+
+    echo json_encode(array_merge(['ok' => true, 'locked' => DrRecoveryGate::isLocked()], $meta), JSON_UNESCAPED_SLASHES) . "\n";
+    exit(0);
+}
+
+if ($mode === '--dr-pause-broadcast-check') {
+    if (! DrRecoveryGate::isLocked()) {
+        throw new \RuntimeException('DR Gate wajib LOCKED saat --dr-pause-broadcast-check.');
+    }
+    $uBalai1 = User::where('username', 'PL_USR-BALAI-1')->firstOrFail();
+    $notif = PortalNotification::create([
+        'user_id' => $uBalai1->id,
+        'title' => 'Stage7 DR Lock Probe',
+        'message' => 'Broadcast suppression verification while DR gate LOCKED.',
+        'type' => 'system',
+    ]);
+
+    $broadcaster = app(BroadcastingFactory::class);
+    $events = [
+        'PortalNotificationCreated' => new PortalNotificationCreated($notif),
+        'UserAccessChanged' => new UserAccessChanged((int) $uBalai1->id),
+        'AdminInboxChanged' => new AdminInboxChanged('surat_tugas', 'updated', 'dr-lock-probe'),
+    ];
+
+    $failedBefore = (int) DB::table('failed_jobs')->count();
+    $results = [];
+    $allPassed = true;
+    foreach ($events as $name => $ev) {
+        $jobsBefore = (int) DB::table('jobs')->count();
+        $broadcastWhenFalse = $ev->broadcastWhen() === false;
+        $broadcastOnEmpty = $ev->broadcastOn() === [];
+
+        $directFactoryErr = null;
+        try {
+            $broadcaster->event($ev);
+        } catch (\Throwable $e) {
+            $directFactoryErr = $e->getMessage();
+        }
+
+        $dispatchErr = null;
+        try {
+            app('events')->dispatch($ev);
+        } catch (\Throwable $e) {
+            $dispatchErr = $e->getMessage();
+        }
+
+        $broadcastEventErr = null;
+        try {
+            (new BroadcastEvent($ev))->handle($broadcaster);
+        } catch (\Throwable $e) {
+            $broadcastEventErr = $e->getMessage();
+        }
+
+        $jobsAfter = (int) DB::table('jobs')->count();
+        $queuedAdded = $jobsAfter - $jobsBefore;
+
+        $passed = $broadcastWhenFalse
+            && $broadcastOnEmpty
+            && $directFactoryErr === null
+            && $dispatchErr === null
+            && $broadcastEventErr === null
+            && $queuedAdded === 0;
+        if (! $passed) {
+            $allPassed = false;
+        }
+        $results[$name] = [
+            'broadcast_when_false' => $broadcastWhenFalse,
+            'broadcast_on_empty' => $broadcastOnEmpty,
+            'queued_jobs_added' => $queuedAdded,
+            'direct_factory_error' => $directFactoryErr,
+            'dispatcher_error' => $dispatchErr,
+            'broadcast_event_handler_error' => $broadcastEventErr,
+            'passed' => $passed,
+        ];
+    }
+
+    $notif->delete();
+    $failedAfter = (int) DB::table('failed_jobs')->count();
+    $allPassed = $allPassed && ($failedAfter === $failedBefore);
+
+    echo json_encode([
+        'ok' => $allPassed,
+        'locked' => DrRecoveryGate::isLocked(),
+        'failed_jobs_delta' => $failedAfter - $failedBefore,
+        'events' => $results,
+    ], JSON_UNESCAPED_SLASHES) . "\n";
+    exit($allPassed ? 0 : 1);
+}
+
+if ($mode === '--dr-pause-sample') {
+    $meta = readDrPauseProbe();
+    $sample = sampleTrackedPauseJobs($meta);
+    echo json_encode($sample, JSON_UNESCAPED_SLASHES) . "\n";
+    exit(0);
+}
+
+if ($mode === '--dr-pause-resume') {
+    $meta = readDrPauseProbe();
+    $tag = (string) $meta['tag'];
+    $needle2 = (string) $meta['needle'];
+    $leaveId = (string) $meta['leave_id'];
+    $failedBefore = (int) $meta['failed_before'];
+
+    $resumeRes = applyManifestAndReopen(null, "prodlike-resume-{$tag}");
+
+    // Wait up to 95s so a released job scheduled at +60s drains safely post-reopen
+    $deadline2 = microtime(true) + 95.0;
+    $pauseJobsRemaining = 1;
+    while (microtime(true) < $deadline2) {
+        $pauseJobsRemaining = (int) DB::table('jobs')->where('payload', 'like', "%{$needle2}%")->count();
+        if ($pauseJobsRemaining === 0) {
+            break;
+        }
+        usleep(250000);
+    }
+
+    $currentAfterResume = (int) DriveFile::where('source_module', 'cuti')
+        ->where('source_id', $leaveId)
+        ->where('is_current_archive', true)
+        ->count();
+    $failedFinal = (int) DB::table('failed_jobs')->count();
+    $httpAfterResume = Http::timeout(5)->get('http://nginx-backend-prodlike:80/api/health');
+
+    @unlink(drPauseProbeFile());
+
+    $ok = $pauseJobsRemaining === 0
+        && $currentAfterResume === 1
+        && $failedFinal === $failedBefore
+        && $httpAfterResume->status() === 200;
+
+    echo json_encode([
+        'ok' => $ok,
+        'resume_reconcile' => $resumeRes,
+        'jobs_remaining_after_resume' => $pauseJobsRemaining,
+        'current_archive_after_resume' => $currentAfterResume,
+        'failed_final_delta' => $failedFinal - $failedBefore,
+        'http_status_after_resume' => $httpAfterResume->status(),
+    ], JSON_UNESCAPED_SLASHES) . "\n";
+    exit($ok ? 0 : 1);
+}
+
+if ($mode === '--queue-and-dr-pause') {
+    $adv = runAdvisoryLockCheck();
+    $uBalai1 = User::where('username', 'PL_USR-BALAI-1')->firstOrFail();
+    $emp1 = Employee::where('nip', 'PL_USR-BALAI-1')->firstOrFail();
+    $balaiUnitId = (int) DriveUnit::where('slug', 'balai-samarinda')->value('id');
+    $tag = bin2hex(random_bytes(4));
+
+    $failedBefore = (int) DB::table('failed_jobs')->count();
+    $pdfHeader = "%PDF-1.4\n1 0 obj << /Type /Catalog >> endobj\n%%EOF\n";
 
     // 2. Uji pause DR Gate panjang (>3 siklus worker --sleep=1 / --tries=3), HTTP 503 konsisten, lalu resume seq=2
     $enterCode = Artisan::call('drive:dr-reconcile', [
@@ -463,8 +772,7 @@ if ($mode === '--queue-and-dr-pause') {
     $maxAttemptsDuringPause = $pausedRows->isEmpty() ? -1 : (int) $pausedRows->max('attempts');
 
     echo json_encode([
-        'ok' => $advJobsRemaining === 0
-            && $currentArchivesCount === 1
+        'ok' => $adv['ok']
             && $pausedRows->count() === 2
             && $maxAttemptsDuringPause === 0
             && $httpDuringPause->status() === 503
@@ -473,9 +781,9 @@ if ($mode === '--queue-and-dr-pause') {
             && $failedFinal === $failedBefore
             && $httpAfterResume->status() === 200,
         'advisory_lock_test' => [
-            'jobs_remaining' => $advJobsRemaining,
-            'current_archive_count' => $currentArchivesCount,
-            'failed_delta' => $failedAfterAdv - $failedBefore,
+            'jobs_remaining' => $adv['jobs_remaining'],
+            'current_archive_count' => $adv['current_archive_count'],
+            'failed_delta' => $adv['failed_delta'],
         ],
         'dr_pause_resume_test' => [
             'paused_jobs_count' => $pausedRows->count(),

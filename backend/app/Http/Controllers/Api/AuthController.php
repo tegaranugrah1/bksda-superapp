@@ -334,16 +334,16 @@ class AuthController extends Controller
         // Revoke persistent bearers even when Sanctum selected a cookie session.
         $user = $request->user();
         if ($user) {
-            if ($user->tokens()->delete() > 0) {
-                DrSecurityOutboxService::recordTokensRevoked($user, 'user_logout', (int) $user->getKey());
-            }
+            DrSecurityOutboxService::transactionalMutation(["user:{$user->id}"], function () use ($user): void {
+                if ($user->tokens()->delete() > 0) {
+                    DrSecurityOutboxService::recordTokensRevoked($user, 'user_logout', (int) $user->getKey());
+                }
+                $user->forceFill(['remember_token' => null])->save();
+            });
         }
 
         // Logout dari guard session dan invalidate session cookie
         \Illuminate\Support\Facades\Auth::guard('web')->logout();
-        if ($user) {
-            $user->forceFill(['remember_token' => null])->save();
-        }
         if ($request->hasSession()) {
             $request->session()->invalidate();
             $request->session()->regenerateToken();
@@ -1194,9 +1194,26 @@ class AuthController extends Controller
             $hashedCodes[] = hash('sha256', $c);
         }
 
-        $user->two_factor_recovery_codes = $hashedCodes;
-        $user->two_factor_confirmed_at = now();
-        $user->save();
+        $alreadyConfirmed = DrSecurityOutboxService::transactionalMutation(
+            ["user:{$user->id}"],
+            function () use ($user, $hashedCodes): bool {
+                $locked = User::whereKey($user->id)->lockForUpdate()->first();
+                if (! $locked || $locked->two_factor_confirmed_at !== null) {
+                    return true;
+                }
+                $locked->two_factor_recovery_codes = $hashedCodes;
+                $locked->two_factor_confirmed_at = now();
+                $locked->save();
+
+                return false;
+            }
+        );
+
+        if ($alreadyConfirmed) {
+            return response()->json([
+                'message' => '2FA sudah dikonfirmasi. Kode pemulihan tidak dapat dibuat ulang melalui konfirmasi setup.',
+            ], 409);
+        }
 
         return response()->json([
             'message' => 'Autentikasi 2 Langkah berhasil diaktifkan.',
@@ -1251,11 +1268,14 @@ class AuthController extends Controller
             RateLimiter::clear($verifyKey);
         }
 
-        $user->update([
-            'two_factor_secret' => null,
-            'two_factor_recovery_codes' => null,
-            'two_factor_confirmed_at' => null,
-        ]);
+        DrSecurityOutboxService::transactionalMutation(["user:{$user->id}"], function () use ($user): void {
+            $locked = User::whereKey($user->id)->lockForUpdate()->first() ?? $user;
+            $locked->update([
+                'two_factor_secret' => null,
+                'two_factor_recovery_codes' => null,
+                'two_factor_confirmed_at' => null,
+            ]);
+        });
 
         return response()->json([
             'message' => 'Autentikasi 2 Langkah berhasil dinonaktifkan.',

@@ -40,6 +40,8 @@ if (! empty($spec['env_overrides']) && is_array($spec['env_overrides'])) {
         'DRIVE_REQUIRE_RECOVERY_STATE_FILE',
         'DRIVE_DR_MANIFEST_HMAC_KEY',
         'DRIVE_DR_RECOVERY_STATE_PATH',
+        'DRIVE_DR_JOURNAL_SIGNING_KEY',
+        'DRIVE_DR_CUTOFF_SIGNING_KEY',
     ];
     foreach ($spec['env_overrides'] as $k => $v) {
         if (in_array($k, $allowedOverrides, true)) {
@@ -89,6 +91,15 @@ if (! empty($spec['delay_before_ms'])) {
 }
 
 $action = (string) ($spec['action'] ?? 'http');
+if (! empty($spec['dr_journal_local_root'])) {
+    config([
+        'filesystems.disks.dr_journal_e2e' => [
+            'driver' => 'local',
+            'root' => (string) $spec['dr_journal_local_root'],
+            'throw' => false,
+        ],
+    ]);
+}
 $startTs = microtime(true);
 $status = null;
 $body = null;
@@ -247,6 +258,64 @@ try {
             $db->rollBack();
         }
         $status = 200;
+    } elseif ($action === 'outbox_tx') {
+        $entityKeys = array_values(array_map('strval', (array) ($spec['entity_keys'] ?? [])));
+        $holdMs = (int) ($spec['hold_ms'] ?? 0);
+        $shouldRollback = ! empty($spec['rollback']);
+        $mutation = is_array($spec['mutation'] ?? null) ? $spec['mutation'] : null;
+
+        $result = \App\Support\Security\DrSecurityOutboxService::transactionalMutation(
+            $entityKeys,
+            function () use ($spec, $holdMs, $shouldRollback, $mutation): array {
+                $outboxId = null;
+                if ($mutation !== null && ! empty($mutation['user_id'])) {
+                    $u = \App\Models\User::lockForUpdate()->findOrFail((int) $mutation['user_id']);
+                    $updates = [];
+                    if (array_key_exists('is_active', $mutation)) {
+                        $updates['is_active'] = (bool) $mutation['is_active'];
+                    }
+                    if (array_key_exists('role', $mutation)) {
+                        $updates['role'] = (string) $mutation['role'];
+                    }
+                    if (array_key_exists('module_roles', $mutation) && is_array($mutation['module_roles'])) {
+                        $updates['module_roles'] = $mutation['module_roles'];
+                    }
+                    if ($updates !== []) {
+                        \App\Support\Security\DrSecurityOutboxService::withoutRecording(function () use ($u, $updates): void {
+                            $u->forceFill($updates)->save();
+                        });
+                    }
+                    $ev = \App\Support\Security\DrSecurityOutboxService::recordUserSnapshot(
+                        $u->fresh(),
+                        (string) ($mutation['reason'] ?? 'r6_worker_mutation'),
+                        $u->id
+                    );
+                    $outboxId = $ev?->id;
+                } elseif (! empty($spec['event'])) {
+                    $evCfg = (array) $spec['event'];
+                    $ev = \App\Support\Security\DrSecurityOutboxService::record(
+                        (string) ($evCfg['event_type'] ?? 'user.iam_changed'),
+                        (string) ($evCfg['aggregate_type'] ?? 'user'),
+                        (string) ($evCfg['aggregate_id'] ?? '0'),
+                        (array) ($evCfg['payload'] ?? ['reason' => 'r6_test']),
+                        isset($evCfg['actor_user_id']) ? (int) $evCfg['actor_user_id'] : null
+                    );
+                    $outboxId = $ev?->id;
+                }
+
+                if ($holdMs > 0) {
+                    usleep($holdMs * 1000);
+                }
+                if ($shouldRollback) {
+                    throw new \RuntimeException('r6_intentional_rollback');
+                }
+
+                return ['outbox_id' => $outboxId];
+            }
+        );
+
+        $status = 200;
+        $body = $result;
     } else {
         throw new \InvalidArgumentException("Unknown worker action: {$action}");
     }

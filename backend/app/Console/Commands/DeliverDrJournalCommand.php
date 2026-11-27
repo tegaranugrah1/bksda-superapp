@@ -409,6 +409,8 @@ class DeliverDrJournalCommand extends Command
 
         $payload = [
             'schema_version' => '1.0',
+            'artifact_type' => 'sealed_checkpoint',
+            'checkpoint_scope' => 'online_checkpoint',
             'checkpoint_id' => $checkpointId,
             'key_id' => $keyId,
             'sealed_through_seq' => $sealedSeq,
@@ -491,6 +493,7 @@ class DeliverDrJournalCommand extends Command
     ): void {
         $watermarkObj = [
             'schema_version' => '1.0',
+            'artifact_type' => 'delivery_watermark',
             'key_id' => $keyId,
             'last_journal_seq' => $toSeq,
             'last_event_hash' => $lastEventHash,

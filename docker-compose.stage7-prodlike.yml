@@ -132,7 +132,7 @@ services:
       rustfs-prodlike:
         condition: service_healthy
     healthcheck:
-      test: ["CMD-SHELL", "php-fpm -t >/dev/null 2>&1 && kill -0 1 2>/dev/null || exit 1"]
+      test: ["CMD-SHELL", "php-fpm -t >/dev/null 2>&1 && grep -q php-fpm /proc/1/comm 2>/dev/null || exit 1"]
       interval: 5s
       timeout: 5s
       retries: 10
@@ -164,6 +164,8 @@ services:
   reverb-prodlike:
     image: bksda-stage7-prodlike-backend:latest
     container_name: bksda-prodlike-reverb
+    user: www-data
+    restart: unless-stopped
     mem_limit: 192m
     environment:
       <<: *backend-env
@@ -180,13 +182,15 @@ services:
       db-prodlike:
         condition: service_healthy
       backend-prodlike:
-        condition: service_started
+        condition: service_healthy
     networks:
       - bksda-prodlike-net
 
   queue-prodlike-1:
     image: bksda-stage7-prodlike-backend:latest
     container_name: bksda-prodlike-queue-1
+    user: www-data
+    restart: unless-stopped
     mem_limit: 256m
     environment:
       <<: *backend-env
@@ -201,13 +205,15 @@ services:
       db-prodlike:
         condition: service_healthy
       backend-prodlike:
-        condition: service_started
+        condition: service_healthy
     networks:
       - bksda-prodlike-net
 
   queue-prodlike-2:
     image: bksda-stage7-prodlike-backend:latest
     container_name: bksda-prodlike-queue-2
+    user: www-data
+    restart: unless-stopped
     mem_limit: 256m
     environment:
       <<: *backend-env
@@ -222,13 +228,14 @@ services:
       db-prodlike:
         condition: service_healthy
       backend-prodlike:
-        condition: service_started
+        condition: service_healthy
     networks:
       - bksda-prodlike-net
 
   scheduler-prodlike:
     image: bksda-stage7-prodlike-backend:latest
     container_name: bksda-prodlike-scheduler
+    user: www-data
     mem_limit: 128m
     environment:
       <<: *backend-env
@@ -243,7 +250,7 @@ services:
       db-prodlike:
         condition: service_healthy
       backend-prodlike:
-        condition: service_started
+        condition: service_healthy
     networks:
       - bksda-prodlike-net
 

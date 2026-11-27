@@ -40,6 +40,7 @@ try {
         'opcache_enabled' => is_array($opcacheStatus) && ! empty($opcacheStatus['opcache_enabled']),
         'php_extensions' => $exts,
         'manifest_hmac_key_present_in_runtime' => getenv('DRIVE_DR_MANIFEST_HMAC_KEY') !== false && getenv('DRIVE_DR_MANIFEST_HMAC_KEY') !== '',
+        'cutoff_key_present_in_runtime' => getenv('DRIVE_DR_CUTOFF_SIGNING_KEY') !== false && getenv('DRIVE_DR_CUTOFF_SIGNING_KEY') !== '',
         'failed_checks' => array_values(array_filter(
             (array) ($guard['checks'] ?? []),
             static fn (array $c): bool => ($c['status'] ?? '') !== 'PASS'

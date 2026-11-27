@@ -57,6 +57,7 @@ class DriveShare extends Model
             }
         });
         static::deleted(fn (DriveShare $share) => $recordShare($share, 'drive_share.revoked'));
+        DrSecurityOutboxService::registerAdvisoryLockHooks(static::class, 'drive_share');
     }
 
     public function file(): BelongsTo

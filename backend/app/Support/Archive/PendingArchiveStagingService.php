@@ -657,7 +657,7 @@ class PendingArchiveStagingService
         ]);
 
         // Bersihkan op manifest staging yang cocok bila ada
-        $opsDir = storage_path('app/archive-ops');
+        $opsDir = self::operationManifestDir();
         if (is_dir($opsDir)) {
             foreach (glob($opsDir . DIRECTORY_SEPARATOR . 'staging_*.json') ?: [] as $manifestFile) {
                 $decoded = json_decode((string) @file_get_contents($manifestFile), true);
@@ -712,13 +712,20 @@ class PendingArchiveStagingService
         }
     }
 
+    public static function operationManifestDir(): string
+    {
+        $override = trim((string) config('filesystems.archive_ops_dir', ''));
+
+        return $override !== '' ? $override : storage_path('app/archive-ops');
+    }
+
     /**
      * @param  array<string, mixed>  $payload
      */
     private static function writeStagingManifest(array $payload): ?string
     {
         try {
-            $dir = storage_path('app/archive-ops');
+            $dir = self::operationManifestDir();
             if (! is_dir($dir) && ! @mkdir($dir, 0750, true) && ! is_dir($dir)) {
                 return null;
             }

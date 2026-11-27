@@ -62,6 +62,8 @@ class PurgeDriveTrashCommand extends Command
 
                 DB::transaction(function () use ($file): void {
                     $shareIds = DriveShare::where('file_id', $file->id)->pluck('id')->all();
+                    $lockKeys = array_merge(["drive_file:{$file->id}"], array_map(static fn ($sid): string => "drive_share:{$sid}", $shareIds));
+                    DrSecurityOutboxService::acquireWriterLocks($lockKeys);
                     if ($shareIds !== []) {
                         DriveShare::whereIn('id', $shareIds)->delete();
                         DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'purge_drive_trash_file');
@@ -113,8 +115,16 @@ class PurgeDriveTrashCommand extends Command
 
                 DB::transaction(function () use ($allFolderIds, $childFiles) {
                     $childFileIds = $childFiles->pluck('id')->all();
+                    $fileShareIds = ! empty($childFileIds) ? DriveShare::whereIn('file_id', $childFileIds)->pluck('id')->all() : [];
+                    $folderShareIds = DriveShare::whereIn('folder_id', $allFolderIds)->pluck('id')->all();
+                    $lockKeys = array_merge(
+                        array_map(static fn ($fid): string => "drive_folder:{$fid}", $allFolderIds),
+                        array_map(static fn ($id): string => "drive_file:{$id}", $childFileIds),
+                        array_map(static fn ($sid): string => "drive_share:{$sid}", array_merge($fileShareIds, $folderShareIds))
+                    );
+                    DrSecurityOutboxService::acquireWriterLocks($lockKeys);
+
                     if (! empty($childFileIds)) {
-                        $fileShareIds = DriveShare::whereIn('file_id', $childFileIds)->pluck('id')->all();
                         if ($fileShareIds !== []) {
                             DriveShare::whereIn('id', $fileShareIds)->delete();
                             DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'purge_drive_trash_folder_files');
@@ -130,7 +140,6 @@ class PurgeDriveTrashCommand extends Command
                         DriveFile::withTrashed()->whereIn('id', $childFileIds)->forceDelete();
                     }
 
-                    $folderShareIds = DriveShare::whereIn('folder_id', $allFolderIds)->pluck('id')->all();
                     if ($folderShareIds !== []) {
                         DriveShare::whereIn('id', $folderShareIds)->delete();
                         DrSecurityOutboxService::recordBulkSharesRevoked($folderShareIds, 'purge_drive_trash_folders');

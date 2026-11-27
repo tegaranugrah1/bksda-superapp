@@ -1,56 +1,54 @@
-# Proposal Durable Tamper-Evident DR Security Journal (`7D`)
+# Proposal Durable Tamper-Evident DR Security Journal (`Alternatif A1` & Offline Key Management)
 
 **Status:** `DR_INFRA_PENDING: OPEN` — **BELUM DISETUJUI UNTUK DEPLOYMENT PRODUCTION**  
-**Tanggal:** 2026-11-27  
-**Cakupan:** Menutup celah ketiadaan jurnal keamanan/otorisasi yang tahan terhadap `pg_restore` maupun manipulasi host lokal sebelum deployment production penuh disetujui.
+**Tanggal:** 27 November 2026 *(Revisi R8)*  
+**Cakupan:** Menutup celah ketiadaan jurnal keamanan/otorisasi independen yang tahan terhadap `pg_restore` maupun kompromi host runtime sebelum deployment production disetujui.
 
 ---
 
-## 1. Masalah Inti yang Diselesaikan (`7D`)
+## 1. Masalah Inti, `5` Kunci Kriptografi DR & Perbaikan Completeness (`REV-05`)
 
-Meskipun `DrRecoveryGate` pada Stage 7 telah diperkuat dengan pemisahan 3 kunci kriptografi (`APP_KEY`, `DRIVE_DR_STATE_HMAC_KEY`, `DRIVE_DR_MANIFEST_HMAC_KEY`), init-marker anti-rebootstrap, signed checkpoint, `previous_sequence`, multi-row 2FA decryption check, dan dual-control `--reviewer`, masih tersisa kebutuhan arsitektural **sumber kebenaran eksternal (`DR Security Manifest Source`)** ketika DB production direstore dari snapshot lama:
+Meskipun `DrRecoveryGate` telah diperkeras dengan dual-interlock DB (`000006`) + file lokal, anti-rebootstrap, wipe sesi/epoch (`DEF-03`), uji dekripsi 2FA seluruh baris, dan dual-control `--reviewer`, pemulihan DB dari snapshot lama tetap memerlukan **sumber kebenaran eksternal (`DR Security Journal`)**:
 
-- Apabila snapshot DB tertinggal beberapa jam/hari terhadap kejadian keamanan terkini (deaktivasi pegawai, pencabutan Admin Kantor via IAM, reset password, pencabutan token, pencabutan public share, handover arsip, atau force-delete berkas), maka **restore DB saja akan menghidupkan kembali hak akses lama (*privilege resurrection*)** kecuali tersedia jurnal keamanan eksternal yang **append-only / tamper-evident** dan berada di luar DB aplikasi.
-
----
-
-## 2. Perbandingan Tiga Alternatif Infrastruktur Durable Journal
-
-| Aspek | Alternatif A: Bucket S3/RustFS Terpisah + Object Lock WORM + Out-of-Band HMAC | Alternatif B: Append-Only Log Server / Immutable Syslog + Hash-Chain + S3 Mirror | Alternatif C: Dedicated External Security Ledger DB (PostgreSQL Terpisah + WORM Snapshot) |
-| --- | --- | --- | --- |
-| **Mekanisme Utama** | Bucket khusus `bksda-dr-journal` (berbeda credential & tidak bisa dihapus oleh app credential harian) + hash-chain `prev_entry_sha256` + `hmac_sha256`. | Service kolektor log terpisah di VM Proxmox terisolasi dengan penyimpanan append-only (`chattr +a` / ZFS snapshot periodik) + hash-chain + cerminan ke S3. | Database PostgreSQL kecil terpisah khusus menyimpan event IAM/Drive kritis + replikasi/export manifest berkala ke storage WORM. |
-| **Ketahanan vs `pg_restore` App DB** | Tinggi — 100% terpisah dari DB utama & dapat direkonstruksi jadi manifest DR otomatis. | Tinggi — terpisah VM/host dari app DB. | Tinggi — terpisah instance dari app DB. |
-| **Ketahanan vs Kompromi Credential App** | Tinggi bila pakai Object Lock (`COMPLIANCE`/`GOVERNANCE`) dan write-only app IAM policy (`s3:PutObject` saja, tanpa `DeleteObject`/`PutBucketPolicy`). | Sangat tinggi karena transport write-only TCP/HTTPS ke host terpisah. | Sedang-Tinggi (perlu role DB insert-only tanpa `DELETE`/`UPDATE`). |
-| **Kompleksitas Operasi (Proxmox BKSDA)** | **Rendah–Sedang** (memanfaatkan cluster RustFS/MinIO yang sudah tersedia). | **Sedang–Tinggi** (memerlukan VM/container collector baru + monitoring disk + TLS mTLS). | **Tinggi** (memerlukan maintenance instance Postgres kedua + HA/backup terpisah). |
-| **Kesiapan RustFS Lokal Saat Ini** | **Probe E2E `:9012` telah terverifikasi empiris (Stage 7.5)** mendukung S3 Versioning, Object Lock `GOVERNANCE`, `GetObjectRetention`, Legal Hold, serta penolakan `403 AccessDenied` saat hapus tanpa bypass; namun provisioning bucket WORM production, pemisahan kredensial write-only, dan KMS/HSM **belum dilakukan (`DR_INFRA_PENDING: OPEN`)**. | Belum tersedia di repo maupun Dokploy compose. | Belum tersedia di repo maupun Dokploy compose. |
-| **Dampak ke Latency Request** | Rendah jika ditulis asinkron + local WAL spool fail-closed / synchronous best-effort dengan outbox sebelum pembukaan sesi baru. | Rendah (shipping terbuffer). | Rendah-Sedang (tambah koneksi DB kedua pada event IAM/share kritis). |
+1. **Pemisahan `5` Kunci Kriptografi DR (Strict Trust Boundary):**
+   - `APP_KEY` (+ `APP_PREVIOUS_KEYS`): enkripsi aplikasi & 2FA;
+   - `DRIVE_DR_STATE_HMAC_KEY`: penandatanganan statefile & dual-interlock lokal;
+   - `DRIVE_DR_JOURNAL_SIGNING_KEY` (+ `DRIVE_DR_JOURNAL_KEY_ID` / `DRIVE_DR_JOURNAL_PREVIOUS_KEYS`): penandatanganan batch outbox oleh delivery worker (`php artisan drive:dr-deliver-journal`);
+   - `DRIVE_DR_MANIFEST_HMAC_KEY`: kunci penandatanganan offline manifest DR oleh operator (`--signing-key-file`, **TIDAK BOLEH** ada di container runtime aplikasi);
+   - `DRIVE_DR_CUTOFF_SIGNING_KEY` (+ `DRIVE_DR_CUTOFF_KEY_ID` / `DRIVE_DR_CUTOFF_PREVIOUS_KEYS`): kunci otoritas independen untuk `authoritative_incident_cutoff` (`--cutoff-key-file`), **TIDAK BOLEH** ada di runtime aplikasi maupun delivery worker online.
+2. **Pemisahan `online_checkpoint` vs `authoritative_incident_cutoff` (`R1` / `REV-05`):**
+   - `drive:dr-deliver-journal --seal-checkpoint` hanya membuktikan drain outbox hingga `T_seal` (`online_checkpoint` yang ditulis oleh proses delivery yang sama).
+   - `drive:dr-generate-manifest` **dilarang** menaikkan status menjadi `COMPLETE` hanya dari `online_checkpoint` ketika bukti independen post-incident cutoff tidak tersedia: ketiadaan bukti independen menghasilkan status fail-closed **`UNKNOWN` (`unverified_post_checkpoint_tail`)**, menolak `--sign`, dan menahan Recovery Gate tetap **`LOCKED`**. Status `COMPLETE` hanya sah bila seluruh rantai batch terverifikasi terhadap `authoritative_incident_cutoff` independen.
 
 ---
 
-## 3. Rekomendasi Teknis (Alternatif A sebagai Target Utama, atau Hibrida A+Hash-Chain)
+## 2. Perbandingan Alternatif Infrastruktur Durable Journal
 
-1. **Rekomendasi Utama — Alternatif A (Dedicated Append-Only S3 Journal Bucket dengan Object Lock + Hash Chain + Out-of-Band Key):**
-   - Menulis segmen event otorisasi (IAM user active/role/module/password reset, `drive_unit_members`, `drive_shares` create/revoke, `drive_files` handover/force-delete/archive-revision) sebagai objek berantai hash (`sequence`, `previous_entry_sha256`, `hmac_sha256`) ke bucket terisolasi **memakai kredensial write-only khusus jurnal** yang terpisah dari kredensial harian Drive (`AWS_DRIVE_BUCKET`).
-   - Bucket target mengaktifkan retensi WORM (`Object Lock` + versioning) dan kebijakan IAM menolak `DeleteObject` / `DeleteObjectVersion` untuk role aplikasi maupun operator harian.
-   - `DRIVE_DR_STATE_HMAC_KEY`, `DRIVE_DR_MANIFEST_HMAC_KEY`, dan key penandatangan jurnal disimpan di luar DB/object storage (secrets manager / offline key file Proxmox host dengan hak akses `0400`).
-2. **Hasil Probe Empiris Object Lock pada RustFS E2E (`http://127.0.0.1:9012`, Image `rustfs/rustfs@sha256:378642b0...`) — Bukan `:9002`/Production:**
-   - Pada Workstream `7.5` (`stage7-objlock-probe-d8ae4a2e`, hanya di E2E `:9012` dengan retensi pendek `GOVERNANCE` agar mudah dibersihkan — *bukan* `COMPLIANCE` dan **tidak menyentuh `:9002` maupun production**):
-     - `createBucket(ObjectLockEnabledForBucket: true)` -> `200 OK`
-     - `getBucketVersioning` -> `Status: "Enabled"` (`200`)
-     - `putObjectLockConfiguration(Mode: "GOVERNANCE", Days: 1)` -> `200 OK` (`getObjectLockConfiguration` mengonfirmasi `Rule.DefaultRetention`)
-     - `putObject(probe.txt)` -> `200 OK` (`VersionId: "feb539bb-ee08-4e30-9f73-16541e44b911"`); `getObjectRetention` -> `Mode: "GOVERNANCE"` (`RetainUntilDate: "+1 day"`)
-     - `putObjectLegalHold(Status: "ON")` & `getObjectLegalHold` -> `Status: "ON"` (`200`)
-     - `deleteObject(VersionId)` tanpa bypass / saat Legal Hold aktif -> ditolak **`HTTP 403` (`AccessDenied`: `"Object has a legal hold and cannot be deleted. Remove the legal hold first."`)**
-     - Cleanup (`LegalHold=OFF` + `deleteObject(..., BypassGovernanceRetention: true)` + `deleteBucket` `204`) -> `"bucket_cleaned_up": true` (hanya `bksda-drive-e2e` & `bksda-e2e-legacy` tersisa).
-   - **Celah Production Tersisa (`DR_INFRA_PENDING: OPEN`):** Kemampuan teknis API Object Lock terbukti di binary E2E `:9012`, namun versi/konfigurasi cluster RustFS production serta bucket eksternal terisolasi, policy IAM write-only jurnal, out-of-band KMS/HSM, dan generator otomatis manifest jurnal **belum diprovisioning maupun diverifikasi di infrastruktur production** — sehingga **`DR_INFRA_PENDING` tetap `OPEN` dan `PRODUCTION DEPLOYMENT: NOT AUTHORIZED`**.
+| Aspek | Alternatif A1 (Disetujui sebagai Target Rancangan): Penyimpanan Fisik Independen WORM Object Lock + Offline Key Management | Alternatif B: Append-Only Log Server / Immutable Syslog + Hash-Chain | Alternatif C: Dedicated External Security Ledger DB (PostgreSQL Terpisah) |
+|---|---|---|---|
+| **Mekanisme Utama** | Bucket khusus `bksda-dr-journal` pada **penyimpanan fisik terpisah** + S3 Object Lock WORM + hash-chain `prev_entry_sha256` + `hmac_sha256` + offline manifest/cutoff keys (`0400`). | Service kolektor log di VM terisolasi (`chattr +a` / ZFS snapshot) + hash-chain. | PostgreSQL kedua khusus event IAM/Drive + export WORM berkala. |
+| **Ketahanan vs `pg_restore` & Kompromi App** | Tinggi — 100% terpisah dari DB utama, write-only `s3:PutObject` untuk worker online, dan penolakan hapus WORM (`403 AccessDenied`). | Tinggi bila mTLS & kolektor terpisah dikelola ketat. | Sedang-Tinggi (perlu maintenance instance PG kedua). |
+| **Kompleksitas Operasi (Proxmox BKSDA)** | **Rendah–Sedang**; `KMS/HSM/Vault` diposisikan sebagai **opsi peningkatan terpisah**, **bukan syarat wajib** selama offline key management (`0400` di host operator terpisah) diterapkan ketat. | Sedang–Tinggi (VM kolektor baru + mTLS). | Tinggi (HA/backup DB kedua). |
+| **Kesiapan RustFS Lokal Saat Ini** | **Probe E2E `:9012` telah terverifikasi (`11/11`)**: Versioning, Object Lock `GOVERNANCE`/`COMPLIANCE`, Legal Hold, `PutBucketPolicy` block root bypass (`403 AccessDenied`); namun **bucket WORM fisik terpisah di production belum diprovisioning (`DR_INFRA_PENDING: OPEN`)**. | Belum tersedia. | Belum tersedia. |
+
+---
+
+## 3. Spesifikasi Target Alternatif A1 & Probe Empiris `:9012`
+
+1. **Arsitektur Target A1 (Independent Physical Storage + Offline Key Management):**
+   - `DrSecurityOutboxService` (`000005`) merekam 15 jenis mutasi keamanan kritis secara atomik ke `dr_security_outbox` dengan `pg_advisory_xact_lock(7042005)`.
+   - `php artisan drive:dr-deliver-journal` mengirim batch berantai ke bucket WORM `bksda-dr-journal` memakai kredensial write-only (`s3:PutObject` saja; tanpa `s3:DeleteObject` / `s3:PutBucketPolicy` / `s3:PutObjectLegalHold`).
+   - `php artisan drive:dr-generate-manifest` dijalankan secara out-of-band memakai file kunci offline (`DRIVE_DR_MANIFEST_HMAC_KEY` & verifikasi `authoritative_incident_cutoff` oleh `DRIVE_DR_CUTOFF_SIGNING_KEY`, hak akses `0400` di host/media terpisah; *KMS/HSM/Vault bersifat opsi peningkatan opsional di masa depan*).
+2. **Hasil Probe Empiris Object Lock pada RustFS E2E (`http://127.0.0.1:9012` — Bukan `:9002`/Production):**
+   - Container probe terisolasi `bksda-stage7-worm-probe` (`11/11`) mengonfirmasi `CreateBucket(ObjectLockEnabledForBucket=true)`, Versioning `Enabled`, `PutObjectLockConfiguration`, `PutObjectLegalHold=ON`, `PutBucketPolicy` penolakan delete root (`policy_blocks_root=true`), serta penolakan `DeleteObject` dengan **`HTTP 403 AccessDenied`**, diikuti teardown bersih `down -v`.
 
 ---
 
 ## 4. Kriteria Penutupan `DR_INFRA_PENDING`
 
-`DR_INFRA_PENDING` **TETAP `OPEN`** (dan status rilis **`NO-GO`**) hingga seluruh poin di bawah disetujui dan diverifikasi empiris:
+`DR_INFRA_PENDING` **TETAP `OPEN`** (dan status rilis **`NO-GO`**) hingga seluruh poin di bawah disetujui dan diverifikasi empiris pada infrastruktur target nyata:
 
-1. Pilihan alternatif infrastruktur (`Alternatif A`, `B`, atau `C`) ditetapkan oleh pemangku kepentingan/infrastruktur.
-2. Penyimpanan jurnal terbukti bertahan terhadap skenario simulasi `pg_restore` tertinggal + percobaan hapus oleh credential aplikasi/admin harian.
-3. Generator otomatis manifest DR dari jurnal terpasang dan diuji menyusun ulang manifest `sequence 1..N` yang lolos `drive:dr-reconcile --apply --plan-checksum=...`.
-4. Kunci HSM/Vault/File eksternal `0400` di Proxmox host teruji rotasi & isolasinya.
+1. Bucket WORM Object Lock **Alternatif A1** terprovisioned di penyimpanan fisik independen di luar host aplikasi/DB primer (bukan co-located dengan RustFS harian).
+2. Pemisahan kredensial IAM/STS nyata terverifikasi (`app` harian vs `journal_writer` write-only vs `journal_reader` recovery) sehingga kredensial aplikasi/writer tidak dapat menghapus atau menimpa segmen jurnal.
+3. Offline key management `0400` untuk `DRIVE_DR_MANIFEST_HMAC_KEY` dan `DRIVE_DR_CUTOFF_SIGNING_KEY` terisolasi dari seluruh container runtime (`manifest_hmac_key_present_in_runtime: false`, `cutoff_key_present_in_runtime: false`) dan teruji rotasi (`_PREVIOUS_KEYS`). *(KMS/HSM/Vault merupakan opsi peningkatan terpisah.)*
+4. End-to-end DR simulation pada target Staging `VM 100` membuktikan `drive:dr-deliver-journal` -> insiden DB -> `authoritative_incident_cutoff` -> `drive:dr-generate-manifest --sign` -> `drive:dr-reconcile --apply --plan-checksum=...` -> `--reopen --require-dual-control`.

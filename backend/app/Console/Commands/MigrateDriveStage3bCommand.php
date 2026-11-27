@@ -130,6 +130,10 @@ class MigrateDriveStage3bCommand extends Command
 
                     $keepRole = $this->resolveKeepAccessRole($keepMap, $unit, $unitId, $userId, $user);
 
+                    if (! $isDryRun) {
+                        DrSecurityOutboxService::acquireWriterLocks(["drive_unit_member:{$userId}", "user:{$userId}"]);
+                    }
+
                     if ($beforeRole === DriveAccess::ROLE_OFFICE_ADMIN) {
                         if ($user && $unit && DriveAccess::isOfficeAdministrator($user, $unitId)) {
                             $manifest['summary']['office_admins_verified_valid']++;
@@ -514,6 +518,7 @@ class MigrateDriveStage3bCommand extends Command
         } else {
             try {
                 DB::transaction(function () use ($runAction, $buildPlan, &$manifest): void {
+                    DrSecurityOutboxService::acquireWriterLocks(['migration:stage3b']);
                     $runAction();
                     $manifest['plan_checksum'] = TargetEnvironmentGuard::verifyPlanChecksumIfRequired(
                         'drive:migrate-stage3b',
@@ -562,6 +567,7 @@ class MigrateDriveStage3bCommand extends Command
         $downgradedOfficeAdmins = 0;
 
         DB::transaction(function () use ($manifest, $manifestPath, &$restoredFiles, &$restoredForms, &$downgradedOfficeAdmins): void {
+            DrSecurityOutboxService::acquireWriterLocks(['migration:stage3b_rollback']);
             foreach ((array) ($manifest['archive_file_changes'] ?? []) as $entry) {
                 $before = $entry['before'] ?? null;
                 if (! is_array($before) || empty($before['id'])) {
@@ -599,6 +605,9 @@ class MigrateDriveStage3bCommand extends Command
             if (Schema::hasTable('drive_unit_members')) {
                 foreach ((array) ($manifest['unit_member_changes'] ?? []) as $entry) {
                     if (($entry['action'] ?? '') === 'promoted_to_office_admin' && ! empty($entry['id'])) {
+                        if (! empty($entry['user_id'])) {
+                            DrSecurityOutboxService::acquireWriterLocks(['drive_unit_member:'.(int) $entry['user_id'], 'user:'.(int) $entry['user_id']]);
+                        }
                         $updated = DB::table('drive_unit_members')
                             ->where('id', (int) $entry['id'])
                             ->where('role', DriveAccess::ROLE_OFFICE_ADMIN)

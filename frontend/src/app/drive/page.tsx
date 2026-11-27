@@ -519,7 +519,7 @@ function DriveDashboard() {
     try {
       const res = await api.get(`/drive/files/${file.id}/url?download=1`);
       if (res.data?.url) {
-        window.open(res.data.url, "_blank", "noopener,noreferrer");
+        window.location.href = res.data.url;
       }
     } catch (err: unknown) {
       toast.error(getErrMessage(err, "Gagal mengunduh berkas."));

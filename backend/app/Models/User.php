@@ -62,6 +62,8 @@ class User extends Authenticatable
         static::restored(function (User $user) {
             DrSecurityOutboxService::recordUserSnapshot($user, 'restored');
         });
+
+        DrSecurityOutboxService::registerAdvisoryLockHooks(static::class, 'user');
     }
 
     /**

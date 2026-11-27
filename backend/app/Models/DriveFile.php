@@ -70,6 +70,8 @@ class DriveFile extends Model
             }
         });
         static::deleted(fn (DriveFile $file) => $recordFile($file, $file->isForceDeleting() ? 'force_deleted' : 'deleted'));
+
+        DrSecurityOutboxService::registerAdvisoryLockHooks(static::class, 'drive_file');
     }
 
     public function scopeCurrentArchives($query)

@@ -5,15 +5,19 @@ declare(strict_types=1);
 namespace Tests\Integration\DriveE2E;
 
 use App\Jobs\ArchiveOfficialDocument;
+use App\Models\DriveArchivePending;
 use App\Models\DriveFile;
 use App\Models\DriveFolder;
 use App\Models\DriveShare;
+use App\Models\DriveUnit;
 use App\Models\DriveUpload;
 use App\Models\User;
 use App\Modules\Bmn\Models\Location;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
+use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DrRecoveryGate;
+use App\Support\Security\DrSecurityOutboxService;
 use App\Support\Security\DriveAccess;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
@@ -90,6 +94,11 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
         $backupMeta = null;
         $rpoMetrics = [];
         $rtoMetrics = [];
+        $origSkw3Quota = null;
+        $pendingCutiRow = null;
+        $pendingStagingRel = null;
+        $pendingPdfBytes = null;
+        $r4StagingChecks = [];
 
         $tmpReconcileDir = IntegrityAndCleanupService::runDir($this->runId) . DIRECTORY_SEPARATOR . 'dr_reconcile';
 
@@ -168,12 +177,74 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             $preTokSkw2 = $this->issueFreshToken((int) $uSkw2['user_id']);
             $preTokSa01 = $this->issueFreshToken((int) $sa01['user_id']);
 
+            // Seed pending-quota official archive into persistent local staging (archive-pending + archive-ops) before backup (R4)
+            $skw3Unit = DriveUnit::findOrFail($skw3UnitId);
+            $origSkw3Quota = (int) $skw3Unit->storage_quota_bytes;
+            [$skw3Used] = DriveAccess::resolveUnitQuotaState($skw3UnitId);
+            $skw3Unit->update(['storage_quota_bytes' => $skw3Used + 50]);
+
+            $pendingCutiRel = "cuti_scans/surat_izin/dr_pending_{$this->runId}.pdf";
+            $pendingPdfBytes = $pdfBytes . "\nDR-PENDING-STAGING-{$this->runId}";
+            Storage::disk('local')->put($pendingCutiRel, $pendingPdfBytes);
+            IntegrityAndCleanupService::appendPendingResource($this->runId, 'local_file', $pendingCutiRel);
+            $pendingCutiRow = EmployeeLeaveRequest::create([
+                'employee_id' => $admSkw3['employee_id'],
+                'nomor_pengajuan' => "DR-CUTI-PENDING-{$this->runId}",
+                'tanggal_pengajuan' => now()->toDateString(),
+                'jenis_cuti' => 'Cuti Tahunan',
+                'alasan_cuti' => 'DR Non-Empty Local Staging Test',
+                'jumlah_hari' => 1,
+                'tanggal_mulai' => now()->toDateString(),
+                'tanggal_selesai' => now()->toDateString(),
+                'alamat_menjalankan_cuti' => 'Balikpapan',
+                'status' => 'DISETUJUI',
+                'scan_surat_izin_path' => $pendingCutiRel,
+                'scan_surat_izin_nama' => 'dr-cuti-pending.pdf',
+            ]);
+            IntegrityAndCleanupService::appendPendingResource($this->runId, 'kpg_leave_request_id', $pendingCutiRow->id);
+            $pendingSeq = PendingArchiveStagingService::allocateSourceRevisionSeq('cuti', (string) $pendingCutiRow->id);
+            ArchiveOfficialDocument::dispatchSync(
+                'cuti',
+                (string) $pendingCutiRow->id,
+                'local',
+                $pendingCutiRel,
+                'dr-cuti-pending.pdf',
+                $skw3UnitId,
+                (int) $admSkw3['user_id'],
+                true,
+                'archive',
+                null,
+                hash('sha256', $pendingPdfBytes),
+                $pendingSeq
+            );
+
+            $primaryPendingRow = DriveArchivePending::where('source_module', 'cuti')
+                ->where('source_id', (string) $pendingCutiRow->id)
+                ->firstOrFail();
+            $this->assertSame(DriveArchivePending::STATUS_PENDING_QUOTA, $primaryPendingRow->status);
+            $this->assertNotEmpty($primaryPendingRow->staging_path);
+            $pendingStagingRel = (string) $primaryPendingRow->staging_path;
+            $this->assertTrue(Storage::disk('local')->exists($pendingStagingRel));
+            $this->assertNotEmpty(glob(PendingArchiveStagingService::operationManifestDir() . DIRECTORY_SEPARATOR . 'staging_*.json') ?: []);
+            Storage::disk('local')->delete($pendingCutiRel);
+
             // -----------------------------------------------------------------
             // 2. Idle Consistent Backup + Active-Workload Backup Skew Test
             // -----------------------------------------------------------------
             $backupMeta = $mgr->createPrimaryBackup($backupId, false);
             $backupDir = $backupMeta['backup_dir'];
             $manifest = $backupMeta['manifest'];
+
+            // Restore Primary SKW3 quota right after backup so Step 4 handover-personal is unaffected
+            $skw3Unit->update(['storage_quota_bytes' => $origSkw3Quota]);
+
+            // R4 Scenario 1: non-empty persistent local staging + archive-ops captured in backup manifest
+            $this->assertGreaterThanOrEqual(2, (int) ($manifest['local_staging_count'] ?? 0));
+            $this->assertNotEmpty($manifest['expected_pending_records'] ?? []);
+            $stagingRels = array_column($manifest['local_staging_files'] ?? [], 'storage_rel_path');
+            $this->assertTrue(collect($stagingRels)->contains(fn ($p) => str_starts_with((string) $p, 'app/private/archive-pending/')));
+            $this->assertTrue(collect($stagingRels)->contains(fn ($p) => str_starts_with((string) $p, 'app/archive-ops/staging_')));
+            $r4StagingChecks['1_backup_non_empty_staging_count'] = (int) $manifest['local_staging_count'];
 
             $skewFileKey = '';
             $skewRes = $mgr->createPrimaryBackup($skewBackupId, true, function () use ($uBalai1, $balaiUnitId, $txtBytes, &$skewFileKey): string {
@@ -242,6 +313,42 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
                 $assertNegBlocked('5_reject_corrupted_s3_object', fn () => $mgr->validateRestorePreconditions($tmpBadDir, $validDrTarget));
                 file_put_contents($firstObj, $origBytes);
             }
+
+            // R4 Scenarios 2, 3a, 4a: Check-5b fail-closed rejection (tampered staged file, missing staged file, corrupt archive-ops JSON, count mismatch)
+            $stagedEntry = collect($manifest['local_staging_files'] ?? [])->first(
+                fn ($s) => str_starts_with((string) ($s['storage_rel_path'] ?? ''), 'app/private/archive-pending/')
+            );
+            $this->assertIsArray($stagedEntry);
+            $stagedBadBin = $tmpBadDir . '/' . $stagedEntry['archive_file'];
+            $origStagedBytes = (string) file_get_contents($stagedBadBin);
+            file_put_contents($stagedBadBin, 'CORRUPTED-LOCAL-STAGING');
+            $assertNegBlocked('5b_reject_tampered_local_staging', fn () => $mgr->validateRestorePreconditions($tmpBadDir, $validDrTarget));
+            unlink($stagedBadBin);
+            $assertNegBlocked('5b_reject_missing_local_staging', fn () => $mgr->validateRestorePreconditions($tmpBadDir, $validDrTarget));
+            file_put_contents($stagedBadBin, $origStagedBytes);
+
+            $opEntry = collect($manifest['local_staging_files'] ?? [])->first(
+                fn ($s) => str_starts_with((string) ($s['storage_rel_path'] ?? ''), 'app/archive-ops/staging_')
+            );
+            $this->assertIsArray($opEntry);
+            $opBadFile = $tmpBadDir . '/' . $opEntry['archive_file'];
+            $origOpBytes = (string) file_get_contents($opBadFile);
+            file_put_contents($opBadFile, '{corrupt-op-manifest');
+            $badManifest = $manifest;
+            foreach ($badManifest['local_staging_files'] as &$mStg) {
+                if (($mStg['archive_file'] ?? '') === $opEntry['archive_file']) {
+                    $mStg['size_bytes'] = strlen('{corrupt-op-manifest');
+                    $mStg['sha256'] = hash('sha256', '{corrupt-op-manifest');
+                }
+            }
+            unset($mStg);
+            file_put_contents($tmpBadDir . '/backup-manifest.json', json_encode($badManifest, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+            $assertNegBlocked('5b_reject_corrupt_archive_ops_manifest', fn () => $mgr->validateRestorePreconditions($tmpBadDir, $validDrTarget));
+            file_put_contents($opBadFile, $origOpBytes);
+            $badManifestCount = $manifest;
+            $badManifestCount['local_staging_count'] = ((int) $manifest['local_staging_count']) + 1;
+            file_put_contents($tmpBadDir . '/backup-manifest.json', json_encode($badManifestCount, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+            $assertNegBlocked('5b_reject_local_staging_count_mismatch', fn () => $mgr->validateRestorePreconditions($tmpBadDir, $validDrTarget));
 
             unlink($tmpBadDir . '/backup-manifest.json');
             $assertNegBlocked('6_reject_missing_manifest', fn () => $mgr->validateRestorePreconditions($tmpBadDir, $validDrTarget));
@@ -317,6 +424,12 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             // -----------------------------------------------------------------
             $tRtoStart = microtime(true);
             $restoreOut = $mgr->restoreBackupToDr($backupDir);
+            $this->assertGreaterThanOrEqual(2, (int) ($restoreOut['restored_local_staging_files'] ?? 0));
+            $drStagedFile = base_path('storage/e2e/dr/app/private/' . $pendingStagingRel);
+            $this->assertFileExists($drStagedFile);
+            $drOpFiles = glob(base_path('storage/e2e/dr/app/archive-ops/staging_*.json')) ?: [];
+            $this->assertNotEmpty($drOpFiles);
+            $r4StagingChecks['5_restored_local_staging_files'] = (int) $restoreOut['restored_local_staging_files'];
 
             $tBootStart = microtime(true);
             $this->startDrHttpServer();
@@ -429,11 +542,21 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             }
             $this->assertSame(503, $this->drHttp('GET', 'http://127.0.0.1:8002/api/drive', $preTokBalai1)['status']);
 
-            // --dry-run sukses tanpa mengubah DB & gate tetap terkunci
+            // --dry-run sukses tanpa mengubah DB & gate tetap terkunci (dengan validasi staging/backup manifest)
             $validManifestPath = $writeManifestFile('valid-seq-1.json', $validManifest);
+            $signedBackupManifest = $manifest;
+            unset($signedBackupManifest['signature_hmac_sha256']);
+            $signedBackupManifest['signature_hmac_sha256'] = hash_hmac(
+                'sha256',
+                DrSecurityOutboxService::canonicalJson($signedBackupManifest),
+                $drSigningKey
+            );
+            $backupManifestPath = $writeManifestFile('signed-backup-manifest.json', $signedBackupManifest);
+
             $dryRunRes = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
                 '--dry-run' => true,
                 '--manifest' => $validManifestPath,
+                '--backup-manifest-file' => $backupManifestPath,
                 '--target-env' => $targetEnvName,
                 '--target-db' => $targetDbName,
                 '--checkpoint' => $checkpointFile,
@@ -443,11 +566,46 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             $this->assertSame(1, (int) $drPdo->query("SELECT count(*) FROM drive_shares WHERE id = {$pubShareId}")->fetchColumn());
             $this->assertSame(503, $this->drHttp('GET', 'http://127.0.0.1:8002/api/health')['status']);
 
+            // R4 Scenario 3b & 4b: DR runtime fail-closed bila berkas staged atau archive-ops manifest hilang/korup (gate wajib tetap 503)
+            $hiddenStagedFile = $tmpReconcileDir . DIRECTORY_SEPARATOR . 'hidden-staged.bin';
+            $this->assertTrue(rename($drStagedFile, $hiddenStagedFile));
+            $missingStagedApply = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
+                '--apply' => true,
+                '--manifest' => $validManifestPath,
+                '--backup-manifest-file' => $backupManifestPath,
+                '--target-env' => $targetEnvName,
+                '--target-db' => $targetDbName,
+                '--checkpoint' => $checkpointFile,
+                '--operator' => 'dr.e2e.operator',
+            ], $drEnvOverrides);
+            $this->assertSame(1, (int) ($missingStagedApply['status'] ?? -1), 'DR --apply wajib gagal jika staged file hilang!');
+            $this->assertSame(503, $this->drHttp('GET', 'http://127.0.0.1:8002/api/health')['status']);
+            $this->assertTrue(rename($hiddenStagedFile, $drStagedFile));
+            $r4StagingChecks['3b_runtime_missing_staged_rejected'] = true;
+
+            $drOpPath = $drOpFiles[0];
+            $origDrOpContent = (string) file_get_contents($drOpPath);
+            file_put_contents($drOpPath, '{corrupt-runtime-op');
+            $corruptOpApply = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
+                '--apply' => true,
+                '--manifest' => $validManifestPath,
+                '--backup-manifest-file' => $backupManifestPath,
+                '--target-env' => $targetEnvName,
+                '--target-db' => $targetDbName,
+                '--checkpoint' => $checkpointFile,
+                '--operator' => 'dr.e2e.operator',
+            ], $drEnvOverrides);
+            $this->assertSame(1, (int) ($corruptOpApply['status'] ?? -1), 'DR --apply wajib gagal jika archive-ops manifest korup!');
+            $this->assertSame(503, $this->drHttp('GET', 'http://127.0.0.1:8002/api/health')['status']);
+            file_put_contents($drOpPath, $origDrOpContent);
+            $r4StagingChecks['4b_runtime_corrupt_archive_ops_rejected'] = true;
+
             // --apply pertama + idempotent repeat -> menerapkan 11 mutasi keamanan & gate tetap terkunci 503
             $tRecStart = microtime(true);
             $applyRes = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
                 '--apply' => true,
                 '--manifest' => $validManifestPath,
+                '--backup-manifest-file' => $backupManifestPath,
                 '--target-env' => $targetEnvName,
                 '--target-db' => $targetDbName,
                 '--checkpoint' => $checkpointFile,
@@ -461,6 +619,7 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             $repeatApplyRes = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
                 '--apply' => true,
                 '--manifest' => $validManifestPath,
+                '--backup-manifest-file' => $backupManifestPath,
                 '--target-env' => $targetEnvName,
                 '--target-db' => $targetDbName,
                 '--checkpoint' => $checkpointFile,
@@ -473,6 +632,7 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             $reopenMissingFlag = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
                 '--reopen' => true,
                 '--operator' => 'dr.e2e.operator',
+                '--backup-manifest-file' => $backupManifestPath,
                 '--target-env' => $targetEnvName,
                 '--target-db' => $targetDbName,
                 '--checkpoint' => $checkpointFile,
@@ -485,6 +645,7 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             $reopenRes = $mgr->runDrArtisanCommand('drive:dr-reconcile', [
                 '--reopen' => true,
                 '--operator' => 'dr.e2e.operator',
+                '--backup-manifest-file' => $backupManifestPath,
                 '--target-env' => $targetEnvName,
                 '--target-db' => $targetDbName,
                 '--checkpoint' => $checkpointFile,
@@ -492,6 +653,7 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
                 '--confirm-manual-review' => true,
             ], $drEnvOverrides);
             $this->assertSame(0, (int) ($reopenRes['status'] ?? -1), json_encode($reopenRes));
+            $r4StagingChecks['5b_intact_reconcile_and_reopen_passed'] = true;
 
             // Pasca --reopen: user sah (USR-BALAI-1) langsung mendapat HTTP 200 + URL unduh ke :9022 SHA-256 cocok
             $dlDrRes = $this->drHttp('GET', "http://127.0.0.1:8002/api/drive/files/{$unitFile['id']}/url?download=1", $preTokBalai1);
@@ -541,6 +703,36 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
             $this->assertSame(404, $postProbe['11_deleted_sensitive_file']);
             $this->assertFalse($drS3->doesObjectExist('bksda-drive-e2e-dr', (string) $sensitiveFile['s3_key']));
 
+            // R4 Scenario 6: Pasca-reopen di DR, naikkan kuota lalu backfill me-resolve pending staged revision ke DR S3 & bersihkan staging lokal
+            $drPendingStmt = $drPdo->prepare("SELECT status, staging_path FROM drive_archive_pending WHERE source_module = 'cuti' AND source_id = ?");
+            $drPendingStmt->execute([(string) $pendingCutiRow->id]);
+            $drPendingBefore = $drPendingStmt->fetch(\PDO::FETCH_ASSOC);
+            $this->assertSame('ARCHIVE_PENDING_QUOTA', $drPendingBefore['status'] ?? null);
+            $this->assertFileExists($drStagedFile);
+
+            $drPdo->prepare('UPDATE drive_units SET storage_quota_bytes = ? WHERE id = ?')
+                ->execute([$origSkw3Quota, $skw3UnitId]);
+            $drBackfillRes = $mgr->runDrArtisanCommand('drive:backfill-archive', ['--module' => 'cuti']);
+            $this->assertSame(0, (int) ($drBackfillRes['status'] ?? -1), json_encode($drBackfillRes));
+
+            $drPendingAfterStmt = $drPdo->prepare("SELECT status, archived_drive_file_id FROM drive_archive_pending WHERE source_module = 'cuti' AND source_id = ?");
+            $drPendingAfterStmt->execute([(string) $pendingCutiRow->id]);
+            $drPendingAfter = $drPendingAfterStmt->fetch(\PDO::FETCH_ASSOC);
+            $this->assertSame(DriveArchivePending::STATUS_RESOLVED, $drPendingAfter['status'] ?? null);
+            $archivedDrFileId = (int) ($drPendingAfter['archived_drive_file_id'] ?? 0);
+            $this->assertGreaterThan(0, $archivedDrFileId);
+
+            $drArchivedRow = $drPdo->query("SELECT s3_key, content_sha256 FROM drive_files WHERE id = {$archivedDrFileId}")->fetch(\PDO::FETCH_ASSOC);
+            $this->assertNotEmpty($drArchivedRow['s3_key'] ?? null);
+            $drArchivedObjBody = (string) $drS3->getObject([
+                'Bucket' => 'bksda-drive-e2e-dr',
+                'Key' => (string) $drArchivedRow['s3_key'],
+            ])['Body'];
+            $this->assertSame(hash('sha256', (string) $pendingPdfBytes), hash('sha256', $drArchivedObjBody));
+            $this->assertFileDoesNotExist($drStagedFile);
+            $this->assertSame([], glob(base_path('storage/e2e/dr/app/archive-ops/staging_*.json')) ?: []);
+            $r4StagingChecks['6_dr_backfill_resolved_and_cleaned'] = true;
+
             $rtoMetrics = [
                 'backup_total_ms' => $manifest['timing_ms']['total_backup_ms'],
                 'db_restore_ms' => $restoreOut['db_restore_ms'],
@@ -557,6 +749,7 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
                 'gate_after_restore' => $gateAfterRestore,
                 'gate_after_restart' => $gateAfterRestart,
                 'manifest_rejections' => $manifestRejections,
+                'r4_non_empty_local_staging_checks' => $r4StagingChecks,
                 'post_reconciliation_fail_closed' => $postProbe,
                 'rpo' => $rpoMetrics,
                 'rto' => $rtoMetrics,
@@ -564,6 +757,21 @@ class Stage5BackupRestoreAndDrSecurityE2eTest extends TestCase
                 'requirement_status' => 'PASS_WITH_DR_INFRA_PENDING',
             ]);
         } finally {
+            if ($origSkw3Quota !== null) {
+                DriveUnit::where('id', $skw3UnitId)->update(['storage_quota_bytes' => $origSkw3Quota]);
+            }
+            if ($pendingCutiRow !== null) {
+                $pRow = DriveArchivePending::where('source_module', 'cuti')->where('source_id', (string) $pendingCutiRow->id)->first();
+                if ($pRow !== null) {
+                    PendingArchiveStagingService::cleanupResolvedStaging($pRow);
+                }
+            }
+            if ($pendingStagingRel !== null && Storage::disk('local')->exists($pendingStagingRel)) {
+                Storage::disk('local')->delete($pendingStagingRel);
+            }
+            foreach (glob(PendingArchiveStagingService::operationManifestDir() . DIRECTORY_SEPARATOR . 'staging_*.json') ?: [] as $opFile) {
+                @unlink($opFile);
+            }
             $mgr->clearDrGateStateFiles();
             $this->deleteDirectoryRecursive($tmpReconcileDir);
             $this->stopDrHttpServer();

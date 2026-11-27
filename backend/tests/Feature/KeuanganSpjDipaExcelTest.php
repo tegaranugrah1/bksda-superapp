@@ -7,6 +7,7 @@ use App\Modules\Keuangan\Services\SpjDipaExcelService;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Laravel\Sanctum\Sanctum;
 use PhpOffice\PhpSpreadsheet\IOFactory;
+use Tests\Support\SyntheticSpjExcelFixture;
 use Tests\TestCase;
 
 class KeuanganSpjDipaExcelTest extends TestCase
@@ -14,16 +15,35 @@ class KeuanganSpjDipaExcelTest extends TestCase
     use RefreshDatabase;
 
     protected User $user;
+    private ?string $originalStoragePath = null;
+    private ?string $syntheticStoragePath = null;
 
     protected function setUp(): void
     {
         parent::setUp();
+        $this->originalStoragePath = $this->app->storagePath();
+        $this->syntheticStoragePath = SyntheticSpjExcelFixture::createStorageRoot();
+        $this->app->useStoragePath($this->syntheticStoragePath);
+
         $this->user = User::factory()->create([
             'username' => 'testadmin_' . uniqid(),
             'role' => 'admin',
             'access_modules' => ['keuangan'],
         ]);
         Sanctum::actingAs($this->user);
+    }
+
+    protected function tearDown(): void
+    {
+        try {
+            if ($this->originalStoragePath !== null && isset($this->app)) {
+                $this->app->useStoragePath($this->originalStoragePath);
+            }
+            SyntheticSpjExcelFixture::cleanup($this->syntheticStoragePath);
+        } finally {
+            $this->syntheticStoragePath = null;
+            parent::tearDown();
+        }
     }
 
     public function test_spj_dipa_excel_service_generates_valid_workbook(): void
