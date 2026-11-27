@@ -142,7 +142,7 @@ class OrganizationDiscovery
 
         $orphanOrgFolders = (int) DB::table('drive_folders')
             ->whereNull('deleted_at')
-            ->whereNotNull('folder_scope')
+            ->whereIn('folder_scope', ['ruangan', 'resor'])
             ->whereNull('location_id')
             ->count();
 
