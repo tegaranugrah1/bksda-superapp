@@ -155,3 +155,14 @@ Seluruh **12 metode test (70 assertions)** di [Phase01EnvironmentPreflightTest.p
   - `bksda-e2e-db` (`:5445`) & `bksda-e2e-rustfs` (`:9012`) **`Up (healthy)`**; container DR `bksda-e2e-db-dr` & `bksda-e2e-rustfs-dr` **`Exited` (mati bersih)**.
   - Port uji `:8001`, `:8002`, `:3001`, `:5446`, `:9022` **`0` listener aktif**; container dev `:5435` / `:9002` tetap tidak tersentuh.
   - `IntegrityAndCleanupService::scanIntegrity()` (`clean: true`, `0` orphan DB/RustFS/multipart, `26/26` org folder) & `reconcileQuotas()` (`consistent: true`).
+
+---
+
+## 11. Guard Pra-Koneksi Stage 7 (`TargetEnvironmentGuard`), Sandbox PHP 8.4 & Domain Kanonik
+
+- **`TargetEnvironmentGuard` Pra-Koneksi Terpusat ([TargetEnvironmentGuard.php](file:///e:/bksda-superapp/backend/app/Support/Security/TargetEnvironmentGuard.php)):** Dipasang sebelum query/koneksi pada `drive:dr-reconcile`, `drive:migrate-stage3b`, `drive:migrate-dereporting-keys`, `drive:reconcile-org-folders`, dan `drive:backfill-archive`:
+  - Memblokir permanen port Dev DB `:5435` dan mendeteksi `APP_ENV=production` palsu (*spoofed*) yang mengarah ke DB/storage lokal/dev/E2E (`127.0.0.1`, `localhost`, `:5445`, `:5446`, `:9002`, `:9012`, `:9022`, `e2e`, `dev`) maupun kontradiksi `E2E_PROFILE`.
+  - Mewajibkan `--target-env`, `--target-host`, `--target-port`, `--target-db`, `--confirm-target=<env>:<host>:<port>:<db>`, serta `--plan-checksum=<sha256-64hex>` dari `--dry-run` saat `--apply` pada environment production sah (`bksda_superapp`).
+- **Sandbox PHP 8.4 (`bksda-security-sandbox:php84`):** Terverifikasi pada runtime `PHP 8.4.27` untuk lint seluruh file PHP (`app`, `config`, `database`) maupun eksekusi suite PHPUnit keamanan & Stage 7 (`72 passed, 1436 assertions`).
+- **Domain Production Kanonik (Stage 7):** `https://bksdakaltim.web.id` (Web), `https://api.bksdakaltim.web.id` / `wss://api.bksdakaltim.web.id` (API/Reverb), dan `https://storage.bksdakaltim.web.id` (`NEXT_PUBLIC_STORAGE_ORIGIN`), tanpa refleksi `$http_origin` nginx maupun fallback `.net` / wildcard `*.supabase.co`.
+- **Verifikasi Kebersihan Infrastruktur Pasca-Stage 7:** Dev DB `:5435` tidak tersentuh; `bksda-e2e-db` (`:5445`) ter-migrasi hingga `2026_11_27_000002_add_official_archive_versioning_to_drive_files`; container DR (`:5446`, `:9022`) dimatikan bersih kembali pasca-Layer 4; seluruh port uji (`:8001`, `:8002`, `:3001`) `0` listener; `scanIntegrity()` (`clean: true`, `0` orphan DB/S3, `26/26` lokasi) & `reconcileQuotas()` (`consistent: true`).

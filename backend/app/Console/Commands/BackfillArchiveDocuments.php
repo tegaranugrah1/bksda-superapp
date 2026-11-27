@@ -6,7 +6,9 @@ use App\Jobs\ArchiveOfficialDocument;
 use App\Models\DriveFile;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
+use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\TargetEnvironmentGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -16,23 +18,36 @@ class BackfillArchiveDocuments extends Command
     protected $signature = 'drive:backfill-archive
                             {--module=all : Filter module (st, cuti, all)}
                             {--limit=100 : Max records to process per module}
-                            {--dry-run : Simulasikan backfill tanpa menulis DB atau storage}';
+                            {--dry-run : Simulasikan backfill tanpa menulis DB atau storage}
+                            {--target-env= : Identitas environment target eksplisit}
+                            {--target-host= : Identitas host database target eksplisit}
+                            {--target-port= : Identitas port database target eksplisit}
+                            {--target-db= : Identitas nama database target eksplisit}
+                            {--confirm-target= : Token konfirmasi production (<env>:<host>:<port>:<db>)}
+                            {--plan-checksum= : Checksum rencana opsional/production untuk backfill}';
 
     protected $description = 'Arsipkan dokumen resmi lama (Surat Tugas dan Cuti) secara idempoten ke BKSDA Drive';
 
     public function handle(): int
     {
-        $connName = (string) config('database.default');
-        $port = (int) (config("database.connections.{$connName}.port") ?? 0);
-        if ($connName === 'pgsql' && $port === 5435 && ! app()->environment(['e2e', 'testing'])) {
-            $this->error('REFUSED: drive:backfill-archive menolak target database dev port :5435.');
+        $dryRun = (bool) $this->option('dry-run');
+
+        try {
+            TargetEnvironmentGuard::assertPreConnection('drive:backfill-archive', $this->options(), ! $dryRun);
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
+
+            return Command::FAILURE;
+        }
+
+        if (DrRecoveryGate::isLocked()) {
+            $this->error('FAIL-CLOSED: drive:backfill-archive diblokir saat DR Recovery Gate aktif.');
 
             return Command::FAILURE;
         }
 
         $module = (string) $this->option('module');
         $limit = max(1, (int) $this->option('limit'));
-        $dryRun = (bool) $this->option('dry-run');
 
         if (! in_array($module, ['all', 'st', 'cuti'], true)) {
             $this->error("Modul tidak dikenal: {$module}. Gunakan st, cuti, atau all.");
@@ -60,6 +75,7 @@ class BackfillArchiveDocuments extends Command
                 $alreadyArchived = DriveFile::withTrashed()
                     ->where('source_module', 'surat_tugas')
                     ->where('source_id', (string) $letter->id)
+                    ->where('is_current_archive', true)
                     ->exists();
 
                 if ($alreadyArchived) {
@@ -117,6 +133,7 @@ class BackfillArchiveDocuments extends Command
                 $alreadyArchived = DriveFile::withTrashed()
                     ->where('source_module', 'cuti')
                     ->where('source_id', (string) $leave->id)
+                    ->where('is_current_archive', true)
                     ->exists();
 
                 if ($alreadyArchived) {

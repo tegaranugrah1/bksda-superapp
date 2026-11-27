@@ -42,7 +42,7 @@ const e2eConnectList = isExplicitE2e
 const e2eConnectSources = e2eConnectList.join(" ");
 
 const prodConnectSources =
-    "https://*.bksdakaltim.web.id wss://*.bksdakaltim.web.id https://bksdakaltim.web.id https://bksdakaltim.net https://www.bksdakaltim.net https://api.bksdakaltim.net wss://api.bksdakaltim.net https://storage.bksdakaltim.net https://*.supabase.co";
+    "https://bksdakaltim.web.id https://api.bksdakaltim.web.id wss://api.bksdakaltim.web.id https://storage.bksdakaltim.web.id";
 
 const connectSrcDirective = (
     isExplicitE2e
@@ -93,7 +93,6 @@ const configuredProdStorageOrigins = Array.from(
 
 const verifiedProdFallbackStorageOrigins = [
     "https://storage.bksdakaltim.web.id",
-    "https://storage.bksdakaltim.net",
 ];
 
 const storageFrameOrigins = isExplicitE2e
@@ -182,7 +181,7 @@ const nextConfig: NextConfig = {
         const backendUrl =
             process.env.NEXT_PUBLIC_BACKEND_URL ||
             (process.env.NEXT_PUBLIC_API_URL ? process.env.NEXT_PUBLIC_API_URL.replace(/\/api\/?$/, "") : null) ||
-            (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "https://api.bksdakaltim.net");
+            (process.env.NODE_ENV === "development" ? "http://localhost:8000" : "https://api.bksdakaltim.web.id");
 
         return [
             {
@@ -267,31 +266,6 @@ const nextConfig: NextConfig = {
                 protocol: 'https',
                 hostname: 'storage.bksdakaltim.web.id',
                 pathname: '/**',
-            },
-            {
-                protocol: 'https',
-                hostname: 'bksdakaltim.net',
-                pathname: '/storage/**',
-            },
-            {
-                protocol: 'https',
-                hostname: 'www.bksdakaltim.net',
-                pathname: '/storage/**',
-            },
-            {
-                protocol: 'https',
-                hostname: 'storage.bksdakaltim.net',
-                pathname: '/**',
-            },
-            {
-                protocol: 'https',
-                hostname: 'iflvjdalryfosgbxvcon.supabase.co',
-                pathname: '/**',
-            },
-            {
-                protocol: 'https',
-                hostname: '*.supabase.co',
-                pathname: '/storage/**',
             },
             ...(isExplicitE2e
                 ? [

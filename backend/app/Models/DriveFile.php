@@ -25,6 +25,11 @@ class DriveFile extends Model
         'archive_owner_office_id',
         'archive_review_status',
         'content_sha256',
+        'archive_revision',
+        'is_current_archive',
+        'superseded_at',
+        'superseded_by_file_id',
+        'replacement_reason',
     ];
 
     protected function casts(): array
@@ -33,7 +38,20 @@ class DriveFile extends Model
             'is_starred' => 'boolean',
             'size_bytes' => 'integer',
             'is_locked_archive' => 'boolean',
+            'archive_revision' => 'integer',
+            'is_current_archive' => 'boolean',
+            'superseded_at' => 'datetime',
         ];
+    }
+
+    public function scopeCurrentArchives($query)
+    {
+        return $query->where('is_current_archive', true);
+    }
+
+    public function supersededBy()
+    {
+        return $this->belongsTo(self::class, 'superseded_by_file_id');
     }
 
     public function unit(): BelongsTo

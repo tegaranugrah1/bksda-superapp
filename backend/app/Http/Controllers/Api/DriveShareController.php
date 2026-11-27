@@ -27,6 +27,12 @@ class DriveShareController extends Controller
         $user = $request->user();
         $file = DriveFile::findOrFail($fileId);
 
+        if (DriveAccess::isHistoricalArchive($file)) {
+            return response()->json([
+                'message' => 'Arsip resmi historis tidak dapat dibagikan.',
+            ], 403);
+        }
+
         if (DriveAccess::isProtectedOfficialArchive($file)) {
             DriveAccess::recordAudit($request, $user, 'Drive Archive Protection Blocked', [
                 'resource_type' => 'file',
@@ -151,6 +157,12 @@ class DriveShareController extends Controller
     {
         $user = $request->user();
         $file = DriveFile::findOrFail($fileId);
+
+        if (DriveAccess::isHistoricalArchive($file)) {
+            return response()->json([
+                'message' => 'Arsip resmi historis tidak dapat dibagikan.',
+            ], 403);
+        }
 
         if (! DriveAccess::canWriteFile($user, $file)) {
             return response()->json(['message' => 'Akses ditolak.'], 403);

@@ -343,7 +343,7 @@ app.post('/webhook/st-published', requireServiceKey('SUPERAPP_INTERNAL_KEY', 'X-
       `• *Kegiatan*: ${maksud}\n` +
       `• *Tempat*: ${tujuan}\n` +
       `• *Tanggal*: ${mulai} s.d. ${selesai}\n\n` +
-      `Silakan unduh dokumen PDF resmi bertanda tangan digital melalui portal web BKSDA SuperApp: https://bksdakaltim.net/surat-tugas\n\n` +
+      `Silakan unduh dokumen PDF resmi bertanda tangan digital melalui portal web BKSDA SuperApp: https://bksdakaltim.web.id/surat-tugas\n\n` +
       `_Selamat bertugas dan utamakan keselamatan kerja._`;
 
     await gateway.sendMessage(remoteJid, message, true);

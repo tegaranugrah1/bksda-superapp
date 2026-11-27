@@ -28,6 +28,7 @@ class DrRecoveryReconciliationTest extends TestCase
 
     private string $tempDir;
     private string $signingKey = 'dr-test-hmac-key-external-2026-secret';
+    private string $stateHmacKey = 'dr-test-state-hmac-key-separated-2026-v1';
 
     protected function setUp(): void
     {
@@ -44,6 +45,9 @@ class DrRecoveryReconciliationTest extends TestCase
         putenv('DRIVE_DR_RECOVERY_MODE');
         putenv('DRIVE_REQUIRE_RECOVERY_STATE_FILE');
         putenv('DRIVE_DR_MANIFEST_HMAC_KEY');
+        $_ENV['DRIVE_DR_STATE_HMAC_KEY'] = $this->stateHmacKey;
+        $_SERVER['DRIVE_DR_STATE_HMAC_KEY'] = $this->stateHmacKey;
+        putenv('DRIVE_DR_STATE_HMAC_KEY=' . $this->stateHmacKey);
         DrRecoveryGate::clearForTests();
 
         $this->seed(BmnMasterDataSeeder::class);
@@ -62,7 +66,8 @@ class DrRecoveryReconciliationTest extends TestCase
         putenv('DRIVE_DR_RECOVERY_MODE');
         putenv('DRIVE_REQUIRE_RECOVERY_STATE_FILE');
         putenv('DRIVE_DR_MANIFEST_HMAC_KEY');
-        unset($_ENV['DRIVE_DR_RECOVERY_MODE'], $_SERVER['DRIVE_DR_RECOVERY_MODE']);
+        putenv('DRIVE_DR_STATE_HMAC_KEY');
+        unset($_ENV['DRIVE_DR_RECOVERY_MODE'], $_SERVER['DRIVE_DR_RECOVERY_MODE'], $_ENV['DRIVE_DR_STATE_HMAC_KEY'], $_SERVER['DRIVE_DR_STATE_HMAC_KEY']);
         unset($_ENV['DRIVE_REQUIRE_RECOVERY_STATE_FILE'], $_SERVER['DRIVE_REQUIRE_RECOVERY_STATE_FILE']);
         unset($_ENV['DRIVE_DR_MANIFEST_HMAC_KEY'], $_SERVER['DRIVE_DR_MANIFEST_HMAC_KEY']);
 
@@ -305,6 +310,7 @@ class DrRecoveryReconciliationTest extends TestCase
             'manifest_version' => DrRecoveryGate::MANIFEST_VERSION,
             'manifest_id' => 'manifest-' . $sequence . '-' . bin2hex(random_bytes(3)),
             'sequence' => $sequence,
+            'previous_sequence' => max(0, $sequence - 1),
             'source_env' => 'primary',
             'target_env' => 'testing',
             'target_db_identity' => ':memory:',

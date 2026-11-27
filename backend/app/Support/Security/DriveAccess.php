@@ -913,6 +913,11 @@ class DriveAccess
         return $state;
     }
 
+    public static function isHistoricalArchive(DriveFile $file): bool
+    {
+        return $file->is_current_archive === false;
+    }
+
     public static function isProtectedOfficialArchive(DriveFile|DriveFolder $item): bool
     {
         if ($item instanceof DriveFolder) {
@@ -1198,6 +1203,10 @@ class DriveAccess
     private static function checkFileAccess(User $user, DriveFile $file, bool $write): bool
     {
         if (! self::isEffectiveActiveUser($user)) {
+            return false;
+        }
+
+        if ($write && self::isHistoricalArchive($file)) {
             return false;
         }
 

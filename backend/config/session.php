@@ -156,7 +156,7 @@ return [
     |
     */
 
-    'domain' => env('SESSION_DOMAIN', env('APP_ENV') === 'production' ? '.bksdakaltim.net' : null),
+    'domain' => env('SESSION_DOMAIN', env('APP_ENV') === 'production' ? '.bksdakaltim.web.id' : null),
 
     /*
     |--------------------------------------------------------------------------

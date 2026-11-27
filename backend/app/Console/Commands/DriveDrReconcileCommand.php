@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\TargetEnvironmentGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -18,16 +19,27 @@ use Illuminate\Support\Facades\Storage;
 class DriveDrReconcileCommand extends Command
 {
     protected $signature = 'drive:dr-reconcile
+                            {--status : Tampilkan status DR Recovery Gate saat ini (exit non-zero bila LOCKED)}
+                            {--init-bootstrap= : Inisialisasi trusted DR gate & marker LOCKED-first (fresh_install|existing_adoption)}
                             {--enter-recovery : Aktifkan DR Recovery Gate fail-closed (menutup seluruh endpoint HTTP & job mutasi)}
                             {--dry-run : Verifikasi signed manifest dan rencanakan rekonsiliasi tanpa mengubah DB/storage}
                             {--apply : Terapkan rekonsiliasi DR secara atomik, idempoten, dan simpan checkpoint}
                             {--reopen : Buka kembali layanan secara manual setelah checkpoint, isolasi storage, & review manual terverifikasi}
                             {--manifest= : Path file signed security manifest JSON}
-                            {--signing-key= : Kunci HMAC-SHA256 eksternal (alternatif DRIVE_DR_MANIFEST_HMAC_KEY env, bukan dari DB restore)}
+                            {--signing-key= : Kunci HMAC-SHA256 manifest eksternal (alternatif DRIVE_DR_MANIFEST_HMAC_KEY env)}
+                            {--signing-key-file= : Path file berisi kunci HMAC-SHA256 manifest eksternal}
+                            {--state-key= : Kunci HMAC-SHA256 state file DR terpisah (alternatif DRIVE_DR_STATE_HMAC_KEY env)}
+                            {--state-key-file= : Path file berisi kunci HMAC-SHA256 state file DR}
                             {--target-env= : Identitas environment target eksplisit}
+                            {--target-host= : Identitas host database target eksplisit}
+                            {--target-port= : Identitas port database target eksplisit}
                             {--target-db= : Identitas nama database target eksplisit}
+                            {--confirm-target= : Konfirmasi target eksplisit untuk target production}
+                            {--plan-checksum= : Checksum SHA-256 rencana --dry-run (wajib untuk --apply pada production)}
                             {--checkpoint= : Path file checkpoint JSON idempoten}
                             {--operator= : Identitas operator yang menjalankan pemulihan}
+                            {--reviewer= : Identitas reviewer kedua berbeda dari operator (wajib pada production/--require-dual-control)}
+                            {--require-dual-control : Paksa verifikasi dual-control reviewer berbeda saat --reopen}
                             {--storage-isolated : Konfirmasi prosedur isolasi credential/presigned object storage selama recovery}
                             {--confirm-manual-review : Konfirmasi hasil review manual sebelum membuka gate}';
 
@@ -35,20 +47,45 @@ class DriveDrReconcileCommand extends Command
 
     public function handle(): int
     {
-        if ($this->isDevDatabaseTarget()) {
-            $this->error('FAIL-CLOSED: drive:dr-reconcile dilarang dijalankan pada database development (:5435 / bksda_superapp).');
-
-            return self::FAILURE;
-        }
-
+        $statusOnly = (bool) $this->option('status');
+        $initBootstrap = trim((string) ($this->option('init-bootstrap') ?? ''));
         $enter = (bool) $this->option('enter-recovery');
         $apply = (bool) $this->option('apply');
         $dryRun = (bool) $this->option('dry-run');
         $reopen = (bool) $this->option('reopen');
 
-        $modeCount = (int) $enter + (int) $apply + (int) $dryRun + (int) $reopen;
+        $modeCount = (int) $statusOnly + (int) ($initBootstrap !== '') + (int) $enter + (int) $apply + (int) $dryRun + (int) $reopen;
         if ($modeCount !== 1) {
-            $this->error('Pilih tepat satu aksi: --enter-recovery, --dry-run, --apply, atau --reopen.');
+            $this->error('Pilih tepat satu aksi: --status, --init-bootstrap, --enter-recovery, --dry-run, --apply, atau --reopen.');
+
+            return self::FAILURE;
+        }
+
+        $stateKey = $this->resolveStateHmacKey();
+        $signingKey = $this->resolveExternalSigningKey();
+
+        // --status bersifat read-only lokal tanpa koneksi DB dan dipakai skrip boot container; jalankan sebelum TargetEnvironmentGuard.
+        if ($statusOnly) {
+            $locked = DrRecoveryGate::isLocked($stateKey !== '' ? $stateKey : null);
+            $state = DrRecoveryGate::readState($stateKey !== '' ? $stateKey : null);
+            $this->line(json_encode([
+                'action' => 'status',
+                'locked' => $locked,
+                'status' => $state['status'] ?? ($locked ? 'RECOVERY_LOCKED' : 'UNINITIALIZED'),
+                'reconcile_status' => $state['reconcile_status'] ?? 'none',
+                'is_production' => DrRecoveryGate::isProductionEnvironment(),
+                'state_file_exists' => is_file(DrRecoveryGate::stateFilePath()),
+                'init_marker_exists' => is_file(DrRecoveryGate::initMarkerPath()),
+                'state_key_error' => DrRecoveryGate::validateStateHmacKey($stateKey !== '' ? $stateKey : null, $signingKey !== '' ? $signingKey : null),
+            ], JSON_UNESCAPED_SLASHES));
+
+            return $locked ? self::FAILURE : self::SUCCESS;
+        }
+
+        try {
+            TargetEnvironmentGuard::assertPreConnection('drive:dr-reconcile', $this->options(), $apply);
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
 
             return self::FAILURE;
         }
@@ -57,13 +94,46 @@ class DriveDrReconcileCommand extends Command
         $targetEnv = trim((string) ($this->option('target-env') ?: config('app.env')));
         $targetDb = trim((string) ($this->option('target-db') ?: DrRecoveryGate::currentDatabaseName()));
 
+        if ($initBootstrap !== '') {
+            try {
+                $state = DrRecoveryGate::initBootstrap(
+                    $initBootstrap,
+                    trim((string) ($this->option('operator') ?? '')),
+                    $targetEnv,
+                    $targetDb,
+                    $stateKey !== '' ? $stateKey : null,
+                    $signingKey !== '' ? $signingKey : null
+                );
+                $this->line(json_encode([
+                    'action' => 'init_bootstrap',
+                    'bootstrap_mode' => $initBootstrap,
+                    'status' => $state['status'],
+                    'state_file' => DrRecoveryGate::stateFilePath(),
+                    'init_marker' => DrRecoveryGate::initMarkerPath(),
+                ], JSON_UNESCAPED_SLASHES));
+
+                return self::SUCCESS;
+            } catch (\Throwable $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
+            }
+        }
+
         if ($enter) {
-            $state = DrRecoveryGate::enterRecovery(
-                'Manual / post-restore DR recovery lock activation',
-                $operator,
-                $targetEnv,
-                $targetDb
-            );
+            try {
+                $state = DrRecoveryGate::enterRecovery(
+                    'Manual / post-restore DR recovery lock activation',
+                    $operator,
+                    $targetEnv,
+                    $targetDb,
+                    $stateKey !== '' ? $stateKey : null
+                );
+            } catch (\Throwable $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
+            }
             $this->line(json_encode([
                 'action' => 'enter_recovery',
                 'status' => $state['status'],
@@ -76,35 +146,46 @@ class DriveDrReconcileCommand extends Command
         }
 
         if ($reopen) {
-            return $this->handleReopen($operator, $targetEnv, $targetDb);
+            return $this->handleReopen($operator, $targetEnv, $targetDb, $stateKey);
         }
 
-        return $this->handleManifestExecution($apply, $operator, $targetEnv, $targetDb);
+        return $this->handleManifestExecution($apply, $operator, $targetEnv, $targetDb, $stateKey, $signingKey);
     }
 
-    private function handleManifestExecution(bool $apply, string $operator, string $targetEnv, string $targetDb): int
+    private function handleManifestExecution(bool $apply, string $operator, string $targetEnv, string $targetDb, string $stateKey = '', string $signingKey = ''): int
     {
+        if ($apply) {
+            $keyErr = DrRecoveryGate::validateStateHmacKey($stateKey !== '' ? $stateKey : null, $signingKey !== '' ? $signingKey : null);
+            if ($keyErr !== null) {
+                $this->error("FAIL-CLOSED [{$keyErr}]: Kunci HMAC state DR (DRIVE_DR_STATE_HMAC_KEY) wajib terpisah dari APP_KEY & manifest key.");
+
+                return self::FAILURE;
+            }
+        }
+
         // Selalu pastikan mode recovery terkunci sebelum memproses atau jika manifest gagal
-        if (! DrRecoveryGate::isLocked() && $apply) {
-            DrRecoveryGate::enterRecovery('Auto-locked on --apply reconciliation', $operator, $targetEnv, $targetDb);
+        if (! DrRecoveryGate::isLocked($stateKey !== '' ? $stateKey : null) && $apply) {
+            DrRecoveryGate::enterRecovery('Auto-locked on --apply reconciliation', $operator, $targetEnv, $targetDb, $stateKey !== '' ? $stateKey : null);
         }
 
         $manifestPath = trim((string) ($this->option('manifest') ?? ''));
         if ($manifestPath === '' || ! is_file($manifestPath)) {
-            $this->recordFailure('manifest_missing', 'File manifest DR tidak ditemukan.');
+            $this->recordFailure('manifest_missing', 'File manifest DR tidak ditemukan.', $stateKey);
 
             return self::FAILURE;
         }
 
         $manifest = json_decode((string) file_get_contents($manifestPath), true);
         if (! is_array($manifest)) {
-            $this->recordFailure('manifest_corrupt_json', 'Manifest DR bukan JSON yang valid.');
+            $this->recordFailure('manifest_corrupt_json', 'Manifest DR bukan JSON yang valid.', $stateKey);
 
             return self::FAILURE;
         }
 
-        $signingKey = $this->resolveExternalSigningKey();
-        $state = DrRecoveryGate::readState();
+        if ($signingKey === '') {
+            $signingKey = $this->resolveExternalSigningKey();
+        }
+        $state = DrRecoveryGate::readState($stateKey !== '' ? $stateKey : null);
         $minSeq = (int) ($state['last_sequence'] ?? 0);
 
         $check = DrRecoveryGate::verifySignedManifest($manifest, $signingKey, [
@@ -121,31 +202,42 @@ class DriveDrReconcileCommand extends Command
             return self::FAILURE;
         }
 
+        $dryCounts = [
+            'users' => count((array) ($manifest['users'] ?? [])),
+            'employees' => count((array) ($manifest['employees'] ?? [])),
+            'deactivated_employee_ids' => count((array) ($manifest['deactivated_employee_ids'] ?? [])),
+            'demoted_admin_user_ids' => count((array) ($manifest['demoted_admin_user_ids'] ?? [])),
+            'deleted_share_ids' => count((array) ($manifest['deleted_share_ids'] ?? [])),
+            'restricted_folder_ids' => count((array) ($manifest['restricted_folder_ids'] ?? [])),
+            'deactivated_location_ids' => count((array) ($manifest['deactivated_location_ids'] ?? [])),
+            'handed_over_files' => count((array) ($manifest['handed_over_files'] ?? [])),
+            'force_deleted_files' => count((array) ($manifest['force_deleted_files'] ?? [])),
+            'quarantined_objects' => count((array) ($manifest['quarantined_objects'] ?? [])),
+        ];
+
         if (! $apply) {
             $plan = [
                 'action' => 'dry_run',
                 'manifest_id' => $manifest['manifest_id'],
                 'sequence' => (int) $manifest['sequence'],
                 'checksum_sha256' => $check['checksum_sha256'],
+                'plan_checksum' => TargetEnvironmentGuard::computePlanChecksum($dryCounts),
                 'target_env' => $targetEnv,
                 'target_db' => $targetDb,
-                'counts' => [
-                    'users' => count((array) ($manifest['users'] ?? [])),
-                    'employees' => count((array) ($manifest['employees'] ?? [])),
-                    'deactivated_employee_ids' => count((array) ($manifest['deactivated_employee_ids'] ?? [])),
-                    'demoted_admin_user_ids' => count((array) ($manifest['demoted_admin_user_ids'] ?? [])),
-                    'deleted_share_ids' => count((array) ($manifest['deleted_share_ids'] ?? [])),
-                    'restricted_folder_ids' => count((array) ($manifest['restricted_folder_ids'] ?? [])),
-                    'deactivated_location_ids' => count((array) ($manifest['deactivated_location_ids'] ?? [])),
-                    'handed_over_files' => count((array) ($manifest['handed_over_files'] ?? [])),
-                    'force_deleted_files' => count((array) ($manifest['force_deleted_files'] ?? [])),
-                    'quarantined_objects' => count((array) ($manifest['quarantined_objects'] ?? [])),
-                ],
+                'counts' => $dryCounts,
                 'gate_remains_locked' => true,
             ];
             $this->line(json_encode($plan, JSON_UNESCAPED_SLASHES));
 
             return self::SUCCESS;
+        }
+
+        try {
+            TargetEnvironmentGuard::verifyPlanChecksumIfRequired('drive:dr-reconcile', $dryCounts, (string) ($this->option('plan-checksum') ?? ''));
+        } catch (\Throwable $e) {
+            $this->recordFailure('plan_checksum_mismatch', $e->getMessage(), $stateKey);
+
+            return self::FAILURE;
         }
 
         $t0 = microtime(true);
@@ -393,7 +485,7 @@ class DriveDrReconcileCommand extends Command
             return self::FAILURE;
         }
 
-        $checkpointData = [
+        $checkpointData = DrRecoveryGate::signCheckpoint([
             'manifest_id' => $manifest['manifest_id'],
             'sequence' => (int) $manifest['sequence'],
             'checksum_sha256' => $check['checksum_sha256'],
@@ -404,10 +496,10 @@ class DriveDrReconcileCommand extends Command
             'operator' => $operator,
             'completed_at' => gmdate('c'),
             'duration_ms' => round((microtime(true) - $t0) * 1000, 2),
-        ];
+        ], $stateKey !== '' ? $stateKey : null);
         $cpDir = dirname($checkpointPath);
         if (! is_dir($cpDir)) {
-            @mkdir($cpDir, 0775, true);
+            @mkdir($cpDir, 0750, true);
         }
         file_put_contents($checkpointPath, json_encode($checkpointData, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
 
@@ -417,9 +509,12 @@ class DriveDrReconcileCommand extends Command
             'last_manifest_id' => $manifest['manifest_id'],
             'last_manifest_checksum' => $check['checksum_sha256'],
             'last_sequence' => (int) $manifest['sequence'],
+            'token_revocation_cutoff' => $manifest['token_revocation_cutoff'],
+            'revoke_all_tokens_before_cutoff' => ! empty($manifest['revoke_all_tokens_before_cutoff']),
+            'revoke_token_user_ids' => array_values(array_map('intval', (array) ($manifest['revoke_token_user_ids'] ?? []))),
             'checkpoint_path' => $checkpointPath,
             'last_error' => null,
-        ], 'RECONCILE_APPLIED', $operator);
+        ], 'RECONCILE_APPLIED', $operator, $stateKey !== '' ? $stateKey : null);
 
         $this->line(json_encode([
             'action' => 'apply',
@@ -433,7 +528,7 @@ class DriveDrReconcileCommand extends Command
         return self::SUCCESS;
     }
 
-    private function handleReopen(string $operator, string $targetEnv, string $targetDb): int
+    private function handleReopen(string $operator, string $targetEnv, string $targetDb, string $stateKey = ''): int
     {
         if (trim((string) ($this->option('operator') ?? '')) === ''
             || ! (bool) $this->option('storage-isolated')
@@ -443,7 +538,21 @@ class DriveDrReconcileCommand extends Command
             return self::FAILURE;
         }
 
-        $state = DrRecoveryGate::readState();
+        $requireDual = DrRecoveryGate::isProductionEnvironment() || (bool) $this->option('require-dual-control');
+        $reviewer = trim((string) ($this->option('reviewer') ?? ''));
+        if ($requireDual && ($reviewer === '' || strcasecmp($reviewer, $operator) === 0)) {
+            $this->error('FAIL-CLOSED: Dual-control wajib menyertakan --reviewer berbeda dari --operator.');
+
+            return self::FAILURE;
+        }
+
+        if (DrRecoveryGate::validateStateHmacKey($stateKey !== '' ? $stateKey : null) !== null) {
+            $this->error('FAIL-CLOSED: Kunci HMAC state DR (DRIVE_DR_STATE_HMAC_KEY) tidak valid atau tidak terpisah.');
+
+            return self::FAILURE;
+        }
+
+        $state = DrRecoveryGate::readState($stateKey !== '' ? $stateKey : null);
         if (($state['reconcile_status'] ?? null) !== 'completed') {
             $this->error('FAIL-CLOSED: Rekonsiliasi DR belum selesai dengan status completed.');
 
@@ -459,35 +568,51 @@ class DriveDrReconcileCommand extends Command
 
         $cp = json_decode((string) file_get_contents($cpPath), true);
         if (! is_array($cp)
+            || ! DrRecoveryGate::verifyCheckpoint($cp, $stateKey !== '' ? $stateKey : null)
             || ($cp['manifest_id'] ?? null) !== ($state['last_manifest_id'] ?? null)
             || ($cp['checksum_sha256'] ?? null) !== ($state['last_manifest_checksum'] ?? null)
             || strcasecmp((string) ($cp['target_env'] ?? ''), $targetEnv) !== 0
             || ($cp['target_db_identity'] ?? null) !== $targetDb
             || empty($cp['invariants_clean'])) {
-            $this->error('FAIL-CLOSED: Checkpoint rekonsiliasi DR tidak cocok dengan state/target manifest terpasang.');
+            $this->error('FAIL-CLOSED: Checkpoint rekonsiliasi DR tidak valid, signature HMAC rusak, atau tidak cocok.');
 
             return self::FAILURE;
         }
 
-        $postCheck = $this->runPostReconcileInvariantCheck();
+        $postCheck = $this->runPostReconcileInvariantCheck($state);
         if (! $postCheck['clean']) {
             $this->error('FAIL-CLOSED: Post-reconcile invariant check gagal: ' . json_encode($postCheck));
 
             return self::FAILURE;
         }
 
-        $opened = DrRecoveryGate::reopen($operator, true, true, [
-            'verified_at' => gmdate('c'),
-            'target_env' => $targetEnv,
-            'target_db' => $targetDb,
-            'checkpoint_path' => $cpPath,
-            'invariants' => $postCheck,
-        ]);
+        try {
+            $opened = DrRecoveryGate::reopen(
+                $operator,
+                true,
+                true,
+                [
+                    'verified_at' => gmdate('c'),
+                    'target_env' => $targetEnv,
+                    'target_db' => $targetDb,
+                    'checkpoint_path' => $cpPath,
+                    'invariants' => $postCheck,
+                ],
+                $reviewer !== '' ? $reviewer : null,
+                $requireDual,
+                $stateKey !== '' ? $stateKey : null
+            );
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
+
+            return self::FAILURE;
+        }
 
         $this->line(json_encode([
             'action' => 'reopen',
             'status' => $opened['status'],
             'reopened_by' => $opened['reopened_by'],
+            'reviewed_by' => $opened['reviewed_by'] ?? null,
             'reopened_at' => $opened['reopened_at'],
         ], JSON_UNESCAPED_SLASHES));
 
@@ -495,9 +620,10 @@ class DriveDrReconcileCommand extends Command
     }
 
     /**
-     * @return array{clean: bool, active_users_with_inactive_employee: int, stale_office_admin_members: int}
+     * @param  array<string, mixed>  $state
+     * @return array{clean: bool, active_users_with_inactive_employee: int, stale_office_admin_members: int, unrevoked_cutoff_tokens: int, stale_inactive_or_targeted_tokens: int, storage_config_valid: bool}
      */
-    private function runPostReconcileInvariantCheck(): array
+    private function runPostReconcileInvariantCheck(array $state = []): array
     {
         $inactiveEmpActiveUsers = DB::table('users as u')
             ->join('kpg_employees as e', 'e.nip', '=', 'u.username')
@@ -523,15 +649,69 @@ class DriveDrReconcileCommand extends Command
             })
             ->count();
 
+        $unrevokedCutoffTokens = 0;
+        $tokenCutoff = (string) ($state['token_revocation_cutoff'] ?? '');
+        if (! empty($state['revoke_all_tokens_before_cutoff']) && $tokenCutoff !== '') {
+            try {
+                $cutoffAt = \Illuminate\Support\Carbon::parse($tokenCutoff);
+                $unrevokedCutoffTokens = DB::table('personal_access_tokens')
+                    ->where('created_at', '<=', $cutoffAt)
+                    ->where(function ($q): void {
+                        $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                    })
+                    ->count();
+            } catch (\Throwable) {
+                $unrevokedCutoffTokens = 1;
+            }
+        }
+
+        $targetedUserIds = array_values(array_unique(array_filter(array_map('intval', (array) ($state['revoke_token_user_ids'] ?? [])))));
+        $staleInactiveOrTargetedTokens = DB::table('personal_access_tokens as pat')
+            ->join('users as u', 'u.id', '=', 'pat.tokenable_id')
+            ->where('pat.tokenable_type', User::class)
+            ->where(function ($q): void {
+                $q->whereNull('pat.expires_at')->orWhere('pat.expires_at', '>', now());
+            })
+            ->where(function ($q) use ($targetedUserIds): void {
+                $q->where('u.is_active', false)->orWhereNotNull('u.deleted_at');
+                if ($targetedUserIds !== []) {
+                    $q->orWhereIn('u.id', $targetedUserIds);
+                }
+            })
+            ->count();
+
+        $driveDriver = (string) config('filesystems.disks.drive.driver', '');
+        $storageConfigValid = match ($driveDriver) {
+            's3' => trim((string) config('filesystems.disks.drive.bucket', '')) !== ''
+                && trim((string) config('filesystems.disks.drive.endpoint', '')) !== '',
+            'local' => trim((string) config('filesystems.disks.drive.root', '')) !== '',
+            default => false,
+        };
+
         return [
-            'clean' => $inactiveEmpActiveUsers === 0 && $staleAdmins === 0,
+            'clean' => $inactiveEmpActiveUsers === 0
+                && $staleAdmins === 0
+                && $unrevokedCutoffTokens === 0
+                && $staleInactiveOrTargetedTokens === 0
+                && $storageConfigValid,
             'active_users_with_inactive_employee' => $inactiveEmpActiveUsers,
             'stale_office_admin_members' => $staleAdmins,
+            'unrevoked_cutoff_tokens' => $unrevokedCutoffTokens,
+            'stale_inactive_or_targeted_tokens' => $staleInactiveOrTargetedTokens,
+            'storage_config_valid' => $storageConfigValid,
         ];
     }
 
     private function resolveExternalSigningKey(): string
     {
+        $keyFile = trim((string) ($this->option('signing-key-file') ?? ''));
+        if ($keyFile !== '' && is_file($keyFile)) {
+            $raw = trim((string) @file_get_contents($keyFile));
+            if ($raw !== '') {
+                return $raw;
+            }
+        }
+
         $opt = $this->option('signing-key');
         if (is_string($opt) && trim($opt) !== '') {
             return trim($opt);
@@ -542,6 +722,24 @@ class DriveDrReconcileCommand extends Command
             ?? getenv('DRIVE_DR_MANIFEST_HMAC_KEY');
 
         return is_string($envKey) ? trim($envKey) : '';
+    }
+
+    private function resolveStateHmacKey(): string
+    {
+        $keyFile = trim((string) ($this->option('state-key-file') ?? ''));
+        if ($keyFile !== '' && is_file($keyFile)) {
+            $raw = trim((string) @file_get_contents($keyFile));
+            if ($raw !== '') {
+                return $raw;
+            }
+        }
+
+        $opt = $this->option('state-key');
+        if (is_string($opt) && trim($opt) !== '') {
+            return trim($opt);
+        }
+
+        return DrRecoveryGate::resolveStateHmacKey();
     }
 
     private function resolveCheckpointPath(): string
@@ -556,25 +754,17 @@ class DriveDrReconcileCommand extends Command
         return dirname($gatePath) . DIRECTORY_SEPARATOR . basename($gatePath, '.json') . '.checkpoint.json';
     }
 
-    private function recordFailure(string $code, string $message): void
+    private function recordFailure(string $code, string $message, string $stateKey = ''): void
     {
-        DrRecoveryGate::updateRecoveryState([
-            'reconcile_status' => 'failed',
-            'last_error' => ['code' => $code, 'message' => $message, 'at' => gmdate('c')],
-        ], 'RECONCILE_FAILED', (string) ($this->option('operator') ?: 'system'));
+        try {
+            DrRecoveryGate::updateRecoveryState([
+                'reconcile_status' => 'failed',
+                'last_error' => ['code' => $code, 'message' => $message, 'at' => gmdate('c')],
+            ], 'RECONCILE_FAILED', (string) ($this->option('operator') ?: 'system'), $stateKey !== '' ? $stateKey : null);
+        } catch (\Throwable $e) {
+            $this->warn("State failure write skipped: {$e->getMessage()}");
+        }
 
         $this->error("FAIL-CLOSED [{$code}]: {$message}");
-    }
-
-    private function isDevDatabaseTarget(): bool
-    {
-        $conn = (string) config('database.default');
-        if ($conn !== 'pgsql') {
-            return false;
-        }
-        $port = (int) (config('database.connections.pgsql.port') ?? 0);
-        $db = strtolower((string) (config('database.connections.pgsql.database') ?? ''));
-
-        return $port === 5435 || ($db === 'bksda_superapp' && ! app()->environment(['testing', 'e2e']));
     }
 }

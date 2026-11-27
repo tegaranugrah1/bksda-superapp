@@ -78,4 +78,24 @@ php artisan drive:reconcile-org-folders --dry-run
 # 2. Apply sinkronisasi non-destruktif
 php artisan drive:reconcile-org-folders --apply [--manifest=/path/org-reconcile.json]
 ```
-*(Untuk database development `:5435`, wajib jalankan `--dry-run` terlebih dahulu dan tunggu peninjauan manual sebelum menyetujui `--apply`.)*
+*(Untuk database development `:5435`, akses via perintah di atas kini diblokir permanen oleh `TargetEnvironmentGuard`; audit development harus memakai mekanisme read-only terpisah sesuai [stage7-dev-db-readonly-audit-proposal.md](file:///e:/bksda-superapp/docs/testing/drive-e2e/stage7-dev-db-readonly-audit-proposal.md).)*
+
+---
+
+## 5. Pengamanan Pra-Koneksi Stage 7 (`TargetEnvironmentGuard`) & Resumable Checkpoint
+
+Seluruh 5 perintah administrasi dan migrasi (`drive:dr-reconcile`, `drive:migrate-stage3b`, `drive:migrate-dereporting-keys`, `drive:reconcile-org-folders`, dan `drive:backfill-archive`) dilindungi oleh [TargetEnvironmentGuard.php](file:///e:/bksda-superapp/backend/app/Support/Security/TargetEnvironmentGuard.php) sebelum membuka koneksi DB:
+
+- **Blokir Permanen Port `:5435` & Anti-Spoofing `APP_ENV=production`:** Menolak port development `:5435` dan menolak `APP_ENV=production` yang menunjuk host lokal/dev/E2E (`127.0.0.1`, `localhost`, `:5445`, `:5446`), storage non-production (`:9002`, `:9012`, `:9022`, bucket mengandung `e2e`/`dev`), maupun konfigurasi yang masih memiliki `E2E_PROFILE`.
+- **Validasi Multi-Faktor Production & `--plan-checksum`:** Untuk target production sah, wajib menyertakan `--target-env`, `--target-host`, `--target-port`, `--target-db`, `--confirm-target=<env>:<host>:<port>:<db>`, serta `--plan-checksum=<sha256>` dari keluaran `--dry-run` sebelum `--apply`.
+- **`drive:migrate-dereporting-keys` Checkpoint:** Mendukung `--checkpoint=/path/checkpoint.json` untuk progres resumable serta memverifikasi penghapusan objek S3 lama hanya dilakukan setelah DB commit sukses.
+
+---
+
+## 6. Official Archive Versioning (`2026_11_27_000002_add_official_archive_versioning_to_drive_files`)
+
+Migrasi aditif Stage 7 ([2026_11_27_000002_add_official_archive_versioning_to_drive_files.php](file:///e:/bksda-superapp/backend/database/migrations/2026_11_27_000002_add_official_archive_versioning_to_drive_files.php)) menyediakan retensi historis khusus arsip resmi sistem (`cuti` dan `surat_tugas`):
+
+- **Skema & Invariant DB:** Menambahkan kolom `archive_revision`, `is_current_archive`, `superseded_at`, `superseded_by_file_id`, dan `replacement_reason`; menjaga keutuhan ID, key S3, SHA-256, & lock arsip eksisting; menegakkan partial unique index `drive_files_source_current_unique` (`<= 1` current archive per `(source_module, source_id)`), unique `(source_module, source_id, archive_revision)`, serta constraint PG `CHECK` / trigger SQLite yang melarang `is_current_archive = false` di luar modul `cuti`/`surat_tugas` (melindungi keunikan non-versioned seperti `dereporting`).
+- **Rollback Fail-Closed (`down()`):** Diblokir dengan `RuntimeException` selama masih terdapat baris historis (`is_current_archive = false` atau `archive_revision > 1`).
+- **Alur Revisi `ArchiveOfficialDocument`:** Menggunakan canonical advisory lock PG + operation manifest lokal + key S3 non-overwrite (`_revN_`) + verifikasi byte/SHA-256 pasca-tulis + transaksi atomik penandaan revisi lama sebagai historis tanpa menghapus objek S3 lama + audit log `drive.archive.revision_created`. Arsip historis read-only (`403` pada modifikasi/share/move/trash/force-delete), disembunyikan dari daftar Drive normal & ZIP, namun tetap dihitung dalam kuota unit dan dapat diaudit via `GET /api/drive/admin/archive-history` oleh Super Admin / Admin Kantor sesuai lingkup kantor.

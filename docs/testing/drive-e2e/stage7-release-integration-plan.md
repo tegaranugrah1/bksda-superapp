@@ -1,0 +1,47 @@
+# Rencana Integrasi Rilis & Audit Divergensi Git (`origin/production-server` vs `feat/portal-soft-forest-redesign`)
+
+**Status:** `READ-ONLY AUDIT & PLAN — TIDAK ADA MERGE / REBASE / CHERRY-PICK / PUSH YANG DIJALANKAN`  
+**Tanggal:** 2026-11-27  
+**Branch Kerja Saat Ini:** `feat/portal-soft-forest-redesign` (`HEAD`: `8c056158c5814f10b971b8879a0b954278db254d` + perubahan lokal Stage 7)  
+**Target Referensi Remote:** `origin/production-server` (`3722a84ae1807b714255dffda4adea45f46c2476`)
+
+---
+
+## 1. Hasil Audit Read-Only Topologi Commit
+
+Hasil pemeriksaan langsung `git merge-base`, `git log`, dan `git diff --name-only`:
+
+1. **`merge-base(HEAD, origin/production-server)`:** `9c3e7b1961ae2fea2a49bc03a03e61e22822729e` (PR #605 branch source `codex/portal-security-pentest`).
+2. **Daftar Commit di `origin/production-server` yang Tidak Ada di Sejarah Langsung `HEAD`:**
+   - **Merge PR sejarah yang konten dasarnya dari branch #603–#605 (`1a461f1d`, `5049ed93`, `33bcf523`)**: commit merge tersebut menautkan branch production ke `9c3e7b19`.
+   - **PR #607 (`0c3889bc` + `582b152d` — 20 Nov 2026):** `fix(kepegawaian,portal): exclude national holidays and cuti bersama from leave day calculation`.
+   - **PR #608 (`4db5fb0d` + `faa86b51` — 20 Nov 2026):** `fix(bmn): stabilize import review checkbox selection and deduplicate asset nama display`.
+   - **PR #609 (`d6aca59c` + `7ef0e747` + `0d332d31` — 20 Nov 2026):** `feat(bmn): add bulk column selection, column row filtering, and merk search` + `perf(bmn): preload assets and batch history inserts in import review approve`.
+   - **PR #610 (`3722a84a` — 20 Nov 2026):** `feat(bmn): add acquisition year, date modified, photo/loan filters, sorting, and export parity (#610)`.
+
+---
+
+## 2. Peta Dampak & Potensi Konflik (`20 / 20` Berkas Tumpang Tindih)
+
+Dari hasil `git diff --name-only 9c3e7b19..origin/production-server` vs `9c3e7b19..HEAD`: terdapat **20 file** yang berubah di `origin/production-server` sejak merge-base, dan **seluruhnya (20/20)** juga mengalami perubahan pada cabang `feat/portal-soft-forest-redesign` (terutama penyesuaian desain/keamanan Soft Forest & audit pasca-PR #605):
+
+| Kelompok | File Tumpang Tindih | Risiko Konflik & Catatan Integrasi |
+| --- | --- | --- |
+| **Kepegawaian / Cuti (PR #607)** | `backend/app/Modules/Kepegawaian/Controllers/EmployeeLeaveRequestController.php`, `LeaveTypeController.php`, `LeaveType.php`, `HolidayCalendarHelper.php`, `backend/tests/Feature/LeaveHolidayDurationTest.php`, `frontend/src/app/kepegawaian/_lib/employee-helpers.ts`, `CatatSuratIzinModal.tsx`, `EmployeeLeaveTab.tsx`, `LeaveRequestDialog.tsx` | **Tinggi (Logic + UI)**: Pastikan perhitungan hari kerja exclude hari libur nasional/cuti bersama PR #607 tidak tertimpa oleh restyling Soft Forest maupun aturan retensi/archive Stage 6–7 (`EmployeeLeaveRequest.php` sendiri bersih — tidak diubah di PR #607). |
+| **BMN Assets & Export (PR #610)** | `backend/app/Modules/Bmn/Controllers/AssetController.php`, `AssetExport.php`, `Asset.php`, `BmnLayoutAndSecurityRegressionTest.php`, `frontend/src/app/bmn/_lib/asset-utils.ts`, `bmn/assets/[id]/page.tsx`, `bmn/assets/page.tsx`, `frontend/tests/bmn-assets-ui.cjs`, `bmn-detail-ui.cjs` | **Tinggi (Filter/Sort/Export + UI Soft Forest)**: `AssetController`, `Asset.php`, dan `bmn/assets/page.tsx` di `HEAD` membawa refactor Soft Forest & hardening; fitur filter tahun perolehan, photo/loan, sorting & export PR #610 harus diintegrasikan cermat tanpa melonggarkan otorisasi BMN atau melanggar token `DESIGN.md`. |
+| **BMN Import Review (PR #608–#609)** | `backend/app/Modules/Bmn/Controllers/ImportReviewController.php`, `frontend/src/app/bmn/import-review/[batchId]/page.tsx` | **Sedang–Tinggi**: Integrasikan preloading aset & batch history insert (`0d332d31`) serta bulk column filter/merk search (`7ef0e747`) sambil mempertahankan validasi input/RBAC yang sudah dikeraskan di `HEAD`. |
+
+---
+
+## 3. Rencana Integrasi Bertahap (Setelah Persetujuan Eksplisit)
+
+**JANGAN** langsung merge `feat/portal-soft-forest-redesign` ke `production-server` atau sebaliknya tanpa melewati tahapan berikut di branch integrasi terpisah:
+
+1. **Buat Branch Integrasi Sementara (mis. `chore/stage7-prod-sync-check`)** dari `feat/portal-soft-forest-redesign` setelah Stage 7 selesai dan bersih ter-commit.
+2. **Review Diff Per-PR (`#607`, `#608`, `#609`, `#610`):**
+   - Terapkan/porting ulang PR `#607` (cuti holidays) -> jalankan `LeaveHolidayDurationTest`, `AutoArchiveTest`, dan seluruh suite Kepegawaian + Surat Tugas (`Stage7SuratTugasCutiConfidentialityTest`).
+   - Terapkan/porting PR `#608`, `#609`, `#610` (BMN) -> jalankan `BmnLayoutAndSecurityRegressionTest`, `DriveBmnSecurityTest` (jika ada), frontend `tsc --noEmit`, dan uji UI BMN (`bmn-assets-ui.cjs`, `bmn-detail-ui.cjs`) untuk membuktikan kesesuaian dengan `DESIGN.md`.
+3. **Verifikasi Kepatuhan Kebijakan Stage 6–7 Pasca-Integrasi:**
+   - Pastikan **tidak ada regresi** pada: domain `.web.id`, CORS/CSP, `DrRecoveryGate`, `ArchiveOfficialDocument` versioning, kerahasiaan Surat Tugas <-> Cuti, dan `TargetEnvironmentGuard`.
+4. **Deployment Gate:**
+   - Rilis hanya boleh dilanjutkan ke production setelah `DR_INFRA_PENDING` (Workstream `7D`) & verifikasi multi-worker (`7B`/`7C`) berstatus `GO`.

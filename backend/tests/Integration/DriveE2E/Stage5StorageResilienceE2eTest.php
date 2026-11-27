@@ -1007,10 +1007,26 @@ class Stage5StorageResilienceE2eTest extends TestCase
             return (int) filesize($path);
         }
         if ($ext === 'kml') {
-            $head = '<kml xmlns="http://www.opengis.net/kml/2.2"><Document><description>';
-            $tail = '</description></Document></kml>';
-            $padLen = max(0, $targetSize - strlen($head) - strlen($tail));
-            $this->writeRepeatedStreamFile($path, $head, 'K', $padLen, $tail);
+            $head = '<?xml version="1.0" encoding="UTF-8"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>';
+            $tail = '</Document></kml>';
+            $pmOpen = '<Placemark><description>';
+            $pmClose = '</description></Placemark>';
+            $fh = fopen($path, 'wb');
+            fwrite($fh, $head);
+            $rem = max(0, $targetSize - strlen($head) - strlen($tail));
+            $maxBody = 8192;
+            while ($rem > 0) {
+                $overhead = strlen($pmOpen) + strlen($pmClose);
+                if ($rem <= $overhead) {
+                    fwrite($fh, str_repeat(' ', $rem));
+                    break;
+                }
+                $bodyLen = min($maxBody, $rem - $overhead);
+                fwrite($fh, $pmOpen . str_repeat('K', $bodyLen) . $pmClose);
+                $rem -= ($overhead + $bodyLen);
+            }
+            fwrite($fh, $tail);
+            fclose($fh);
             return (int) filesize($path);
         }
         if ($ext === 'shp') {

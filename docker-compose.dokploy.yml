@@ -30,7 +30,7 @@ services:
       context: ./backend
       dockerfile: Dockerfile
     command: >
-      sh -c "sed -i 's/listen = 127.0.0.1:9000/listen = 0.0.0.0:9000/g' /usr/local/etc/php-fpm.d/www.conf 2>/dev/null || true; php artisan migrate --force && chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && exec php-fpm -F"
+      sh -c "sed -i 's/listen = 127.0.0.1:9000/listen = 0.0.0.0:9000/g' /usr/local/etc/php-fpm.d/www.conf 2>/dev/null || true; if php artisan drive:dr-reconcile --status >/dev/null 2>&1; then php artisan migrate --force || exit 1; else echo 'FAIL-CLOSED: DR Recovery Gate terkunci, migrate --force diblokir.'; fi; chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache && exec php-fpm -F"
     depends_on:
       db:
         condition: service_healthy
@@ -42,8 +42,8 @@ services:
       APP_DEBUG: "false"
       APP_URL: ${APP_URL:-https://api.bksdakaltim.web.id}
       FRONTEND_URL: ${FRONTEND_URL:-https://bksdakaltim.web.id}
-      SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-bksdakaltim.web.id,www.bksdakaltim.web.id,api.bksdakaltim.web.id,bksdakaltim.net,api.bksdakaltim.net,192.168.100.203,localhost,localhost:3000}
-      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://bksdakaltim.web.id,https://www.bksdakaltim.web.id,http://bksdakaltim.web.id,https://bksdakaltim.net,http://192.168.100.203,http://localhost:3000}
+      SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-bksdakaltim.web.id,api.bksdakaltim.web.id}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://bksdakaltim.web.id,https://api.bksdakaltim.web.id}
       SESSION_SECURE_COOKIE: "${SESSION_SECURE_COOKIE:-true}"
       SESSION_DOMAIN: ${SESSION_DOMAIN:-.bksdakaltim.web.id}
       APP_KEY: ${APP_KEY:?APP_KEY must be set for production}
@@ -74,6 +74,8 @@ services:
       REVERB_HOST: reverb
       REVERB_PORT: 8080
       REVERB_SCHEME: http
+      DRIVE_DR_STATE_HMAC_KEY: ${DRIVE_DR_STATE_HMAC_KEY:?DRIVE_DR_STATE_HMAC_KEY must be set for production}
+      DRIVE_DR_MANIFEST_HMAC_KEY: ${DRIVE_DR_MANIFEST_HMAC_KEY:-}
       LOG_CHANNEL: stack
       LOG_LEVEL: warning
       BCRYPT_ROUNDS: 12
@@ -125,6 +127,8 @@ services:
       REVERB_HOST: reverb
       REVERB_PORT: 8080
       REVERB_SCHEME: http
+      DRIVE_DR_STATE_HMAC_KEY: ${DRIVE_DR_STATE_HMAC_KEY:?DRIVE_DR_STATE_HMAC_KEY must be set for production}
+      DRIVE_DR_MANIFEST_HMAC_KEY: ${DRIVE_DR_MANIFEST_HMAC_KEY:-}
       LOG_CHANNEL: stack
       LOG_LEVEL: warning
     volumes:
@@ -159,8 +163,12 @@ services:
       REVERB_HOST: 0.0.0.0
       REVERB_PORT: 8080
       REVERB_SCHEME: http
+      DRIVE_DR_STATE_HMAC_KEY: ${DRIVE_DR_STATE_HMAC_KEY:?DRIVE_DR_STATE_HMAC_KEY must be set for production}
+      DRIVE_DR_MANIFEST_HMAC_KEY: ${DRIVE_DR_MANIFEST_HMAC_KEY:-}
       LOG_CHANNEL: stack
       LOG_LEVEL: warning
+    volumes:
+      - backend-storage:/var/www/storage/app
 
   scheduler:
     build:
@@ -206,6 +214,8 @@ services:
       REVERB_HOST: reverb
       REVERB_PORT: 8080
       REVERB_SCHEME: http
+      DRIVE_DR_STATE_HMAC_KEY: ${DRIVE_DR_STATE_HMAC_KEY:?DRIVE_DR_STATE_HMAC_KEY must be set for production}
+      DRIVE_DR_MANIFEST_HMAC_KEY: ${DRIVE_DR_MANIFEST_HMAC_KEY:-}
       LOG_CHANNEL: stack
       LOG_LEVEL: warning
     volumes:
@@ -228,7 +238,8 @@ services:
       args:
         NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-https://api.bksdakaltim.web.id/api}
         NEXT_PUBLIC_STORAGE_URL: ${NEXT_PUBLIC_STORAGE_URL:-https://storage.bksdakaltim.web.id/bksda}
-        NEXT_PUBLIC_REVERB_APP_KEY: ${NEXT_PUBLIC_REVERB_APP_KEY:-bksda-reverb-key}
+        NEXT_PUBLIC_STORAGE_ORIGIN: ${NEXT_PUBLIC_STORAGE_ORIGIN:-https://storage.bksdakaltim.web.id}
+        NEXT_PUBLIC_REVERB_APP_KEY: ${NEXT_PUBLIC_REVERB_APP_KEY:?NEXT_PUBLIC_REVERB_APP_KEY must be set for production}
     restart: always
 
 volumes:

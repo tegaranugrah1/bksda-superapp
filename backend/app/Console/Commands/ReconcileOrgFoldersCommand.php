@@ -10,6 +10,7 @@ use App\Models\User;
 use App\Modules\Bmn\Models\Location;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\TargetEnvironmentGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 
@@ -19,14 +20,24 @@ class ReconcileOrgFoldersCommand extends Command
                             {--dry-run : Simulasi rekonsiliasi 26 Master Lokasi vs DriveUnit & DriveFolder tanpa mutasi}
                             {--apply : Sinkronkan unit & folder organisasi yang kurang/menyimpang secara idempoten (tanpa hapus data)}
                             {--manifest= : Path output file manifest JSON kustom}
-                            {--confirm-production : Konfirmasi eksplisit jika dijalankan pada APP_ENV=production}';
+                            {--confirm-production : Konfirmasi eksplisit opsional}
+                            {--target-env= : Identitas environment target eksplisit}
+                            {--target-host= : Identitas host database target eksplisit}
+                            {--target-port= : Identitas port database target eksplisit}
+                            {--target-db= : Identitas nama database target eksplisit}
+                            {--confirm-target= : Token konfirmasi production (<env>:<host>:<port>:<db>)}
+                            {--plan-checksum= : Checksum SHA-256 rencana dari --dry-run (wajib untuk --apply pada production)}';
 
     protected $description = 'Rekonsiliasi idempoten struktur Master Lokasi (Balai, SKW, Ruangan, Resor) terhadap drive_units & drive_folders.';
 
     public function handle(): int
     {
-        if ($this->isDevDatabaseTarget()) {
-            $this->error('FAIL-CLOSED: drive:reconcile-org-folders dilarang menyentuh database development (:5435 / bksda_superapp).');
+        $isDryRun = ! (bool) $this->option('apply');
+
+        try {
+            TargetEnvironmentGuard::assertPreConnection('drive:reconcile-org-folders', $this->options(), ! $isDryRun);
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
 
             return self::FAILURE;
         }
@@ -36,14 +47,6 @@ class ReconcileOrgFoldersCommand extends Command
 
             return self::FAILURE;
         }
-
-        if (app()->environment('production') && ! $this->option('confirm-production')) {
-            $this->error('FAIL-CLOSED: Jalankan --confirm-production pada lingkungan production.');
-
-            return self::FAILURE;
-        }
-
-        $isDryRun = ! (bool) $this->option('apply');
         $systemActorId = User::where('role', 'super_admin')->orderBy('id')->value('id') ?: (User::orderBy('id')->value('id') ?: 1);
 
         $manifest = [
@@ -210,17 +213,30 @@ class ReconcileOrgFoldersCommand extends Command
 
         if ($isDryRun) {
             $execute();
+            $manifest['plan_checksum'] = TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
         } else {
-            DB::transaction(function () use ($execute, &$manifest): void {
-                $execute();
-                DriveAccess::clearCache();
-                DriveAccess::recordAudit(null, null, 'Drive Org Folders Reconciled', [
-                    'summary' => $manifest['summary'],
-                    'result' => 'applied',
-                ]);
-            });
+            try {
+                DB::transaction(function () use ($execute, &$manifest): void {
+                    $execute();
+                    TargetEnvironmentGuard::verifyPlanChecksumIfRequired(
+                        'drive:reconcile-org-folders',
+                        $manifest['summary'],
+                        (string) ($this->option('plan-checksum') ?? '')
+                    );
+                    DriveAccess::clearCache();
+                    DriveAccess::recordAudit(null, null, 'Drive Org Folders Reconciled', [
+                        'summary' => $manifest['summary'],
+                        'result' => 'applied',
+                    ]);
+                });
+            } catch (\Throwable $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
+            }
         }
 
+        $manifest['plan_checksum'] = $manifest['plan_checksum'] ?? TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
         $manifestPath = $this->writeManifest($manifest, $this->option('manifest'));
         $manifest['manifest_path'] = $manifestPath;
         $this->line(json_encode($manifest, JSON_UNESCAPED_SLASHES));
@@ -255,16 +271,5 @@ class ReconcileOrgFoldersCommand extends Command
         rename($tmp, $target);
 
         return $target;
-    }
-
-    private function isDevDatabaseTarget(): bool
-    {
-        if (config('database.default') !== 'pgsql') {
-            return false;
-        }
-        $dbName = (string) config('database.connections.pgsql.database');
-        $port = (string) config('database.connections.pgsql.port');
-
-        return $dbName === 'bksda_superapp' || $port === '5435';
     }
 }

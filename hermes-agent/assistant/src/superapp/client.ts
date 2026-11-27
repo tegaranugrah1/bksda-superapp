@@ -1,4 +1,4 @@
-import axios, { AxiosInstance } from 'axios';
+import axios, { type AxiosInstance } from 'axios';
 
 export interface EmployeeInfo {
   id: number;
@@ -51,10 +51,26 @@ export interface DraftStPayload {
   idempotency_key?: string;
 }
 
+export class SuperAppMaintenanceError extends Error {
+  public readonly statusCode = 503;
+  public readonly reasonCode?: string;
+
+  constructor(message = 'Layanan sedang dalam mode pemeliharaan keamanan.', reasonCode?: string) {
+    super(message);
+    this.name = 'SuperAppMaintenanceError';
+    this.reasonCode = reasonCode;
+  }
+}
+
 export class SuperAppClient {
   private api: AxiosInstance;
 
-  constructor() {
+  constructor(apiOverride?: AxiosInstance) {
+    if (apiOverride) {
+      this.api = apiOverride;
+      return;
+    }
+
     const baseURL = process.env.SUPERAPP_API_URL || 'http://192.168.100.203';
     const internalKey = process.env.SUPERAPP_INTERNAL_KEY;
     if (!internalKey) throw new Error('SUPERAPP_INTERNAL_KEY must be configured.');
@@ -62,6 +78,7 @@ export class SuperAppClient {
     this.api = axios.create({
       baseURL: `${baseURL}/api/agent/v1`,
       timeout: 8000,
+      validateStatus: (status) => status >= 200 && status < 300,
       headers: {
         'Content-Type': 'application/json',
         'Accept': 'application/json',
@@ -70,13 +87,24 @@ export class SuperAppClient {
     });
   }
 
+  private handleClientError(err: any): { success: false; message: string } {
+    const status = err?.response?.status;
+    const data = err?.response?.data;
+    if (status === 503) {
+      throw new SuperAppMaintenanceError(
+        data?.message || 'Layanan sedang dalam pemeliharaan atau pemulihan keamanan (503).',
+        typeof data?.code === 'string' ? data.code : undefined
+      );
+    }
+    return { success: false, message: data?.message || err?.message || 'Terjadi kesalahan sistem.' };
+  }
+
   async verifyPhone(phone: string): Promise<{ success: boolean; data?: EmployeeInfo; message?: string }> {
     try {
       const res = await this.api.post('/auth/verify-phone', { phone });
       return { success: true, data: res.data.data };
     } catch (err: any) {
-      const msg = err.response?.data?.message || err.message;
-      return { success: false, message: msg };
+      return this.handleClientError(err);
     }
   }
 
@@ -85,16 +113,17 @@ export class SuperAppClient {
       const res = await this.api.get(`/employees/${encodeURIComponent(nip)}/leaves`);
       return { success: true, data: res.data.data };
     } catch (err: any) {
-      return { success: false, message: err.response?.data?.message || err.message };
+      return this.handleClientError(err);
     }
   }
 
   async submitLeaveRequest(payload: LeaveRequestPayload): Promise<{ success: boolean; data?: any; message?: string }> {
+    // Zero retry pada mutasi HTTP 503: dilempar langsung sebagai SuperAppMaintenanceError.
     try {
       const res = await this.api.post('/leaves/request', payload);
       return { success: true, data: res.data.data, message: res.data.message };
     } catch (err: any) {
-      return { success: false, message: err.response?.data?.message || err.message };
+      return this.handleClientError(err);
     }
   }
 
@@ -103,16 +132,17 @@ export class SuperAppClient {
       const res = await this.api.get(`/employees/${encodeURIComponent(nip)}/surat-tugas/active`);
       return { success: true, data: res.data.data };
     } catch (err: any) {
-      return { success: false, message: err.response?.data?.message || err.message };
+      return this.handleClientError(err);
     }
   }
 
   async createDraftSuratTugas(payload: DraftStPayload): Promise<{ success: boolean; data?: any; message?: string }> {
+    // Zero retry pada mutasi HTTP 503: dilempar langsung sebagai SuperAppMaintenanceError.
     try {
       const res = await this.api.post('/surat-tugas/draft', payload);
       return { success: true, data: res.data.data, message: res.data.message };
     } catch (err: any) {
-      return { success: false, message: err.response?.data?.message || err.message };
+      return this.handleClientError(err);
     }
   }
 }

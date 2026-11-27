@@ -145,7 +145,9 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
             $this->assertSame($sha1, hash('sha256', (string) Storage::disk('drive')->get($cutiArchive->s3_key)));
             $this->assertGreaterThan($skw1QuotaBefore, (int) DriveUnit::findOrFail($skw1UnitId)->usedStorageBytes());
 
-            // Replacement scan -> no duplicate DriveFile row, SHA-256 & RustFS bytes diperbarui
+            // Replacement scan (Stage 7 Official Archive Versioning Opsi 2) -> rev1 dipertahankan historis + objek S3 lama utuh, rev2 menjadi current archive
+            $firstCutiId = (int) $cutiArchive->id;
+            $firstCutiKey = (string) $cutiArchive->s3_key;
             $this->app['auth']->forgetGuards();
             DriveAccess::clearCache();
             $repRes = $this->withToken($this->tokenFor((int) $admSkw1['user_id']))->post(
@@ -158,12 +160,18 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
             if ($cutiModel->scan_surat_izin_path) {
                 IntegrityAndCleanupService::appendPendingResource($this->runId, 'local_file', (string) $cutiModel->scan_surat_izin_path);
             }
-            $this->assertSame(1, DriveFile::where('source_module', 'cuti')->where('source_id', (string) $cutiId)->count());
-            $cutiArchive->refresh();
+            $this->assertSame(2, DriveFile::where('source_module', 'cuti')->where('source_id', (string) $cutiId)->count());
+            $this->assertSame(1, DriveFile::currentArchives()->where('source_module', 'cuti')->where('source_id', (string) $cutiId)->count());
+            $cutiArchiveRev1 = DriveFile::findOrFail($firstCutiId);
+            $cutiArchive = DriveFile::currentArchives()->where('source_module', 'cuti')->where('source_id', (string) $cutiId)->firstOrFail();
+            $this->assertFalse((bool) $cutiArchiveRev1->is_current_archive);
+            $this->assertSame((int) $cutiArchive->id, (int) $cutiArchiveRev1->superseded_by_file_id);
+            $this->assertTrue(Storage::disk('drive')->exists($firstCutiKey), 'Objek S3 arsip cuti rev1 harus dipertahankan.');
+            $this->assertSame(2, (int) $cutiArchive->archive_revision);
             $this->assertSame($sha2, (string) $cutiArchive->content_sha256);
             $this->assertSame($sha2, hash('sha256', (string) Storage::disk('drive')->get($cutiArchive->s3_key)));
 
-            // Idempotency dispatch kedua -> tetap 1 row
+            // Idempotency dispatch kedua dengan konten sama -> tetap 2 revisi (tanpa rev3)
             ArchiveOfficialDocument::dispatchSync(
                 'cuti',
                 $cutiId,
@@ -174,7 +182,8 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
                 (int) $admSkw1['user_id'],
                 true
             );
-            $this->assertSame(1, DriveFile::where('source_module', 'cuti')->where('source_id', (string) $cutiId)->count());
+            $this->assertSame(2, DriveFile::where('source_module', 'cuti')->where('source_id', (string) $cutiId)->count());
+            $this->assertSame(1, DriveFile::currentArchives()->where('source_module', 'cuti')->where('source_id', (string) $cutiId)->count());
 
             // Kerahasiaan Arsip Cuti & Locked-Archive Protections:
             // - Subjek cuti (uSkw1), Admin Kepegawaian berwenang (admSkw1), & SA-01 -> 200
@@ -233,7 +242,8 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
             $this->assertSame($skw1UnitId, (int) $stArchive->unit_id);
             $this->assertSame($sha1, (string) $stArchive->content_sha256);
 
-            // Replacement upload via PUT /api/surat-tugas/{id} -> 1 file, SHA-256 berubah
+            // Replacement upload via PUT /api/surat-tugas/{id} (Stage 7 Official Archive Versioning) -> rev1 dipertahankan historis, rev2 menjadi current
+            $firstStKey = (string) $stArchive->s3_key;
             $this->app['auth']->forgetGuards();
             DriveAccess::clearCache();
             $stUpdRes = $this->withToken($this->tokenFor((int) $admSkw1['user_id']))->post("/api/surat-tugas/{$stId}", [
@@ -248,9 +258,14 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
                 'file_surat' => UploadedFile::fake()->createWithContent('st-rev.pdf', $pdfBytes2),
             ], ['Accept' => 'application/json']);
             $stUpdRes->assertStatus(200);
-            $this->assertSame(1, DriveFile::where('source_module', 'surat_tugas')->where('source_id', $stId)->count());
+            $this->assertSame(2, DriveFile::where('source_module', 'surat_tugas')->where('source_id', $stId)->count());
+            $this->assertSame(1, DriveFile::currentArchives()->where('source_module', 'surat_tugas')->where('source_id', $stId)->count());
             $stArchive->refresh();
-            $this->assertSame($sha2, (string) $stArchive->content_sha256);
+            $this->assertFalse((bool) $stArchive->is_current_archive);
+            $this->assertTrue(Storage::disk('drive')->exists($firstStKey));
+            $stArchiveCurrent = DriveFile::currentArchives()->where('source_module', 'surat_tugas')->where('source_id', $stId)->firstOrFail();
+            $this->assertSame(2, (int) $stArchiveCurrent->archive_revision);
+            $this->assertSame($sha2, (string) $stArchiveCurrent->content_sha256);
 
             // Lintas kantor pegawai via public submit (/api/surat-tugas/submit, created_by=null) -> unit_id null & MANUAL_REVIEW_REQUIRED
             $this->app['auth']->forgetGuards();

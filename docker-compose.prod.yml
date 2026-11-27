@@ -46,12 +46,12 @@ services:
       APP_NAME: "BKSDA SuperApp"
       APP_ENV: production
       APP_DEBUG: "false"
-      APP_URL: https://api.bksdakaltim.net
-      FRONTEND_URL: https://bksdakaltim.net
-      SANCTUM_STATEFUL_DOMAINS: bksdakaltim.net,www.bksdakaltim.net,api.bksdakaltim.net,localhost,localhost:3000
-      CORS_ALLOWED_ORIGINS: https://bksdakaltim.net,https://www.bksdakaltim.net,http://localhost:3000
+      APP_URL: https://api.bksdakaltim.web.id
+      FRONTEND_URL: https://bksdakaltim.web.id
+      SANCTUM_STATEFUL_DOMAINS: bksdakaltim.web.id,api.bksdakaltim.web.id
+      CORS_ALLOWED_ORIGINS: https://bksdakaltim.web.id,https://api.bksdakaltim.web.id
       SESSION_SECURE_COOKIE: "true"
-      SESSION_DOMAIN: .bksdakaltim.net
+      SESSION_DOMAIN: .bksdakaltim.web.id
       APP_KEY: ${APP_KEY:?APP_KEY is required}
       DB_CONNECTION: pgsql
       DB_HOST: db
@@ -66,7 +66,7 @@ services:
       AWS_BUCKET: bksda
       AWS_ENDPOINT: http://rustfs:9000
       AWS_USE_PATH_STYLE_ENDPOINT: "true"
-      AWS_URL: https://bksdakaltim.net/storage
+      AWS_URL: https://storage.bksdakaltim.web.id/bksda
       SESSION_DRIVER: file
       CACHE_STORE: file
       QUEUE_CONNECTION: sync
@@ -93,8 +93,9 @@ services:
       context: ./frontend
       dockerfile: Dockerfile
       args:
-        NEXT_PUBLIC_API_URL: https://bksdakaltim.net/api
-        NEXT_PUBLIC_STORAGE_URL: https://bksdakaltim.net/storage
+        NEXT_PUBLIC_API_URL: https://api.bksdakaltim.web.id/api
+        NEXT_PUBLIC_STORAGE_URL: https://storage.bksdakaltim.web.id/bksda
+        NEXT_PUBLIC_STORAGE_ORIGIN: https://storage.bksdakaltim.web.id
     container_name: bksda-frontend
     restart: always
 

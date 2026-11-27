@@ -10,6 +10,7 @@ use App\Models\DriveUnit;
 use App\Modules\DeReporting\Models\DynamicForm;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\TargetEnvironmentGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -22,14 +23,27 @@ class MigrateDeReportingLegacyKeysCommand extends Command
                             {--apply : Salin objek ke key kanonik, verifikasi SHA-256, perbarui metadata, lalu hapus key lama secara aman}
                             {--manifest= : Path output file manifest JSON kustom}
                             {--rollback= : Path file manifest JSON untuk mengembalikan objek dan key DB ke posisi sebelum migrasi}
-                            {--confirm-production : Konfirmasi eksplisit jika dijalankan pada APP_ENV=production}';
+                            {--checkpoint= : Path file checkpoint progres migrasi resumable}
+                            {--confirm-production : Konfirmasi eksplisit opsional}
+                            {--target-env= : Identitas environment target eksplisit}
+                            {--target-host= : Identitas host database target eksplisit}
+                            {--target-port= : Identitas port database target eksplisit}
+                            {--target-db= : Identitas nama database target eksplisit}
+                            {--confirm-target= : Token konfirmasi production (<env>:<host>:<port>:<db>)}
+                            {--plan-checksum= : Checksum SHA-256 rencana dari --dry-run (wajib untuk --apply pada production)}';
 
     protected $description = 'Migrasi idempoten key S3 legacy DeReporting menuju path kanonik units/{unitSlug}/dereporting/{formSlug}/... dengan verifikasi SHA-256.';
 
     public function handle(): int
     {
-        if ($this->isDevDatabaseTarget()) {
-            $this->error('FAIL-CLOSED: drive:migrate-dereporting-keys dilarang menyentuh database development (:5435 / bksda_superapp).');
+        $rollbackPath = $this->option('rollback');
+        $isApply = (bool) $this->option('apply');
+        $isDryRun = ! $isApply && ! $rollbackPath;
+
+        try {
+            TargetEnvironmentGuard::assertPreConnection('drive:migrate-dereporting-keys', $this->options(), ! $isDryRun);
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
 
             return self::FAILURE;
         }
@@ -40,19 +54,9 @@ class MigrateDeReportingLegacyKeysCommand extends Command
             return self::FAILURE;
         }
 
-        if (app()->environment('production') && ! $this->option('confirm-production')) {
-            $this->error('FAIL-CLOSED: Jalankan --confirm-production pada lingkungan production.');
-
-            return self::FAILURE;
-        }
-
-        $rollbackPath = $this->option('rollback');
         if ($rollbackPath) {
             return $this->handleRollback((string) $rollbackPath);
         }
-
-        $isApply = (bool) $this->option('apply');
-        $isDryRun = ! $isApply;
 
         $manifest = [
             'version' => 'dereporting-keys-migration-v1',
@@ -80,6 +84,7 @@ class MigrateDeReportingLegacyKeysCommand extends Command
             ->orderBy('id')
             ->get();
 
+        $plannedOperations = [];
         foreach ($candidates as $file) {
             $manifest['summary']['scanned']++;
             $oldKey = (string) $file->s3_key;
@@ -141,8 +146,45 @@ class MigrateDeReportingLegacyKeysCommand extends Command
                 'after_s3_key' => $targetKey,
                 'sha256' => $sourceSha,
             ];
+            $plannedOperations[] = ['file' => $file, 'unit' => $unit, 'entry' => $entry];
+            if ($isDryRun) {
+                $manifest['changes'][] = $entry;
+            }
+        }
 
-            if (! $isDryRun) {
+        $manifest['plan_checksum'] = TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
+
+        if (! $isDryRun) {
+            try {
+                TargetEnvironmentGuard::verifyPlanChecksumIfRequired(
+                    'drive:migrate-dereporting-keys',
+                    $manifest['summary'],
+                    (string) ($this->option('plan-checksum') ?? '')
+                );
+            } catch (\Throwable $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
+            }
+
+            $checkpointPath = $this->resolveCheckpointPath();
+            $checkpointState = $this->readCheckpoint($checkpointPath);
+            $completedIds = array_flip(array_map('intval', (array) ($checkpointState['completed_file_ids'] ?? [])));
+
+            foreach ($plannedOperations as $op) {
+                /** @var DriveFile $file */
+                $file = $op['file'];
+                /** @var DriveUnit $unit */
+                $unit = $op['unit'];
+                $entry = $op['entry'];
+                $oldKey = (string) $entry['before_s3_key'];
+                $targetKey = (string) $entry['after_s3_key'];
+                $sourceSha = (string) $entry['sha256'];
+
+                if (isset($completedIds[(int) $file->id]) && (string) $file->s3_key === $targetKey) {
+                    continue;
+                }
+
                 if (! $this->copyAndVerifyObject($disk, $oldKey, $targetKey, $sourceSha)) {
                     $this->flagManualReview($manifest, $file, 'target_copy_verification_failed');
                     $manifest['summary']['migrated']--;
@@ -160,6 +202,7 @@ class MigrateDeReportingLegacyKeysCommand extends Command
                         ]);
                 });
 
+                // Penghapusan legacy S3 key dijalankan strictly pasca-commit DB & verifikasi tidak ada referensi tersisa.
                 $stillReferenced = DriveFile::withTrashed()->where('s3_key', $oldKey)->exists();
                 if (! $stillReferenced && $oldKey !== $targetKey) {
                     try {
@@ -168,15 +211,25 @@ class MigrateDeReportingLegacyKeysCommand extends Command
                     }
                 }
 
+                $completedIds[(int) $file->id] = true;
+                $this->writeCheckpoint($checkpointPath, [
+                    'version' => 'dereporting-keys-checkpoint-v1',
+                    'plan_checksum' => $manifest['plan_checksum'],
+                    'last_completed_file_id' => (int) $file->id,
+                    'completed_file_ids' => array_values(array_map('intval', array_keys($completedIds))),
+                    'updated_at' => now()->toIso8601String(),
+                ]);
+
                 DriveAccess::recordAudit(null, null, 'Drive DeReporting Legacy Key Migrated', [
                     'file_id' => (int) $file->id,
                     'office_scope' => (int) $unit->id,
                     'sha256' => $sourceSha,
                     'result' => 'migrated',
                 ]);
-            }
 
-            $manifest['changes'][] = $entry;
+                $manifest['changes'][] = $entry;
+            }
+            $manifest['checkpoint_path'] = $checkpointPath;
         }
 
         $manifestPath = $this->writeManifest($manifest, $this->option('manifest'));
@@ -378,14 +431,42 @@ class MigrateDeReportingLegacyKeysCommand extends Command
         return $target;
     }
 
-    private function isDevDatabaseTarget(): bool
+    private function resolveCheckpointPath(): string
     {
-        if (config('database.default') !== 'pgsql') {
-            return false;
+        $opt = trim((string) ($this->option('checkpoint') ?? ''));
+        if ($opt !== '') {
+            return $opt;
         }
-        $dbName = (string) config('database.connections.pgsql.database');
-        $port = (string) config('database.connections.pgsql.port');
+        $isE2e = getenv('E2E_PROFILE') !== false || is_dir(storage_path('e2e/runs'));
+        $dir = $isE2e ? storage_path('e2e/runs') : storage_path('app/drive-migrations');
 
-        return $dbName === 'bksda_superapp' || $port === '5435';
+        return $dir . DIRECTORY_SEPARATOR . 'dereporting-keys-checkpoint.json';
+    }
+
+    /**
+     * @return array<string, mixed>
+     */
+    private function readCheckpoint(string $path): array
+    {
+        if (! is_file($path)) {
+            return [];
+        }
+        $decoded = json_decode((string) @file_get_contents($path), true);
+
+        return is_array($decoded) ? $decoded : [];
+    }
+
+    /**
+     * @param  array<string, mixed>  $data
+     */
+    private function writeCheckpoint(string $path, array $data): void
+    {
+        $dir = dirname($path);
+        if (! is_dir($dir)) {
+            mkdir($dir, 0775, true);
+        }
+        $tmp = $path . '.tmp';
+        file_put_contents($tmp, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
+        rename($tmp, $path);
     }
 }

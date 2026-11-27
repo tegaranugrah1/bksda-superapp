@@ -300,26 +300,37 @@ class SuratTugasFullSchemaSecurityTest extends TestCase
         $this->assertStringNotContainsString($marker, $anonRes->getContent());
 
         foreach ([
-            ['user', [], null, false, false],
-            ['user', ['surat_tugas'], [], false, true],
-            ['user', ['surat_tugas'], ['surat_tugas.approve'], true, true],
-            ['admin', ['surat_tugas'], null, true, true],
-            ['admin', ['kepegawaian'], [], true, true],
-            ['admin', ['surat_tugas'], ['surat_tugas.view'], true, true],
-            ['admin', ['keuangan'], ['surat_tugas.approve'], false, false],
-            ['admin', [], [], false, false],
-            ['super_admin', [], [], true, true],
-        ] as [$role, $modules, $permissions, $details, $canSeeSchedule]) {
+            ['user', [], null, 'redacted'],
+            ['user', ['surat_tugas'], [], 'redacted'],
+            ['user', ['surat_tugas'], ['surat_tugas.approve'], 'cuti_minimal'],
+            ['admin', ['surat_tugas'], null, 'cuti_minimal'],
+            ['admin', ['kepegawaian'], [], 'cuti_full'],
+            ['admin', ['kepegawaian'], ['kepegawaian.edit'], 'redacted'],
+            ['admin', ['surat_tugas'], ['surat_tugas.view'], 'cuti_minimal'],
+            ['admin', ['keuangan'], ['surat_tugas.approve'], 'redacted'],
+            ['admin', [], [], 'redacted'],
+            ['super_admin', [], [], 'cuti_full'],
+        ] as [$role, $modules, $permissions, $expectMode]) {
             [$user] = $this->actor($role, $modules, $permissions ?? []);
             $user->update(['permissions' => $permissions]);
             $token = $user->createToken('dummy-matrix')->plainTextToken;
             $this->app['auth']->forgetGuards();
             $response = $this->withToken($token)->postJson('/api/surat-tugas/check-conflicts', $payload)->assertOk();
-            if (! $canSeeSchedule) {
+            if ($expectMode === 'redacted') {
                 $this->assertSame(['message'], array_keys($response->json('conflicts.0')));
                 $this->assertNull($response->json('conflicts.0.keterangan'));
+                $this->assertStringNotContainsString($marker, $response->getContent());
+            } elseif ($expectMode === 'cuti_minimal') {
+                $response->assertJsonPath('conflicts.0.keterangan', 'Cuti Aktif');
+                $this->assertNull($response->json('conflicts.0.reference_id'));
+                $this->assertNull($response->json('conflicts.0.nomor'));
+                $this->assertSame('2026-11-22', $response->json('conflicts.0.tanggal_mulai'));
+                $this->assertSame('2026-11-23', $response->json('conflicts.0.tanggal_selesai'));
+                $this->assertStringNotContainsString($marker, $response->getContent());
+                $this->assertStringNotContainsString('2026-11-20', $response->getContent());
+                $this->assertStringNotContainsString('2026-11-25', $response->getContent());
             } else {
-                $response->assertJsonPath('conflicts.0.keterangan', $details ? $marker : 'Cuti Aktif');
+                $response->assertJsonPath('conflicts.0.keterangan', $marker);
             }
         }
         [$expired] = $this->actor('admin', ['surat_tugas']);

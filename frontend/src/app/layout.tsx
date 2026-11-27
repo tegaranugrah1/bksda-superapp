@@ -13,7 +13,7 @@ const plusJakartaSans = Plus_Jakarta_Sans({
 });
 
 export const metadata: Metadata = {
-  metadataBase: new URL("https://bksdakaltim.net"),
+  metadataBase: new URL("https://bksdakaltim.web.id"),
   title: "BKSDA KALTIM | Kementerian Kehutanan",
   description: "Portal Resmi dan Sistem Informasi Administrasi Terpadu Balai Konservasi Sumber Daya Alam Kalimantan Timur, Kementerian Kehutanan Republik Indonesia.",
   keywords: ["BKSDA KALTIM", "Kementerian Kehutanan", "KSDAE", "Konservasi Kalimantan Timur", "BKSDA SuperApp"],
@@ -39,11 +39,11 @@ export const metadata: Metadata = {
   openGraph: {
     title: "BKSDA KALTIM | Kementerian Kehutanan",
     description: "Portal Resmi dan Sistem Informasi Administrasi Terpadu Balai Konservasi Sumber Daya Alam Kalimantan Timur, Kementerian Kehutanan Republik Indonesia.",
-    url: "https://bksdakaltim.net",
+    url: "https://bksdakaltim.web.id",
     siteName: "BKSDA KALTIM | Kementerian Kehutanan",
     images: [
       {
-        url: "https://bksdakaltim.net/logo_bksda.png",
+        url: "https://bksdakaltim.web.id/logo_bksda.png",
         width: 1200,
         height: 630,
         alt: "BKSDA KALTIM | Kementerian Kehutanan",
@@ -56,7 +56,7 @@ export const metadata: Metadata = {
     card: "summary_large_image",
     title: "BKSDA KALTIM | Kementerian Kehutanan",
     description: "Portal Resmi dan Sistem Informasi Administrasi Terpadu Balai Konservasi Sumber Daya Alam Kalimantan Timur, Kementerian Kehutanan Republik Indonesia.",
-    images: ["https://bksdakaltim.net/logo_bksda.png"],
+    images: ["https://bksdakaltim.web.id/logo_bksda.png"],
   },
 };
 

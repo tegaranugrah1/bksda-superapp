@@ -145,8 +145,9 @@ async function uploadSmallFile(token, filename, content, unitId, redactor) {
   };
 }
 
-async function runRateLimiterSuite(accounts, tokens, canaryFileId, redactor) {
+async function runRateLimiterSuite(accounts, credentials, tokens, canaryFileId, redactor) {
   const tmp01 = accounts["TMP-01"];
+  const tmpCred = credentials?.["TMP-01"] || {};
   const tmpToken = tokens[String(tmp01.user_id)];
   const saToken = tokens[String(accounts["SA-01"].user_id)];
   const results = {};
@@ -159,7 +160,7 @@ async function runRateLimiterSuite(accounts, tokens, canaryFileId, redactor) {
     return statuses;
   };
 
-  // 0. Invalid login payload probe (validasi form 422, terpisah dari probe kredensial salah 401/429)
+  // 0A. Invalid login payload probe (validasi form 422, terpisah dari probe kredensial salah & login sah)
   runStage4Bridge("clear_throttle", {});
   const invalidLoginRes = await apiJson(BACKEND_URL, null, "POST", "/api/login", { username: "", password: "" });
   results.login_invalid_form_422 = {
@@ -167,7 +168,19 @@ async function runRateLimiterSuite(accounts, tokens, canaryFileId, redactor) {
     passed: invalidLoginRes.status === 422,
   };
 
-  // 1. Login per-user (5/min) — wrong-credential probes
+  // 0B. Valid login probe (200 OK dengan kredensial sah sebelum uji rate limiter)
+  runStage4Bridge("clear_throttle", {});
+  const validLoginRes = await apiJson(BACKEND_URL, null, "POST", "/api/login", {
+    username: tmpCred.username || tmp01.username,
+    password: tmpCred.password || "",
+  });
+  if (validLoginRes.json?.token) redactor.register(validLoginRes.json.token);
+  results.login_valid_credentials_200 = {
+    status: validLoginRes.status,
+    passed: validLoginRes.status === 200 && Boolean(validLoginRes.json?.token),
+  };
+
+  // 1. Login per-user (5/min) — kredensial salah berformat valid mengembalikan 422 ValidationException, ke-6 => 429
   runStage4Bridge("clear_throttle", {});
   const loginUserStatuses = await burst(
     () => apiJson(BACKEND_URL, null, "POST", "/api/login", { username: tmp01.username, password: "wrong-password-123" }),
@@ -176,19 +189,31 @@ async function runRateLimiterSuite(accounts, tokens, canaryFileId, redactor) {
   results.login_per_user_5_per_min = {
     statuses: loginUserStatuses,
     throttled_at_6th: loginUserStatuses[5] === 429,
-    passed: loginUserStatuses.slice(0, 5).every((s) => s === 401) && loginUserStatuses[5] === 429,
+    passed: loginUserStatuses.slice(0, 5).every((s) => s === 422) && loginUserStatuses[5] === 429,
   };
 
-  // 2. Login per-IP (30/min loopback)
+  // 2. Login per-IP (30/min loopback) — kredensial salah unik per percobaan (422), ke-31 & ke-32 => 429
   runStage4Bridge("clear_throttle", {});
   const loginIpStatuses = await burst(
     (i) => apiJson(BACKEND_URL, null, "POST", "/api/login", { username: `bogus_user_5c_${i}`, password: "wrong-password-123" }),
     32
   );
   results.login_per_ip_30_per_min = {
-    first_30_401: loginIpStatuses.slice(0, 30).every((s) => s === 401),
+    first_30_422: loginIpStatuses.slice(0, 30).every((s) => s === 422),
     statuses_31_32: loginIpStatuses.slice(30),
-    passed: loginIpStatuses.slice(0, 30).every((s) => s === 401) && loginIpStatuses[30] === 429 && loginIpStatuses[31] === 429,
+    passed: loginIpStatuses.slice(0, 30).every((s) => s === 422) && loginIpStatuses[30] === 429 && loginIpStatuses[31] === 429,
+  };
+
+  // 2B. Pemulihan pasca-reset cooldown throttle (login sah kembali 200)
+  runStage4Bridge("clear_throttle", {});
+  const recoveredLoginRes = await apiJson(BACKEND_URL, null, "POST", "/api/login", {
+    username: tmpCred.username || tmp01.username,
+    password: tmpCred.password || "",
+  });
+  if (recoveredLoginRes.json?.token) redactor.register(recoveredLoginRes.json.token);
+  results.login_post_cooldown_recovery_200 = {
+    status: recoveredLoginRes.status,
+    passed: recoveredLoginRes.status === 200 && Boolean(recoveredLoginRes.json?.token),
   };
 
   // 3. Login 2FA (5/min)
@@ -541,7 +566,7 @@ async function main() {
     canaries.personal = { user_id: Number(balaiUser.user_id), file_id: Number(pUp.file.id), marker: pMarker };
 
     const firstCanaryId = Object.values(canaries.offices)[0].file_id;
-    const rateLimiterResults = await runRateLimiterSuite(prov.accounts, tokens, firstCanaryId, redactor);
+    const rateLimiterResults = await runRateLimiterSuite(prov.accounts, prov.credentials, tokens, firstCanaryId, redactor);
 
     // Cold-start probe + 4 concurrency tiers (5, 10, 20, 41)
     runStage4Bridge("clear_throttle", {});

@@ -480,11 +480,10 @@ class AssignmentLetterController extends Controller
         $validated = $request->validated();
 
         $authUser = auth('sanctum')->user() ?: $request->user();
-        $canViewDetails = $this->canViewConflictDetails($authUser);
 
         $employees = $validated['employees'] ?? [];
         $isPublicSubmit = $request->is('api/surat-tugas/submit');
-        $status = ! $isPublicSubmit && $canViewDetails && strtolower((string) $request->input('status')) === 'approved'
+        $status = ! $isPublicSubmit && $this->canApproveSuratTugas($authUser) && strtolower((string) $request->input('status')) === 'approved'
             ? 'approved'
             : (! $isPublicSubmit && $authUser && strtolower((string) $request->input('status')) === 'draft' ? 'draft' : 'pending');
 
@@ -492,13 +491,11 @@ class AssignmentLetterController extends Controller
         try {
             $this->lockEmployeesForScheduling($employees);
 
-            $conflictCheck = $this->conflictService->checkConflicts(
+            $conflictCheck = $this->runConflictCheckForUser(
+                $authUser,
                 $employees,
                 $validated['tanggal_mulai'] ?? null,
-                $validated['tanggal_selesai'] ?? null,
-                null,
-                $canViewDetails,
-                $authUser !== null && $authUser->is_active
+                $validated['tanggal_selesai'] ?? null
             );
 
             if ($conflictCheck['has_conflict']) {
@@ -693,16 +690,15 @@ class AssignmentLetterController extends Controller
                 : $this->existingEmployees($surat);
             $targetTanggalMulai = $request->input('tanggal_mulai', $surat->tanggal_mulai?->format('Y-m-d'));
             $targetTanggalSelesai = $request->input('tanggal_selesai', $surat->tanggal_selesai?->format('Y-m-d'));
-            $canViewDetails = $this->canViewConflictDetails($user);
 
             $this->lockEmployeesForScheduling($employees);
 
-            $conflictCheck = $this->conflictService->checkConflicts(
+            $conflictCheck = $this->runConflictCheckForUser(
+                $user,
                 $employees,
                 $targetTanggalMulai,
                 $targetTanggalSelesai,
-                $cleanId,
-                $canViewDetails
+                $cleanId
             );
 
             if ($conflictCheck['has_conflict']) {
@@ -793,9 +789,12 @@ class AssignmentLetterController extends Controller
             $this->validatePublication($surat, $updateData, $employees);
             if (in_array($cleanStatus, ['pending', 'approved', 'completed'], true)) {
                 $this->lockEmployeesForScheduling($employees);
-                $conflictCheck = $this->conflictService->checkConflicts(
-                    $employees, $surat->tanggal_mulai?->format('Y-m-d'), $surat->tanggal_selesai?->format('Y-m-d'),
-                    $cleanId, $this->canViewConflictDetails($user)
+                $conflictCheck = $this->runConflictCheckForUser(
+                    $user,
+                    $employees,
+                    $surat->tanggal_mulai?->format('Y-m-d'),
+                    $surat->tanggal_selesai?->format('Y-m-d'),
+                    $cleanId
                 );
                 if ($conflictCheck['has_conflict']) {
                     return response()->json([
@@ -1078,9 +1077,13 @@ class AssignmentLetterController extends Controller
             $employees = $employeesByLetter[$letter->id];
             $this->validatePublication($letter, [], $employees);
             if (in_array(strtolower((string) $letter->status), ['pending', ...AssignmentLetter::OFFICIAL_STATUSES], true)) {
-                $conflict = $this->conflictService->checkConflicts($employees,
-                    $letter->tanggal_mulai?->format('Y-m-d'), $letter->tanggal_selesai?->format('Y-m-d'),
-                    $letter->id, $this->canViewConflictDetails($request->user()));
+                $conflict = $this->runConflictCheckForUser(
+                    $request->user(),
+                    $employees,
+                    $letter->tanggal_mulai?->format('Y-m-d'),
+                    $letter->tanggal_selesai?->format('Y-m-d'),
+                    $letter->id
+                );
                 if ($conflict['has_conflict']) {
                     throw ValidationException::withMessages(['employees' => 'Dokumen tidak dapat dipulihkan karena jadwal personel berbenturan dengan penugasan atau cuti aktif.']);
                 }
@@ -1270,12 +1273,12 @@ $count = 0;
             $targetTanggalSelesai = $request->input('tanggal_selesai', $surat->tanggal_selesai?->format('Y-m-d'));
             $this->lockEmployeesForScheduling($employees);
 
-            $conflictCheck = $this->conflictService->checkConflicts(
+            $conflictCheck = $this->runConflictCheckForUser(
+                $user,
                 $employees,
                 $targetTanggalMulai,
                 $targetTanggalSelesai,
-                $cleanId,
-                $this->canViewConflictDetails($user)
+                $cleanId
             );
 
             if ($conflictCheck['has_conflict']) {
@@ -1467,7 +1470,7 @@ $count = 0;
         }
     }
 
-    private function canViewConflictDetails(?\App\Models\User $user): bool
+    private function canApproveSuratTugas(?\App\Models\User $user): bool
     {
         if (! $user || ! $user->is_active) {
             return false;
@@ -1477,12 +1480,70 @@ $count = 0;
             return true;
         }
 
-        $hasModule = ! empty(array_intersect(['surat_tugas', 'kepegawaian'], $user->access_modules ?? []));
-        if (! $hasModule) {
+        $modules = $user->access_modules ?? [];
+        if (! in_array('surat_tugas', $modules, true) && ! in_array('kepegawaian', $modules, true)) {
             return false;
         }
 
-        return $user->isAdminFor('surat_tugas') || $user->hasPermission('surat_tugas.approve');
+        return $user->hasPermission('surat_tugas.approve')
+            || ($user->isAdminFor('surat_tugas') && $user->hasPermission('surat_tugas.view'));
+    }
+
+    private function canViewCutiConflictDetails(?\App\Models\User $user): bool
+    {
+        if (! $user || ! $user->is_active) {
+            return false;
+        }
+
+        if ($user->role === 'super_admin') {
+            return true;
+        }
+
+        if (! in_array('kepegawaian', $user->access_modules ?? [], true)) {
+            return false;
+        }
+
+        return $user->isAdminFor('kepegawaian') && $user->hasPermission('kepegawaian.view');
+    }
+
+    private function canViewScheduleConflicts(?\App\Models\User $user): bool
+    {
+        if (! $user || ! $user->is_active) {
+            return false;
+        }
+
+        if ($user->role === 'super_admin') {
+            return true;
+        }
+
+        $modules = $user->access_modules ?? [];
+        if (! in_array('surat_tugas', $modules, true) && ! in_array('kepegawaian', $modules, true)) {
+            return false;
+        }
+
+        return $user->hasPermission('surat_tugas.view') || $user->hasPermission('surat_tugas.create');
+    }
+
+    /**
+     * @param  array<int, mixed>  $employees
+     * @return array<string, mixed>
+     */
+    private function runConflictCheckForUser(
+        ?\App\Models\User $user,
+        array $employees,
+        ?string $tanggalMulai,
+        ?string $tanggalSelesai,
+        ?string $excludeLetterId = null
+    ): array {
+        return $this->conflictService->checkConflicts(
+            $employees,
+            $tanggalMulai,
+            $tanggalSelesai,
+            $excludeLetterId,
+            $this->canViewCutiConflictDetails($user),
+            $this->canViewScheduleConflicts($user),
+            $this->canApproveSuratTugas($user)
+        );
     }
 
     public function checkConflicts(Request $request): JsonResponse
@@ -1501,18 +1562,12 @@ $count = 0;
         }
 
         $authUser = auth('sanctum')->user() ?: $request->user();
-        $canViewDetails = $this->canViewConflictDetails($authUser);
-        $canViewSchedule = $authUser !== null
-            && $authUser->is_active
-            && ($authUser->role === 'super_admin' || ! empty(array_intersect(['surat_tugas', 'kepegawaian'], $authUser->access_modules ?? [])));
-
-        $result = $this->conflictService->checkConflicts(
+        $result = $this->runConflictCheckForUser(
+            $authUser,
             $employees,
             $request->input('tanggal_mulai'),
             $request->input('tanggal_selesai'),
-            $authUser?->is_active ? $request->input('exclude_id') : null,
-            $canViewDetails,
-            $canViewSchedule
+            $authUser?->is_active ? $request->input('exclude_id') : null
         );
 
         return response()->json($result);

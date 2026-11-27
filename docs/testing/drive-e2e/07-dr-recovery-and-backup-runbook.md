@@ -87,5 +87,27 @@ php artisan drive:dr-reconcile --reopen \
 
 ---
 
-## 4. Keterbatasan Saat Ini (`DR_INFRA_PENDING`)
-Mekanisme Stage 6 (`Opsi B`) mengandalkan *signed security manifest* yang dipasok dari jalur kontrol eksternal pada saat pemulihan. Untuk operasional produksi penuh, penyediaan infrastruktur *External Durable Security Journal* (WORM bucket + KMS eksternal) menjadi syarat wajib di Stage 7 sebelum deployment produksi.
+## 4. Hardening DR Recovery Gate & Queue Safety Stage 7
+
+Pembaruan Stage 7 menambah lapisan keamanan fail-closed lintas backend container, CLI, antrean job, dan Hermes Agent:
+
+1. **Pemisahan 3 Kunci Kriptografi (`APP_KEY` vs `DRIVE_DR_STATE_HMAC_KEY` vs `DRIVE_DR_MANIFEST_HMAC_KEY`):**
+   - `DrRecoveryGate::validateStateHmacKey()` menolak kunci state yang kosong, identik dengan `APP_KEY`, atau identik dengan `DRIVE_DR_MANIFEST_HMAC_KEY`.
+   - File state DR dilindungi `state_hmac_sha256` menggunakan kunci `DRIVE_DR_STATE_HMAC_KEY` (opsi CLI `--state-key` / `--state-key-file` atau env) sehingga tampering state file langsung mengunci gate (`503`).
+2. **Fail-Closed `production` State Missing/Corrupt & Bootstrap Marker:**
+   - Saat `APP_ENV=production`, ketiadaan state file DR maupun marker rusak dianggap **terkunci (`isLocked() === true`, HTTP `503`)**.
+   - Operator wajib menginisialisasi instance baru melalui `php artisan drive:dr-reconcile --init-bootstrap=fresh_install|existing_adoption ...` yang selalu memulai pada status `RECOVERY_LOCKED` dan menulis marker anti-rebootstrap (`initMarkerPath()`).
+3. **Kontinuitas Sequence, Uji Dekripsi Multi-Row 2FA, Dual-Control & Empirical Reopen Checks:**
+   - `verifySignedManifest()` menolak lompatan sequence (`manifest_sequence_gap` bila `sequence > min_sequence + 1` atau `previous_sequence` tidak cocok) serta menguji dekripsi *seluruh baris* non-kosong `two_factor_secret` dan `two_factor_recovery_codes`.
+   - Pembukaan gate (`--reopen`) pada `production` atau dengan `--require-dual-control` mewajibkan `--reviewer` berbeda dari `--operator`, memeriksa HMAC checkpoint (`signCheckpoint`/`verifyCheckpoint`), serta menolak secara empiris apabila masih ada token aktif pra-cutoff, token user nonaktif, atau konfigurasi storage tidak sah.
+4. **Startup Migration Guard & Queue Pause Safety (`DrRecoveryGatePausedException`):**
+   - [backend/Dockerfile](file:///e:/bksda-superapp/backend/Dockerfile) & [docker-compose.dokploy.yml](file:///e:/bksda-superapp/docker-compose.dokploy.yml) menjalankan `php artisan drive:dr-reconcile --status` sebelum `php artisan migrate --force` agar container backend gagal start (*fail-closed*) bila DR Gate terkunci atau kunci HMAC state hilang, serta membagikan volume `backend-storage` + `DRIVE_DR_STATE_HMAC_KEY` di `backend`, `queue`, `scheduler`, dan `reverb`.
+   - Pada [AppServiceProvider.php](file:///e:/bksda-superapp/backend/app/Providers/AppServiceProvider.php) (`Looping` & `Queue::before`) dan [ArchiveOfficialDocument.php](file:///e:/bksda-superapp/backend/app/Jobs/ArchiveOfficialDocument.php), job antrean pada koneksi `database` di-`release(60)` tanpa menambah `attempts` dan tanpa masuk `failed_jobs`, melempar `DrRecoveryGatePausedException`.
+5. **Hermes Agent HTTP 503 Handling ([client.ts](file:///e:/bksda-superapp/hermes-agent/assistant/src/superapp/client.ts), [stateMachine.ts](file:///e:/bksda-superapp/hermes-agent/assistant/src/conversation/stateMachine.ts)):**
+   - HTTP `503` recovery mode melempar `SuperAppMaintenanceError` dengan zero retry mutasi, mempertahankan sesi percakapan serta `idempotency_key`, dan membalas pesan pemeliharaan terstandar dalam Bahasa Indonesia.
+
+---
+
+## 5. Status Keterbatasan Infrastruktur (`DR_INFRA_PENDING: OPEN`)
+
+Mekanisme DR Gate aplikasi telah diperkeras pada Stage 6–7, namun penyediaan *External Durable Security Journal* (bucket WORM / Object Lock immutable di luar cluster aplikasi + KMS/HSM untuk menyimpan dan menandatangani manifest pemulihan otoritatif) **masih berstatus `DR_INFRA_PENDING: OPEN`** dan belum diprovisioning di Stage 7. Spesifikasi lengkap tertuang pada [stage7-dr-journal-proposal.md](file:///e:/bksda-superapp/docs/testing/drive-e2e/stage7-dr-journal-proposal.md) dan menjadi syarat wajib penutupan sebelum status *Production Ready* / *Go-Live*.

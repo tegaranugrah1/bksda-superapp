@@ -11,6 +11,7 @@ use App\Modules\Bmn\Models\Location;
 use App\Modules\DeReporting\Models\DynamicForm;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
+use App\Support\Security\TargetEnvironmentGuard;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -24,7 +25,13 @@ class MigrateDriveStage3bCommand extends Command
                             {--rollback= : Path file manifest JSON untuk rollback aman tanpa menghidupkan kembali privilege legacy}
                             {--office-admin-map= : JSON string atau path file JSON pemetaan unit (slug/id => array user_id/username)}
                             {--keep-access-map= : JSON string atau path file JSON bukti akses sah non-admin (unit => {user: viewer|editor})}
-                            {--confirm-production : Konfirmasi eksplisit jika dijalankan pada APP_ENV=production}';
+                            {--confirm-production : Konfirmasi eksplisit opsional}
+                            {--target-env= : Identitas environment target eksplisit}
+                            {--target-host= : Identitas host database target eksplisit}
+                            {--target-port= : Identitas port database target eksplisit}
+                            {--target-db= : Identitas nama database target eksplisit}
+                            {--confirm-target= : Token konfirmasi production (<env>:<host>:<port>:<db>)}
+                            {--plan-checksum= : Checksum SHA-256 rencana dari --dry-run (wajib untuk --apply pada production)}';
 
     protected $description = 'Migrasi aman & idempoten BKSDA Drive menuju model 3-role Stage 3B (tanpa menyentuh berkas Drive Saya pribadi).';
 
@@ -34,20 +41,16 @@ class MigrateDriveStage3bCommand extends Command
         $isApply = (bool) $this->option('apply');
         $isDryRun = ! $isApply && ! $rollbackPath;
 
-        if ($this->isDevDatabaseTarget()) {
-            $this->error('FAIL-CLOSED: drive:migrate-stage3b dilarang menyentuh database development (:5435 / bksda_superapp).');
+        try {
+            TargetEnvironmentGuard::assertPreConnection('drive:migrate-stage3b', $this->options(), ! $isDryRun);
+        } catch (\Throwable $e) {
+            $this->error($e->getMessage());
 
             return self::FAILURE;
         }
 
         if (DrRecoveryGate::isLocked()) {
             $this->error('FAIL-CLOSED: drive:migrate-stage3b diblokir saat DR Recovery Gate aktif.');
-
-            return self::FAILURE;
-        }
-
-        if (app()->environment('production') && ! $this->option('confirm-production')) {
-            $this->error('FAIL-CLOSED: Jalankan --confirm-production untuk mengeksekusi migrasi pada lingkungan production.');
 
             return self::FAILURE;
         }
@@ -455,17 +458,30 @@ class MigrateDriveStage3bCommand extends Command
 
         if ($isDryRun) {
             $runAction();
+            $manifest['plan_checksum'] = TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
         } else {
-            DB::transaction(function () use ($runAction, &$manifest): void {
-                $runAction();
-                DriveAccess::clearCache();
-                DriveAccess::recordAudit(null, null, 'Drive Stage3B Migration Applied', [
-                    'summary' => $manifest['summary'],
-                    'result' => 'applied',
-                ]);
-            });
+            try {
+                DB::transaction(function () use ($runAction, &$manifest): void {
+                    $runAction();
+                    TargetEnvironmentGuard::verifyPlanChecksumIfRequired(
+                        'drive:migrate-stage3b',
+                        $manifest['summary'],
+                        (string) ($this->option('plan-checksum') ?? '')
+                    );
+                    DriveAccess::clearCache();
+                    DriveAccess::recordAudit(null, null, 'Drive Stage3B Migration Applied', [
+                        'summary' => $manifest['summary'],
+                        'result' => 'applied',
+                    ]);
+                });
+            } catch (\Throwable $e) {
+                $this->error($e->getMessage());
+
+                return self::FAILURE;
+            }
         }
 
+        $manifest['plan_checksum'] = $manifest['plan_checksum'] ?? TargetEnvironmentGuard::computePlanChecksum($manifest['summary']);
         $manifestPath = $this->writeManifestFile($manifest);
         $manifest['manifest_path'] = $manifestPath;
 
@@ -675,16 +691,5 @@ class MigrateDriveStage3bCommand extends Command
         rename($tmp, $target);
 
         return $target;
-    }
-
-    private function isDevDatabaseTarget(): bool
-    {
-        if (config('database.default') !== 'pgsql') {
-            return false;
-        }
-        $dbName = (string) config('database.connections.pgsql.database');
-        $port = (string) config('database.connections.pgsql.port');
-
-        return $dbName === 'bksda_superapp' || $port === '5435';
     }
 }

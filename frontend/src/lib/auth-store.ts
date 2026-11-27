@@ -25,8 +25,8 @@ function cookieSecurityAttributes() {
 
   const isHttps = window.location.protocol === "https:";
   const hostname = window.location.hostname;
-  // If production domain, set domain to .bksdakaltim.net so both apex and all subdomains share cookies
-  const domainAttr = hostname.endsWith("bksdakaltim.net") ? "; domain=.bksdakaltim.net" : "";
+  // Canonical domain .bksdakaltim.web.id shares session cookies cleanly across apex and api subdomain
+  const domainAttr = hostname.endsWith("bksdakaltim.web.id") ? "; domain=.bksdakaltim.web.id" : "";
   return `${isHttps ? "; Secure" : ""}${domainAttr}`;
 }
 
@@ -42,7 +42,7 @@ function deleteAuthCookie(name: string) {
   // 1. Host-only cookie deletion
   document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; SameSite=Lax`;
   // 2. Production domain deletion
-  document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; domain=.bksdakaltim.net; SameSite=Lax`;
+  document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; domain=.bksdakaltim.web.id; SameSite=Lax`;
   // 3. Current hostname domain deletion
   if (typeof window !== "undefined" && window.location.hostname) {
     document.cookie = `${name}=; path=/; expires=Thu, 01 Jan 1970 00:00:00 GMT; domain=${window.location.hostname}; SameSite=Lax`;

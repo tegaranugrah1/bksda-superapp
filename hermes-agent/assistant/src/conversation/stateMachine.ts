@@ -1,8 +1,11 @@
 import Redis from 'ioredis';
 import { randomUUID } from 'node:crypto';
-import { SuperAppClient, EmployeeInfo, LeaveBalanceData } from '../superapp/client';
+import { SuperAppClient, SuperAppMaintenanceError, type EmployeeInfo, type LeaveBalanceData } from '../superapp/client';
 import { EvolutionGateway } from '../gateway/evolution';
-import { GeminiNluService, ParsedIntent } from '../nlu/gemini';
+import { GeminiNluService, type ParsedIntent } from '../nlu/gemini';
+
+const MAINTENANCE_REPLY =
+  '🛠️ Sistem SuperApp sedang dalam pemeliharaan keamanan sementara. Draf atau sesi pengajuan Anda tetap tersimpan dengan aman; silakan coba lagi setelah pemeliharaan selesai.';
 
 export interface UserSession {
   state: 'IDLE' | 'AWAITING_LEAVE_CONFIRMATION' | 'AWAITING_ST_CONFIRMATION';
@@ -12,19 +15,31 @@ export interface UserSession {
 }
 
 export class ConversationStateMachine {
-  private redis: Redis;
+  private redis: any;
   private superapp: SuperAppClient;
   private gateway: EvolutionGateway;
   private nlu: GeminiNluService;
+  private debounceMs: number;
 
-  constructor() {
-    const host = process.env.REDIS_HOST || 'redis';
-    const port = parseInt(process.env.REDIS_PORT || '6379', 10);
-    const password = process.env.REDIS_PASSWORD || undefined;
-    this.redis = new Redis({ host, port, password });
-    this.superapp = new SuperAppClient();
-    this.gateway = new EvolutionGateway();
-    this.nlu = new GeminiNluService();
+  constructor(deps?: {
+    redis?: any;
+    superapp?: SuperAppClient;
+    gateway?: EvolutionGateway;
+    nlu?: GeminiNluService;
+    debounceMs?: number;
+  }) {
+    if (deps?.redis) {
+      this.redis = deps.redis;
+    } else {
+      const host = process.env.REDIS_HOST || 'redis';
+      const port = parseInt(process.env.REDIS_PORT || '6379', 10);
+      const password = process.env.REDIS_PASSWORD || undefined;
+      this.redis = new Redis({ host, port, password });
+    }
+    this.superapp = deps?.superapp ?? new SuperAppClient();
+    this.gateway = deps?.gateway ?? new EvolutionGateway();
+    this.nlu = deps?.nlu ?? new GeminiNluService();
+    this.debounceMs = deps?.debounceMs ?? 2000;
   }
 
   /**
@@ -60,7 +75,9 @@ export class ConversationStateMachine {
     await this.redis.expire(bufferKey, 5);
 
     // Tunggu jendela debounce 2.0 detik
-    await new Promise((r) => setTimeout(r, 2000));
+    if (this.debounceMs > 0) {
+      await new Promise((r) => setTimeout(r, this.debounceMs));
+    }
 
     // Periksa apakah ini eksekutor terakhir untuk nomor ini
     const messages = await this.redis.lrange(bufferKey, 0, -1);
@@ -84,11 +101,15 @@ export class ConversationStateMachine {
     try {
       await this.processMessage(remoteJid, phone, fullMessage);
     } catch (err: any) {
-      console.error(`[StateMachine] Error processing message from ${phone}:`, err);
-      await this.gateway.sendMessage(
-        remoteJid,
-        '⚠️ Terjadi kendala saat memproses permohonan Anda. Mohon coba sesaat lagi atau gunakan portal web BKSDA SuperApp.'
-      );
+      if (err instanceof SuperAppMaintenanceError) {
+        await this.gateway.sendMessage(remoteJid, MAINTENANCE_REPLY);
+      } else {
+        console.error(`[StateMachine] Error processing message from ${phone}:`, err);
+        await this.gateway.sendMessage(
+          remoteJid,
+          '⚠️ Terjadi kendala saat memproses permohonan Anda. Mohon coba sesaat lagi atau gunakan portal web BKSDA SuperApp.'
+        );
+      }
     } finally {
       await this.compareDelete(lockKey, lockOwner);
     }
@@ -110,7 +131,17 @@ export class ConversationStateMachine {
     }
 
     // A cached conversation is not proof of current phone ownership.
-    const verifyRes = await this.superapp.verifyPhone(phone);
+    let verifyRes: { success: boolean; data?: EmployeeInfo; message?: string };
+    try {
+      verifyRes = await this.superapp.verifyPhone(phone);
+    } catch (err) {
+      if (err instanceof SuperAppMaintenanceError) {
+        // Jangan hapus sesi tertunda saat SuperApp sedang maintenance / DR Gate terkunci (503).
+        await this.gateway.sendMessage(remoteJid, MAINTENANCE_REPLY);
+        return;
+      }
+      throw err;
+    }
     if (!verifyRes.success || !verifyRes.data) {
       await this.redis.del(sessionKey);
       await this.gateway.sendMessage(
@@ -136,7 +167,19 @@ export class ConversationStateMachine {
       }
       if (parsed.intent === 'KONFIRMASI_YA') {
         const pending = session.pendingData;
-        const submitRes = await this.superapp.submitLeaveRequest(pending);
+        let submitRes: { success: boolean; data?: any; message?: string };
+        try {
+          submitRes = await this.superapp.submitLeaveRequest(pending);
+        } catch (err) {
+          if (err instanceof SuperAppMaintenanceError) {
+            if (rawSession) {
+              await this.redis.set(sessionKey, rawSession, 'EX', 1800);
+            }
+            await this.gateway.sendMessage(remoteJid, MAINTENANCE_REPLY);
+            return;
+          }
+          throw err;
+        }
 
         if (submitRes.success && submitRes.data) {
           const tiket = submitRes.data.nomor_tiket || `CT-${submitRes.data.id}`;
@@ -175,7 +218,19 @@ export class ConversationStateMachine {
       }
       if (parsed.intent === 'KONFIRMASI_YA') {
         const pending = session.pendingData;
-        const draftRes = await this.superapp.createDraftSuratTugas(pending);
+        let draftRes: { success: boolean; data?: any; message?: string };
+        try {
+          draftRes = await this.superapp.createDraftSuratTugas(pending);
+        } catch (err) {
+          if (err instanceof SuperAppMaintenanceError) {
+            if (rawSession) {
+              await this.redis.set(sessionKey, rawSession, 'EX', 1800);
+            }
+            await this.gateway.sendMessage(remoteJid, MAINTENANCE_REPLY);
+            return;
+          }
+          throw err;
+        }
 
         if (draftRes.success) {
           await this.gateway.sendMessage(

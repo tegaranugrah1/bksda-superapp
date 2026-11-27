@@ -61,7 +61,7 @@ async function main() {
     });
 
     // 1. UI Login via :3001/login (proxied ke :8001/api/login)
-    await page.goto(`${servers.frontendUrl}/login`, { waitUntil: "domcontentloaded" });
+    await page.goto(`${servers.frontendUrl}/login`, { waitUntil: "networkidle", timeout: 60000 });
     await page.fill('input[name="username"]', smokeUser.credentials.username);
     await page.fill('input[name="password"]', smokeUser.credentials.password);
 

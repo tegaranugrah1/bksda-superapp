@@ -23,9 +23,13 @@ class AssignmentLetterConflictService
         ?string $defaultTanggalMulai,
         ?string $defaultTanggalSelesai,
         ?string $excludeLetterId = null,
-        bool $canViewDetails = false,
-        bool $canViewSchedule = true
+        bool $canViewCutiDetails = false,
+        bool $canViewSchedule = false,
+        ?bool $canViewStDetails = null
     ): array {
+        $effectiveCanViewStDetails = $canViewStDetails ?? $canViewCutiDetails;
+        $genericConflictMessage = 'Pegawai tidak tersedia pada periode yang dipilih.';
+
         if ($defaultTanggalMulai && $defaultTanggalSelesai) {
             Validator::make(['tanggal_mulai' => $defaultTanggalMulai, 'tanggal_selesai' => $defaultTanggalSelesai], [
                 'tanggal_mulai' => 'date', 'tanggal_selesai' => 'date|after_or_equal:tanggal_mulai',
@@ -37,6 +41,7 @@ class AssignmentLetterConflictService
 
         $cleanExcludeId = $excludeLetterId ? preg_replace('/^st-/', '', (string) $excludeLetterId) : null;
         $conflicts = [];
+        $hasGenericRedactedConflict = false;
 
         // Normalize employee inputs and extract valid numeric IDs
         $normalizedList = [];
@@ -73,6 +78,7 @@ class AssignmentLetterConflictService
 
         $activeStStatuses = ['pending', 'approved', 'published', 'diterbitkan', 'completed'];
         $activeLeaveStatuses = ['approved', 'disetujui'];
+        $canViewLifecycle = $canViewCutiDetails || $effectiveCanViewStDetails || $canViewSchedule;
 
         foreach ($normalizedList as $empId => $data) {
             $emp = $employeesMap[$empId] ?? null;
@@ -82,39 +88,47 @@ class AssignmentLetterConflictService
 
             // 0. Check Employee Lifecycle (non-active or TMT during/before assignment)
             if ($emp && ! $emp->is_active) {
-                $reasonLabel = ($canViewDetails && $emp->inactive_reason) ? " ({$emp->inactive_reason})" : '';
-                $conflicts[] = [
-                    'employee_id' => $empId,
-                    'employee_name' => $empName,
-                    'type' => 'inactive_employee',
-                    'reference_id' => null,
-                    'nomor' => 'STATUS_NONAKTIF',
-                    'keterangan' => "Pegawai '{$empName}' tidak dapat ditugaskan karena berstatus nonaktif{$reasonLabel}.",
-                    'status' => 'nonaktif',
-                    'tanggal_mulai' => $reqMulai,
-                    'tanggal_selesai' => $reqSelesai,
-                    'range_formatted' => 'Status Non-Aktif',
-                ];
+                if ($canViewLifecycle) {
+                    $reasonLabel = ($canViewCutiDetails && $emp->inactive_reason) ? " ({$emp->inactive_reason})" : '';
+                    $conflicts[] = [
+                        'employee_id' => $empId,
+                        'employee_name' => $empName,
+                        'type' => 'inactive_employee',
+                        'reference_id' => null,
+                        'nomor' => 'STATUS_NONAKTIF',
+                        'keterangan' => "Pegawai '{$empName}' tidak dapat ditugaskan karena berstatus nonaktif{$reasonLabel}.",
+                        'status' => 'nonaktif',
+                        'tanggal_mulai' => $reqMulai,
+                        'tanggal_selesai' => $reqSelesai,
+                        'range_formatted' => 'Status Non-Aktif',
+                    ];
+                } else {
+                    $hasGenericRedactedConflict = true;
+                }
                 continue;
             }
 
             if ($emp && $emp->inactive_effective_date) {
                 $tmt = $emp->inactive_effective_date->toDateString();
                 if ($reqSelesai >= $tmt) {
-                    $conflicts[] = [
-                        'employee_id' => $empId,
-                        'employee_name' => $empName,
-                        'type' => 'tmt_inactive_conflict',
-                        'reference_id' => null,
-                        'nomor' => 'TMT_NONAKTIF',
-                        'keterangan' => $canViewDetails
-                            ? "Pegawai '{$empName}' memiliki jadwal TMT nonaktif per {$tmt} di dalam atau sebelum periode dinas."
-                            : "Pegawai '{$empName}' terjadwal nonaktif pada periode penugasan yang dipilih.",
-                        'status' => 'terjadwal_nonaktif',
-                        'tanggal_mulai' => $reqMulai,
-                        'tanggal_selesai' => $reqSelesai,
-                        'range_formatted' => $canViewDetails ? "TMT Nonaktif: {$tmt}" : 'Jadwal Nonaktif',
-                    ];
+                    if ($canViewLifecycle) {
+                        $conflicts[] = [
+                            'employee_id' => $empId,
+                            'employee_name' => $empName,
+                            'type' => 'tmt_inactive_conflict',
+                            'reference_id' => null,
+                            'nomor' => 'TMT_NONAKTIF',
+                            'keterangan' => $canViewCutiDetails
+                                ? "Pegawai '{$empName}' memiliki jadwal TMT nonaktif per {$tmt} di dalam atau sebelum periode dinas."
+                                : "Pegawai '{$empName}' terjadwal nonaktif pada periode penugasan yang dipilih.",
+                            'status' => 'terjadwal_nonaktif',
+                            'tanggal_mulai' => $reqMulai,
+                            'tanggal_selesai' => $reqSelesai,
+                            'range_formatted' => $canViewCutiDetails ? "TMT Nonaktif: {$tmt}" : 'Jadwal Nonaktif',
+                        ];
+                    } else {
+                        $hasGenericRedactedConflict = true;
+                    }
                     continue;
                 }
             }
@@ -142,6 +156,11 @@ class AssignmentLetterConflictService
             ])->get();
 
             foreach ($stConflicts as $st) {
+                if (! $effectiveCanViewStDetails && ! $canViewSchedule) {
+                    $hasGenericRedactedConflict = true;
+                    continue;
+                }
+
                 $existingMulai = substr((string) $st->effective_mulai, 0, 10);
                 $existingSelesai = substr((string) $st->effective_selesai, 0, 10);
                 $rangeFormatted = $existingMulai === $existingSelesai
@@ -152,9 +171,9 @@ class AssignmentLetterConflictService
                     'employee_id' => $empId,
                     'employee_name' => $empName,
                     'type' => 'surat_tugas',
-                    'reference_id' => $canViewDetails ? $st->id : null,
-                    'nomor' => $canViewDetails ? $st->nomor_surat : null,
-                    'keterangan' => $canViewDetails ? $st->maksud_tujuan : 'Penugasan Aktif',
+                    'reference_id' => $effectiveCanViewStDetails ? $st->id : null,
+                    'nomor' => $effectiveCanViewStDetails ? $st->nomor_surat : null,
+                    'keterangan' => $effectiveCanViewStDetails ? $st->maksud_tujuan : 'Penugasan Aktif',
                     'status' => $st->status,
                     'tanggal_mulai' => $existingMulai,
                     'tanggal_selesai' => $existingSelesai,
@@ -181,34 +200,55 @@ class AssignmentLetterConflictService
                 ])->get();
 
             foreach ($leaveConflicts as $leave) {
+                if (! $canViewCutiDetails && ! $effectiveCanViewStDetails) {
+                    $hasGenericRedactedConflict = true;
+                    continue;
+                }
+
                 $leaveMulai = substr((string) $leave->tanggal_mulai, 0, 10);
                 $leaveSelesai = substr((string) ($leave->tanggal_selesai ?: $leave->tanggal_mulai), 0, 10);
-                $rangeFormatted = $leaveMulai === $leaveSelesai
-                    ? $this->formatDateHuman($leaveMulai)
-                    : $this->formatDateHuman($leaveMulai) . ' s/d ' . $this->formatDateHuman($leaveSelesai);
 
+                if ($canViewCutiDetails) {
+                    $displayMulai = $leaveMulai;
+                    $displaySelesai = $leaveSelesai;
+                } else {
+                    // Admin/Approver ST hanya memperoleh tanggal irisan penugasan tanpa tanggal cuti penuh atau detail pribadi Cuti.
+                    $displayMulai = $leaveMulai > $reqMulai ? $leaveMulai : $reqMulai;
+                    $displaySelesai = $leaveSelesai < $reqSelesai ? $leaveSelesai : $reqSelesai;
+                    if ($displaySelesai < $displayMulai) {
+                        $displaySelesai = $displayMulai;
+                    }
+                }
+
+                $rangeFormatted = $displayMulai === $displaySelesai
+                    ? $this->formatDateHuman($displayMulai)
+                    : $this->formatDateHuman($displayMulai) . ' s/d ' . $this->formatDateHuman($displaySelesai);
 
                 $conflicts[] = [
                     'employee_id' => $empId,
                     'employee_name' => $empName,
                     'type' => 'cuti',
-                    'reference_id' => $canViewDetails ? $leave->id : null,
-                    'nomor' => $canViewDetails ? $leave->nomor_pengajuan : null,
-                    'keterangan' => $canViewDetails ? $leave->alasan_cuti : 'Cuti Aktif',
-                    'status' => $leave->status,
-                    'tanggal_mulai' => $leaveMulai,
-                    'tanggal_selesai' => $leaveSelesai,
+                    'reference_id' => $canViewCutiDetails ? $leave->id : null,
+                    'nomor' => $canViewCutiDetails ? $leave->nomor_pengajuan : null,
+                    'keterangan' => $canViewCutiDetails ? $leave->alasan_cuti : 'Cuti Aktif',
+                    'status' => $canViewCutiDetails ? $leave->status : 'Cuti Aktif',
+                    'tanggal_mulai' => $displayMulai,
+                    'tanggal_selesai' => $displaySelesai,
                     'range_formatted' => $rangeFormatted,
                     'message' => "{$empName}: Sedang Cuti Aktif pada {$rangeFormatted}.",
                 ];
             }
         }
 
+        if ($hasGenericRedactedConflict) {
+            $conflicts[] = [
+                'message' => $genericConflictMessage,
+            ];
+        }
+
         return [
-            'has_conflict' => !empty($conflicts),
-            'conflicts' => $canViewSchedule ? $conflicts : (empty($conflicts) ? [] : [[
-                'message' => 'Satu atau beberapa pegawai tidak tersedia pada periode yang dipilih. Silakan ubah jadwal atau personel.',
-            ]]),
+            'has_conflict' => ! empty($conflicts),
+            'conflicts' => $conflicts,
         ];
     }
 

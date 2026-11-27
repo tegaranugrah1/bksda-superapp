@@ -30,17 +30,19 @@ export function ScheduleConflictBanner({ conflicts }: ScheduleConflictBannerProp
         <AlertTriangle className="w-4 h-4 text-[var(--ds-status-warning-fg)] shrink-0 mt-1" />
         <div className="flex-1 min-w-0">
           <p className="text-xs font-bold text-[var(--ds-status-warning-fg)] tracking-tight">
-            Jadwal Tugas / Cuti Bentrok
+            {conflicts.some((c) => c.type === "cuti" || c.type === "surat_tugas")
+              ? "Jadwal Tugas / Cuti Bentrok"
+              : "Bentrok Jadwal Pegawai"}
           </p>
           <ul className="mt-2 space-y-1 text-xs text-[var(--ds-status-warning-fg)]">
             {conflicts.map((c, idx) => (
-              <li key={`${c.employee_id}-${c.reference_id}-${idx}`} className="flex items-center gap-2">
+              <li key={`${c.employee_id ?? "redacted"}-${c.reference_id ?? "none"}-${idx}`} className="flex items-center gap-2">
                 <span className="w-2 h-2 rounded-full bg-[var(--ds-status-warning-fg)] shrink-0" />
                 <span>
                   {c.employee_name && c.range_formatted ? <>
                     <strong>{c.employee_name}</strong>: Ada {c.type === "cuti" ? "Cuti Aktif" : "Surat Tugas"} pada tanggal{" "}
                     <span className="font-semibold underline decoration-amber-400">{c.range_formatted}</span>
-                  </> : c.message}
+                  </> : (c.message || "Pegawai tidak tersedia pada periode yang dipilih.")}
                 </span>
               </li>
             ))}

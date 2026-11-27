@@ -197,6 +197,7 @@ class EmployeeLeaveRequest extends Model
         \App\Models\DriveFile::withTrashed()
             ->where('source_module', 'cuti')
             ->where('source_id', (string) $this->id)
+            ->where('is_current_archive', true)
             ->update(['is_locked_archive' => true, 'user_id' => null]);
     }
 

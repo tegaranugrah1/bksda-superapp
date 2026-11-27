@@ -47,9 +47,9 @@ docker-compose -f docker-compose.prod.yml exec backend php artisan route:cache
 
 echo ""
 echo "=== Setup Complete ==="
-echo "Frontend: http://bksdakaltim.net"
-echo "API:      http://api.bksdakaltim.net"
-echo "Storage:  http://storage.bksdakaltim.net"
+echo "Frontend: https://bksdakaltim.web.id"
+echo "API:      https://api.bksdakaltim.web.id"
+echo "Storage:  https://storage.bksdakaltim.web.id"
 echo ""
 echo "Next: Setup SSL with certbot:"
-echo "  docker-compose -f docker-compose.prod.yml run --rm certbot certonly --webroot -w /var/www/certbot -d bksdakaltim.net -d www.bksdakaltim.net -d api.bksdakaltim.net -d storage.bksdakaltim.net"
+echo "  docker-compose -f docker-compose.prod.yml run --rm certbot certonly --webroot -w /var/www/certbot -d bksdakaltim.web.id -d api.bksdakaltim.web.id -d storage.bksdakaltim.web.id"

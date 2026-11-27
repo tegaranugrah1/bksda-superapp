@@ -18,14 +18,14 @@ return [
     'allowed_origins' => array_filter(array_map('trim', explode(',', env(
         'CORS_ALLOWED_ORIGINS',
         env('APP_ENV', 'production') !== 'production'
-            ? 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:8081,http://localhost:19006,http://localhost:8000,https://bksdakaltim.net,https://www.bksdakaltim.net,https://api.bksdakaltim.net,https://bksdakaltim.web.id,https://www.bksdakaltim.web.id,https://api.bksdakaltim.web.id'
-            : 'https://bksdakaltim.net,https://www.bksdakaltim.net,https://api.bksdakaltim.net,https://bksdakaltim.web.id,https://www.bksdakaltim.web.id,https://api.bksdakaltim.web.id'
+            ? 'http://localhost:3000,http://127.0.0.1:3000,http://localhost:8081,http://localhost:19006,http://localhost:8000,https://bksdakaltim.web.id,https://api.bksdakaltim.web.id'
+            : 'https://bksdakaltim.web.id,https://api.bksdakaltim.web.id'
     )))),
 
     'allowed_origins_patterns' => array_values(array_filter([
         env('APP_ENV', 'production') !== 'production'
-            ? '#^https?://([a-z0-9-]+\.)*bksdakaltim\.(net|web\.id)(:[0-9]+)?$#'
-            : '#^https://([a-z0-9-]+\.)*bksdakaltim\.(net|web\.id)$#',
+            ? '#^https?://([a-z0-9-]+\.)*bksdakaltim\.web\.id(:[0-9]+)?$#'
+            : '#^https://(api\.)?bksdakaltim\.web\.id$#',
         env('APP_ENV', 'production') !== 'production'
             ? '#^http://(localhost|127\.0\.0\.1|192\.168\.100\.(183|176))(:\d+)?$#'
             : null,

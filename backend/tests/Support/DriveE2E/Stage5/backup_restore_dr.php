@@ -339,6 +339,7 @@ SQL;
             'manifest_version' => DrRecoveryGate::MANIFEST_VERSION,
             'manifest_id' => $manifestId,
             'sequence' => $sequence,
+            'previous_sequence' => max(0, $sequence - 1),
             'source_env' => 'e2e_primary',
             'target_env' => (string) ($drEnv['APP_ENV'] ?? 'e2e'),
             'target_db_identity' => (string) $drEnv['DB_DATABASE'],

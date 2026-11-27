@@ -294,29 +294,40 @@ class EmployeeLeaveRequestTest extends TestCase
         $firstKey = $firstArchive->s3_key;
         $this->assertTrue($driveDisk->exists($firstKey));
 
-        // 2. Replace directly with corrected file -> replaces Drive archive and purges old key
+        // 2. Replace directly with corrected file -> Official Archive Versioning (Stage 7): rev1 dipertahankan historis, rev2 menjadi current archive
         $this->actingAs($admin, 'sanctum')
             ->post('/api/kepegawaian/leave-requests/' . $leaveReq->id . '/upload-scan', [
                 'file_scan_surat_izin' => \Illuminate\Http\UploadedFile::fake()->create('benar-revisi.pdf', 45, 'application/pdf'),
             ], ['Accept' => 'application/json'])
             ->assertOk();
 
-        $secondArchive = \App\Models\DriveFile::where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->first();
+        $secondArchive = \App\Models\DriveFile::currentArchives()
+            ->where('source_module', 'cuti')
+            ->where('source_id', (string) $leaveReq->id)
+            ->first();
         $this->assertNotNull($secondArchive);
         $this->assertEquals('benar-revisi.pdf', $secondArchive->name);
-        $this->assertFalse($driveDisk->exists($firstKey));
+        $this->assertSame(2, (int) $secondArchive->archive_revision);
+        $this->assertTrue($driveDisk->exists($firstKey));
         $this->assertTrue($driveDisk->exists($secondArchive->s3_key));
-        $this->assertEquals(1, \App\Models\DriveFile::withTrashed()->where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->count());
+        $this->assertEquals(2, \App\Models\DriveFile::withTrashed()->where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->count());
 
-        // 3. Delete surat_izin pada cuti DISETUJUI (Workstream 6C Opsi A): slot berkas dibersihkan, namun arsip resmi terkunci tetap dipertahankan
+        $firstArchive->refresh();
+        $this->assertFalse((bool) $firstArchive->is_current_archive);
+        $this->assertSame($secondArchive->id, $firstArchive->superseded_by_file_id);
+
+        // 3. Delete surat_izin pada cuti DISETUJUI (Workstream 6C Opsi A + Stage 7 Versioning): slot berkas dibersihkan, namun seluruh revisi arsip resmi tetap dipertahankan
         $revisiKey = $secondArchive->s3_key;
         $this->actingAs($admin, 'sanctum')
             ->deleteJson('/api/kepegawaian/leave-requests/' . $leaveReq->id . '/scan?type=surat_izin')
             ->assertOk();
 
+        $this->assertTrue($driveDisk->exists($firstKey));
         $this->assertTrue($driveDisk->exists($revisiKey));
-        $retainedArchive = \App\Models\DriveFile::where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->sole();
+        $retainedArchive = \App\Models\DriveFile::currentArchives()->where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->sole();
+        $this->assertSame($secondArchive->id, $retainedArchive->id);
         $this->assertTrue((bool) $retainedArchive->is_locked_archive);
+        $this->assertEquals(2, \App\Models\DriveFile::withTrashed()->where('source_module', 'cuti')->where('source_id', (string) $leaveReq->id)->count());
         $this->assertNull($leaveReq->fresh()->scan_surat_izin_path);
 
         // 4. Delete surat_izin pada cuti PENGAJUAN tetap membersihkan arsip draft dan bertahan meski S3/Drive melempar error

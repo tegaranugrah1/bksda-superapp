@@ -340,11 +340,11 @@ export default function AssignmentFormScreen() {
               {hasWorkers && <View style={styles.countRow}><Text style={[styles.subtitle, { flex: 1 }]}>Jumlah tenaga lapangan</Text><TouchableOpacity accessibilityRole="button" accessibilityLabel="Kurangi tenaga lapangan" style={styles.iconButton} disabled={workerCount <= 1 || submitting} onPress={() => setWorkerCount(v => Math.max(1, v - 1))}><Ionicons name="remove" size={20} color={c.text} /></TouchableOpacity><TextInput accessibilityLabel="Jumlah tenaga lapangan" keyboardType="number-pad" style={styles.numberInput} value={String(workerCount)} onChangeText={v => setWorkerCount(Math.max(1, Math.min(100, Number(v) || 1)))} editable={!submitting} /><TouchableOpacity accessibilityRole="button" accessibilityLabel="Tambah tenaga lapangan" style={styles.iconButton} disabled={workerCount >= 100 || submitting} onPress={() => setWorkerCount(v => Math.min(100, v + 1))}><Ionicons name="add" size={20} color={c.text} /></TouchableOpacity></View>}
             </View>
             {!!conflicts.length && <View testID="assignment-conflicts" accessibilityRole="alert" accessibilityLiveRegion="polite" style={styles.conflictCard}>
-              <View style={styles.inline}><Ionicons name="warning-outline" size={20} color={c.warning} /><Text style={styles.conflictTitle}>Jadwal Tugas / Cuti Bentrok</Text></View>
+              <View style={styles.inline}><Ionicons name="warning-outline" size={20} color={c.warning} /><Text style={styles.conflictTitle}>{conflicts.some(item => item.type === "cuti" || item.type === "surat_tugas") ? "Jadwal Tugas / Cuti Bentrok" : "Bentrok Jadwal Pegawai"}</Text></View>
               {conflicts.map((item, i) => <Text key={i} style={styles.conflictText}>
                 {item.employee_name && item.range_formatted && (item.type === "surat_tugas" || item.type === "cuti") ? <>
                   <Text style={styles.conflictEmphasis}>{item.employee_name}</Text>: Ada {item.type === "cuti" ? "Cuti Aktif" : "Surat Tugas"} pada tanggal <Text style={styles.conflictDate}>{item.range_formatted}</Text>
-                </> : item.message || item.keterangan || "Pegawai memiliki jadwal yang beririsan."}
+                </> : item.message || item.keterangan || "Pegawai tidak tersedia pada periode yang dipilih."}
               </Text>)}
               <Text style={styles.conflictText}>Sesuaikan tanggal atau pegawai sebelum mengirim pengajuan.</Text>
             </View>}

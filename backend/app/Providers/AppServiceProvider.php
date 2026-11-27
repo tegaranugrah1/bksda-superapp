@@ -81,10 +81,20 @@ class AppServiceProvider extends ServiceProvider
         // Audit log pengiriman email
         Event::listen(MessageSent::class, LogSentEmail::class);
 
+        \Illuminate\Support\Facades\Event::listen(\Illuminate\Queue\Events\Looping::class, static function (): ?bool {
+            return DrRecoveryGate::isLocked() ? false : null;
+        });
+
         // Fail-closed guard untuk queue jobs selama DR Recovery Gate terkunci
         Queue::before(function (JobProcessing $event): void {
             if (DrRecoveryGate::isLocked()) {
-                throw new \RuntimeException(
+                if ($event->job instanceof \Illuminate\Queue\Jobs\DatabaseJob) {
+                    $record = $event->job->getJobRecord();
+                    $record->attempts = max(0, ((int) ($record->attempts ?? 1)) - 1);
+                    $event->job->release(60);
+                }
+
+                throw new \App\Support\Security\DrRecoveryGatePausedException(
                     sprintf('FAIL-CLOSED: Eksekusi queue job "%s" diblokir saat DR Recovery Gate aktif.', $event->job->resolveName())
                 );
             }

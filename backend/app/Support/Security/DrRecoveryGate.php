@@ -15,6 +15,7 @@ use Illuminate\Support\Facades\DB;
 final class DrRecoveryGate
 {
     public const MANIFEST_VERSION = '1.0';
+    public const BOOTSTRAP_MODES = ['fresh_install', 'existing_adoption'];
 
     public static function stateFilePath(): string
     {
@@ -29,6 +30,74 @@ final class DrRecoveryGate
         $dbHash = substr(sha1(self::databaseIdentityKey()), 0, 12);
 
         return storage_path("app/dr-recovery-gate-{$dbHash}.json");
+    }
+
+    public static function initMarkerPath(): string
+    {
+        $statePath = self::stateFilePath();
+
+        return dirname($statePath) . DIRECTORY_SEPARATOR . basename($statePath, '.json') . '.init-marker.json';
+    }
+
+    public static function isProductionEnvironment(): bool
+    {
+        $env = $_ENV['APP_ENV']
+            ?? $_SERVER['APP_ENV']
+            ?? getenv('APP_ENV');
+        if (is_string($env) && trim($env) !== '') {
+            return strtolower(trim($env)) === 'production';
+        }
+
+        return function_exists('app') && app()->environment('production');
+    }
+
+    public static function resolveStateHmacKey(?string $explicitKey = null): string
+    {
+        if (is_string($explicitKey) && trim($explicitKey) !== '') {
+            return trim($explicitKey);
+        }
+
+        $envKey = $_ENV['DRIVE_DR_STATE_HMAC_KEY']
+            ?? $_SERVER['DRIVE_DR_STATE_HMAC_KEY']
+            ?? getenv('DRIVE_DR_STATE_HMAC_KEY');
+
+        return is_string($envKey) ? trim($envKey) : '';
+    }
+
+    public static function validateStateHmacKey(?string $explicitKey = null, ?string $manifestKey = null): ?string
+    {
+        $stateKey = self::resolveStateHmacKey($explicitKey);
+        if ($stateKey === '' || strlen($stateKey) < 16) {
+            return 'state_hmac_key_missing';
+        }
+
+        $appKeys = [
+            trim((string) config('app.key', '')),
+            trim((string) ($_ENV['APP_KEY'] ?? $_SERVER['APP_KEY'] ?? getenv('APP_KEY') ?: '')),
+        ];
+        foreach ($appKeys as $ak) {
+            if ($ak === '') {
+                continue;
+            }
+            if (hash_equals($ak, $stateKey)) {
+                return 'state_hmac_key_equals_app_key';
+            }
+            if (str_starts_with($ak, 'base64:')) {
+                $raw = base64_decode(substr($ak, 7), true);
+                if (is_string($raw) && $raw !== '' && hash_equals($raw, $stateKey)) {
+                    return 'state_hmac_key_equals_app_key';
+                }
+            }
+        }
+
+        $mKey = is_string($manifestKey) && trim($manifestKey) !== ''
+            ? trim($manifestKey)
+            : trim((string) ($_ENV['DRIVE_DR_MANIFEST_HMAC_KEY'] ?? $_SERVER['DRIVE_DR_MANIFEST_HMAC_KEY'] ?? getenv('DRIVE_DR_MANIFEST_HMAC_KEY') ?: ''));
+        if ($mKey !== '' && hash_equals($mKey, $stateKey)) {
+            return 'state_hmac_key_equals_manifest_key';
+        }
+
+        return null;
     }
 
     public static function databaseIdentityKey(): string
@@ -48,7 +117,7 @@ final class DrRecoveryGate
         return (string) (config("database.connections.{$conn}.database") ?? '');
     }
 
-    public static function isLocked(): bool
+    public static function isLocked(?string $explicitStateKey = null): bool
     {
         $envRaw = $_ENV['DRIVE_DR_RECOVERY_MODE']
             ?? $_SERVER['DRIVE_DR_RECOVERY_MODE']
@@ -60,13 +129,29 @@ final class DrRecoveryGate
             }
         }
 
+        $isProd = self::isProductionEnvironment();
+        $markerPath = self::initMarkerPath();
+        $markerExists = is_file($markerPath);
         $path = self::stateFilePath();
+
         if (! is_file($path)) {
+            if ($isProd || $markerExists) {
+                return true;
+            }
             $requireRaw = $_ENV['DRIVE_REQUIRE_RECOVERY_STATE_FILE']
                 ?? $_SERVER['DRIVE_REQUIRE_RECOVERY_STATE_FILE']
                 ?? getenv('DRIVE_REQUIRE_RECOVERY_STATE_FILE');
 
             return $requireRaw !== false && $requireRaw !== null && filter_var($requireRaw, FILTER_VALIDATE_BOOLEAN);
+        }
+
+        if (self::validateStateHmacKey($explicitStateKey) !== null) {
+            return true;
+        }
+        $stateKey = self::resolveStateHmacKey($explicitStateKey);
+
+        if ($markerExists && ! self::verifyInitMarker($markerPath, $stateKey)) {
+            return true;
         }
 
         $raw = @file_get_contents($path);
@@ -79,9 +164,13 @@ final class DrRecoveryGate
             return true;
         }
 
-        $expectedHash = (string) ($data['state_sha256'] ?? '');
-        unset($data['state_sha256']);
-        if ($expectedHash === '' || ! hash_equals($expectedHash, hash('sha256', self::encodeCanonical($data)))) {
+        $expectedHmac = (string) ($data['state_hmac_sha256'] ?? '');
+        if ($expectedHmac === '') {
+            return true;
+        }
+        $unsigned = $data;
+        unset($unsigned['state_hmac_sha256'], $unsigned['state_sha256']);
+        if (! hash_equals($expectedHmac, hash_hmac('sha256', self::encodeCanonical($unsigned), $stateKey))) {
             return true;
         }
 
@@ -89,21 +178,34 @@ final class DrRecoveryGate
             return true;
         }
 
-        return ($data['reconcile_status'] ?? null) !== 'completed'
-            || ($data['storage_isolated'] ?? false) !== true
-            || ($data['manual_review_confirmed'] ?? false) !== true
-            || trim((string) ($data['reopened_by'] ?? '')) === '';
+        $basicOk = ($data['reconcile_status'] ?? null) === 'completed'
+            && ($data['storage_isolated'] ?? false) === true
+            && ($data['manual_review_confirmed'] ?? false) === true
+            && trim((string) ($data['reopened_by'] ?? '')) !== '';
+        if (! $basicOk) {
+            return true;
+        }
+
+        if ($isProd || ! empty($data['dual_control_required'])) {
+            $reviewer = trim((string) ($data['reviewed_by'] ?? ''));
+            $operator = trim((string) ($data['reopened_by'] ?? ''));
+            if ($reviewer === '' || strcasecmp($reviewer, $operator) === 0) {
+                return true;
+            }
+        }
+
+        return false;
     }
 
     /**
      * @return array<string, mixed>
      */
-    public static function readState(): array
+    public static function readState(?string $explicitStateKey = null): array
     {
         $path = self::stateFilePath();
         if (! is_file($path)) {
             return [
-                'status' => self::isLocked() ? 'RECOVERY_LOCKED' : 'UNINITIALIZED',
+                'status' => self::isLocked($explicitStateKey) ? 'RECOVERY_LOCKED' : 'UNINITIALIZED',
                 'reconcile_status' => 'none',
                 'last_sequence' => 0,
                 'history' => [],
@@ -125,15 +227,101 @@ final class DrRecoveryGate
     }
 
     /**
+     * Inisialisasi trusted DR gate + init marker LOCKED-first secara satu kali (anti-rebootstrap).
+     *
+     * @return array<string, mixed>
+     */
+    public static function initBootstrap(
+        string $mode,
+        string $operator,
+        ?string $targetEnv = null,
+        ?string $targetDb = null,
+        ?string $explicitStateKey = null,
+        ?string $manifestKey = null
+    ): array {
+        if (! in_array($mode, self::BOOTSTRAP_MODES, true)) {
+            throw new \InvalidArgumentException('Mode bootstrap DR tidak valid (gunakan fresh_install atau existing_adoption).');
+        }
+        $cleanOp = trim($operator);
+        if ($cleanOp === '') {
+            throw new \InvalidArgumentException('Identitas --operator wajib diisi untuk --init-bootstrap.');
+        }
+
+        $keyErr = self::validateStateHmacKey($explicitStateKey, $manifestKey);
+        if ($keyErr !== null) {
+            throw new \RuntimeException("FAIL-CLOSED [{$keyErr}]: Kunci HMAC state DR (DRIVE_DR_STATE_HMAC_KEY) harus terpisah & >= 16 karakter.");
+        }
+        $stateKey = self::resolveStateHmacKey($explicitStateKey);
+
+        $markerPath = self::initMarkerPath();
+        if (is_file($markerPath)) {
+            throw new \RuntimeException('FAIL-CLOSED: Init bootstrap DR Gate sudah pernah dijalankan dan tidak boleh diulang.');
+        }
+
+        $markerDir = dirname($markerPath);
+        if (! is_dir($markerDir)) {
+            @mkdir($markerDir, 0750, true);
+        }
+
+        $markerPayload = [
+            'marker_version' => self::MANIFEST_VERSION,
+            'bootstrap_mode' => $mode,
+            'initialized_by' => $cleanOp,
+            'initialized_at' => gmdate('c'),
+            'target_env' => $targetEnv ?: (string) config('app.env'),
+            'target_db_identity' => $targetDb ?: self::currentDatabaseName(),
+            'database_identity_key' => self::databaseIdentityKey(),
+        ];
+        $markerPayload['marker_hmac_sha256'] = hash_hmac('sha256', self::encodeCanonical($markerPayload), $stateKey);
+        file_put_contents($markerPath, json_encode($markerPayload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n", LOCK_EX);
+
+        $state = [
+            'status' => 'RECOVERY_LOCKED',
+            'reconcile_status' => 'pending',
+            'bootstrap_mode' => $mode,
+            'bootstrapped_by' => $cleanOp,
+            'bootstrapped_at' => $markerPayload['initialized_at'],
+            'entered_at' => gmdate('c'),
+            'entered_by' => $cleanOp,
+            'reason' => "Trusted bootstrap LOCKED-first ({$mode})",
+            'target_env' => $markerPayload['target_env'],
+            'target_db_identity' => $markerPayload['target_db_identity'],
+            'last_manifest_id' => null,
+            'last_manifest_checksum' => null,
+            'last_sequence' => 0,
+            'checkpoint_path' => null,
+            'token_revocation_cutoff' => null,
+            'storage_isolated' => false,
+            'manual_review_confirmed' => false,
+            'dual_control_required' => self::isProductionEnvironment(),
+            'reviewed_by' => null,
+            'reopened_at' => null,
+            'reopened_by' => null,
+            'last_error' => null,
+            'history' => [[
+                'event' => 'INIT_BOOTSTRAP',
+                'mode' => $mode,
+                'at' => gmdate('c'),
+                'by' => $cleanOp,
+            ]],
+        ];
+
+        self::writeState($state, $stateKey);
+
+        return $state;
+    }
+
+    /**
      * @return array<string, mixed>
      */
     public static function enterRecovery(
         string $reason,
         ?string $operator = null,
         ?string $targetEnv = null,
-        ?string $targetDb = null
+        ?string $targetDb = null,
+        ?string $explicitStateKey = null
     ): array {
-        $prev = self::readState();
+        $prev = self::readState($explicitStateKey);
         $history = is_array($prev['history'] ?? null) ? $prev['history'] : [];
         $history[] = [
             'event' => 'ENTER_RECOVERY',
@@ -154,15 +342,17 @@ final class DrRecoveryGate
             'last_manifest_checksum' => $prev['last_manifest_checksum'] ?? null,
             'last_sequence' => (int) ($prev['last_sequence'] ?? 0),
             'checkpoint_path' => $prev['checkpoint_path'] ?? null,
+            'token_revocation_cutoff' => $prev['token_revocation_cutoff'] ?? null,
             'storage_isolated' => false,
             'manual_review_confirmed' => false,
+            'reviewed_by' => null,
             'reopened_at' => null,
             'reopened_by' => null,
             'last_error' => null,
             'history' => array_slice($history, -20),
         ];
 
-        self::writeState($state);
+        self::writeState($state, $explicitStateKey);
 
         return $state;
     }
@@ -171,9 +361,13 @@ final class DrRecoveryGate
      * @param  array<string, mixed>  $updates
      * @return array<string, mixed>
      */
-    public static function updateRecoveryState(array $updates, string $eventName, ?string $operator = null): array
-    {
-        $prev = self::readState();
+    public static function updateRecoveryState(
+        array $updates,
+        string $eventName,
+        ?string $operator = null,
+        ?string $explicitStateKey = null
+    ): array {
+        $prev = self::readState($explicitStateKey);
         $history = is_array($prev['history'] ?? null) ? $prev['history'] : [];
         $history[] = [
             'event' => $eventName,
@@ -190,12 +384,13 @@ final class DrRecoveryGate
             'manual_review_confirmed' => false,
         ], $prev, $updates, [
             'status' => 'RECOVERY_LOCKED',
+            'reviewed_by' => null,
             'reopened_at' => null,
             'reopened_by' => null,
             'history' => array_slice($history, -20),
         ]);
 
-        self::writeState($merged);
+        self::writeState($merged, $explicitStateKey);
 
         return $merged;
     }
@@ -208,37 +403,87 @@ final class DrRecoveryGate
         string $operator,
         bool $storageIsolated,
         bool $manualReviewConfirmed,
-        array $verificationSummary = []
+        array $verificationSummary = [],
+        ?string $reviewer = null,
+        bool $requireDualControl = false,
+        ?string $explicitStateKey = null
     ): array {
-        $prev = self::readState();
+        $prev = self::readState($explicitStateKey);
         if (($prev['reconcile_status'] ?? null) !== 'completed') {
             throw new \RuntimeException('FAIL-CLOSED: Layanan tidak dapat dibuka sebelum rekonsiliasi DR berstatus completed.');
         }
-        if (! $storageIsolated || ! $manualReviewConfirmed || trim($operator) === '') {
+        $cleanOp = trim($operator);
+        if (! $storageIsolated || ! $manualReviewConfirmed || $cleanOp === '') {
             throw new \RuntimeException('FAIL-CLOSED: Buka layanan memerlukan --operator, --storage-isolated, dan --confirm-manual-review.');
+        }
+
+        $cleanReviewer = $reviewer !== null ? trim($reviewer) : null;
+        $needsDual = self::isProductionEnvironment() || $requireDualControl;
+        if ($needsDual) {
+            if ($cleanReviewer === null || $cleanReviewer === '' || strcasecmp($cleanReviewer, $cleanOp) === 0) {
+                throw new \RuntimeException('FAIL-CLOSED: Dual-control mewajibkan --reviewer berbeda dari --operator.');
+            }
         }
 
         $history = is_array($prev['history'] ?? null) ? $prev['history'] : [];
         $history[] = [
             'event' => 'REOPEN_SERVICE',
             'at' => gmdate('c'),
-            'by' => trim($operator),
+            'by' => $cleanOp,
+            'reviewer' => $cleanReviewer,
         ];
 
         $state = array_merge($prev, [
             'status' => 'OPEN',
             'storage_isolated' => true,
             'manual_review_confirmed' => true,
+            'dual_control_required' => $needsDual,
+            'reviewed_by' => $cleanReviewer,
             'reopened_at' => gmdate('c'),
-            'reopened_by' => trim($operator),
+            'reopened_by' => $cleanOp,
             'verification' => $verificationSummary,
             'last_error' => null,
             'history' => array_slice($history, -20),
         ]);
 
-        self::writeState($state);
+        self::writeState($state, $explicitStateKey);
 
         return $state;
+    }
+
+    /**
+     * @param  array<string, mixed>  $checkpoint
+     * @return array<string, mixed>
+     */
+    public static function signCheckpoint(array $checkpoint, ?string $explicitStateKey = null): array
+    {
+        $keyErr = self::validateStateHmacKey($explicitStateKey);
+        if ($keyErr !== null) {
+            throw new \RuntimeException("FAIL-CLOSED [{$keyErr}]: Kunci HMAC state DR (DRIVE_DR_STATE_HMAC_KEY) wajib valid untuk menandatangani checkpoint.");
+        }
+        $stateKey = self::resolveStateHmacKey($explicitStateKey);
+        unset($checkpoint['checkpoint_hmac_sha256']);
+        $checkpoint['checkpoint_hmac_sha256'] = hash_hmac('sha256', self::encodeCanonical($checkpoint), $stateKey);
+
+        return $checkpoint;
+    }
+
+    /**
+     * @param  array<string, mixed>  $checkpoint
+     */
+    public static function verifyCheckpoint(array $checkpoint, ?string $explicitStateKey = null): bool
+    {
+        if (self::validateStateHmacKey($explicitStateKey) !== null) {
+            return false;
+        }
+        $sig = (string) ($checkpoint['checkpoint_hmac_sha256'] ?? '');
+        if ($sig === '') {
+            return false;
+        }
+        unset($checkpoint['checkpoint_hmac_sha256']);
+        $stateKey = self::resolveStateHmacKey($explicitStateKey);
+
+        return hash_equals($sig, hash_hmac('sha256', self::encodeCanonical($checkpoint), $stateKey));
     }
 
     public static function clearForTests(): void
@@ -247,9 +492,10 @@ final class DrRecoveryGate
             throw new \RuntimeException('clearForTests hanya boleh dijalankan pada environment uji.');
         }
 
-        $path = self::stateFilePath();
-        if (is_file($path)) {
-            @unlink($path);
+        foreach ([self::stateFilePath(), self::initMarkerPath()] as $path) {
+            if (is_file($path)) {
+                @unlink($path);
+            }
         }
     }
 
@@ -353,11 +599,23 @@ final class DrRecoveryGate
         if ($seqInt < $minSeq) {
             return ['valid' => false, 'reason_code' => 'sequence_rollback', 'error' => "Sequence manifest ({$seqInt}) lebih kecil daripada sequence terpasang ({$minSeq}).", 'checksum_sha256' => $computedChecksum];
         }
-        if ($seqInt === $minSeq && $minSeq > 0) {
-            $sameIdentity = ($manifest['manifest_id'] === ($expected['last_manifest_id'] ?? null))
-                && hash_equals((string) ($expected['last_manifest_checksum'] ?? ''), $computedChecksum);
-            if (! $sameIdentity) {
-                return ['valid' => false, 'reason_code' => 'sequence_conflict', 'error' => "Sequence manifest ({$seqInt}) sudah terpakai oleh manifest berbeda.", 'checksum_sha256' => $computedChecksum];
+        $sameIdentity = $minSeq > 0
+            && $seqInt === $minSeq
+            && ($manifest['manifest_id'] === ($expected['last_manifest_id'] ?? null))
+            && hash_equals((string) ($expected['last_manifest_checksum'] ?? ''), $computedChecksum);
+        if ($seqInt === $minSeq && $minSeq > 0 && ! $sameIdentity) {
+            return ['valid' => false, 'reason_code' => 'sequence_conflict', 'error' => "Sequence manifest ({$seqInt}) sudah terpakai oleh manifest berbeda.", 'checksum_sha256' => $computedChecksum];
+        }
+        if (! $sameIdentity) {
+            $hasPrevSeq = array_key_exists('previous_sequence', $manifest);
+            if ($seqInt > $minSeq + 1) {
+                return ['valid' => false, 'reason_code' => 'manifest_sequence_gap', 'error' => "Gap sequence manifest terdeteksi ({$minSeq} -> {$seqInt}).", 'checksum_sha256' => $computedChecksum];
+            }
+            if ((self::isProductionEnvironment() || $seqInt > 1 || $hasPrevSeq)) {
+                $prevSeqRaw = $manifest['previous_sequence'] ?? null;
+                if ((! is_int($prevSeqRaw) && ! (is_string($prevSeqRaw) && ctype_digit($prevSeqRaw))) || (int) $prevSeqRaw !== $minSeq) {
+                    return ['valid' => false, 'reason_code' => 'manifest_sequence_gap', 'error' => "previous_sequence manifest tidak cocok dengan sequence terpasang ({$minSeq}).", 'checksum_sha256' => $computedChecksum];
+                }
             }
         }
 
@@ -397,17 +655,42 @@ final class DrRecoveryGate
             return ['valid' => false, 'reason_code' => 'app_key_incompatible', 'error' => 'Fingerprint APP_KEY tidak kompatibel; dekripsi secret 2FA pada backup berisiko gagal.', 'checksum_sha256' => $computedChecksum];
         }
 
-        // Uji dekripsi kolom two_factor_secret terenkripsi jika ada baris 2FA di DB
+        // Uji dekripsi multi-row kolom two_factor_secret & two_factor_recovery_codes terenkripsi pada database restore
         try {
-            $sampleCipher = DB::table('users')
+            $secrets = DB::table('users')
                 ->whereNotNull('two_factor_secret')
                 ->where('two_factor_secret', '!=', '')
-                ->value('two_factor_secret');
-            if (is_string($sampleCipher) && $sampleCipher !== '') {
-                Crypt::decryptString($sampleCipher);
+                ->limit(50)
+                ->pluck('two_factor_secret');
+            foreach ($secrets as $sampleCipher) {
+                if (is_string($sampleCipher) && $sampleCipher !== '') {
+                    $decrypted = Crypt::decryptString($sampleCipher);
+                    if ($decrypted === '') {
+                        return ['valid' => false, 'reason_code' => 'two_factor_decrypt_failed', 'error' => 'Hasil dekripsi two_factor_secret kosong.', 'checksum_sha256' => $computedChecksum];
+                    }
+                }
             }
         } catch (\Throwable) {
             return ['valid' => false, 'reason_code' => 'two_factor_decrypt_failed', 'error' => 'APP_KEY runtime gagal mendekripsi two_factor_secret tersimpan di database restore.', 'checksum_sha256' => $computedChecksum];
+        }
+
+        try {
+            $recoveryBatches = DB::table('users')
+                ->whereNotNull('two_factor_recovery_codes')
+                ->where('two_factor_recovery_codes', '!=', '')
+                ->limit(50)
+                ->pluck('two_factor_recovery_codes');
+            foreach ($recoveryBatches as $codesCipher) {
+                if (is_string($codesCipher) && $codesCipher !== '') {
+                    $plainCodes = Crypt::decryptString($codesCipher);
+                    $decodedCodes = json_decode($plainCodes, true);
+                    if (! is_array($decodedCodes)) {
+                        return ['valid' => false, 'reason_code' => 'two_factor_recovery_decrypt_failed', 'error' => 'Format dekripsi two_factor_recovery_codes tidak valid.', 'checksum_sha256' => $computedChecksum];
+                    }
+                }
+            }
+        } catch (\Throwable) {
+            return ['valid' => false, 'reason_code' => 'two_factor_recovery_decrypt_failed', 'error' => 'APP_KEY runtime gagal mendekripsi two_factor_recovery_codes tersimpan di database restore.', 'checksum_sha256' => $computedChecksum];
         }
 
         return ['valid' => true, 'reason_code' => null, 'error' => null, 'checksum_sha256' => $computedChecksum];
@@ -416,17 +699,40 @@ final class DrRecoveryGate
     /**
      * @param  array<string, mixed>  $data
      */
-    private static function writeState(array $data): void
+    private static function writeState(array $data, ?string $explicitStateKey = null): void
     {
+        $keyErr = self::validateStateHmacKey($explicitStateKey);
+        if ($keyErr !== null) {
+            throw new \RuntimeException("FAIL-CLOSED [{$keyErr}]: Kunci HMAC state DR (DRIVE_DR_STATE_HMAC_KEY) wajib valid & terpisah dari APP_KEY maupun manifest key.");
+        }
+        $stateKey = self::resolveStateHmacKey($explicitStateKey);
+
         $path = self::stateFilePath();
         $dir = dirname($path);
         if (! is_dir($dir)) {
-            @mkdir($dir, 0775, true);
+            @mkdir($dir, 0750, true);
         }
 
-        unset($data['state_sha256']);
-        $data['state_sha256'] = hash('sha256', self::encodeCanonical($data));
+        unset($data['state_hmac_sha256'], $data['state_sha256']);
+        $data['state_hmac_sha256'] = hash_hmac('sha256', self::encodeCanonical($data), $stateKey);
         file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE) . "\n", LOCK_EX);
+        @chmod($path, 0640);
+    }
+
+    private static function verifyInitMarker(string $path, string $stateKey): bool
+    {
+        $raw = @file_get_contents($path);
+        $data = is_string($raw) ? json_decode($raw, true) : null;
+        if (! is_array($data)) {
+            return false;
+        }
+        $expectedHmac = (string) ($data['marker_hmac_sha256'] ?? '');
+        if ($expectedHmac === '') {
+            return false;
+        }
+        unset($data['marker_hmac_sha256']);
+
+        return hash_equals($expectedHmac, hash_hmac('sha256', self::encodeCanonical($data), $stateKey));
     }
 
     /**

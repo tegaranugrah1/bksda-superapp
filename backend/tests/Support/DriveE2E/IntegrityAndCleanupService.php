@@ -386,17 +386,31 @@ class IntegrityAndCleanupService
             $employeeIds = array_values(array_unique(array_merge($employeeIds, $foundEmpIds)));
         }
 
-        // Pastikan s3_key dari drive_files/drive_uploads milik test users ikut dihapus exact.
+        // Pastikan s3_key dari drive_files (termasuk seluruh revisi historis) & drive_uploads milik test users ikut dihapus exact.
         $s3Objects = $tracked['s3_objects'];
         $driveBucket = (string) config('filesystems.disks.drive.bucket', 'bksda-drive-e2e');
         if ($userIds !== [] || $tracked['drive_file_ids'] !== []) {
+            $sourcePairs = $tracked['drive_file_ids'] !== []
+                ? DB::table('drive_files')
+                    ->whereIn('id', $tracked['drive_file_ids'])
+                    ->whereNotNull('source_module')
+                    ->whereNotNull('source_id')
+                    ->get(['source_module', 'source_id'])
+                    ->all()
+                : [];
             $dbFileKeys = DB::table('drive_files')
-                ->where(function ($q) use ($userIds, $tracked): void {
+                ->where(function ($q) use ($userIds, $tracked, $sourcePairs): void {
                     if ($tracked['drive_file_ids'] !== []) {
                         $q->whereIn('id', $tracked['drive_file_ids']);
                     }
                     if ($userIds !== []) {
                         $q->orWhereIn('user_id', $userIds);
+                    }
+                    foreach ($sourcePairs as $pair) {
+                        $q->orWhere(function ($pq) use ($pair): void {
+                            $pq->where('source_module', $pair->source_module)
+                                ->where('source_id', $pair->source_id);
+                        });
                     }
                 })
                 ->pluck('s3_key')
@@ -565,6 +579,23 @@ class IntegrityAndCleanupService
             }
 
             $fileIds = $tracked['drive_file_ids'];
+            if ($fileIds !== []) {
+                $pairs = DB::table('drive_files')
+                    ->whereIn('id', $fileIds)
+                    ->whereNotNull('source_module')
+                    ->whereNotNull('source_id')
+                    ->get(['source_module', 'source_id'])
+                    ->all();
+                foreach ($pairs as $pair) {
+                    $revIds = DB::table('drive_files')
+                        ->where('source_module', $pair->source_module)
+                        ->where('source_id', $pair->source_id)
+                        ->pluck('id')
+                        ->map(fn ($v) => (int) $v)
+                        ->all();
+                    $fileIds = array_values(array_unique(array_merge($fileIds, $revIds)));
+                }
+            }
             if ($userIds !== []) {
                 $ownedFileIds = DB::table('drive_files')->whereIn('user_id', $userIds)->pluck('id')->map(fn ($v) => (int) $v)->all();
                 $fileIds = array_values(array_unique(array_merge($fileIds, $ownedFileIds)));
@@ -632,6 +663,7 @@ class IntegrityAndCleanupService
             }
 
             if ($fileIds !== []) {
+                DB::table('drive_files')->whereIn('id', $fileIds)->update(['superseded_by_file_id' => null]);
                 $counts['drive_files'] = DB::table('drive_files')->whereIn('id', $fileIds)->delete();
             }
 

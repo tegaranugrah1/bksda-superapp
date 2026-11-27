@@ -1,47 +1,47 @@
-# Graph Report - bksda-superapp  (2026-11-22)
+# Graph Report - bksda-superapp  (2026-11-27)
 
 ## Corpus Check
-- 1641 files · ~3,046,866 words
+- 1763 files · ~3,328,983 words
 - Verdict: corpus is large enough that graph structure adds value.
 
 ## Summary
-- 16392 nodes · 31533 edges · 1056 communities (954 shown, 102 thin omitted)
-- Extraction: 96% EXTRACTED · 4% INFERRED · 0% AMBIGUOUS · INFERRED: 1369 edges (avg confidence: 0.78)
+- 17824 nodes · 35260 edges · 1116 communities (994 shown, 122 thin omitted)
+- Extraction: 94% EXTRACTED · 6% INFERRED · 0% AMBIGUOUS · INFERRED: 1951 edges (avg confidence: 0.78)
 - Token cost: 0 input · 0 output
 
 ## Graph Freshness
-- Built from commit: `d962b7e3`
+- Built from commit: `8c056158`
 - Run `git rev-parse HEAD` and compare to check if the graph is stale.
 - Run `graphify update .` after code changes (no API cost).
 
 ## Community Hubs (Navigation)
-- AuctionBatchController
+- Asset
 - validate-coverage-ledger.cjs
 - assets/page.tsx
 - 3. Daftar Lengkap 15 Akar Masalah (Root Causes — Standar 10/10)
 - EmployeeDetailModal.tsx
-- PratinjauSuratTugasModal.tsx
+- StTemplate
 - tatanaskahdinas.md
 - 2. DETAIL RIWAYAT TRANSAKSI CUTI LENGKAP PER PEGAWAI
 - SuratScreens.tsx
 - live-browser.js
-- startVariantObserver
+- initGlobalBar
 - diktum-capitalization-check.cjs
 - AssignmentFormScreen.tsx
 - Technical Architecture & System Design: Hermes Agent BKSDA Kaltim
 - report-utils.ts
 - BAB I JENIS, SUSUNAN DAN BENTUK NASKAH DINAS
 - useAppTheme
-- InboxSuratCutiScreen.tsx
+- InboxSuratTugasScreen.tsx
 - VisumSpdTab.tsx
 - dependencies
 - cn
 - Bagian B — Audit Relasi Mendalam (FE ↔ BE ↔ DB)
 - HANDOFF.md
 - 4. Kebutuhan Fungsional
-- BuatSuratTugasScreen.tsx
+- lib/api.ts
 - useRole
-- SpreadsheetSanitizer
+- Maatwebsite\Excel\Concerns\FromCollection
 - bmn-sidebar-ui.cjs
 - kepegawaian-ui.cjs
 - Illuminate\Support\ServiceProvider
@@ -50,25 +50,25 @@
 - Issue #003 — Backend — Laravel 12 Scaffold
 - dependencies
 - AuctionBatch
-- api/client.ts
-- PortalIdentityBoundaryTest
-- Illuminate\Database\Eloquent\Model
+- AuthProvider.tsx
+- BuatSuratTugasScreen.tsx
+- handleManualEditActivity
 - Issue #570 — Design: Manajemen Template Surat Tugas
 - Desain Arsitektur & Teknis (System Design): Alokasi Rekening Bank Modular, Sanitasi Kontak, & Navigasi Pegawai
 - design_system.py
 - compilerOptions
-- Employee
+- _components/types.ts
 - stateMachine.ts
-- ArchiveOfficialDocument
-- employees/[id]/page.tsx
-- formatNipLabel
+- Internal
+- runStandaloneOrShared
+- GeneralReportFormScreen.tsx
 - status-helpers.ts
-- mountSvelteComponentVariant
+- BmnFormScreen.tsx
 - PortalPersonalSecurityTest
 - KertasKerjaAssetSection.tsx
 - Design: BMN Auction Srikandi Workflow Alignment
 - docs/progress.md
-- User
+- DriveAccess
 - components.json
 - expo
 - Tasks: BMN Auction Srikandi Workflow Alignment
@@ -79,9 +79,9 @@
 - devDependencies
 - security-boundary.cjs
 - Issue #114 — Frontend — Custom Components (Komponen Buatan Sendiri: EmployeeSelect, RichTextEditor, Sonner Toast)
-- validate-coverage-ledger.test.cjs
+- export-st.ts
 - BAB I JENIS, SUSUNAN DAN BENTUK NASKAH DINAS
-- ImportBatch
+- Illuminate\Database\Eloquent\Model
 - Design v3: WebSocket Real-Time, BKSDA Drive, Email & Keamanan Akun, Backup
 - api
 - Architecture & Design v2: Penataan Hierarki 4 Unit BKSDA Drive & Pengorganisasian Subfolder Laporan DeReporting (Standar 10/10)
@@ -89,9 +89,9 @@
 - composer.json
 - Security Audit
 - Issue #579 — Requirements Modul Keuangan: SPJ
-- lib/api.ts
-- MealAllowanceController
-- SikadirParserService
+- Employee
+- SuratTugasForm.tsx
+- Illuminate\Database\Seeder
 - 3. Kebutuhan Fungsional (Functional Requirements)
 - Issue #570 — Task: Manajemen Template Surat Tugas
 - dereporting.ts
@@ -101,14 +101,14 @@
 - validate-findings.test.cjs
 - Requirements: BMN Auction Srikandi Workflow Alignment
 - require
-- GeneralReportInlineForm.tsx
+- SuratMasuk
 - Mobile Surat Tugas Create/Edit Submit
 - Issue #001 — Project Rules & Coding Standards
 - require-dev
 - Issue #004 — Backend — Database & Environment Config
 - Mobile Surat Tugas List API Hook
 - setup
-- portal/page.tsx
+- IntegrityAndCleanupService
 - 3. Rincian Temuan & Langkah Perbaikan
 - scripts
 - compilerOptions
@@ -124,7 +124,7 @@
 - Issue #576 — Requirement: Bottom Navigation BMN Mobile
 - psr-4
 - Progress - Phase 197: Fix Preservasi Tembusan ST, DatePicker Kalender Bulanan, Success Screen Portal & Unduh PDF Mobile Inbox
-- DiteruskanCellPopover.tsx
+- User
 - Issue #121 — Deployment — Vercel Frontend Config (Meluncurkan Website ke Internet)
 - galeri/page.tsx
 - rincian-blok-check.cjs
@@ -135,7 +135,7 @@
 - PublicFooter.tsx
 - PublicNavbar.tsx
 - (publik)/kawasan/page.tsx
-- useConfirm
+- PortalIdentityBoundaryTest
 - AssignmentLetterEmployee.php
 - Issue #124 — Seed Data (Mengisi Database dengan Data Awal)
 - next.config.ts
@@ -143,10 +143,10 @@
 - Issue #579 — Design Modul Keuangan: SPJ
 - Issue #007 — Docker Compose — PostgreSQL & Database GUI
 - Issue #011 — Backend — Auth Controller & Routes
-- PortalNotificationLifecycleTest
-- GeneralReportFormScreen.tsx
+- Illuminate\Database\Eloquent\Relations\BelongsTo
+- SuratTugasSecurityPentestTest
 - SuratTugasPublicationRegressionTest
-- [batchId]/page.tsx
+- DiteruskanCellPopover.tsx
 - validate_data.py
 - 2. Aturan Bisnis & Spesifikasi Utama
 - Ponytail Help
@@ -154,20 +154,21 @@
 - hubungi-kami/page.tsx
 - (publik)/profil/page.tsx
 - eslint.config.js
-- useBmnTheme
+- showToast
 - AssignmentLetter
 - 3. Kebutuhan Fungsional
 - setup.sh
-- StTemplatesTab.tsx
+- 4. Masalah Operasional, UI, Keamanan & Performa Drive Lainnya
 - eslint.config.mjs
 - Progress - Phase 196: BMN Reports Multi-Page Pagination, Dynamic Margins, Uncropped Asset Photo Documentation & Git Branch Consolidation/Deployment Setup
 - Issue #579 — Tasks Modul Keuangan: SPJ
 - Issue #046 — Backend — Inventory Migrations (Sistem Logistik)
 - postcss.config.mjs
-- handleManualEditActivity
+- Illuminate\Foundation\Http\FormRequest
 - Daftar Tahapan Pekerjaan (Phases v2)
 - Tasks v3: WebSocket, BKSDA Drive, Email & Keamanan Akun, Backup
 - surat-tugas-security.playwright.cjs
+- AppServiceProvider.php
 - type
 - Issue #047 — Backend — Inventory Models (Logika Relasional Logistik)
 - Issue #122 — Deployment — Vercel Backend Config (Menjalankan Laravel di Cloud Tanpa Server)
@@ -280,7 +281,7 @@
 - Issue #112 — Frontend — Data Display Components (Panduan Tabel, Tab, Select, dan Dropdown Menu)
 - Issue #119 — Frontend — Next.js Config (Pusat Kendali Aplikasi Frontend)
 - Issue #125 — Documentation — API Docs & README (Peta Harta Karun Project)
-- 📱 Screen Architecture & Layouts
+- DESIGN.md — BKSDA Kaltim Design System
 - Issue #100 — Frontend — CMS Halaman Khusus (Website Settings, Menu, Pesan)
 - Issue #104 — Frontend — Kawasan Konservasi Pages (Peta Interaktif + Detail Kawasan)
 - Issue #109 — Frontend — InteractiveKawasanMap (Peta Interaktif Tingkat Lanjut)
@@ -302,12 +303,12 @@
 - Issue #392: Refactor kepegawaian — hilangkan duplikasi builder↔create (DRY)
 - drive-security-ui.playwright.cjs
 - Rincian Eksekusi 6 Fase (Standar 10/10)
-- Illuminate\Database\Eloquent\Relations\BelongsTo
+- notification-flow.actual-app.cjs
 - Issue #127: RustFS Object Storage Setup
 - Issue #394: Refactor BMN auction-candidates — hilangkan duplikasi antar-dokumen (DRY)
 - Issue #368: Cleanup auction-candidates layout + fix Total Rusak Berat
-- PortalDashboardScreen.tsx
-- SuratTugasDetailStep.tsx
+- api/client.ts
+- AuctionBatchService
 - Issue Spec: Phase 3 UI Overhaul (Kepegawaian Module)
 - Issue #390: Make ST Builder Untuk items editable + one-day activity task type
 - Issue #329: BPKB & STNK Upload for Vehicle Assets
@@ -336,7 +337,7 @@
 - UI Patterns Reference
 - BKSDA SuperApp - Mobile Client
 - Tasks Checklist: Refactoring Generator Dokumen & Riwayat Paket Lelang BMN
-- StKepegawaianSecurityClosureTest
+- DynamicForm
 - Backend Logging & Error Handling
 - Phase 10 Completed Tasks (for reference)
 - nota-dinas-template-check.cjs
@@ -359,7 +360,7 @@
 - Issue #365: Refactor auction-candidates page.tsx into hooks and section components
 - Issue #354: SK Panitia Penghapusan BMN
 - Issue #352: Continuation Words at Page Breaks in SK Document
-- Symfony\Component\HttpFoundation\Response
+- MealAllowanceController.php
 - Issue #334: Aset Akan Di Lelang & BA Koreksi Kondisi BMN
 - Phase 36: RustFS Storage Migration + Module Enhancements
 - Issue #364: Generate ST Pemeriksaan Button + Auto-fill Template + Cetak Fix + TTD Group Rule
@@ -377,13 +378,13 @@
 - Mobile Expo SDK Dependency Alignment
 - STNK Attachments in Power of Attorney Reports
 - Blueprint & Rencana Implementasi RBAC (`User` vs `Admin` vs `Super Admin`): Modul Persuratan, Kepegawaian, & BMN
-- Illuminate\Database\Seeder
+- EmployeeSelectorSheet.tsx
 - Mobile Surat Tugas AssignmentCard Component
 - Mobile Login Screen Form
 - initPageChat
 - Issue #400: Rombak layout dokumentasi foto detail aset BMN
 - Mobile Surat Tugas List Screen Shell
-- onAnnotDown
+- Laporan Implementasi Stage 3B — Remediasi Authorization 3-Role, Privasi Drive Saya, Isolasi Kantor, Arsip Resmi, Sharing, DeReporting & Migrasi Aman (`BKSDA Drive E2E`)
 - Mobile App MVP Release Notes Documentation
 - Mobile Android EAS Build Configuration
 - Mobile Components Accessibility Pass
@@ -393,24 +394,24 @@
 - Mobile Foreground Refresh Behavior
 - Mobile Online-Only Network State
 - Mobile Logout Confirmation Flow
-- Asset
+- AdaptiveTariffResolver
 - Mobile Employee Selector Sheet
 - Mobile Employee Selector Search Hook
 - Mobile File Viewer and Share Helper
 - Mobile Authenticated File Download Helper
 - Mobile Surat Tugas Status Action API
 - Mobile Security Hardening Pass
-- Mobile Regular Employee Path Validation
+- e2e-env-bridge.cjs
 - Mobile Superadmin Path Validation
 - Custom Components Reference
-- AssignmentLetter
+- Stage 1 — Revised E2E Master Plan: BKSDA Drive (Revisi 2 — Approved with Conditions)
 - 2. Perubahan Skema Basis Data (Database Schema)
-- SuratMasuk
+- Laporan Remediasi Terarah & Penerimaan Ulang Stage 4 — BKSDA Drive (`Stage 4 Re-Acceptance Report`)
 - Rencana Pengembangan & Arsitektur Modul DeReporting Internal
 - [2026-06-18] Mobile App Planning - Low-Model Task Breakdown
 - modern-screenshot.umd.js
 - search
-- useEmployeeSearch.ts
+- stage5-load-performance.cjs
 - Backend Configuration Status
 - core.py
 - Panduan Warna BKSDA SuperApp
@@ -419,21 +420,21 @@
 - BAB II PEMBUATAN NASKAH DINAS
 - ponytail-debt/SKILL.md
 - Mobile Surat Tugas Detail API Contract
-- Illuminate\Foundation\Http\FormRequest
+- sanitizeHtml
 - I. Bentuk dan Susunan Perjanjian Dalam Negeri
 - 1. Backend Controller Design
 - Antislop Delivery Gate (PASS/FAIL Report)
-- auction-helpers.ts
+- SkPenghentianDocument.tsx
 - bmn-assets-ui.cjs
-- CrudPageFactory.tsx
-- GeneralReportPrint.tsx
+- Laporan Akhir Verifikasi & Kesiapan Produksi Stage 7 (`stage7-final-production-readiness-report`)
+- PortalUploadSecurityTest
 - Daftar Tugas Teknis (Tasks): Modernisasi UI/UX, Arsitektur Jeroan & Pengerasan Keamanan Modul Persuratan
 - Pedoman Animate UI dan Motion BKSDA SuperApp
 - 3. Kebutuhan Fungsional (Functional Requirements)
 - Requirements — Issue #580: Perbaikan Pagination Endpoint Surat Masuk & Sinkronisasi Arsip
 - Status Update: 31 Agustus 2026
 - surat-masuk-2up-diteruskan.playwright.cjs
-- auction-print-dispatcher.ts
+- printDocumentWindow
 - Temuan Terurut (Terbesar Lebih Dulu)
 - Issue #576 — Design: Bottom Navigation BMN Mobile
 - impeccable/SKILL.md
@@ -443,40 +444,40 @@
 - assistant/package.json
 - Task List: Implementasi Modul Surat (Surat Masuk & Surat Keluar)
 - Issue #576 — Task: Bottom Navigation BMN Mobile
-- portal-leave-callbacks.cjs
+- Illuminate\Http\Request
 - drive-agentic-root.playwright.cjs
 - 2. Blueprint Teknis Sub-Halaman Internal ("Jeroan" BMN)
 - [2026-05-10] Sesi Konsolidasi & Restrukturisasi
 - [2026-06-18] Mobile App Planning - Local Task Instructions
 - Phase 28: STNK Countdown + Edit Inline + Filters
-- surat-tugas/_lib/index.ts
+- validate-coverage-ledger.test.cjs
 - Git Commits
 - 2. Kebutuhan Fungsional (Functional Requirements)
 - G. Bentuk dan Susunan Undangan Internal
 - progress.md
 - bmn-dashboard-motion.cjs
 - [2026-06-18] Mobile API Readiness Cleanup
-- Internal
+- Laporan Addendum Stage 3B — Koreksi Otorisasi Terpusat IAM Kepegawaian (*Single Source of Truth*)
 - Daftar Tahapan Pekerjaan (Phases)
 - Ringkasan Eksekusi Infrastruktur (Fase 0A s/d Fase 4)
 - search_stack
 - H. Bentuk dan Susunan Surat Dinas
 - panduan-uji-keamanan-dan-pentest-portal.md
-- lib/utils.ts
+- Laporan Stage 3A — AS-IS Characterization, Authorization, Cross-Module, Security Baseline & Rancangan Remediasi Stage 3B (`BKSDA Drive E2E`)
 - Panduan 5 Design Tokens — BKSDA SuperApp Web
 - Audit visual Kepegawaian
-- letter-utils.ts
+- StKepegawaianSecurityClosureTest
 - live.md
 - Panduan Visual Modul BMN
-- inventory.ts
+- onAnnotDown
 - Path
-- AuctionBatchService
-- SuratKeluarRequest
+- Laporan Pelaksanaan Stage 5 — Concurrency, Performance, Load Testing, Fault Injection & Disaster Recovery (`Layer 4`)
+- DispatchSuratTugasWebhook
 - dereporting-internal-rbac.playwright.cjs
 - Dokumen Perencanaan & Eksekusi Pengujian Kepegawaian: Alur Surat Tugas, Approval & Portal Notification
-- EmployeeAccessSheet.tsx
+- SuratTugasFullSchemaSecurityTest
 - BAB V PENGENDALIAN NASKAH DINAS
-- Cloud and Deployment Hunting
+- SikadirParserService
 - Dokumen Akar Masalah, Analisis Arsitektur & Solusi: Cetak Batch 2-Up, Sifat & Disposisi Penerusan Ruang/Pegawai Balai
 - XSS Blast Radius Reduction
 - Progress - Phase 215: Manajemen Template Surat Tugas Superadmin (Issue #570)
@@ -487,7 +488,7 @@
 - [2026-06-19] Mobile App Implementation - Task 35 (Milestone 2)
 - BM25
 - [2026-06-19] Mobile App Implementation - Task 17 (Milestone 1)
-- Controller
+- Stage5StorageResilienceE2eTest
 - [2026-08-05] Hak Akses BMN User, Case-Insensitive Search, Auto-Refresh & Surat Tugas Sync Fixes (Phase 196)
 - auction-batches/[id]/page.tsx
 - actOnAgentTarget
@@ -498,27 +499,27 @@
 - Mobile Android App Metadata Configuration
 - [2026-06-22] BMN Auction Batches Implementation - Tasks 44-59 (Milestone 6-8 Completion)
 - Files Changed
-- Illuminate\Http\Request
+- resolveLiveInjectionAnchor
 - [2026-06-19] Mobile App Implementation - Task 9 (Milestone 1)
 - surat-tugas-flow.playwright.cjs
 - kpg-flow.actual-app.cjs
 - rules/graphify.md
 - workflows/graphify.md
-- export-surat-dinas.ts
-- 🔄 HANDOFF — Progress Tracker
+- AssignmentLetterRequest
+- Symfony\Component\HttpFoundation\Response
 - Phase 14: Inventory Bulk Operations Upgrade
 - Phase 15: System Integration & Optimization (Part 1: AuthSync)
 - Phase 16: InteractiveKawasanMap Integration
 - Phase 17: Inventory Trash/Restore Upgrade
 - Phase 19: Audit Middleware (Next.js Middleware migration)
-- initGlobalBar
+- PortalNotificationLifecycleTest
 - persuratan-ui.cjs
 - Historical stale-participant update accepted after roster revocation; current source reauthorizes under lock
-- theme-toggler.tsx
+- DrRecoveryGate
 - capture-delicate-cards.cjs
 - C. Susunan dan Bentuk Keputusan
-- SuratTugasForm.tsx
-- VisumManageTemplatesModal.tsx
+- ArchiveOfficialDocument
+- StoreStTemplateRequest
 - cache-security.cjs
 - Tasks — Issue #580: Perbaikan Pagination Endpoint Surat Masuk & Sinkronisasi Arsip
 - Original snapshot restore bypassed active scheduling validation; current worktree repaired
@@ -526,28 +527,28 @@
 - Historical assistant pairing routes lacked separate operator authentication; current source guards both routes
 - [2026-06-19] Mobile App Implementation - Task 26 (Milestone 1)
 - [2026-08-24] Phase 222 — Resolved Logout Session Invalidation & Auto-Login Loop Prevention
-- SuratTugasFullSchemaSecurityTest
+- Laporan Penyelesaian Stage 2 — Isolated Test Infrastructure (`BKSDA Drive E2E`)
 - portal-identity-browser.cjs
 - A. Susunan dan Bentuk Instruksi
 - Dokumen Rencana Pengujian & Remediasi Jeroan Modul BKSDA Drive: Backend, Frontend & Security Pentest
-- AuctionBatchStatus.php
+- StLifecycleAcceptanceTest
 - Dokumen Perencanaan & Eksekusi Agentic Deep-Root E2E Testing BKSDA SuperApp
 - Requirements — Issue #581: Optimasi Request Storming & Latensi API
 - Issue #360: Apply BMN Penghapusan Template Button for ST Builder
-- el
+- notification-transport.cjs
 - J. Bentuk dan Susunan Surat Kuasa
 - [2026-06-19] Mobile App Implementation - Task 28 (Milestone 1)
 - [2026-06-19] Mobile App Implementation - Task 34 (Milestone 2)
-- LAMPIRAN PERATURAN MENTERI KEHUTANAN REPUBLIK INDONESIA
+- 20. Proposed Remediation Plan untuk Stage 3B (Bagian 13)
 - Historical shared-photo cleanup deleted another protected employee's photo; current source repaired
 - BaKoreksiDocument.tsx
 - Dokumen Rencana & Catatan Pengujian Modul BMN (Backend, Frontend & Playwright E2E)
-- AGENTS.md
+- stage4-05-file-operations.cjs
 - 2. Kebutuhan Fungsional Sub-Sistem BMN (FR)
-- GEMINI.md
+- AuctionBatchCompletenessChecker
 - Audit Mendalam & Uji Sandbox 5-User Sistem Notifikasi Portal (BE ↔ FE ↔ E2E)
-- AssignmentLetterRequest
-- LikePattern
+- 10. Mobile — Soft Forest Native UI & Soft Forest Rounded Workspace
+- Pengujian UI/UX dan alur Surat Tugas
 - (publik)/informasi/page.tsx
 - L. Bentuk dan Susunan Surat Keterangan
 - Security Observability Hardening
@@ -558,14 +559,14 @@
 - SuratTugasPemeriksaanPenilaianDocument.tsx
 - test-export-transform.cjs
 - Dokumen Desain Sistem & UI/UX - Fitur Hitung Uang Makan
-- AuctionBatchCompletenessChecker
+- Phase01EnvironmentPreflightTest
 - 2. Kebutuhan Fungsional Tingkat Akar (Root-Level Functional Requirements)
 - [2026-06-19] Mobile App Implementation - Task 18 (Milestone 1)
 - proxy.ts
 - Responsive Design
-- StLifecycleAcceptanceTest
+- Infrastruktur Environment E2E & Verifikasi Keamanan (`Stage 2`)
 - dinas/page.tsx
-- UpdateAuctionBatchDraftMetadataRequest
+- ImportBatch
 - Tasks — Issue #581: Optimasi Request Storming & Latensi API
 - M. Bentuk dan Susunan Surat Pengantar
 - kepegawaian-uang-makan.playwright.cjs
@@ -575,11 +576,11 @@
 - [2026-06-19] Mobile App Implementation - Task 16 (Milestone 1)
 - assignmentFormSchema.ts
 - Portal mobile — perbaikan temuan dan refactor tahap 1
-- frontend/package.json
-- Resource Exhaustion and Availability Hunting
+- Antislop Mode 2 (AFTER) Report: Modul Kepegawaian (`/kepegawaian`)
+- Laporan Pengujian Penerimaan Stage 3C — Full TO-BE Backend & Real Integration Acceptance Testing (`BKSDA Drive E2E`)
 - Issue #348: Align Colons in SK Ditetapkan/Pada tanggal Block
 - R. Bentuk dan Susunan Surat Panggilan
-- Supply Chain and Release Hunting
+- Issue #346: Widen TTD Spacing in BA and SK Documents
 - BMN Granular Permissions
 - S. Bentuk dan Susunan Surat Pernyataan
 - U. Bentuk dan Susunan Sertifikat
@@ -592,15 +593,15 @@
 - AuctionDocumentRenderer.tsx
 - native-boundary.cjs
 - K. Bentuk dan Susunan Berita Acara
-- AttendanceReconcilerService
-- scheduleAcceptCleanup
+- Laporan Pelaksanaan Stage 6 — Remaining Remediation, DR Security Reconciliation, Quota/Audit UI & Full Regression
+- AuctionBatchService.php
 - Daftar Tugas Teknis (Tasks): Modernisasi UI/UX & Pengerasan Keamanan BMN (Full Internals)
 - [2026-06-19] Mobile App Implementation - Task 12 (Milestone 1)
-- Vulnerability Hunting
+- StockOutRequest
 - Data Isolation and Lifecycle Hunting
-- ⚠️ STATUS TERKINI (Phase 8 CMS Module)
+- EmployeeBankAllocationSecurityTest
 - [2026-06-18] Mobile App Planning - Requirements Draft
-- Progress - Phase 224: Master Klasifikasi Jenis Tugas ST, Dukungan Perjalanan Dinas Dalam Kawasan / Wilayah, Redesign Form Publik ST & Urutan Baku Diktum Untuk
+- st-delete-race.php
 - Progress — Keamanan Portal dan Panduan Pentest (31 Oktober 2026)
 - [2026-06-18] Mobile App Planning - Low-Model Task Contracts
 - Phase 30: BMN Enhancements
@@ -610,15 +611,15 @@
 - [2026-10-27] Phase 224 – Production Server Migration to Proxmox VM 106, Dokploy CI/CD, Cloudflare Tunnel & Active Personnel Alignment (147 Roster)
 - [2026-06-19] Mobile App Implementation - Task 8 (Milestone 1)
 - animate-ui-motion-check.cjs
-- Issue #332: ST Builder TTE Placeholder & Tembusan Numbering
-- StActorAcceptanceTest
+- Secure Private Storage for Vehicle Documents
+- StTaskType
 - document.md
 - REKAPITULASI LENGKAP DATA CUTI PEGAWAI BKSDA KALIMANTAN TIMUR
 - H. Bentuk, ukuran, warna, nomor urut cap dinas instansi, penggunaan cap
 - Memory Safety, Binary, and Kernel Hunting
 - Protocols, RPC, and Messaging Hunting
 - Phase 31: BMN Loan UI & Dark Mode
-- StockOutRequest
+- StActorAcceptanceTest
 - Rencana Pentest Keamanan Modul Surat Tugas
 - bmn-media.cjs
 - [2026-06-18] Mobile App Implementation - Task 1 s.d 4 (Milestone 1)
@@ -627,21 +628,21 @@
 - Phase 35: Public Website & CMS Upgrade
 - [2026-06-19] Mobile App Implementation - Task 14 (Milestone 1)
 - Pentest dan perbaikan keamanan portal — 31 Oktober 2026
-- devicePermissions.ts
+- NotificationBell.tsx
 - Desktop, Mobile, and Local IPC Hunting
 - AI, LLM, and Agent Hunting
-- Mobile BMN Photo Slots Component
+- AuditLog
 - mobile-spt-wording-parity.cjs
 - Laporan Progres Integrasi WhatsApp Hermes AI - Modul Surat Tugas
-- export-st.ts
+- employees/[id]/page.tsx
 - onboard.md
-- Progress - Phase 218: Frontend Web Modul Keuangan dan SPJ (Issue #579)
+- qt
 - [2026-06-19] Mobile App Implementation - Task 29 (Milestone 2)
-- ATTACK-CLASSES.md
+- Stage5ConcurrencyE2eTest
 - [2026-06-19] Mobile App Implementation - Task 32 (Milestone 2)
-- Surat Kuasa Kendaraan Document Generator
+- DriveRootConcurrencyAndMultipartTest
 - st12_chromium_preview_print_test.py
-- applyEditing
+- setLiveState
 - Operate mode depth (and Read notes)
 - [2026-06-19] Mobile App Implementation - Task 37 (Milestone 2)
 - [2026-06-19] Mobile App Implementation - Task 42 (Milestone 2)
@@ -654,60 +655,60 @@
 - portal-notification-callbacks.cjs
 - [2026-06-18] Mobile App Planning - Tasks Draft
 - portal-notifications-live-e2e.playwright.cjs
-- StoreStTemplateRequest
+- AuctionBatchStatus.php
 - [2026-06-19] Mobile App Implementation - Task 11 (Milestone 1)
 - Issue #336: Reorder Selected Assets in Auction Candidates
-- Mobile Floating Nav, Theme Toggle & Ultra-Compact 3x2 Grid
-- Progress - Phase 221: Optimasi Request Storming, In-Flight Deduplication, & Cooldown Throttling (Issue #581)
+- Tests\TestCase
+- SpreadsheetSanitizer
 - Sanctum SPA HttpOnly Cookie Authentication
 - Status Update: 8 November 2026
 - Sinkronisasi Form Detail Kegiatan ST Builder Premium (`create` & `builder/[id]`) dengan `/surat-tugas`
-- Mobile Permission Helper Unit Tests
+- leave-master-concurrency.php
 - [2026-06-19] Mobile App Implementation - Task 33 (Milestone 2)
-- Issue #344: BA Koreksi Lampiran Pagination & Bottom Margin
+- Stage 1 — Audit Sistem Aktual BKSDA Drive (Revisi 2)
 - [2026-06-19] Mobile App Implementation - Task 36 (Milestone 2)
-- Progress - Phase 225: Sistem Notifikasi In-App Portal Pegawai, Akses Publik Form Surat Tugas, Pemformatan Huruf Miring (Markdown Italic) Naskah Dinas, & Hardening Keamanan
+- AuctionBatchController
 - BmnLayoutAndSecurityRegressionTest
 - [2026-06-19] Mobile App Implementation - Task 38 (Milestone 2)
-- Fix Tombol Kembali Header & Navigasi Portal Utama
-- Issue #346: Widen TTD Spacing in BA and SK Documents
-- Deployment Portal dan pemulihan Reverb — 9 November 2026
+- Wave3SikadirNativeParserTest
+- DriveFileValidator
+- Cloud and Deployment Hunting
 - UI/UX Pro Max - Design Intelligence
 - Secure Private Storage Folders
 - animate.md
 - Dropdown Select Modal, Custom Notification & Validasi Ketat Form Mobile (`BuatSuratTugasScreen.tsx`)
-- Form Builder Structured Jenis Perjalanan Dinas vs Kegiatan (1 Hari) Presisi Directive User
+- SOP Migrasi Aman & Rekonsiliasi Organisasi (`08-migration-and-reconciliation-runbook`)
 - Audit dan penutupan perbaikan Surat Tugas dan Kepegawaian
 - Rencana Tugas Pengembangan (Task Breakdown) - Hitung Uang Makan
 - Handle `generate`
 - .generate
 - [2026-06-19] Mobile App Implementation - Task 30 (Milestone 2)
-- Secure Private Storage for Vehicle Documents
+- stage4-runtime.cjs
 - New visual work
 - optimize.md
 - Impeccable Asset Producer
 - Mobile BMN Photo Capture & Geotag Upload
 - Mobile API Readiness
 - Pre-Delivery Checklist (canonical — the only one)
-- extra
+- 2. Katalog Skenario Rinci per Kelompok Fase (Model TO-BE & Penandaan `[AS-IS Historical]`)
 - Progress - Phase 199: Audit & Refactoring Kerapihan Modul Kepegawaian, BMN, Portal ST, dan Persuratan
 - Phase 35b: CMS Editor Fixes & Public Detail Page
 - Quick Reference
 - critique.md
 - Simplify the Design
-- Mobile Login Keyboard Avoiding & Input Focus Fix
+- 13. Security Findings (`FND-01` .. `FND-10`)
 - Hardening Dimensions
-- Progress - Phase 214: Redesain UI Portal BKSDA Kaltim Terinspirasi MYASN, Restrukturisasi Navigasi Sidebar, dan Opsi Cover Manual Laporan
+- MealAllowanceExcelExport
 - Progress - Phase 201: Fix Edit Mode Parsing, Database Nomor Surat Unique Constraint & Mobile Ajukan Persetujuan Alignment
 - clarify.md
-- Penataan Daftar Personil di Atas Lokasi & Fix Gestur Swipe Back Detail ST
+- Illuminate\Http\Resources\Json\JsonResource
 - Nielsen's 10 Heuristics
-- expo
+- Mobile BMN Photo Slots Component
 - run-agent-task.sh
 - Generate Combined Critique Report
 - [2026-06-19] Mobile App Implementation - Task 40 (Milestone 2)
-- [2026-06-19] Mobile App Implementation - Task 48 (Milestone 2)
-- Progress — Remediasi & Penuntasan Pentest Modul Surat Tugas (31 Oktober 2026)
+- Dynamic Logged-In User Profile & Web Backend Data Sync
+- Resource Exhaustion and Availability Hunting
 - [2026-06-19] Mobile App Implementation - Task 15 (Milestone 1)
 - polish.md
 - quieter.md
@@ -717,20 +718,20 @@
 - SPA CSRF Token Fix
 - Status Update: 2 November 2026
 - Status Update: 27 Oktober 2026
-- Deteksi Otomatis Kota Asal Default Berdasarkan Penempatan Satker Pegawai
+- Stage7SuratTugasCutiConfidentialityTest
 - providers.tsx
 - frontend/AGENTS.md
-- laravel-echo
+- LAMPIRAN PERATURAN MENTERI KEHUTANAN REPUBLIK INDONESIA
 - Progress - Phase 198: Refactoring & Clean Code Modul Portal
-- next
-- Dynamic Logged-In User Profile & Web Backend Data Sync
-- Perbaikan Evaluasi Pratinjau Teks Hasil Resmi & Format Menugaskan Staf
+- Supply Chain and Release Hunting
+- EmployeeIncomingLetter
+- Laporan Pengujian Penerimaan Stage 4 — Browser Full-Stack End-to-End Testing (`BKSDA Drive E2E`)
 - Init flow
-- impeccable
+- BackupRestoreDrManager
 - TestMetricMath
 - Common Cognitive Load Violations
 - iOS platform
-- DisposeAssetRequest
+- Fix Tombol Kembali Header & Navigasi Portal Utama
 - Issue #350: SK Builder Panel beside SK Preview
 - Digital Letter Management & 2-Up Disposition Sheets
 - Android platform
@@ -744,7 +745,7 @@
 - Impeccable Manual Edit Applier
 - live-browser-ignores.js
 - test_skill_script_paths.py
-- Mobile App Empty States 100% Sync with Web Portal
+- node-outbound-guard.cjs
 - Diagnostic Scan
 - Diagnostic Scan
 - bolder.md
@@ -754,7 +755,7 @@
 - Impeccable Documenter
 - Region map
 - Client-Side and Browser Hunting
-- [2026-06-19] Mobile App Implementation - Task 43 (Milestone 2)
+- SuratTugasApprovalAndPortalNotificationTest
 - Progress - Phase 200: Refactoring & Cleanup Modul Mobile Auth
 - Split Asset NUP Search
 - Heuristics Scoring Guide
@@ -771,11 +772,11 @@
 - [2026-06-19] Mobile App Implementation - Task 25 (Milestone 1)
 - Audit Visual & Penyelarasan Modul Persuratan (`/surat`)
 - [2026-06-19] Mobile App Implementation - Task 21 (Milestone 1)
-- [2026-06-18] Mobile API Readiness - Issue 1: API Contract Baseline
+- SuratKeluarRequest
 - expo-print
 - Original public task submission disclosed selected employees' private fields; current projection verified
 - Historical nonadmin approval route bypassed official-letter revision restriction; current guard verified
-- Local Dev CSRF Proxy & Production Cookie Fix
+- Form Builder Structured Jenis Perjalanan Dinas vs Kegiatan (1 Hari) Presisi Directive User
 - Original snapshot restore bypassed active scheduling validation; current worktree repaired
 - Mobile Application UI/UX Polishing & Single Navigation Fix
 - Historical stale-participant update accepted after roster revocation; current source reauthorizes under lock
@@ -802,145 +803,195 @@
 - Historical assistant webhooks delegated unauthenticated producer input (remediated)
 - Original bank-allocation endpoint bypassed protected super-admin target authorization; current worktree repaired
 - Own employee assignment history disclosed unpublished letters (repaired)
-- Issue #402: Generate BA Pemakaian BMN per pegawai
-- Mobile Login Screen Branding & Clean Up
+- Progress - Phase 222: Granular RBAC Modul BMN (Admin Unit Kerja Restriksi, Super Admin Force Delete, User Biasa Read-Only)
+- impeccable
 - Original public task submission disclosed selected employees' private fields; current projection verified
-- react-quill-new
+- Surat Kuasa Kendaraan Document Generator
 - kpg-identity.actual-app.cjs
 - portal-review-check.cjs
-- [2026-06-19] Mobile App Implementation - Task 44 (Milestone 2)
+- .handle
 - Progress - Phase 223: Perbaikan Form Prefill Dokumen Laporan BMN & Sinkronisasi Storage/Database Live ke VM 100
-- Penghapusan Tombol Toggle Tema Header Modul
+- expo
 - st-legacy-items.cjs
 - st-public-snapshot.actual-app.cjs
 - Penyelarasan Form Pengajuan SPT Mobile
 - Progress Development - BKSDA SuperApp
-- notification-transport.cjs
+- dr503-recovery.test.mjs
 - scripts
 - Historical stale creator DELETE could trash a concurrently approved letter; current locking repairs it
-- Penyelarasan Form Buat Surat Tugas Mobile (`BuatSuratTugasScreen.tsx`) dengan Localhost
+- dayjs
 - Dinamisasi Form Detail Kegiatan Presisi Menurut Pilihan Jenis Tugas
 - Antislop Audit 001: Web Portal (`/portal`)
 - Rencana Implementasi & Evaluasi Objektif: Notifikasi Detail BMN dan Aset Pegawai
 - @expo/vector-icons
 - [2026-10-27] Phase 225 – Kategori Pegawai (PNS / PPPK / MMP), Auto-Deteksi NIP/NIPPPK, Upload Foto RustFS & Modal Hapus Pegawai
-- Perbaikan Presisi Layout Grid 7-Kolom DatePicker Mobile (`BuatSuratTugasScreen.tsx`)
+- SOP Fail-Closed Disaster Recovery Gate, Signed Manifest & Rekonsiliasi DR (`07-dr-recovery-and-backup-runbook`)
 - notification-supervisor.py
-- [2026-06-19] Mobile App Implementation - Task 47 (Milestone 2)
+- html2canvas-pro
 - [2026-06-18] Mobile App Planning - Design Draft
-- Trigger
-- Issue #338: SK Penghentian Penggunaan BMN
-- Descriptive Audit Logging for Observability
+- k
+- Symfony\Component\HttpFoundation\BinaryFileResponse
+- react-native-webview
 - Mobile Application Overhaul & Redesign
-- Halaman `/bmn/auction-candidates`
+- Mobile Floating Nav, Theme Toggle & Ultra-Compact 3x2 Grid
 - assistant-native-supervisor.py
 - notification-proxy.cjs
 - [2026-06-19] Mobile App Implementation - Task 19 (Milestone 1)
-- Issue #404: Generate BA Serah Terima BMN
-- [2026-07-29] Mobile Access Control & Surat Tugas Sync Fixes (Phase 182)
-- Mobile Application Kepegawaian & SDM Module Screen
-- Antislop Audit 002: Web Portal (`/portal`) - Verifikasi Live Browser + Source Code
+- clsx
+- [2026-06-19] Mobile App Implementation - Task 48 (Milestone 2)
+- ATTACK-CLASSES.md
+- Issue #344: BA Koreksi Lampiran Pagination & Bottom Margin
 - SuratTugasPostgresConcurrencyTest
-- post-update-cmd
+- Mobile Regular Employee Path Validation
 - [2026-06-19] Mobile App Implementation - Task 5 (Milestone 1)
 - Completed Tasks
-- Progress - Phase 227: Auto-Sinkronisasi Template ST dari Sumber Dana (FOLU Dinamis), Redesign Konsiderans 2 Card Mandiri, Perbaikan Placeholder `{paket}`, & Sanitasi Butir Tambahan Untuk
+- 2. Existing Regression Baseline Report
 - deployment-startup.py
-- 2-Item Per Row Tab Grid Layout & Glassmorphic Reset Password Modal
-- FabMenu Drawer Sidebar Presisi 100% Kepegawaian Web Portal
-- Mobile Employee Detail Screen & SuperAdmin IAM Access Management Modal
-- Phase 33: Module Themes & Fluid Layouts
+- Proposal Infrastruktur Production-Like Multi-Worker (`7B` & `7C`)
+- Local Dev CSRF Proxy & Production Cookie Fix
+- Mobile Permission Helper Unit Tests
 - Detail temuan terkonfirmasi — Surat Tugas dan Kepegawaian
 - expo-image-picker
-- Custom Premium Logout Confirmation Modal & FAB Menu
-- Sinkronisasi Detail Kegiatan 100% Presisi `http://localhost:3000/kepegawaian/surat-tugas/create`
-- expo-blur
-- pemeriksa-defaults.ts
-- Audit sidebar BMN lanjutan
-- Progress - Phase 141: LAN Access Authentication & Precision Disposition Print Optimization
+- Issue #402: Generate BA Pemakaian BMN per pegawai
+- Progress - Phase 224: Master Klasifikasi Jenis Tugas ST, Dukungan Perjalanan Dinas Dalam Kawasan / Wilayah, Redesign Form Publik ST & Urutan Baku Diktum Untuk
+- 4. AS-IS Authorization Matrix
+- BaPemeriksaanDocument.tsx
+- FabMenu Drawer Sidebar Presisi 100% Kepegawaian Web Portal
+- Progress - Phase 218: Frontend Web Modul Keuangan dan SPJ (Issue #579)
 - resolveImageUrl
 - Status Update: 30 September 2026
+- portal-leave-callbacks.cjs
 - Profil Pegawai Portal Mobile
 - createFakeReact
-- @hookform/resolvers
-- tailwind-merge
+- AttendanceReconcilerService
+- laravel-echo
 - route.ts
+- theme-toggler.tsx
 - ValidateApiCsrfToken
 - export-pdf-route.cjs
-- Sinkronisasi Data Real-Time Backend API Tanpa Fallback Dummy
-- zod
+- postgres-init.sh
+- Stage7ValidatorStructuralBoundaryTest
 - [2026-06-19] Mobile App Implementation - Task 24 (Milestone 1)
 - expo-secure-store
-- @tanstack/react-query-devtools
+- Proposal Audit Read-Only Dev DB (`:5435`)
+- Mobile App Empty States 100% Sync with Web Portal
 - [2026-06-19] Mobile App Implementation - Task 31 (Milestone 2)
 - [2026-06-19] Mobile App Implementation - Task 23 (Milestone 1)
 - [2026-06-19] Mobile App Implementation - Task 27 (Milestone 1)
+- Proposal Durable Tamper-Evident DR Security Journal (`7D`)
 - [2026-06-19] Mobile App Implementation - Task 7 (Milestone 1)
+- Mobile Employee Detail Screen & SuperAdmin IAM Access Management Modal
 - @hookform/resolvers
 - [2026-06-19] Mobile App Implementation - Task 41 (Milestone 2)
+- stage4-php-bridge.cjs
+- Issue #338: SK Penghentian Penggunaan BMN
 - expo-font
-- expo-file-system
+- KepegawaianServiceProvider
+- Sinkronisasi Detail Kegiatan 100% Presisi `http://localhost:3000/kepegawaian/surat-tugas/create`
 - [2026-08-10] Dynamic ST Templates Management for Superadmin
-- Screen Tambah Pegawai Baru & Inbox Surat Tugas Presisi 100% Web Portal
-- clsx
+- Descriptive Audit Logging for Observability
+- Halaman `/bmn/auction-candidates`
 - [2026-06-18] Mobile App Planning - Spec Quality Upgrade
-- dayjs
+- UpdateAuctionBatchDraftMetadataRequest
 - html2canvas-pro
 - react-hook-form
 - react-native
 - react-native-screens
-- axios
-- html2canvas-pro
-- jspdf
-- lucide-react
-- next-themes
-- react-native-webview
-- pusher-js
-- radix-ui
-- react-hook-form
-- recharts
+- CorsAndDomainHardeningTest
+- Progress - Phase 227: Auto-Sinkronisasi Template ST dari Sumber Dana (FOLU Dinamis), Redesign Konsiderans 2 Card Mandiri, Perbaikan Placeholder `{paket}`, & Sanitasi Butir Tambahan Untuk
+- Rencana Integrasi Rilis & Audit Divergensi Git (`origin/production-server` vs `feat/portal-soft-forest-redesign`)
+- 2-Item Per Row Tab Grid Layout & Glassmorphic Reset Password Modal
+- Progress - Phase 221: Optimasi Request Storming, In-Flight Deduplication, & Cooldown Throttling (Issue #581)
+- Progress - Phase 214: Redesain UI Portal BKSDA Kaltim Terinspirasi MYASN, Restrukturisasi Navigasi Sidebar, dan Opsi Cover Manual Laporan
+- expo-file-system
+- Penyesuaian Label Pilihan Jenis Tugas di Web & Mobile
+- 6. Module-Specific Rules
+- Antislop Mode 2 (AFTER) Report: Modul BMN (`/bmn`)
+- BMN_FOREST_BACKING
+- Phase 33: Module Themes & Fluid Layouts
+- Custom Premium Logout Confirmation Modal & FAB Menu
+- zod
+- next
 - portal/layout.tsx
+- Mobile Kepegawaian Table Pagination & SuperAdmin Edit Detail
+- Mobile Login Screen Branding & Clean Up
+- Sinkronisasi Data Real-Time Backend API Tanpa Fallback Dummy
+- Pemisahan Rute Perjalanan 2 Kolom (Dari & Ke) + Kolom 'Pada' + Clean State Default
+- Penyelarasan Form Buat Surat Tugas Mobile (`BuatSuratTugasScreen.tsx`) dengan Localhost
+- Perbaikan Tampilan Lokasi Tempat Tujuan di Inbox Surat Tugas (`/kepegawaian/surat-tugas/inbox`)
+- Screen Tambah Pegawai Baru & Inbox Surat Tugas Presisi 100% Web Portal
+- [2026-06-18] Mobile API Readiness - Issue 2: Auth & Me Endpoint
+- Issue #332: ST Builder TTE Placeholder & Tembusan Numbering
+- [2026-06-19] Mobile App Implementation - Task 46 (Milestone 2)
+- Progress - Phase 225: Sistem Notifikasi In-App Portal Pegawai, Akses Publik Form Surat Tugas, Pemformatan Huruf Miring (Markdown Italic) Naskah Dinas, & Hardening Keamanan
+- Phase 34: Data Security & Linting Finalization
+- [2026-06-19] Mobile App Implementation - Task 47 (Milestone 2)
+- Mobile Employee Full Search Sync & Single-Line NIP Layout
+- Mobile Login Keyboard Avoiding & Input Focus Fix
+- Penataan Daftar Personil di Atas Lokasi & Fix Gestur Swipe Back Detail ST
+- expo-blur
+- leaflet.markercluster
+- pusher-js
+- Perbaikan Tampilan Ringkasan Kegiatan & Sumber Dana Mobile (`BuatSuratTugasScreen.tsx`)
+- react-quill-new
+- PrintAuctionDocumentEventRequest
+- @hookform/resolvers
+- StoreAssetRequest
+- EmployeeIncomingLetterRequest
+- KeuanganServiceProvider
+- post-create-project-cmd
+- Progress — Remediasi & Penuntasan Pentest Modul Surat Tugas (31 Oktober 2026)
+- Fitur Pengajuan Surat Tugas Baru 3-Step Wizard Mobile Presisi `http://localhost:3000/surat-tugas`
+- keywords
+- Location
+- .consumeXmlReaderRoot
+- [2026-06-19] Mobile App Implementation - Task 44 (Milestone 2)
+- [2026-06-19] Mobile App Implementation - Tasks 49-56 (Milestone 2 Completion)
+- playwright-core
+- react-qr-code
+- @tanstack/react-query
+- @types/leaflet
 
 ## God Nodes (most connected - your core abstractions)
-1. `User` - 323 edges
-2. `Employee` - 290 edges
-3. `cn()` - 188 edges
-4. `Progress Development - BKSDA SuperApp` - 182 edges
-5. `AssignmentLetter` - 142 edges
-6. `Controller` - 141 edges
-7. `api` - 126 edges
-8. `Asset` - 120 edges
-9. `Button()` - 120 edges
-10. `Progress Log: Modul Kepegawaian & Surat Tugas` - 103 edges
+1. `User` - 412 edges
+2. `Employee` - 333 edges
+3. `Progress Development - BKSDA SuperApp` - 211 edges
+4. `cn()` - 195 edges
+5. `DriveAccess` - 189 edges
+6. `AssignmentLetter` - 150 edges
+7. `Controller` - 141 edges
+8. `DriveFile` - 140 edges
+9. `api` - 129 edges
+10. `DriveFolder` - 125 edges
 
 ## Surprising Connections (you probably didn't know these)
-- `startScrollTracking()` --indirect_call--> `tick()`  [INFERRED]
-  .agents/skills/impeccable/scripts/live-browser.js → frontend/tests/portal-notification-bell.cjs
 - `assertNoInjectedControlBytes()` --indirect_call--> `marker()`  [INFERRED]
   .agents/skills/security-audit/validate-coverage-ledger.test.cjs → hermes-agent/assistant/tests/native-boundary.cjs
 - `assertNoInjectedControlBytes()` --indirect_call--> `marker()`  [INFERRED]
   .agents/skills/security-audit/validate-findings.test.cjs → hermes-agent/assistant/tests/native-boundary.cjs
-- `buildConfigureTrailingCluster()` --indirect_call--> `control()`  [INFERRED]
-  .agents/skills/impeccable/scripts/live-browser.js → frontend/tests/notification-transport.cjs
-- `runSkPagination()` --indirect_call--> `el()`  [INFERRED]
-  frontend/src/app/bmn/auction-candidates/_lib/sk-print.ts → .agents/skills/impeccable/scripts/live-browser.js
+- `setup()` --indirect_call--> `resolve()`  [INFERRED]
+  frontend/tests/portal-notification-bell.cjs → hermes-agent/assistant/tests/dr503-recovery.test.mjs
+- `sleep()` --indirect_call--> `resolve()`  [INFERRED]
+  mobile/src/features/bmn/screens/__tests__/BmnLoanScreen.test.tsx → hermes-agent/assistant/tests/dr503-recovery.test.mjs
+- `flushPromises()` --indirect_call--> `resolve()`  [INFERRED]
+  mobile/src/features/kepegawaian/__tests__/InboxSuratCutiScreen.test.tsx → hermes-agent/assistant/tests/dr503-recovery.test.mjs
 
 ## Import Cycles
 - 2-file cycle: `frontend/src/app/kepegawaian/cuti/_components/CutiModals.tsx -> frontend/src/app/kepegawaian/cuti/_components/DigitalSuratIzinModal.tsx -> frontend/src/app/kepegawaian/cuti/_components/CutiModals.tsx`
 
-## Communities (1056 total, 102 thin omitted)
+## Communities (1116 total, 122 thin omitted)
 
-### Community 0 - "AuctionBatchController"
-Cohesion: 0.06
-Nodes (7): AuctionBatchController, AddAuctionAssetsRequest, CreateAuctionBatchRequest, FirstAuctionResultsRequest, PrintAuctionDocumentEventRequest, ReauctionResultsRequest, AuctionBatchResource
+### Community 0 - "Asset"
+Cohesion: 0.02
+Nodes (29): BmnNotifyDeadlinesCommand, Carbon, PortalNotificationCreated, MobileDashboardController, PortalNotification, AssetController, AssetDocumentController, AssetPhotoController (+21 more)
 
 ### Community 1 - "validate-coverage-ledger.cjs"
-Cohesion: 0.15
-Nodes (36): ATTEMPT_FIELDS, ATTEMPT_STATUSES, canonicalCoverageId(), collectUnitErrors(), encodeCanonicalRef(), escapeUnsafeDiagnosticCharacters(), fs, hasOwn() (+28 more)
+Cohesion: 0.12
+Nodes (44): ATTEMPT_FIELDS, ATTEMPT_STATUSES, canonicalCoverageId(), collectUnitErrors(), createErrorList(), encodeCanonicalRef(), escapeUnsafeDiagnosticCharacters(), fs (+36 more)
 
 ### Community 2 - "assets/page.tsx"
 Cohesion: 0.04
-Nodes (85): AssetPhotoPreview(), AreaRow(), CurrencyRow(), DetailRow(), DetailSection(), FormCurrencyRow(), FormEmployeeRow(), FormInputRow() (+77 more)
+Nodes (77): AssetPhotoPreview(), AreaRow(), CurrencyRow(), DetailRow(), DetailSection(), FormCurrencyRow(), FormEmployeeRow(), FormInputRow() (+69 more)
 
 ### Community 3 - "3. Daftar Lengkap 15 Akar Masalah (Root Causes — Standar 10/10)"
 Cohesion: 0.06
@@ -948,11 +999,11 @@ Nodes (31): 1. Ringkasan Eksekutif & Keputusan Desain (`/grill-me`), 2. Alur Saa
 
 ### Community 4 - "EmployeeDetailModal.tsx"
 Cohesion: 0.05
-Nodes (86): LeaveRequestPrintData, PratinjauSuratTugasItem, GlassCard(), formatAssetCondition(), formatAssetMerkTipe(), getPrimaryAssetPhoto(), matchesAssetCategory(), resolveMobilePhotoUrl() (+78 more)
+Nodes (94): LeaveRequestPrintData, PratinjauSuratTugasItem, ConfirmModalProps, NotificationModalProps, BmnThemeColors, FormulirCutiModalProps, formatAssetCondition(), formatAssetMerkTipe() (+86 more)
 
-### Community 5 - "PratinjauSuratTugasModal.tsx"
-Cohesion: 0.11
-Nodes (32): DocumentHtmlView(), buildFormulirCutiHtml(), buildResponsiveA4ZoomCss(), buildSuratIzinCutiHtml(), formatDateIndo(), formatNipLabel(), FormulirCutiPrintModal(), FormulirCutiPrintModalProps (+24 more)
+### Community 5 - "StTemplate"
+Cohesion: 0.05
+Nodes (13): StExpenseTemplateController, StTemplateController, StExpenseTemplate, StTemplate, UpdateStTemplateRequest, StExpenseTemplateResource, StTemplateResource, StExpenseTemplateService (+5 more)
 
 ### Community 6 - "tatanaskahdinas.md"
 Cohesion: 0.08
@@ -963,16 +1014,16 @@ Cohesion: 0.02
 Nodes (102): 100. Yulian Sadono, S.Hut., M.T., 101. Zainul Robiansyah, 10. AHMAD RIZAL, 11. Amos Robi Simon, 12. Anas Jaya Kurniawan, S.Hut., 13. Anisa Rahmawati, S.Tr.Kom., 14. Aripin, 15. Arsyat Hatta, S.Hut (+94 more)
 
 ### Community 8 - "SuratScreens.tsx"
-Cohesion: 0.06
-Nodes (82): action(), addTableColumnToRow(), buildDefaultNomor(), buildInitialNaskahState(), buildNomorFromSegments(), buildSuratDinasFilename(), buildSuratDinasWebHtml(), buildSuratDinasWordMhtml() (+74 more)
+Cohesion: 0.03
+Nodes (162): KepegawaianMotionVariant, buildDisposisiPrintHtml(), buildDisposisiSheetHtml(), formatDateDdMmYy(), getActiveSifatSet(), PrintPreviewModalProps, resolveSheetRecipients(), styles (+154 more)
 
 ### Community 9 - "live-browser.js"
 Cohesion: 0.03
-Nodes (149): applyGlobalBarLabelState(), applyPlaceholderSizingStyles(), averageRgb01(), bindEditBadgeProxy(), bufferToBase64(), buildCollapsible(), buildColorModels(), buildInsertPlaceholderSnapshotFromDom() (+141 more)
+Nodes (155): addManualContextText(), applyGlobalBarLabelState(), applyLiveBarPreference(), applyParamDefaults(), applyParamValue(), applyPlaceholderSizingStyles(), applySavedParamValues(), averageRgb01() (+147 more)
 
-### Community 10 - "startVariantObserver"
-Cohesion: 0.09
-Nodes (44): applyParamDefaults(), applyParamValue(), applyPlaceholderDimensions(), applySavedParamValues(), buildParamsPanel(), closedClipPath(), commitAcceptedVariantToDom(), completeParameterGenerationIfReady() (+36 more)
+### Community 10 - "initGlobalBar"
+Cohesion: 0.08
+Nodes (45): agentHasWorkInFlight(), agentStatusText(), barPaletteForTheme(), brandMarkSvg(), buildDesignHeader(), buildParamsPanel(), buildSteerQueueHint(), cursorForInsertAxis() (+37 more)
 
 ### Community 11 - "diktum-capitalization-check.cjs"
 Cohesion: 0.11
@@ -988,7 +1039,7 @@ Nodes (41): 1. Arsitektur Topologi Jaringan & Komponen, 2. Struktur Modul di VM 
 
 ### Community 14 - "report-utils.ts"
 Cohesion: 0.06
-Nodes (108): AssetSelectionTable(), AssetSelectionTableProps, ColumnDef, CoveringLetterDocument(), CoveringLetterDocumentProps, CoveringLetterItem, CoveringLetterParty, estimateInitialCutoff() (+100 more)
+Nodes (109): getDocumentPreviewPages(), AssetSelectionTable(), AssetSelectionTableProps, ColumnDef, CoveringLetterDocument(), CoveringLetterDocumentProps, CoveringLetterItem, CoveringLetterParty (+101 more)
 
 ### Community 15 - "BAB I JENIS, SUSUNAN DAN BENTUK NASKAH DINAS"
 Cohesion: 0.09
@@ -996,47 +1047,47 @@ Nodes (23): 1. Kepala, 1. Kepala, 1. Lambang negara yang ditandatangani oleh Men
 
 ### Community 16 - "useAppTheme"
 Cohesion: 0.03
-Nodes (132): AppButton(), AppButtonProps, styles, AppTextInput(), AppTextInputProps, styles, ConfirmDialog(), ConfirmDialogProps (+124 more)
+Nodes (100): AppButton(), AppButtonProps, styles, ConfirmDialog(), ConfirmDialogProps, styles, EmptyState(), EmptyStateProps (+92 more)
 
-### Community 17 - "InboxSuratCutiScreen.tsx"
-Cohesion: 0.05
-Nodes (58): calculateMasaKerja(), calcLeaveDurationDays(), EditCutiForm(), EditCutiModal(), EditCutiModalProps, JENIS_CUTI_OPTIONS, styles, EmployeeAccessModal() (+50 more)
+### Community 17 - "InboxSuratTugasScreen.tsx"
+Cohesion: 0.03
+Nodes (108): calculateMasaKerja(), AnimateUiScreen(), useAnimateUiProgress(), EmeraldButton(), EmeraldButtonProps, styles, FabMenu(), FabMenuProps (+100 more)
 
 ### Community 18 - "VisumSpdTab.tsx"
-Cohesion: 0.11
-Nodes (34): v(), IndoDatePicker(), BULAN_INDO, EmployeeOption, formatDateToIndo(), getRegionRank(), parseIndoDateToIso(), SuratTugasSimpleItem (+26 more)
+Cohesion: 0.05
+Nodes (66): v(), TagAssignmentDialog(), SuratTugasInbox(), printSuratTugas(), UangMakanPage(), cleanTemplateName(), IndoDatePicker(), BULAN_INDO (+58 more)
 
 ### Community 19 - "dependencies"
-Cohesion: 0.08
-Nodes (24): class-variance-authority, framer-motion, dependencies, class-variance-authority, framer-motion, leaflet, leaflet.markercluster, playwright-core (+16 more)
+Cohesion: 0.07
+Nodes (30): class-variance-authority, framer-motion, dependencies, axios, class-variance-authority, framer-motion, leaflet, lucide-react (+22 more)
 
 ### Community 20 - "cn"
-Cohesion: 0.05
-Nodes (62): DriveFileList(), getFileIcon(), DriveDashboard(), formatDateIndo(), InboxSuratCutiPage(), notifyLeaveSync(), SHORT_MONTHS_ID, getStatusMeta() (+54 more)
+Cohesion: 0.03
+Nodes (112): CopyIcon(), ActiveLoansTab(), ActiveLoansTabProps, BorrowedAssetItem, isLoanOverdue(), EmailConnectDialog(), LeaveRequestPrintData, AssetItem (+104 more)
 
 ### Community 21 - "Bagian B — Audit Relasi Mendalam (FE ↔ BE ↔ DB)"
 Cohesion: 0.05
 Nodes (37): 10. 🟡 Rendah: Kredensial Fallback Hardcoded di Config, 11. ℹ️ Fitur: Transfer Ownership Belum Tersedia (+ Risiko `cascadeOnDelete`), 12. 🔴 Kritis: Ketidakcocokan Path Jamak (FE) vs Tunggal (BE) pada 5 Aksi Utama, 13. 🔴 Kritis: Force-Delete Folder Terbatas Membocorkan File Rahasia ke Root Unit, 14. 🔴 Tinggi: Share Internal Gagal Total di Backend & Frontend, 15. 🟠 Sedang: Pindah Folder/Berkas Merusak Konsistensi `unit_id` & Bypass Kuota, 16. 🟠 Sedang: UI Menampilkan Tombol Aksi Tanpa Izin Per-Item & Status Bintang Global, 17. 🟠 Sedang: Fitur *"Atur Admin Resor / Folder"* Terputus di Frontend (+29 more)
 
 ### Community 22 - "HANDOFF.md"
-Cohesion: 0.05
-Nodes (43): 1. Cek ESLint, 1. ESLint — wajib 0 warning, 2. Cek TypeScript, 2. TypeScript — wajib 0 error, 3. Cek Build, 3. Next.js Build — wajib clean, 4. Cek IDE Warning All (Tailwind v4), 4. PHP syntax check (+35 more)
+Cohesion: 0.04
+Nodes (46): 1. Cek ESLint, 1. ESLint — wajib 0 warning, 2. Cek TypeScript, 2. TypeScript — wajib 0 error, 3. Cek Build, 3. Next.js Build — wajib clean, 4. Cek IDE Warning All (Tailwind v4), 4. PHP syntax check (+38 more)
 
 ### Community 23 - "4. Kebutuhan Fungsional"
 Cohesion: 0.09
 Nodes (21): 1. Latar Belakang, 2. Tujuan, 3. Aktor dan Hak Akses, 4. Kebutuhan Fungsional, 5. Kebutuhan Nonfungsional, 6. Acceptance Criteria, Admin, FR-01 — Daftar Template (+13 more)
 
-### Community 24 - "BuatSuratTugasScreen.tsx"
-Cohesion: 0.05
-Nodes (91): PortalLeaveCancelModal(), PortalLeaveScanModal(), PortalLeaveScanModalProps, BuatSuratTugasScreen(), BuatSuratTugasScreenProps, BuilderSectionKey, Employee, isBiayaItemText() (+83 more)
+### Community 24 - "lib/api.ts"
+Cohesion: 0.02
+Nodes (95): BmnDisposalPage(), formatRupiah(), IDisposedAsset, IResponse, CrudPageFactory(), CrudRecord, Category, CreateInformasiPage() (+87 more)
 
 ### Community 25 - "useRole"
-Cohesion: 0.06
-Nodes (66): ImportBatch, ImportReviewPage(), BMN_SIDEBAR_ITEMS, BmnLayout(), BmnSidebarGroup, BmnSidebarItem, GROUP_ORDER, CMSLayout() (+58 more)
+Cohesion: 0.03
+Nodes (83): BMN_SIDEBAR_ITEMS, BmnLayout(), BmnSidebarGroup, GROUP_ORDER, CMS_SIDEBAR_ITEMS, CMSLayout(), GROUP_ORDER, isCmsItemActive() (+75 more)
 
-### Community 26 - "SpreadsheetSanitizer"
-Cohesion: 0.07
-Nodes (18): ExportController, AssetExport, LoanExport, MaintenanceExport, ExportController, ItemExport, TransactionExport, EmployeeIncomingLettersExport (+10 more)
+### Community 26 - "Maatwebsite\Excel\Concerns\FromCollection"
+Cohesion: 0.14
+Nodes (11): LoanExport, MaintenanceExport, ItemExport, EmployeeIncomingLettersExport, SuratMasukExport, Maatwebsite\Excel\Concerns\FromCollection, Maatwebsite\Excel\Concerns\ShouldAutoSize, Maatwebsite\Excel\Concerns\WithHeadings (+3 more)
 
 ### Community 27 - "bmn-sidebar-ui.cjs"
 Cohesion: 0.05
@@ -1047,12 +1098,12 @@ Cohesion: 0.05
 Nodes (37): assert, buttons, checkPhotoUpload(), content, dashboard, dashboardImports, { default: Dashboard }, directTrigger (+29 more)
 
 ### Community 29 - "Illuminate\Support\ServiceProvider"
-Cohesion: 0.06
-Nodes (13): LogSentEmail, AgentServiceProvider, BmnServiceProvider, CMSServiceProvider, DeReportingServiceProvider, InventoryServiceProvider, KepegawaianServiceProvider, KeuanganServiceProvider (+5 more)
+Cohesion: 0.10
+Nodes (8): AgentServiceProvider, BmnServiceProvider, CMSServiceProvider, DeReportingServiceProvider, InventoryServiceProvider, SuratServiceProvider, SuratTugasServiceProvider, Illuminate\Support\ServiceProvider
 
 ### Community 30 - "bmn-detail-ui.cjs"
 Cohesion: 0.06
-Nodes (33): assert, asset, content, detail, doc, element, find(), firstContent (+25 more)
+Nodes (34): assert, asset, content, detail, doc, element, find(), firstContent (+26 more)
 
 ### Community 31 - "Panduan Implementasi Status Pegawai Pensiun dan Keluar"
 Cohesion: 0.13
@@ -1070,13 +1121,17 @@ Nodes (25): expo-camera, expo-location, expo-sharing, expo-status-bar, dependenc
 Cohesion: 0.11
 Nodes (3): AuctionBatch, AuctionBatchStateMachine, AuctionBatchTest
 
-### Community 35 - "api/client.ts"
-Cohesion: 0.03
-Nodes (98): LaporPublikPage(), App(), BmnPhotoImage(), create, descriptors, keys, revoke, getMe() (+90 more)
+### Community 35 - "AuthProvider.tsx"
+Cohesion: 0.05
+Nodes (79): BmnPhotoImage(), create, descriptors, keys, revoke, getMe(), login(), loginResult() (+71 more)
 
-### Community 37 - "Illuminate\Database\Eloquent\Model"
-Cohesion: 0.02
-Nodes (45): BksdaConstants, PublicController, Buku, Category, Informasi, Jenis, Kawasan, Kepala (+37 more)
+### Community 36 - "BuatSuratTugasScreen.tsx"
+Cohesion: 0.04
+Nodes (112): DocumentHtmlView(), buildFormulirCutiHtml(), buildResponsiveA4ZoomCss(), buildSuratIzinCutiHtml(), formatDateIndo(), formatNipLabel(), FormulirCutiPrintModal(), FormulirCutiPrintModalProps (+104 more)
+
+### Community 37 - "handleManualEditActivity"
+Cohesion: 0.19
+Nodes (24): clearStoredManualApplyState(), fetchPendingCount(), handleManualEditActivity(), hidePendingApplyDock(), manualApplyLoadingText(), manualApplyStateKey(), manualEditEventForCurrentPage(), numberOrNull() (+16 more)
 
 ### Community 38 - "Issue #570 — Design: Manajemen Template Surat Tugas"
 Cohesion: 0.10
@@ -1094,33 +1149,29 @@ Nodes (53): ansi_ljust(), _button_outline_text_color(), _contrast_ratio(), _deri
 Cohesion: 0.07
 Nodes (28): compilerOptions, allowJs, esModuleInterop, incremental, isolatedModules, jsx, lib, module (+20 more)
 
-### Community 42 - "Employee"
-Cohesion: 0.01
-Nodes (54): AgentLeaveController, EmployeeAccessController, EmployeeLeaveController, EmployeeLeaveRequestController, Carbon, LeaveTypeController, Employee, BelongsTo (+46 more)
+### Community 42 - "_components/types.ts"
+Cohesion: 0.06
+Nodes (20): config, config, CrudFormDrawer(), getInitialFormData(), Props, Props, CrudColumn, CrudField (+12 more)
 
 ### Community 43 - "stateMachine.ts"
-Cohesion: 0.07
-Nodes (14): ConversationStateMachine, UserSession, EvolutionGateway, app, gateway, port, stateMachine, GeminiNluService (+6 more)
+Cohesion: 0.08
+Nodes (15): ConversationStateMachine, UserSession, EvolutionGateway, app, gateway, port, stateMachine, GeminiNluService (+7 more)
 
-### Community 44 - "ArchiveOfficialDocument"
-Cohesion: 0.05
-Nodes (26): ApplyEmployeeLifecycleCommand, BackfillArchiveDocuments, CleanupDriveUploadsCommand, HealthMonitorCommand, PurgeDriveTrashCommand, SelfCheckFoundationCommand, AdminInboxChanged, PortalNotificationCreated (+18 more)
+### Community 45 - "runStandaloneOrShared"
+Cohesion: 0.11
+Nodes (49): runStage4Bridge(), apiJson(), attachPageMonitors(), authenticateViaTokenInjection(), captureSanitizedScreenshot(), runStandaloneOrShared(), uploadFileViaUi(), runSuite() (+41 more)
 
-### Community 45 - "employees/[id]/page.tsx"
-Cohesion: 0.04
-Nodes (106): CandidateUser, DEFAULT_URUSAN_OPTIONS, DrawerProps, InternalUploadDrawer(), MasterItem, CatatSuratIzinModal(), CatatSuratIzinModalProps, DEFAULT_JENIS_CUTI (+98 more)
-
-### Community 46 - "formatNipLabel"
-Cohesion: 0.18
-Nodes (23): PenandatanganSection(), DasarItem, Employee, PreviewProps, STBuilderPreview(), resolveKopImageUrl(), StTemplateConfiguration, renderHeaderTitleContent() (+15 more)
+### Community 46 - "GeneralReportFormScreen.tsx"
+Cohesion: 0.11
+Nodes (22): AppDatePickerModal(), AppDatePickerModalProps, DAY_HEADINGS, MONTH_NAMES_ID, styles, custom, dates(), mount() (+14 more)
 
 ### Community 47 - "status-helpers.ts"
-Cohesion: 0.11
-Nodes (34): RecentActivitiesFeedCard(), RecentActivityItem, SatkerBreakdownItem, SatkerDistributionCard(), GmailInboxHeader(), GmailInboxHeaderProps, GmailReaderView(), GmailReaderViewProps (+26 more)
+Cohesion: 0.10
+Nodes (35): RecentActivitiesFeedCard(), RecentActivityItem, resolveActivityStatusKind(), SatkerBreakdownItem, SatkerDistributionCard(), GmailInboxHeader(), GmailInboxHeaderProps, GmailReaderView() (+27 more)
 
-### Community 48 - "mountSvelteComponentVariant"
-Cohesion: 0.13
-Nodes (26): applyOriginalAttrsToSvelteAnchor(), commitAcceptedSvelteComponentToDom(), componentModuleCandidates(), cyclingCounterText(), cyclingShownVariant(), describeMountFailure(), detectDevServerBase(), elementMatchesOriginalMarkup() (+18 more)
+### Community 48 - "BmnFormScreen.tsx"
+Cohesion: 0.03
+Nodes (122): AppTextInput(), AppTextInputProps, styles, AssetFormData, assetFormSchema, kondisiEnum, BMN_FONT_FAMILY, BMN_SURFACES (+114 more)
 
 ### Community 50 - "KertasKerjaAssetSection.tsx"
 Cohesion: 0.11
@@ -1132,11 +1183,11 @@ Nodes (19): Backend Design, Checklist service, Compatibility, Current State Summ
 
 ### Community 52 - "docs/progress.md"
 Cohesion: 0.02
-Nodes (114): 1. Auto Focus Sync Dashboard Kepegawaian Mobile (`KepegawaianDashboardScreen.tsx`), 1. Auto Refetch & Polling Real-Time Web Localhost (`AssignmentHistoryTab.tsx` & `AssignmentInboxTab.tsx`), 1. Integrasi Form Laporan Inline & Animasi Transisi (`GeneralReportInlineForm.tsx`), 1. Layar Dedicated Riwayat Surat Tugas (`RiwayatSuratTugasScreen.tsx`), 1. Masalah & Analisis Root Cause, 1. Masalah & Kebutuhan, 1. Masalah & Kebutuhan, 1. Migrasi Dialog Native `Alert.alert` ke Custom Component UI (`ConfirmModal` & `NotificationModal`) (+106 more)
+Nodes (107): 1. Auto Focus Sync Dashboard Kepegawaian Mobile (`KepegawaianDashboardScreen.tsx`), 1. Auto Refetch & Polling Real-Time Web Localhost (`AssignmentHistoryTab.tsx` & `AssignmentInboxTab.tsx`), 1. Integrasi Form Laporan Inline & Animasi Transisi (`GeneralReportInlineForm.tsx`), 1. Layar Dedicated Riwayat Surat Tugas (`RiwayatSuratTugasScreen.tsx`), 1. Masalah & Analisis Root Cause, 1. Masalah & Kebutuhan, 1. Migrasi Dialog Native `Alert.alert` ke Custom Component UI (`ConfirmModal` & `NotificationModal`), 1. Optimalisasi React Effect & Penyelesaian Warning Linter (`KepegawaianScreen.tsx`) (+99 more)
 
-### Community 53 - "User"
-Cohesion: 0.02
-Nodes (37): DriveController, DriveFile, DriveFolder, DriveShare, DriveUnit, DriveUpload, User, LocationController (+29 more)
+### Community 53 - "DriveAccess"
+Cohesion: 0.03
+Nodes (17): DriveController, DriveShareController, DriveFile, DriveFolder, DriveShare, DriveUnit, DriveAccess, Collection (+9 more)
 
 ### Community 54 - "components.json"
 Cohesion: 0.09
@@ -1151,12 +1202,12 @@ Cohesion: 0.11
 Nodes (17): Done Criteria, Ground Rules, Phase 0 - Confirm Current Baseline, Phase 10 - Tests, Phase 11 - Migration And Backward Compatibility, Phase 12 - Cleanup, Phase 1 - Create Document Workflow Registry, Phase 2 - Add Draft Workflow Metadata Persistence (+9 more)
 
 ### Community 57 - "validate-findings.cjs"
-Cohesion: 0.12
-Nodes (35): canonicalKey(), codePointLength(), collect(), collectDataLimitErrors(), collectFindingSemanticErrors(), collectSchemaErrors(), collectUnchecked(), createErrorList() (+27 more)
+Cohesion: 0.11
+Nodes (36): canonicalKey(), codePointLength(), collect(), collectDataLimitErrors(), collectFindingSemanticErrors(), collectSchemaErrors(), collectUnchecked(), createErrorList() (+28 more)
 
 ### Community 58 - "count"
-Cohesion: 0.05
-Nodes (24): App\Modules\Keuangan\Services\Concerns\FormatsSpjExcel, AssetService, SpjDipaExcelService, SpjFoluExcelService, BmnAssetSeeder, EmployeeSeeder, count(), collect() (+16 more)
+Cohesion: 0.09
+Nodes (13): App\Modules\Keuangan\Services\Concerns\FormatsSpjExcel, SpjDipaExcelService, SpjFoluExcelService, count(), bootFixture(), collectWorkers(), employee(), Application (+5 more)
 
 ### Community 59 - "devDependencies"
 Cohesion: 0.07
@@ -1171,32 +1222,32 @@ Cohesion: 0.09
 Nodes (23): eslint-config-next, devDependencies, eslint, eslint-config-next, playwright, tailwindcss, @tailwindcss/postcss, @types/dompurify (+15 more)
 
 ### Community 62 - "security-boundary.cjs"
-Cohesion: 0.07
-Nodes (57): actor(), api(), assert, assertBadge(), bell(), { chromium }, closeHistory(), countDB() (+49 more)
+Cohesion: 0.10
+Nodes (38): delay(), resolve(), assert, balanceIntent, check(), closeServer(), confirmIntent, copy() (+30 more)
 
 ### Community 63 - "Issue #114 — Frontend — Custom Components (Komponen Buatan Sendiri: EmployeeSelect, RichTextEditor, Sonner Toast)"
 Cohesion: 0.06
 Nodes (32): Acceptance Criteria, 🤖 AI Prompt, Apa Ini?, Apa Ini?, Apa Ini?, Arsitektur Visual, Arsitektur Visual, Arsitektur Visual (+24 more)
 
-### Community 64 - "validate-coverage-ledger.test.cjs"
-Cohesion: 0.09
-Nodes (23): createErrorList(), LIMITS, preflightDocument(), preflightJsonText(), readFileWithinLimit(), run(), semanticKey(), archivedAttempt() (+15 more)
+### Community 64 - "export-st.ts"
+Cohesion: 0.33
+Nodes (9): jspdf, buildSuratTugasFilename(), escapeWordHtml(), exportSuratTugasPdf(), exportSuratTugasWord(), inlineImagesAsBase64(), resolveAbsoluteUrl(), sanitizeFilenamePart() (+1 more)
 
 ### Community 65 - "BAB I JENIS, SUSUNAN DAN BENTUK NASKAH DINAS"
 Cohesion: 0.09
 Nodes (22): A. Instruksi, B. Surat Edaran, BAB I JENIS, SUSUNAN DAN BENTUK NASKAH DINAS, C. Keputusan, D. Surat Tugas, E. Nota Dinas, F. Memorandum, G. Surat Undangan Internal (+14 more)
 
-### Community 66 - "ImportBatch"
-Cohesion: 0.16
-Nodes (3): ImportReviewController, ImportBatch, ImportStaging
+### Community 66 - "Illuminate\Database\Eloquent\Model"
+Cohesion: 0.03
+Nodes (56): App\Modules\CMS\Traits\AdminCrudTrait, Controller, BukuController, CategoryController, InformasiController, JenisController, KawasanController, KepalaController (+48 more)
 
 ### Community 67 - "Design v3: WebSocket Real-Time, BKSDA Drive, Email & Keamanan Akun, Backup"
 Cohesion: 0.06
 Nodes (33): 10. Monitoring, 11. Runbook Pindah Domain `.web.id` → `.id`, 1. Arsitektur, 2. Docker Compose (VM 106), 3. Notifikasi Terpadu (Satu Pintu), 4. WebSocket: Auth & Channel, 5.1. Kolom tambahan `users` (1 migrasi), 5.2. Verifikasi email (+25 more)
 
 ### Community 68 - "api"
-Cohesion: 0.05
-Nodes (89): AssetImportDialogProps, EMPTY_ACTIVE_TAGS, EMPTY_TAG_IDS, TagAssignmentDialogProps, ReturnLoanModal(), ReturnLoanModalProps, Loan, STATUS_OPTIONS (+81 more)
+Cohesion: 0.04
+Nodes (142): DocumentItemInfo, AssetImportDialogProps, BmnTabContent(), EMPTY_ACTIVE_TAGS, EMPTY_TAG_IDS, TagAssignmentDialogProps, ImportBatch, ImportReviewPage() (+134 more)
 
 ### Community 69 - "Architecture & Design v2: Penataan Hierarki 4 Unit BKSDA Drive & Pengorganisasian Subfolder Laporan DeReporting (Standar 10/10)"
 Cohesion: 0.11
@@ -1208,7 +1259,7 @@ Nodes (32): 10. Error Message Konsisten, 11. Endpoint Notification Feed, 12. Dev
 
 ### Community 71 - "composer.json"
 Cohesion: 0.14
-Nodes (13): autoload-dev, psr-4, description, keywords, license, minimum-stability, name, prefer-stable (+5 more)
+Nodes (13): autoload-dev, psr-4, description, extra, laravel, dont-discover, license, minimum-stability (+5 more)
 
 ### Community 72 - "Security Audit"
 Cohesion: 0.11
@@ -1218,17 +1269,17 @@ Nodes (18): Anti-patterns, Core principles, Cost budget, Coverage and prior runs
 Cohesion: 0.10
 Nodes (20): 10. Acceptance Criteria Rencana, 11. Pertanyaan Review, 1. Latar Belakang, 2. Tujuan, 3. Halaman Awal, 4. Aktor dan Hak Akses, 5. Alur Fungsional, 6. Validasi dan Konsistensi (+12 more)
 
-### Community 74 - "lib/api.ts"
+### Community 74 - "Employee"
+Cohesion: 0.02
+Nodes (27): PhoneSanitizerService, EmployeeAccessController, Employee, BelongsTo, BelongsToMany, Carbon, HasMany, self (+19 more)
+
+### Community 75 - "SuratTugasForm.tsx"
 Cohesion: 0.03
-Nodes (60): formatDate(), getStatusBadge(), LoansPage(), BmnDashboardPage(), DashboardData, JenisData, KpiCard(), LokasiData (+52 more)
+Nodes (151): StTemplatesTab(), TEMPLATE_TYPES, TemplateKind, EditableItemListSection(), EditableItemListSectionProps, PlaceholderChip, FormSection(), FormSectionProps (+143 more)
 
-### Community 75 - "MealAllowanceController"
+### Community 76 - "Illuminate\Database\Seeder"
 Cohesion: 0.05
-Nodes (10): MealAllowanceController, Holiday, MealAllowanceBatch, MealAllowanceItem, HolidayCalendarHelper, Carbon, MealAllowanceExcelExport, Carbon (+2 more)
-
-### Community 76 - "SikadirParserService"
-Cohesion: 0.17
-Nodes (3): SikadirParserService, Wave3SikadirNativeParserTest, DOMDocument
+Nodes (18): BmnAssetSeeder, BmnMasterDataSeeder, BMNSeeder, BmnWilayahTagsSeeder, CleanupBidangSeeder, DatabaseSeeder, DriveHierarchicalFoldersSeeder, EmployeeSeeder (+10 more)
 
 ### Community 77 - "3. Kebutuhan Fungsional (Functional Requirements)"
 Cohesion: 0.18
@@ -1251,8 +1302,8 @@ Cohesion: 0.11
 Nodes (5): StorageSetupCommand, ExampleTest, StorageBucketPolicyTest, UserPermissionFallbackTest, PHPUnit\Framework\TestCase
 
 ### Community 82 - "scripts"
-Cohesion: 0.25
-Nodes (8): scripts, build, dev, lint, start, test:security-cache, test:security-playwright, test:surat-tugas-flow
+Cohesion: 0.14
+Nodes (13): name, overrides, postcss, private, scripts, build, dev, lint (+5 more)
 
 ### Community 83 - "validate-findings.test.cjs"
 Cohesion: 0.14
@@ -1271,9 +1322,9 @@ Nodes (14): Background, Definitions, Document Channel Requirements, Lock/Submit 
 Cohesion: 0.20
 Nodes (10): require, laravel/framework, laravel/reverb, laravel/sanctum, laravel/tinker, league/flysystem-aws-s3-v3, maatwebsite/excel, php (+2 more)
 
-### Community 86 - "GeneralReportInlineForm.tsx"
-Cohesion: 0.12
-Nodes (26): ApiResponse, AssignmentLetter, AssignmentLetterHistory(), AssignmentLetterPreviewData, Meta, PreviewEmployee, PreviewItem, extractAgendaPelaksanaan() (+18 more)
+### Community 86 - "SuratMasuk"
+Cohesion: 0.07
+Nodes (4): SuratMasukController, SuratMasuk, SuratMasukRequest, SuratModuleTest
 
 ### Community 87 - "Mobile Surat Tugas Create/Edit Submit"
 Cohesion: 0.33
@@ -1299,9 +1350,9 @@ Nodes (6): Implementasi, Mobile Surat Tugas List API Hook, Next Steps, Progress 
 Cohesion: 0.25
 Nodes (8): post-root-package-install, setup, composer install, npm install --ignore-scripts, npm run build, @php artisan key:generate, @php artisan migrate --force, @php -r \"file_exists('.env') || copy('.env.example', '.env');\
 
-### Community 93 - "portal/page.tsx"
-Cohesion: 0.06
-Nodes (43): ActiveLoansTab(), ActiveLoansTabProps, BorrowedAssetItem, isLoanOverdue(), EmailConnectDialog(), LeaveRequestPrintData, AssetItem, AssetPhotoLightbox() (+35 more)
+### Community 93 - "IntegrityAndCleanupService"
+Cohesion: 0.03
+Nodes (30): Aws\S3\S3Client, Stage2InfraPreflightE2eTest, Stage3aAuthzAndGapCharacterizationTest, Stage3aCrossModuleAndAutoArchiveTest, Stage3aPresignedUrlAndLifecycleTest, Stage5FaultInjectionE2eTest, AccountRegistryBuilder, E2eSafetyGuard (+22 more)
 
 ### Community 94 - "3. Rincian Temuan & Langkah Perbaikan"
 Cohesion: 0.03
@@ -1341,7 +1392,7 @@ Nodes (4): CardProps, PublicationItem, TabKey, TABS
 
 ### Community 103 - "Progress Log: Modul Kepegawaian & Surat Tugas"
 Cohesion: 0.04
-Nodes (49): [2026-06-18] Mobile API Readiness - Issue 2: Auth & Me Endpoint, [2026-06-18] Portal Employee Assets Visibility & Switcher, [2026-06-19] Mobile App Implementation - Task 45 (Milestone 2), [2026-06-19] Mobile App Implementation - Task 46 (Milestone 2), [2026-06-19] Mobile App Implementation - Tasks 49-56 (Milestone 2 Completion), [2026-07-29] Mobile Surat Tugas - Submission Endpoint Fix & Notification Modal Flow (Phase 181), 2026-10-27 — Phase 224: Audit Menyeluruh & Redesign Modul Kepegawaian (`ui-ux-pro-max`, `/ponytail`, & `/security-audit`), Completed (Selesai) (+41 more)
+Nodes (49): [2026-06-18] Mobile API Readiness - Issue 1: API Contract Baseline, [2026-06-18] Portal Employee Assets Visibility & Switcher, [2026-06-19] Mobile App Implementation - Task 43 (Milestone 2), [2026-06-19] Mobile App Implementation - Task 45 (Milestone 2), [2026-07-29] Mobile Access Control & Surat Tugas Sync Fixes (Phase 182), [2026-07-29] Mobile Surat Tugas - Submission Endpoint Fix & Notification Modal Flow (Phase 181), 2026-10-27 — Phase 224: Audit Menyeluruh & Redesign Modul Kepegawaian (`ui-ux-pro-max`, `/ponytail`, & `/security-audit`), Completed (Selesai) (+41 more)
 
 ### Community 104 - "Issue #006 — Frontend — Design System & Theme"
 Cohesion: 0.08
@@ -1363,9 +1414,9 @@ Nodes (6): autoload, psr-4, App\\, App\\Modules\\, Database\\Factories\\, Databa
 Cohesion: 0.33
 Nodes (6): 1. Fix Preservasi & Sinkronisasi Data `tembusan` Surat Tugas, 2. Modal Date Picker Kalender Bulanan Interaktif (Mobile Portal ST), 3. Alur Navigasi & Success Screen Form Portal Surat Tugas, 4. Integrasi Unduh & Share Berkas PDF (Mobile Inbox ST), 5. Audit Kerapihan Kode & Resolusi Warning Linter, Progress - Phase 197: Fix Preservasi Tembusan ST, DatePicker Kalender Bulanan, Success Screen Portal & Unduh PDF Mobile Inbox
 
-### Community 109 - "DiteruskanCellPopover.tsx"
-Cohesion: 0.07
-Nodes (42): Disposisi2UpSheetGrid(), LembarDisposisi2UpPrint(), LembarDisposisi2UpPrintProps, formatDateForInput(), LembarDisposisiForm(), LembarDisposisiFormProps, loadDefaultRecipients(), FONT_AGENCY (+34 more)
+### Community 109 - "User"
+Cohesion: 0.02
+Nodes (23): User, BmnMasterDataTest, BroadcastChannelAuthTest, DriveShareTest, DriveTest, EmailSecurityTest, EmployeeAccessLifecycleTest, EmployeeLeaveRequestTest (+15 more)
 
 ### Community 110 - "Issue #121 — Deployment — Vercel Frontend Config (Meluncurkan Website ke Internet)"
 Cohesion: 0.08
@@ -1395,13 +1446,13 @@ Nodes (23): Acceptance Criteria, 🤖 AI Prompt, Branch, Buat Storage Policy (RL
 Cohesion: 0.12
 Nodes (15): Detail Temuan Keamanan & Rencana Perbaikan, Poin Memerlukan Validasi Deployment / Runtime (`NEEDS_VALIDATION`), Ringkasan Risiko & Status Remediasi, SEC-01 — [CRITICAL] Kebocoran Token Bearer Live dalam Snapshot DB BMN & Query-String Auth Global, SEC-02 — [HIGH] Bypass Isolasi `module_roles` pada `User::roleFor()`, `User::hasPermission()`, dan `useRole.ts`, SEC-03 — [HIGH] Kepegawaian: Reset Password Lintas-Modul, Manipulasi Email, Self-Approval & Balance Cuti, serta Bug Case Rekonsiliasi Uang Makan, SEC-04 — [HIGH] BKSDA Drive: Kebocoran File Restricted Saat Purge/Move, Eksfiltrasi oleh Editor, Non-Employee Bypass, & Race/Leak Kuota, SEC-05 — [HIGH] BMN: Pinjaman Aktif Mem-Bypass Penjagaan BPKB/STNK, Import Langsung Tanpa Approve, & Bypass State Machine Lelang (`DRAFT -> REALISASI`) (+7 more)
 
-### Community 120 - "useConfirm"
-Cohesion: 0.06
-Nodes (51): TagAssignmentDialog(), KepegawaianDialog(), KepegawaianTabContent(), BankTheme, getBankTheme(), useKepegawaianTabs(), EmployeeBankItem, HolidayItem (+43 more)
-
 ### Community 168 - "Issue #124 — Seed Data (Mengisi Database dengan Data Awal)"
 Cohesion: 0.08
 Nodes (23): Acceptance Criteria, 🤖 AI Prompt, Branch, Cara Menjalankan, Daftar Lengkap Seeder, Deskripsi, Diagram: Relasi Master Data DeReporting, Diagram: Urutan Setup Database (+15 more)
+
+### Community 188 - "next.config.ts"
+Cohesion: 0.20
+Nodes (8): configuredProdStorageOrigins, connectSrcDirective, contentSecurityPolicy, e2eConnectSources, e2eStorageFrameOrigins, frameSrcDirective, nextConfig, verifiedProdFallbackStorageOrigins
 
 ### Community 189 - "API Endpoints"
 Cohesion: 0.09
@@ -1419,13 +1470,13 @@ Nodes (21): Acceptance Criteria, 🤖 AI Prompt, Apa yang Sudah Ada, Branch, Des
 Cohesion: 0.09
 Nodes (21): Acceptance Criteria, 🤖 AI Prompt, Branch, Deskripsi, Git Workflow (Professional), Issue #011 — Backend — Auth Controller & Routes, Langkah 1: Buat API Resource, Langkah 2: Buat Form Request Validasi (+13 more)
 
-### Community 194 - "GeneralReportFormScreen.tsx"
-Cohesion: 0.11
-Nodes (22): AppDatePickerModal(), AppDatePickerModalProps, DAY_HEADINGS, MONTH_NAMES_ID, styles, custom, dates(), mount() (+14 more)
+### Community 193 - "Illuminate\Database\Eloquent\Relations\BelongsTo"
+Cohesion: 0.03
+Nodes (17): AuctionBatchEvent, DashboardController, ItemController, JsonResponse, OfficeController, StockController, InventoryStock, Item (+9 more)
 
-### Community 196 - "[batchId]/page.tsx"
-Cohesion: 0.04
-Nodes (42): BmnDisposalPage(), formatRupiah(), IDisposedAsset, IResponse, BatchInfo, BatchQueryData, ChangedField, DiffFields (+34 more)
+### Community 196 - "DiteruskanCellPopover.tsx"
+Cohesion: 0.07
+Nodes (43): Disposisi2UpSheetGrid(), LembarDisposisi2UpPrint(), LembarDisposisi2UpPrintProps, formatDateForInput(), LembarDisposisiForm(), LembarDisposisiFormProps, loadDefaultRecipients(), FONT_AGENCY (+35 more)
 
 ### Community 197 - "validate_data.py"
 Cohesion: 0.08
@@ -1443,21 +1494,17 @@ Nodes (7): Configure Default Mode, Deactivate, Levels, More, Ponytail Help, Skil
 Cohesion: 0.40
 Nodes (4): Boundaries, Hunt, Output, Tags
 
-### Community 204 - "useBmnTheme"
-Cohesion: 0.03
-Nodes (132): AnimateUiScreen(), useAnimateUiProgress(), BMN_PORTAL_SURFACES, BmnMotionVariant, BmnShellProps, BmnTransitionView, FALLBACK_DARK_BASE, FALLBACK_LIGHT_BASE (+124 more)
-
-### Community 205 - "AssignmentLetter"
+### Community 204 - "showToast"
 Cohesion: 0.09
-Nodes (3): AssignmentLetterController, AssignmentLetter, SuratTugasApprovalAndPortalNotificationTest
+Nodes (37): abandonForeignSession(), abandonSupersededGo(), cleanup(), clearMountErrorCard(), clearScrollY(), componentModuleCandidates(), describeMountFailure(), detectDevServerBase() (+29 more)
 
 ### Community 206 - "3. Kebutuhan Fungsional"
 Cohesion: 0.13
 Nodes (14): 1.1. Hardware Proxmox `192.168.100.11`, 1.2. Codebase & Data, 1. Baseline Nyata (Hasil Audit), 2. Keputusan Terkunci, 3.1. Notifikasi Terpadu (`FR-NOTIF`), 3.2. WebSocket (`FR-WS`), 3.3. Keamanan Akun (`FR-AUTH`), 3.4. Email (`FR-MAIL`) (+6 more)
 
-### Community 208 - "StTemplatesTab.tsx"
-Cohesion: 0.18
-Nodes (19): EXPENSE_CATEGORIES, ExpenseTemplatesTab(), StTemplatesTab(), TEMPLATE_TYPES, TemplateKind, StTaskType, TaskTypesTab(), errorMessage() (+11 more)
+### Community 208 - "4. Masalah Operasional, UI, Keamanan & Performa Drive Lainnya"
+Cohesion: 0.07
+Nodes (28): 1. Masalah Saat Pegawai Pindah / Mutasi (Unit, Ruangan, atau Resor), 2. Masalah Saat Pegawai Dinonaktifkan (Pensiun, Keluar, TMT Otomatis, atau via IAM), 3. Masalah Saat Pegawai Dihapus (Soft Delete & Hapus Permanen), 4. Masalah Operasional, UI, Keamanan & Performa Drive Lainnya, Audit Temuan Masalah — Modul BKSDA Drive, Berdasarkan Kategori, Berdasarkan Tingkat Keparahan, `DRV-01` — Tautan publik buatan pegawai di unit/resor lama tidak ikut dicabut saat mutasi (+20 more)
 
 ### Community 210 - "Progress - Phase 196: BMN Reports Multi-Page Pagination, Dynamic Margins, Uncropped Asset Photo Documentation & Git Branch Consolidation/Deployment Setup"
 Cohesion: 0.25
@@ -1471,9 +1518,9 @@ Nodes (12): Definition of Done, Issue #579 — Tasks Modul Keuangan: SPJ, Phase 
 Cohesion: 0.09
 Nodes (21): 1. Kategori Barang (`inv_categories`), 2. Kantor Penyimpanan (`inv_offices`) -> *Pengganti Warehouse*, 3. Master Data Barang (`inv_items`), 4. Peta Stok Logistik (`inv_inventory_stocks`), 5. Jejak Mutasi & Pengeluaran (`inv_stock_transactions`), Acceptance Criteria, 🤖 AI Prompt, Branch (+13 more)
 
-### Community 217 - "handleManualEditActivity"
-Cohesion: 0.17
-Nodes (26): clearStoredManualApplyState(), fetchPendingCount(), handleManualEditActivity(), hidePendingApplyDock(), manualApplyLoadingText(), manualApplyStateKey(), manualEditEventForCurrentPage(), numberOrNull() (+18 more)
+### Community 217 - "Illuminate\Foundation\Http\FormRequest"
+Cohesion: 0.03
+Nodes (19): ChangePasswordRequest, LoginRequest, CreateAuctionBatchRequest, DisposeAssetRequest, StoreAssetLoanRequest, StoreAssetMaintenanceRequest, TransitionAuctionBatchRequest, UpdateAssetRequest (+11 more)
 
 ### Community 220 - "Daftar Tahapan Pekerjaan (Phases v2)"
 Cohesion: 0.22
@@ -1486,6 +1533,10 @@ Nodes (11): Fase 0A — Backup Proxmox (dikerjakan pertama, sebelum ada perubaha
 ### Community 228 - "surat-tugas-security.playwright.cjs"
 Cohesion: 0.18
 Nodes (10): assert, CHROME_PATH, { chromium }, frontendRequire, frontendRoot, fs, Module, path (+2 more)
+
+### Community 229 - "AppServiceProvider.php"
+Cohesion: 0.32
+Nodes (3): LogSentEmail, AppServiceProvider, Illuminate\Mail\Events\MessageSent
 
 ### Community 240 - "Issue #047 — Backend — Inventory Models (Logika Relasional Logistik)"
 Cohesion: 0.09
@@ -1748,8 +1799,8 @@ Cohesion: 0.11
 Nodes (19): Catatan Penting, Catatan: TIDAK deploy ke server lama, Domain (sudah confirmed dari user), Filosofi, HIGH yang diperbaiki, Issue #396: Security hardening menyeluruh hasil audit, Latar Belakang, Migrasi VPS → Dokploy (in progress) (+11 more)
 
 ### Community 305 - "BKSDA SuperApp — Project Rules"
-Cohesion: 0.11
-Nodes (19): 10. Infrastructure Rules, 11. AI Model Usage Rules, 12. Checklist Wajib Sebelum `git push` / PR / `merge` & Deploy Produksi, 1. Security Rules, 2. Access Control Rules, 3. Database Rules, 4. File Upload Rules, 5. API Response Rules (+11 more)
+Cohesion: 0.17
+Nodes (12): 10. Infrastructure Rules, 11. AI Model Usage Rules, 12. Checklist Wajib Sebelum `git push` / PR / `merge` & Deploy Produksi, 1. Security Rules, 2. Access Control Rules, 3. Database Rules, 4. File Upload Rules, 5. API Response Rules (+4 more)
 
 ### Community 306 - "Issue #027 — Backend — Kepegawaian Routes"
 Cohesion: 0.11
@@ -1869,7 +1920,7 @@ Nodes (21): 1. Prasyarat Sistem (Prerequisites), 1. Spesifikasi Host Fisik (Prox
 
 ### Community 335 - "el"
 Cohesion: 0.07
-Nodes (83): actionLabel(), applyConfigureBarChrome(), beginNewLiveConfiguration(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl() (+75 more)
+Nodes (53): actionLabel(), applyConfigureBarChrome(), bindConfigureCountPillTooltip(), bindConfigureInlineControlHover(), bindConfigureModifierPillHover(), buildConfigureActionControl(), buildConfigureCountControl(), buildConfigureRow() (+45 more)
 
 ### Community 336 - "Issue #055 — Frontend — Items Management Page (Katalog Master Barang)"
 Cohesion: 0.12
@@ -1931,9 +1982,9 @@ Nodes (15): Acceptance Criteria, 🤖 AI Prompt, Branch, Deskripsi, File: `front
 Cohesion: 0.12
 Nodes (15): Acceptance Criteria, 🤖 AI Prompt, Branch, Deskripsi, File 1: `README.md` (Root — Halaman Depan Project), File 2: `backend/README.md` — Dokumentasi API, File 3: `frontend/README.md` — Dokumentasi Frontend, Git Workflow (+7 more)
 
-### Community 351 - "📱 Screen Architecture & Layouts"
-Cohesion: 0.13
-Nodes (14): BKSDA Kaltim Superapp Mobile — Design Specification (DESIGN.md), 🎨 Color Palette, 📐 Corner Radius & Component Elevation, 🚀 Design Principles, 🌲 Product Overview, Screen 0: Shared Web and Mobile Login, Screen 1: Mobile Portal Hub (Home / Dashboard), Screen 2: BMN Asset Catalog & Loan Tracker (+6 more)
+### Community 351 - "DESIGN.md — BKSDA Kaltim Design System"
+Cohesion: 0.07
+Nodes (28): 11. Pedoman modul prioritas (rancangan, belum instruksi implementasi), 12. Aksesibilitas dan interaksi, 13. Batas implementasi untuk AI coding agent, 14. Pengujian dan acceptance criteria, 15. Status dan urutan pengembangan, 1. Tujuan dan aturan penggunaan dokumen, 2. Filosofi desain, 3. Global design tokens (+20 more)
 
 ### Community 352 - "Issue #100 — Frontend — CMS Halaman Khusus (Website Settings, Menu, Pesan)"
 Cohesion: 0.13
@@ -2019,9 +2070,9 @@ Nodes (10): assert, CHROME_PATH, { chromium }, frontendRequire, frontendRoot, fs
 Cohesion: 0.20
 Nodes (10): 1. Fase 1 — Skema Database Minimalis & Seeder Folder Hierarki Resmi, 2. Fase 2 — Otorisasi Anti-Celah Keamanan di `DriveAccess.php` & Backend Drive, 3. Fase 3 — Pengorganisasian Subfolder Laporan DeReporting & Ringkasan Laporan, 4. Fase 4 — Dropdown Resor Penempatan di Modul Kepegawaian & Auto-Sync Mutasi, 5. Fase 5 — Hak Akses Modul "Admin Drive" & Peningkatan UI Drive, 6. Fase 6 — Automated Test Suite (Self-Check PHPUnit) & Verifikasi E2E, Hasil Pengujian & Verifikasi Menyeluruh, Progress - Phase 230: Penataan Hierarki 4 Unit Utama BKSDA Drive, Folder Resor Terisolasi per SKW, Folder Ruangan Balai, Sinkronisasi Mutasi Kepegawaian, & RBAC Admin Drive (+2 more)
 
-### Community 373 - "Illuminate\Database\Eloquent\Relations\BelongsTo"
-Cohesion: 0.03
-Nodes (18): AuditLog, AuctionBatchEvent, DashboardController, ItemController, JsonResponse, StockController, InventoryStock, Item (+10 more)
+### Community 373 - "notification-flow.actual-app.cjs"
+Cohesion: 0.20
+Nodes (20): actor(), api(), assert, assertBadge(), bell(), { chromium }, closeHistory(), countDB() (+12 more)
 
 ### Community 374 - "Issue #127: RustFS Object Storage Setup"
 Cohesion: 0.22
@@ -2035,13 +2086,9 @@ Nodes (9): Catatan Pendekatan:, Completed:, Deploy SSH (2026-05-29 #2):, Filosof
 Cohesion: 0.22
 Nodes (9): Completed:, Issue #368: Cleanup auction-candidates layout + fix Total Rusak Berat, Key Files:, Production Deploy Batch (2026-05-23), Progress - Phase 58: Auction Layout Cleanup + Production Deploy, Scope:, Steps:, Validation: (+1 more)
 
-### Community 377 - "PortalDashboardScreen.tsx"
-Cohesion: 0.04
-Nodes (79): ConfirmModal(), ConfirmModalProps, styles, EmeraldButton(), EmeraldButtonProps, styles, FabMenu(), FabMenuProps (+71 more)
-
-### Community 378 - "SuratTugasDetailStep.tsx"
-Cohesion: 0.18
-Nodes (18): ScheduleConflict, ScheduleConflictBanner(), ScheduleConflictBannerProps, buildKegiatanDiktumText(), capitalizeOfficialText(), isJenisKegiatanTask(), CheckConflictParams, useScheduleConflicts() (+10 more)
+### Community 377 - "api/client.ts"
+Cohesion: 0.03
+Nodes (103): App(), ConfirmModal(), styles, useAuth(), TwoFactorSetup(), mockCan, mockGoBack, mockIsAdmin (+95 more)
 
 ### Community 379 - "Issue Spec: Phase 3 UI Overhaul (Kepegawaian Module)"
 Cohesion: 0.25
@@ -2068,8 +2115,8 @@ Cohesion: 0.33
 Nodes (5): API Client, Available Utilities, `cn()` - Class Name Merger, `formatRupiah()` - Currency Formatter, Utility Functions Reference
 
 ### Community 385 - "⚠️ FITUR YANG DIMATIKAN SEMENTARA"
-Cohesion: 0.12
-Nodes (17): ✅ BMN Import/Export Upgrade (Phase 13 - Issue #258), ⚠️ FITUR YANG DIMATIKAN SEMENTARA, ⚠️ GIT WORKFLOW — WAJIB DIIKUTI SETIAP ISSUE, Google Sheets Sync (Surat Tugas) — DISABLED, 🔄 HANDOFF — Progress Tracker, ✅ Inventory Bulk Operations Upgrade (Phase 14 - Issue #259), Issue #352 Summary:, Issue #354 Summary: (+9 more)
+Cohesion: 0.08
+Nodes (24): ✅ BMN Import/Export Upgrade (Phase 13 - Issue #258), 🔧 BUGFIX AUDIT (dilakukan sebelum #093):, ⚠️ CATATAN PENAMAAN (Ekternal vs Eksternal):, 📊 FILE SUMMARY PHASE 8:, File yang Dibuat/Diubah (Phase 8 - CMS), ⚠️ FITUR YANG DIMATIKAN SEMENTARA, ⚠️ GIT WORKFLOW — WAJIB DIIKUTI SETIAP ISSUE, Google Sheets Sync (Surat Tugas) — DISABLED (+16 more)
 
 ### Community 386 - "Issue #128: Split Asset NUP Search"
 Cohesion: 0.29
@@ -2154,6 +2201,10 @@ Nodes (6): BKSDA SuperApp - Mobile Client, Cara Menjalankan, Linting dan Typeche
 ### Community 406 - "Tasks Checklist: Refactoring Generator Dokumen & Riwayat Paket Lelang BMN"
 Cohesion: 0.33
 Nodes (5): 📍 Fase 1: Eliminasi Nomor Lot & Merapikan Tabel Aset, 📍 Fase 2: Penyederhanaan Navigasi (Restrukturisasi Ke 4 Langkah Utama), 📍 Fase 3: Penanganan Barang Tidak Laku (Re-Batching & Fitur Pindah Paket Baru), 📍 Fase 4: Pengujian End-to-End (E2E) & Verifikasi Dokumen Cetak, Tasks Checklist: Refactoring Generator Dokumen & Riwayat Paket Lelang BMN
+
+### Community 407 - "DynamicForm"
+Cohesion: 0.07
+Nodes (7): MigrateDriveStage3bCommand, Filesystem, FormBuilderController, DynamicForm, DynamicFormResponse, DeReportingDriveIntegrationTest, Stage4RemediationSecurityTest
 
 ### Community 408 - "Backend Logging & Error Handling"
 Cohesion: 0.33
@@ -2243,9 +2294,9 @@ Nodes (6): Completed:, Issue #354: SK Panitia Penghapusan BMN, Key Files:, Pendi
 Cohesion: 0.33
 Nodes (6): Completed:, Issue #352: Continuation Words at Page Breaks in SK Document, Key Files:, Objective:, Progress - Phase 50: SK Continuation Words, Validation:
 
-### Community 430 - "Symfony\Component\HttpFoundation\Response"
+### Community 430 - "MealAllowanceController.php"
 Cohesion: 0.16
-Nodes (8): AuditLogMiddleware, CheckModuleAccess, CheckPermission, CheckRole, EnsureAccountSecure, RestrictAgentClientIp, Closure, Symfony\Component\HttpFoundation\Response
+Nodes (6): Holiday, HolidayCalendarHelper, Carbon, LeaveHolidayDurationTest, Carbon\Carbon, Symfony\Component\HttpFoundation\StreamedResponse
 
 ### Community 431 - "Issue #334: Aset Akan Di Lelang & BA Koreksi Kondisi BMN"
 Cohesion: 0.33
@@ -2315,9 +2366,9 @@ Nodes (6): Implementasi, Next Steps, Progress - Phase 138: STNK Attachments in P
 Cohesion: 0.11
 Nodes (17): 10. Matriks Skenario & Hasil Pengujian 5 User (`1 Super Admin`, `1 Admin`, `3 User`), 11. Pembaruan Per-Module Roles (`module_roles`) Lintas Modul (16 November 2026), 1. Ringkasan Eksekutif & Keputusan Hasil `/grill-me`, 2. Matriks RBAC Modul Persuratan (`/surat`), 3. Matriks RBAC Modul Kepegawaian (`/kepegawaian`), 4. Matriks RBAC Modul BMN (`/bmn`) — Hasil `/grill-me` Tahap 2, 5. Peta Rekomendasi Awal untuk Modul Lain (Referensi Sesi `/grill-me` Berikutnya), 6. Daftar Celah (Root Causes) yang Telah Diperbaiki (+9 more)
 
-### Community 448 - "Illuminate\Database\Seeder"
-Cohesion: 0.04
-Nodes (21): InitDataSeeder, StExpenseTemplateController, StExpenseTemplate, StExpenseTemplateResource, StExpenseTemplateService, BMNSeeder, BmnWilayahTagsSeeder, CleanupBidangSeeder (+13 more)
+### Community 448 - "EmployeeSelectorSheet.tsx"
+Cohesion: 0.22
+Nodes (11): EmployeeSelectorSheet(), EmployeeSelectorSheetProps, styles, EmployeeSearchFilters, EmployeeSelectorItem, EmployeeApiItem, LoadMode, normalizeEmployee() (+3 more)
 
 ### Community 449 - "Mobile Surat Tugas AssignmentCard Component"
 Cohesion: 0.33
@@ -2329,7 +2380,7 @@ Nodes (6): Implementasi, Mobile Login Screen Form, Next Steps, Progress - Phase 
 
 ### Community 451 - "initPageChat"
 Cohesion: 0.08
-Nodes (54): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), buildSteerProcessingDots(), buildSteerQueueHint(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat() (+46 more)
+Nodes (51): armPageChatForTyping(), attachSteerFocusDebug(), attachSteerFocusGuard(), clearSteerAwaitTimer(), clearSteerFocusRecoverTimer(), collapsePageChat(), configureVoiceContext(), expandPageChat() (+43 more)
 
 ### Community 452 - "Issue #400: Rombak layout dokumentasi foto detail aset BMN"
 Cohesion: 0.33
@@ -2339,9 +2390,9 @@ Nodes (6): Implementasi, Issue #400: Rombak layout dokumentasi foto detail aset 
 Cohesion: 0.33
 Nodes (6): Implementasi, Mobile Surat Tugas List Screen Shell, Next Steps, Progress - Phase 105: Mobile Surat Tugas List Screen Shell, Status: SELESAI, Validasi
 
-### Community 454 - "onAnnotDown"
-Cohesion: 0.20
-Nodes (17): beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), cancelEditingPin(), clampPlaceholderSize(), finalizeEditingPin(), initAnnotOverlay(), localCoords() (+9 more)
+### Community 454 - "Laporan Implementasi Stage 3B — Remediasi Authorization 3-Role, Privasi Drive Saya, Isolasi Kantor, Arsip Resmi, Sharing, DeReporting & Migrasi Aman (`BKSDA Drive E2E`)"
+Cohesion: 0.13
+Nodes (14): 1. Schema & Models, 2. Backend & Konfigurasi, 3. Frontend Capability-Based UI (Mematuhi `DESIGN.md`), 4. Command Migrasi & Harness Pengujian E2E Stage 3B, A. Ringkasan Eksekutif & Status Gate Stage 3B -> Stage 3C, B. Implementasi Koreksi Final Model 3-Role & Penutupan Temuan, C. Perubahan Schema, Backend, Frontend Capability UI & Command Migrasi, D. Strategi & Pembuktian Migrasi Aman (`drive:migrate-stage3b`) (+6 more)
 
 ### Community 455 - "Mobile App MVP Release Notes Documentation"
 Cohesion: 0.33
@@ -2379,10 +2430,6 @@ Nodes (6): Implementasi, Mobile Online-Only Network State, Next Steps, Progress 
 Cohesion: 0.33
 Nodes (6): Implementasi, Mobile Logout Confirmation Flow, Next Steps, Progress - Phase 120: Mobile Logout Confirmation Flow, Status: SELESAI, Validasi
 
-### Community 464 - "Asset"
-Cohesion: 0.02
-Nodes (25): BmnNotifyDeadlinesCommand, Carbon, MobileDashboardController, PortalNotificationController, PortalNotification, AssetController, AssetDocumentController, AssetPhotoController (+17 more)
-
 ### Community 465 - "Mobile Employee Selector Sheet"
 Cohesion: 0.33
 Nodes (6): Implementasi, Mobile Employee Selector Sheet, Next Steps, Progress - Phase 118: Mobile Employee Selector Sheet, Status: SELESAI, Validasi
@@ -2407,9 +2454,9 @@ Nodes (6): Implementasi, Mobile Surat Tugas Status Action API, Next Steps, Progr
 Cohesion: 0.33
 Nodes (6): Implementasi & Temuan Audit, Mobile Security Hardening Pass, Next Steps, Progress - Phase 127: Mobile Security Hardening Pass, Status: SELESAI, Validasi
 
-### Community 471 - "Mobile Regular Employee Path Validation"
-Cohesion: 0.33
-Nodes (6): Implementasi & Verifikasi, Mobile Regular Employee Path Validation, Next Steps, Progress - Phase 129: Mobile Regular Employee Path Validation, Status: SELESAI, Validasi
+### Community 471 - "e2e-env-bridge.cjs"
+Cohesion: 0.07
+Nodes (52): ALLOWED_BACKEND_OVERRIDES, BACKEND_ROOT, buildSanitizedBaseEnv(), createTsconfigGuard(), fetchBackendIdentity(), FRONTEND_ROOT, fs, killProcessTree() (+44 more)
 
 ### Community 472 - "Mobile Superadmin Path Validation"
 Cohesion: 0.33
@@ -2419,13 +2466,17 @@ Nodes (6): Implementasi & Verifikasi, Mobile Superadmin Path Validation, Next St
 Cohesion: 0.33
 Nodes (5): Components Available, ConfirmDialog Pattern, Custom Components Reference, EmployeeSelect Pattern, RichTextEditor Pattern
 
+### Community 474 - "Stage 1 — Revised E2E Master Plan: BKSDA Drive (Revisi 2 — Approved with Conditions)"
+Cohesion: 0.08
+Nodes (24): 10. Ringkasan Tambahan Persetujuan Stage 2 & Kebijakan Target, 11. Keputusan IAM & Akses BKSDA Drive (Target Stage 3B–3C), 12. Rencana Evaluasi 11 Aspek AutoArchive (Cuti & Surat Tugas) untuk Stage 3B, 13. Addendum Koreksi Final Stage 3B — Simplifikasi Model 3-Role, Penutupan `GAP-03` & Status `FND-03`, 14. Koreksi Resmi Roadmap 7 Tahap, Centralized IAM SSoT & Kebijakan Final Pra-Stage 3C, 15. Status Eksekusi Stage 4 Targeted Remediation & Re-Acceptance Addendum, 1. Tujuan, Pendekatan AS-IS vs TO-BE, & Arsitektur 4 Layer, 2. Target Authorization Model (`GAP-01`, `GAP-02`, `GAP-03`) & Kebijakan Lintas-Kondisi (+16 more)
+
 ### Community 475 - "2. Perubahan Skema Basis Data (Database Schema)"
 Cohesion: 0.14
 Nodes (13): 1. Arsitektur Alur Sistem (System Architecture), 2.1. Tabel `dr_forms`, 2.2. Format Komposit Kunci Unik di `drive_files`, 2.3. Struktur JSON Field Skema (`fields`), 2.4. Struktur JSON Jawaban (`dr_responses`), 2. Perubahan Skema Basis Data (Database Schema), 3.1. Pengalokasian Folder & Kuota di BKSDA Drive, 3.2. Resolusi Otorisasi Pembuat Form di `DriveAccess.php` (+5 more)
 
-### Community 476 - "SuratMasuk"
+### Community 476 - "Laporan Remediasi Terarah & Penerimaan Ulang Stage 4 — BKSDA Drive (`Stage 4 Re-Acceptance Report`)"
 Cohesion: 0.07
-Nodes (4): SuratMasukController, SuratMasuk, SuratMasukRequest, SuratModuleTest
+Nodes (26): 10. Integritas Database, RustFS, Kuota, Manifest Cleanup & Kebersihan Lingkungan, 11. Updated RTM 22 Fase & Consolidated Remaining Stage 6 Backlog, 12. Prasyarat Masuk Stage 5 (`STOP BEFORE STAGE 5`), 1. Ringkasan Eksekutif & Verdict Resmi Stage 4 Re-Acceptance, 2. Snapshot Pra-Remediasi & Safety Preflight, 3. Akar Masalah, Remediasi, & Perbandingan Sebelum/Sesudah (`ST4-DEF-01` s.d. `ST4-DEF-07` & DeReporting), 4. Daftar Lengkap File yang Dimodifikasi / Ditambahkan, 5. Matriks Validasi 47 Format File Didukung & Penolakan Format Berbahaya (+18 more)
 
 ### Community 477 - "Rencana Pengembangan & Arsitektur Modul DeReporting Internal"
 Cohesion: 0.09
@@ -2436,16 +2487,16 @@ Cohesion: 0.50
 Nodes (4): [2026-06-18] Mobile App Planning - Low-Model Task Breakdown, Completed (Selesai), Next Steps, Verification
 
 ### Community 479 - "modern-screenshot.umd.js"
-Cohesion: 0.09
-Nodes (51): ae(), be(), bt(), Ce(), Ct(), de(), dt(), _e() (+43 more)
+Cohesion: 0.13
+Nodes (31): ae(), be(), bt(), Ce(), Ct(), _e(), Ee(), Et() (+23 more)
 
 ### Community 480 - "search"
 Cohesion: 0.06
 Nodes (16): _normalize_rtl_level(), Resolve a deprecated in-domain alias, or expose a cross-domain redirect., Validate an rtl request. Returns None when RTL filtering is off., Row predicate for a validated rtl level ('all' accepts every level)., Main search function with auto-domain detection.      rtl: None (off) or one o, _rtl_row_filter(), search(), _style_search_destination() (+8 more)
 
-### Community 481 - "useEmployeeSearch.ts"
-Cohesion: 0.15
-Nodes (14): EmployeeSearchFilters, EmployeeSelectorItem, EmployeeApiItem, LoadMode, normalizeEmployee(), useEmployeeSearch(), UseEmployeeSearchResult, mockCan (+6 more)
+### Community 481 - "stage5-load-performance.cjs"
+Cohesion: 0.09
+Nodes (30): provisionOfficeAdminsViaIamHttp(), SecretRedactor, STAGE4_EVIDENCE_DIR, fs, main(), parseArgs(), path, { runStage4Bridge } (+22 more)
 
 ### Community 482 - "Backend Configuration Status"
 Cohesion: 0.40
@@ -2479,9 +2530,9 @@ Nodes (3): Boundaries, Output, Scan
 Cohesion: 0.33
 Nodes (6): Implementasi, Mobile Surat Tugas Detail API Contract, Next Steps, Progress - Phase 101: Mobile Surat Tugas Detail API Contract, Status: SELESAI, Validasi
 
-### Community 490 - "Illuminate\Foundation\Http\FormRequest"
-Cohesion: 0.03
-Nodes (19): ChangePasswordRequest, LoginRequest, StoreAssetLoanRequest, StoreAssetMaintenanceRequest, StoreAssetRequest, TransitionAuctionBatchRequest, UpdateAssetRequest, UpdateAuctionAssetOrderRequest (+11 more)
+### Community 490 - "sanitizeHtml"
+Cohesion: 0.08
+Nodes (24): dompurify, dompurify, getYoutubeId(), imgUrl(), PublicBeranda(), BeritaDetail, BeritaItem, InformasiDetailPage() (+16 more)
 
 ### Community 491 - "I. Bentuk dan Susunan Perjanjian Dalam Negeri"
 Cohesion: 0.25
@@ -2495,21 +2546,17 @@ Nodes (7): 1.1 `SuratMasukController.php`, 1.2 `SuratKeluarController.php`, 1. B
 Cohesion: 0.20
 Nodes (9): Alasan Satu Baris per Keputusan Utama (R-31), Antislop Delivery Gate (PASS/FAIL Report), Antislop Mode 2 (AFTER) Report: Web Portal (`/portal`), Block 1: Hard Gate (Absolute), Block 2: Purpose-Gate (Technique Allowed, Reason Written), Block 3: Liveliness, Block 4: Craftsmanship & Quality Locks, Bukti Verifikasi Terbaru (Setelah Edit Terakhir) (+1 more)
 
-### Community 494 - "auction-helpers.ts"
-Cohesion: 0.12
-Nodes (33): AssetLampiranLandscapeTable(), AssetLampiranLandscapeTableProps, buildLampiranPages(), getAssetSuratStatus(), isTruthyCheck(), LampiranPage, BaLampiranPage, BaPemeriksaanDocument() (+25 more)
+### Community 494 - "SkPenghentianDocument.tsx"
+Cohesion: 0.18
+Nodes (20): AssetLampiranLandscapeTable(), AssetLampiranLandscapeTableProps, buildLampiranPages(), getAssetSuratStatus(), isTruthyCheck(), LampiranPage, buildNomor(), NotaDinasDocument() (+12 more)
 
 ### Community 495 - "bmn-assets-ui.cjs"
 Cohesion: 0.10
 Nodes (21): assert, assets, button(), content(), contrast(), css, flatten(), fs (+13 more)
 
-### Community 496 - "CrudPageFactory.tsx"
-Cohesion: 0.06
-Nodes (22): config, config, CrudFormDrawer(), getInitialFormData(), Props, CrudPageFactory(), CrudRecord, Props (+14 more)
-
-### Community 497 - "GeneralReportPrint.tsx"
-Cohesion: 0.48
-Nodes (6): cleanCoverSubtitle(), ensureLeadingLaporan(), formatNameWithDegree(), GeneralReportData, GeneralReportPrint(), GeneralReportPrintProps
+### Community 496 - "Laporan Akhir Verifikasi & Kesiapan Produksi Stage 7 (`stage7-final-production-readiness-report`)"
+Cohesion: 0.12
+Nodes (16): 1. Ringkasan Eksekutif & Keputusan Resmi, 2. Arsitektur Final & Policy Freeze (Tetap Utuh), 3. Verifikasi Snapshot Post-Stage 6, 4. Ringkasan Implementasi Teknis Stage 7 (6 Workstream), 5. Hasil Verifikasi Empiris Lengkap (Pasca Edit Terakhir), 6. Consolidated Defect Register Stage 7, 7. Ringkasan 4 Dokumen Proposal Terpisah (Menunggu Persetujuan), 8. Requirement Traceability Matrix (RTM 22 Fase) (+8 more)
 
 ### Community 498 - "Daftar Tugas Teknis (Tasks): Modernisasi UI/UX, Arsitektur Jeroan & Pengerasan Keamanan Modul Persuratan"
 Cohesion: 0.29
@@ -2535,9 +2582,9 @@ Nodes (29): 10. Eliminasi Kedipan Angka Nol (0 Flickering Fix) saat Pindah Tab &
 Cohesion: 0.18
 Nodes (10): assert, CHROME_PATH, { chromium }, frontendRequire, frontendRoot, fs, Module, path (+2 more)
 
-### Community 504 - "auction-print-dispatcher.ts"
-Cohesion: 0.10
-Nodes (31): AUCTION_DOC_PRINTERS, AuctionPrintContext, handlePrintBa(), handlePrintBaPemeriksaan(), handlePrintKertasKerjaAsset(), handlePrintNotaDinas(), buildNomorText(), getOwnershipDocumentNumber() (+23 more)
+### Community 504 - "printDocumentWindow"
+Cohesion: 0.14
+Nodes (18): handlePrintBa(), handlePrintBaPemeriksaan(), handlePrintKertasKerjaAsset(), handlePrintNotaDinas(), handlePrintPermohonanKpknl(), handlePrintSkPanitia(), handlePrintSk(), handlePrintSkTimPenilai() (+10 more)
 
 ### Community 505 - "Temuan Terurut (Terbesar Lebih Dulu)"
 Cohesion: 0.17
@@ -2552,12 +2599,12 @@ Cohesion: 0.06
 Nodes (32): Assess Adaptation Challenge, Implement & Verify, Recommended Actions, Recommended Actions, Craft (deprecated alias), Monorepo notes, Opting out of the boot check, Step 1: Run the pass (+24 more)
 
 ### Community 508 - "PortalAuthSecurityTest"
-Cohesion: 0.13
-Nodes (4): Totp, PortalAuthSecurityTest, TwoFactorTest, Illuminate\Testing\TestResponse
+Cohesion: 0.14
+Nodes (3): Totp, PortalAuthSecurityTest, TwoFactorTest
 
 ### Community 509 - "connectSSE"
-Cohesion: 0.06
-Nodes (83): abandonForeignSession(), abandonSupersededGo(), abortSvelteComponentInjection(), applySavedSessionMeta(), captureAndEmit(), checkpointPayload(), clampVariantIndex(), cleanup() (+75 more)
+Cohesion: 0.05
+Nodes (89): abortSvelteComponentInjection(), applySavedSessionMeta(), checkpointPayload(), clampVariantIndex(), clearHandled(), clearSession(), closedClipPath(), commitAcceptedVariantToDom() (+81 more)
 
 ### Community 510 - "[2026-08-24] Phase 223 — Resolved CSRF Token Mismatch on API & Production Auth"
 Cohesion: 0.50
@@ -2575,9 +2622,9 @@ Nodes (4): Phase 1: Database & Backend Core (`app/Modules/Surat`), Phase 2: Fron
 Cohesion: 0.17
 Nodes (11): Definition of Done, Issue #576 — Task: Bottom Navigation BMN Mobile, Phase 0 — Review dan Baseline, Phase 1 — Navigator dan Tipe Route, Phase 2 — Bottom Navigation BMN, Phase 3 — Route Internal dan Back Behavior, Phase 4 — Integrasi FabMenu, Phase 5 — Access Control (+3 more)
 
-### Community 514 - "portal-leave-callbacks.cjs"
-Cohesion: 0.21
-Nodes (11): assert, file, fresh(), fs, main(), refs, setup(), source (+3 more)
+### Community 514 - "Illuminate\Http\Request"
+Cohesion: 0.02
+Nodes (56): UserAccessChanged, AuthController, PortalNotificationController, EmailLog, NotificationSetting, AgentAuthController, AgentLeaveController, AgentSuratTugasController (+48 more)
 
 ### Community 515 - "drive-agentic-root.playwright.cjs"
 Cohesion: 0.18
@@ -2599,9 +2646,17 @@ Nodes (4): [2026-06-18] Mobile App Planning - Local Task Instructions, Completed
 Cohesion: 0.40
 Nodes (5): Commits:, Completed:, Next Steps:, Phase 28: STNK Countdown + Edit Inline + Filters, Progress - Phase 28: STNK Countdown + Edit Inline + Filters
 
-### Community 520 - "surat-tugas/_lib/index.ts"
-Cohesion: 0.19
-Nodes (15): cellBodyStyle, cellHeaderStyle(), Employee, EmployeeDateRange, renderDateRange(), STLampiranBedaHari(), STLampiranBedaHariProps, createPmEmployee() (+7 more)
+### Community 520 - "validate-coverage-ledger.test.cjs"
+Cohesion: 0.12
+Nodes (15): LIMITS, archivedAttempt(), assert, assertNoInjectedControlBytes(), fs, {
+  LIMITS,
+  canonicalCoverageId,
+  encodeCanonicalRef,
+  isSafeAgentId,
+  isSafeRelativePath,
+  preflightJsonText,
+  validateDocument,
+}, localCheck(), os (+7 more)
 
 ### Community 521 - "Git Commits"
 Cohesion: 0.50
@@ -2616,8 +2671,8 @@ Cohesion: 0.29
 Nodes (7): 1. Kepala, 2. Batang Tubuh, 3. Kaki, Format / Contoh Lampiran Daftar Pejabat/Pegawai yang Diundang, Format / Contoh Surat Undangan Internal, Format / Contoh Surat Undangan Internal dengan Tanda Tangan Elektronik (TTE), G. Bentuk dan Susunan Undangan Internal
 
 ### Community 524 - "progress.md"
-Cohesion: 0.17
-Nodes (6): Native PostgreSQL security regressions, Portal notification lifecycle (run-8), Audit visual Surat Tugas, Hasil pengujian, Temuan dan perbaikan, Warna dan interaksi
+Cohesion: 0.06
+Nodes (28): Ponytail, lazy senior dev mode, UI/UX & Design System (`DESIGN.md`), Antislop Audit 002: Web Portal (`/portal`) - Verifikasi Live Browser + Source Code, HIGH (Hard Gate), LOW (Quality Locks & Copy/Code Hygiene), MEDIUM (Purpose-Gate), Ringkasan Prioritas, Antislop Audit 003: Modul Kepegawaian (`/kepegawaian`) - Verifikasi Live Browser Admin + Source Code (+20 more)
 
 ### Community 525 - "bmn-dashboard-motion.cjs"
 Cohesion: 0.10
@@ -2627,9 +2682,9 @@ Nodes (19): assert, flatten(), fs, highlighted(), imports, metrics, moduleObject
 Cohesion: 0.67
 Nodes (3): [2026-06-18] Mobile API Readiness Cleanup, Completed (Selesai), Verification
 
-### Community 527 - "Internal"
-Cohesion: 0.08
-Nodes (4): InternalController, Internal, StoreInternalRequest, DeReportingInternalRBACTest
+### Community 527 - "Laporan Addendum Stage 3B — Koreksi Otorisasi Terpusat IAM Kepegawaian (*Single Source of Truth*)"
+Cohesion: 0.12
+Nodes (16): 10. Migration & Compatibility Impact, 11. Daftar File yang Diubah & Ditambahkan (Addendum Centralized IAM), 12. Hasil Targeted Regression Test & Validasi Menyeluruh, 13. Security Findings & Batasan yang Masih Tersisa, 14. Status Kesiapan Stage 3C (Empat Status Terpisah), 1. Audit Arsitektur IAM Existing, 2. Hubungan IAM dengan Authorization Drive Stage 3B, 3. Temuan Duplikasi Pengaturan Role (Dual Source of Truth Pre-Correction) (+8 more)
 
 ### Community 528 - "Daftar Tahapan Pekerjaan (Phases)"
 Cohesion: 0.25
@@ -2649,11 +2704,11 @@ Nodes (7): 1. Kepala, 2. Batang Tubuh, 3. Kaki, Format / Contoh Lampiran Surat D
 
 ### Community 532 - "panduan-uji-keamanan-dan-pentest-portal.md"
 Cohesion: 0.05
-Nodes (42): Boundaries, Intensity, Output, Persistence, Ponytail, Rules, The ladder, When NOT to be lazy (+34 more)
+Nodes (40): Boundaries, Intensity, Output, Persistence, Ponytail, Rules, The ladder, When NOT to be lazy (+32 more)
 
-### Community 533 - "lib/utils.ts"
-Cohesion: 0.06
-Nodes (38): dompurify, dompurify, Category, CreateInformasiPage(), QUILL_FORMATS, QUILL_MODULES, ReactQuill, Category (+30 more)
+### Community 533 - "Laporan Stage 3A — AS-IS Characterization, Authorization, Cross-Module, Security Baseline & Rancangan Remediasi Stage 3B (`BKSDA Drive E2E`)"
+Cohesion: 0.10
+Nodes (19): 10. Presigned URL Security Report (`GAP-06`), 11. Cross-Module Integration Report, 12. AutoArchive Ownership & Quota Report (Cuti & Surat Tugas), 14. GAP Verification Report (`GAP-01` .. `GAP-06`), 15. Bug & Requirement Gap Register, 16. Test Execution Summary, 17. Evidence & Reproduction Steps, 18. Database & RustFS Integrity Report (+11 more)
 
 ### Community 534 - "Panduan 5 Design Tokens — BKSDA SuperApp Web"
 Cohesion: 0.20
@@ -2663,10 +2718,6 @@ Nodes (10): Acuan Implementasi Terverifikasi (Status 16 November 2026), Aturan T
 Cohesion: 0.14
 Nodes (14): Acuan final yang berlaku, Audit visual Kepegawaian, Batas pengujian, Cakupan dan alasan perubahan, Empat perbaikan visual statis — 11 November 2026, Fondasi bersama, Hasil browser, Klarifikasi acuan: Kotak Masuk ke Menunggu Persetujuan (+6 more)
 
-### Community 536 - "letter-utils.ts"
-Cohesion: 0.15
-Nodes (17): Employee, parseItems(), SuratTugasDetail, SuratTugasPreviewContent(), SuratTugasPreviewPage(), buildFoluMenimbangText(), extractFoluKawasan(), formatDateRangeIndonesian() (+9 more)
-
 ### Community 537 - "live.md"
 Cohesion: 0.06
 Nodes (33): Apply at system scale, Audit before choosing, Choose a strategy, Contrast and perception, Live-mode signature params, Verify, Visitor mode, Step 1: Parse the request (+25 more)
@@ -2675,13 +2726,21 @@ Nodes (33): Apply at system scale, Audit before choosing, Choose a strategy, Con
 Cohesion: 0.15
 Nodes (13): Detail aset BMN — 10 November 2026, Dokumen & Laporan BMN — 11 November 2026, Grid Data Aset dan preview foto, Hover dan kecepatan, Kandidat Rusak Berat — 11 November 2026, Makna status, Paket Lelang, editor dan penutupan sidebar — 11 November 2026, Panduan Visual Modul BMN (+5 more)
 
-### Community 539 - "inventory.ts"
-Cohesion: 0.29
-Nodes (6): ICategory, IInventoryDashboardStats, IInventoryStock, IItem, IOffice, IStockTransaction
+### Community 539 - "onAnnotDown"
+Cohesion: 0.14
+Nodes (22): applyPlaceholderDimensions(), beginEditPin(), buildAnnotationsForCapture(), buildPinElement(), cancelEditingPin(), clampPlaceholderSize(), finalizeEditingPin(), initAnnotOverlay() (+14 more)
 
 ### Community 540 - "Path"
 Cohesion: 0.12
 Nodes (7): CatalogRefreshTest, CatalogSummaryLineEndingsTest, _load_generator(), Simulate a Windows checkout: the recorded hashes must still validate., TestPersistence, TestThresholdGate, Path
+
+### Community 541 - "Laporan Pelaksanaan Stage 5 — Concurrency, Performance, Load Testing, Fault Injection & Disaster Recovery (`Layer 4`)"
+Cohesion: 0.08
+Nodes (24): 1. Empat Verdict Resmi & Ringkasan 12 Klasifikasi Acceptance Stage 5, 1. P1 — Production Release Blockers (Baru di Stage 5 + Carryover Stage 4), 2. Deliverable 1–3: Snapshot Pra-Stage 5, Rekonstruibilitas, & Safety Guard 4 Profil, 2. Operational Limitations, Benchmark & Defense-in-Depth Stage 6/7, 3. Deliverable 4–8: Concurrency Transaksi Nyata & Database (`5-B`), 4. Deliverable 9–15: HTTP Load (`5 -> 41 VU`, Single-Worker Baseline) & Rate Limiters (`5-C Part 1`), 5. Deliverable 16–23: Storage Performance, Large Files, Validator Boundary & Presigned Security (`5-C Part 2`), 6. Deliverable 24–28: Fault Injection, Crash Recovery, Backup/Restore DR & 11 Skenario Keamanan (`5-D` & `5-E`) (+16 more)
+
+### Community 542 - "DispatchSuratTugasWebhook"
+Cohesion: 0.22
+Nodes (8): AdminInboxChanged, QueueHeartbeat, DispatchSuratTugasWebhook, Illuminate\Bus\Queueable, Illuminate\Contracts\Queue\ShouldQueue, Illuminate\Foundation\Bus\Dispatchable, Illuminate\Queue\InteractsWithQueue, Illuminate\Queue\SerializesModels
 
 ### Community 543 - "dereporting-internal-rbac.playwright.cjs"
 Cohesion: 0.18
@@ -2691,17 +2750,9 @@ Nodes (10): assert, CHROME_PATH, { chromium }, frontendRequire, frontendRoot, fs
 Cohesion: 0.33
 Nodes (5): 1. Latar Belakang & Alur Bisnis Kepegawaian, 2. Arsitektur Alur Pengujian, 3. Matriks 8 Skenario Uji Akar Terdalam (Deep-Root Invariants), 4. Lembar Rekaman Hasil Pengujian (Execution Log), Dokumen Perencanaan & Eksekusi Pengujian Kepegawaian: Alur Surat Tugas, Approval & Portal Notification
 
-### Community 545 - "EmployeeAccessSheet.tsx"
-Cohesion: 0.14
-Nodes (20): AccessFormValues, accessSchema, AVAILABLE_MODULES, EmployeeAccessSheet(), EmployeeAccessSheetProps, formSchema, LoginPage(), pushVariants (+12 more)
-
 ### Community 546 - "BAB V PENGENDALIAN NASKAH DINAS"
 Cohesion: 0.29
 Nodes (7): A. Bukti Penerimaan Naskah Dinas Masuk, B. Bukti Penyampaian Naskah Dinas Keluar, BAB V PENGENDALIAN NASKAH DINAS, D. Kewenangan Legalisir Hasil Penggandaan, E. Kewenangan Salinan Naskah Dinas, Format / Formulir Bukti Penerimaan & Penyampaian Naskah Dinas, Format / Formulir Penggandaan Naskah Dinas Rahasia
-
-### Community 547 - "Cloud and Deployment Hunting"
-Cohesion: 0.18
-Nodes (10): Cloud and Deployment Hunting, Configuration and secret lifecycle attack classes (subagent_type: `general`), Container and orchestration attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), Ingress, network, and control-plane attack classes (subagent_type: `general`), Managed storage, events, and edge attack classes (subagent_type: `general`), Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here) (+2 more)
 
 ### Community 548 - "Dokumen Akar Masalah, Analisis Arsitektur & Solusi: Cetak Batch 2-Up, Sifat & Disposisi Penerusan Ruang/Pegawai Balai"
 Cohesion: 0.25
@@ -2739,21 +2790,17 @@ Nodes (8): BM25, detect_domain(), BM25 ranking algorithm for text search, Auto-d
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 17 (Milestone 1), Completed (Selesai), Next Steps
 
-### Community 560 - "Controller"
-Cohesion: 0.05
-Nodes (26): App\Modules\CMS\Traits\AdminCrudTrait, Controller, AgentAuthController, PhoneSanitizerService, BukuController, CategoryController, InformasiController, JenisController (+18 more)
-
 ### Community 561 - "[2026-08-05] Hak Akses BMN User, Case-Insensitive Search, Auto-Refresh & Surat Tugas Sync Fixes (Phase 196)"
 Cohesion: 0.67
 Nodes (3): [2026-08-05] Hak Akses BMN User, Case-Insensitive Search, Auto-Refresh & Surat Tugas Sync Fixes (Phase 196), Completed (Selesai), Validation
 
 ### Community 562 - "auction-batches/[id]/page.tsx"
-Cohesion: 0.05
-Nodes (82): AssetsLotTab(), AssetsLotTabProps, useAssetsLotFormState(), AuditTrailTab(), AuditTrailTabProps, CommitteePicker(), CommitteePickerProps, getEmployeeLabel() (+74 more)
+Cohesion: 0.04
+Nodes (89): AssetsLotTab(), AssetsLotTabProps, useAssetsLotFormState(), AuctionDocumentRenderer(), AuditTrailTab(), AuditTrailTabProps, CommitteePicker(), CommitteePickerProps (+81 more)
 
 ### Community 563 - "actOnAgentTarget"
-Cohesion: 0.17
-Nodes (24): actOnAgentTarget(), agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), buildPlaceholderResizeHandles(), claimAgentTarget(), claimAndActOnAgentTarget(), cursorForPlaceholderEdge() (+16 more)
+Cohesion: 0.24
+Nodes (19): actOnAgentTarget(), agentTargetBusyReason(), agentTargetOverlayGone(), agentTargetTaken(), claimAgentTarget(), claimAndActOnAgentTarget(), declineAgentTargetBusy(), declineAgentTargetUnresolvable() (+11 more)
 
 ### Community 564 - "2. Arsitektur 5-Item Floating Bottom Navigation"
 Cohesion: 0.15
@@ -2783,9 +2830,9 @@ Nodes (3): [2026-06-22] BMN Auction Batches Implementation - Tasks 44-59 (Milest
 Cohesion: 0.67
 Nodes (3): Backend, Files Changed, Frontend
 
-### Community 571 - "Illuminate\Http\Request"
-Cohesion: 0.01
-Nodes (77): App\Modules\Bmn\Traits\ResolvesDocumentStatus, AuthController, DriveShareController, MeDashboardResource, UserResource, EmailLog, NotificationSetting, AgentSuratTugasController (+69 more)
+### Community 571 - "resolveLiveInjectionAnchor"
+Cohesion: 0.17
+Nodes (21): acceptedDomAlreadyClean(), applyOriginalAttrsToSvelteAnchor(), clearHandledWrapperReloadStamp(), commitAcceptedSvelteComponentToDom(), deferredRecoverySuperseded(), elementMatchesOriginalMarkup(), ensureAcceptedDomClean(), findAcceptedRuntimeWrappers() (+13 more)
 
 ### Community 572 - "[2026-06-19] Mobile App Implementation - Task 9 (Milestone 1)"
 Cohesion: 0.67
@@ -2799,29 +2846,25 @@ Nodes (15): api(), assert, checkNativePrint(), { chromium }, errors, listContain
 Cohesion: 0.20
 Nodes (30): accountActive(), allowedHosts, assert, assertPendingQuota(), { chromium }, context(), countCard(), deadline (+22 more)
 
-### Community 577 - "export-surat-dinas.ts"
-Cohesion: 0.37
-Nodes (12): buildSuratDinasFilename(), collectInlinedStylesHtml(), escapeWordHtml(), exportSuratDinasPdf(), exportSuratDinasWord(), inlineImagesAsBase64(), resolveAbsoluteUrl(), sanitizeExportClone() (+4 more)
+### Community 577 - "AssignmentLetterRequest"
+Cohesion: 0.20
+Nodes (3): ApproveAssignmentLetterRequest, AssignmentLetterRequest, Closure
 
-### Community 578 - "🔄 HANDOFF — Progress Tracker"
-Cohesion: 0.67
-Nodes (3): 🔐 CATATAN WAJIB SEBELUM `git push` / PR / `merge` & REDEPLOY PRODUKSI, ⚠️ GIT WORKFLOW — WAJIB DIIKUTI SETIAP ISSUE, 🔄 HANDOFF — Progress Tracker
-
-### Community 584 - "initGlobalBar"
+### Community 578 - "Symfony\Component\HttpFoundation\Response"
 Cohesion: 0.14
-Nodes (27): agentHasWorkInFlight(), agentStatusText(), applyLiveBarPreference(), barPaletteForTheme(), brandMarkSvg(), buildDesignHeader(), designPanelCss(), detectPageTheme() (+19 more)
+Nodes (9): AuditLogMiddleware, CheckModuleAccess, CheckPermission, CheckRole, EnforceDrRecoveryGate, EnsureAccountSecure, RestrictAgentClientIp, Closure (+1 more)
 
 ### Community 585 - "persuratan-ui.cjs"
 Cohesion: 0.07
-Nodes (27): assert, batchPrintModalSource, bmnPageSource, contrastRatio(), dinasPageSource, disposisiSheetSource, diteruskanPopoverSource, exportModalSource (+19 more)
+Nodes (29): assert, batchPrintModalSource, bmnPageSource, contrastRatio(), dinasPageSource, disposisiSheetSource, diteruskanPopoverSource, exportModalSource (+21 more)
 
 ### Community 586 - "Historical stale-participant update accepted after roster revocation; current source reauthorizes under lock"
 Cohesion: 0.20
 Nodes (10): Conditions, Confidence, Evidence, Execution, Historical stale-participant update accepted after roster revocation; current source reauthorizes under lock, Intended Behavior, Remediation, Root Cause (+2 more)
 
-### Community 587 - "theme-toggler.tsx"
-Cohesion: 0.24
-Nodes (11): ChildrenRender, Direction, getClipKeyframes(), getSystemEffective(), Resolved, startWipe(), subscribeToNothing(), ThemeSelection (+3 more)
+### Community 587 - "DrRecoveryGate"
+Cohesion: 0.05
+Nodes (6): DriveDrReconcileCommand, DrRecoveryGate, TargetEnvironmentGuard, DrRecoveryReconciliationTest, Stage7ArchiveVersioningAndQueueSafetyTest, Stage7DrGateHardeningTest
 
 ### Community 588 - "capture-delicate-cards.cjs"
 Cohesion: 0.29
@@ -2831,13 +2874,9 @@ Nodes (5): { chromium }, frontendRequire, frontendRoot, Module, path
 Cohesion: 0.33
 Nodes (6): 1. Kepala, 4. Batang Tubuh, 5. Kaki, C. Susunan dan Bentuk Keputusan, Format / Contoh Keputusan Menteri (Halaman 1), Format / Contoh Keputusan Menteri (Halaman 2 / Pengesahan & Salinan)
 
-### Community 591 - "SuratTugasForm.tsx"
-Cohesion: 0.07
-Nodes (55): FormSection(), FormSectionProps, PenandatanganSectionProps, SuratTugasForm(), SuratTugasFormProps, TembusanSection(), TembusanSectionProps, STCreatePremiumPage() (+47 more)
-
-### Community 592 - "VisumManageTemplatesModal.tsx"
-Cohesion: 0.19
-Nodes (12): cleanTemplateName(), VisumOfficialsSettingsTabProps, PpkSettingItem, RegionalOfficialItem, VisumManageTemplatesModal(), VisumManageTemplatesModalProps, VisumSaveAsTemplateModal(), Tabs() (+4 more)
+### Community 591 - "ArchiveOfficialDocument"
+Cohesion: 0.09
+Nodes (6): ArchiveOfficialDocument, self, AutoArchiveTest, Stage5BackupRestoreAndDrSecurityE2eTest, Illuminate\Contracts\Filesystem\Filesystem, Throwable
 
 ### Community 593 - "cache-security.cjs"
 Cohesion: 0.08
@@ -2863,6 +2902,10 @@ Nodes (3): [2026-06-19] Mobile App Implementation - Task 26 (Milestone 1), Compl
 Cohesion: 0.50
 Nodes (4): [2026-08-24] Phase 222 — Resolved Logout Session Invalidation & Auto-Login Loop Prevention, Completed (Selesai), Problem Description, Validation
 
+### Community 601 - "Laporan Penyelesaian Stage 2 — Isolated Test Infrastructure (`BKSDA Drive E2E`)"
+Cohesion: 0.05
+Nodes (35): 1. Hasil Penemuan Topologi Organisasi (`OrganizationDiscovery`), 2. Daftar 47 Akun Uji Sintetis (`AccountRegistryBuilder`), A. 41 Akun Baseline, A. Hierarki Kantor & Unit Kerja (`balai` & `seksi`), B. 6 Akun Sementara Lifecycle & Keamanan (`TMP-01` s.d. `TMP-06`), B. 8 Ruangan Balai (Di Bawah `balai-samarinda`, `folder_scope = ruangan`, `is_restricted = false`), C. 14 Resor Wilayah (Di Bawah SKW I/II/III, `folder_scope = resor`, `is_restricted = true`), Matriks Organisasi & Akun Uji Sintetis BKSDA Drive E2E (+27 more)
+
 ### Community 602 - "portal-identity-browser.cjs"
 Cohesion: 0.09
 Nodes (20): assert, auth, bundle(), CdpClient, { createRequire }, dom, fromFrontend, fs (+12 more)
@@ -2887,9 +2930,9 @@ Nodes (4): 1. Masalah & Latar Belakang, 2. Kebutuhan Fungsional (Requirements), 
 Cohesion: 0.20
 Nodes (10): Completed:, Completed:, How to Use:, Issue #360: Apply BMN Penghapusan Template Button for ST Builder, Issue #361: BA Pemeriksaan Lampiran (Asset Table + Dual-Column TTD), Key Files Modified:, Key Files Modified:, Progress - Phase 54: BA Pemeriksaan Lampiran + ST BMN Template (+2 more)
 
-### Community 610 - "el"
-Cohesion: 0.14
-Nodes (12): el(), assert, { chromium }, fs, main(), path, assert, { chromium } (+4 more)
+### Community 610 - "notification-transport.cjs"
+Cohesion: 0.15
+Nodes (12): assert, { chromium }, fs, main(), path, assert, { chromium, request }, control() (+4 more)
 
 ### Community 611 - "J. Bentuk dan Susunan Surat Kuasa"
 Cohesion: 0.40
@@ -2903,37 +2946,53 @@ Nodes (3): [2026-06-19] Mobile App Implementation - Task 28 (Milestone 1), Compl
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 34 (Milestone 2), Completed (Selesai), Next Steps
 
-### Community 614 - "LAMPIRAN PERATURAN MENTERI KEHUTANAN REPUBLIK INDONESIA"
-Cohesion: 0.40
-Nodes (5): DAFTAR ISI, LAMPIRAN PERATURAN MENTERI KEHUTANAN REPUBLIK INDONESIA, NOMOR 1 TAHUN 2025, SISTEMATIKA LAMPIRAN, TENTANG TATA NASKAH DINAS KEMENTERIAN KEHUTANAN
+### Community 614 - "20. Proposed Remediation Plan untuk Stage 3B (Bagian 13)"
+Cohesion: 0.14
+Nodes (14): 20. Proposed Remediation Plan untuk Stage 3B (Bagian 13), Area 10 — AutoArchive organization ownership, Area 11 — Presigned URL mitigation, Area 12 — Audit coverage, Area 1 — Office-scoped Admin Kantor, Area 2 — Global Admin Drive fallback, Area 3 — Privasi Drive Saya, Area 4 — Capability-based authorization (+6 more)
 
 ### Community 615 - "Historical shared-photo cleanup deleted another protected employee's photo; current source repaired"
 Cohesion: 0.20
 Nodes (10): Conditions, Confidence, Evidence, Execution, Historical shared-photo cleanup deleted another protected employee's photo; current source repaired, Intended Behavior, Remediation, Root Cause (+2 more)
 
 ### Community 616 - "BaKoreksiDocument.tsx"
-Cohesion: 0.17
-Nodes (10): BaKoreksiContent, AssetConditionTable(), AttachmentMeta(), BaLampiranPage, BaLampiranSection, buildFallbackLampiranPages(), buildMeasuredLampiranPages(), CorrectionDocument() (+2 more)
+Cohesion: 0.19
+Nodes (9): AssetConditionTable(), AttachmentMeta(), BaLampiranPage, BaLampiranSection, buildFallbackLampiranPages(), buildMeasuredLampiranPages(), CorrectionDocument(), fitAssetCount() (+1 more)
 
 ### Community 617 - "Dokumen Rencana & Catatan Pengujian Modul BMN (Backend, Frontend & Playwright E2E)"
 Cohesion: 0.20
 Nodes (9): 1. Tujuan & Ruang Lingkup Pengujian Menyeluruh (Deep Scope), 2. Arsitektur Tiga Pilar Pengujian, 3. Matriks Kasus Uji Rinci (Deep Test Cases Matrix), 4. Rencana Langkah Kerja Eksekusi (Setelah Persetujuan), 5. Lembar Rekaman Hasil Pengujian (Execution Log), Dokumen Rencana & Catatan Pengujian Modul BMN (Backend, Frontend & Playwright E2E), Pilar 1: Backend Security, RBAC & Invariant (PHPUnit), Pilar 2: Frontend Kompilasi, Aksesibilitas & Dark Mode (Next.js & Turbopack) (+1 more)
 
+### Community 618 - "stage4-05-file-operations.cjs"
+Cohesion: 0.29
+Nodes (6): assert, {
+  attachPageMonitors,
+  apiJson,
+  loginViaUi,
+  uploadFileViaUi,
+  verifyBrowserDownload,
+  captureSanitizedScreenshot,
+  runStandaloneOrShared,
+}, fs, { launchIsolatedBrowser }, path, { runStage4Bridge }
+
 ### Community 620 - "2. Kebutuhan Fungsional Sub-Sistem BMN (FR)"
 Cohesion: 0.12
 Nodes (15): 1. Analisis Menyeluruh "Jeroan" Modul BMN (Deep Internals Gap), 2. Kebutuhan Fungsional Sub-Sistem BMN (FR), 3. Kebutuhan Keamanan Backend (Security Requirements), Dokumen Kebutuhan Teknis (SRS): Modernisasi UI/UX & Pengerasan Keamanan Modul BMN (Full Internals), FR-01: Navigasi Sidebar & Layout Induk (`bmn/layout.tsx`), FR-02: Aksesibilitas Katalog & Touch Target 44px (`bmn/assets/page.tsx`), FR-03: Penambahan Aset Melalui Impor Excel SIMAN, FR-04: Transaksi Peminjaman Tanpa Bug & React Query (`bmn/loans/`) (+7 more)
+
+### Community 621 - "AuctionBatchCompletenessChecker"
+Cohesion: 0.09
+Nodes (6): AuctionAssetDocumentReadinessService, AuctionAssetSnapshotBuilder, AuctionBatchAuditLogger, AuctionBatchCompletenessChecker, AuctionBatchDocumentWorkflow, AuctionBatchMetadataBuilder
 
 ### Community 622 - "Audit Mendalam & Uji Sandbox 5-User Sistem Notifikasi Portal (BE ↔ FE ↔ E2E)"
 Cohesion: 0.12
 Nodes (16): 1. Ringkasan Eksekutif & Penjelasan Kasus "Duriawati Halim", 2. Metodologi & Hasil Pengujian Sandbox (5 User Persona), 3. Daftar Temuan Masalah (BE ↔ FE ↔ E2E), 4. Rekomendasi Perbaikan (Belum Diterapkan), 5. Requirement Uji Tambahan & Verifikasi Live Full-Stack E2E (Playwright ↔ Laravel ↔ PostgreSQL), 6.1 Evaluasi Keamanan (Security Posture), 6.2 Rencana Implementasi Minimal (`/ponytail` + `/security-audit`), 6. Audit Keamanan, Kesiapan Production, & Rencana Remediasi (`/ponytail` + `/security-audit`) (+8 more)
 
-### Community 623 - "AssignmentLetterRequest"
-Cohesion: 0.20
-Nodes (3): ApproveAssignmentLetterRequest, AssignmentLetterRequest, Closure
+### Community 623 - "10. Mobile — Soft Forest Native UI & Soft Forest Rounded Workspace"
+Cohesion: 0.15
+Nodes (13): 10. Mobile — Soft Forest Native UI & Soft Forest Rounded Workspace, BMN Mobile — Asset Health Bento Workspace (standar final), BMN Mobile — Soft Forest: Compact Asset Transactions (Halaman Peminjaman), Kepegawaian Mobile — Blue Bento Workspace (Alternatif B, standar final), Kepegawaian Mobile — Soft Forest — Role-Based Action Sheet, Persuratan Mobile — Soft Forest: Correspondence Bento Workspace (standar final), Persuratan Mobile — Soft Forest: Correspondence Service Directory (Halaman Lainnya), Persuratan Mobile — Soft Forest: Incoming Correspondence Workspace (Halaman Agenda Surat Masuk) (+5 more)
 
-### Community 625 - "LikePattern"
-Cohesion: 0.09
-Nodes (7): DocumentHistoryController, HandoverAgreementController, UsageAgreementController, HandoverAgreement, UsageAgreement, LikePattern, Pass9SecurityAuditTest
+### Community 625 - "Pengujian UI/UX dan alur Surat Tugas"
+Cohesion: 0.17
+Nodes (12): 1. Apa yang dimaksud pengujian lengkap?, 2. Lingkungan dan batas keselamatan, 3. Alur aktual aplikasi, 4. Hasil browser E2E yang dijalankan, 5. Unit dan feature test yang benar-benar dijalankan ulang, 6. UI/UX: pemeriksaan langsung dan temuan, 7. Cara menjalankan ulang browser E2E, 8. Matriks lanjutan sebelum sign-off penuh (+4 more)
 
 ### Community 626 - "(publik)/informasi/page.tsx"
 Cohesion: 0.33
@@ -2967,10 +3026,6 @@ Nodes (8): assert, layoutOutput, perihalHtml, resMulti, resSingle, tembusanPos, 
 Cohesion: 0.17
 Nodes (11): 1. Arsitektur Komponen Sistem, 2.1. Parser Native DOMXPath SIKADIR & ZIP Sanitizer, 2.2. Adaptive Tariff Resolver (PNS & PPPK Grade Mapping), 2.3. Rekonsiliasi Rentang Tanggal Surat Tugas (*Date Range Overlap*), 2. Detail Implementasi Tingkat Akar (Root Implementations), 3. Skema Database Final, 4. Format Ekspor Excel 2-Sheet Baku BKSDA, 5. UI/UX Interaktif (Sticky Grid & Real-Time Reactive) (+3 more)
 
-### Community 638 - "AuctionBatchCompletenessChecker"
-Cohesion: 0.09
-Nodes (6): AuctionAssetDocumentReadinessService, AuctionAssetSnapshotBuilder, AuctionBatchAuditLogger, AuctionBatchCompletenessChecker, AuctionBatchDocumentWorkflow, AuctionBatchMetadataBuilder
-
 ### Community 639 - "2. Kebutuhan Fungsional Tingkat Akar (Root-Level Functional Requirements)"
 Cohesion: 0.17
 Nodes (11): 1. Latar Belakang & Masalah Pokok, 2. Kebutuhan Fungsional Tingkat Akar (Root-Level Functional Requirements), Dokumen Kebutuhan (Requirements) Final - Fitur Hitung Uang Makan & Rekonsiliasi Presensi, FR-01: Multi-File & ZIP Upload Presensi SIKADIR (Ultra-Fast Native Parser), FR-02: Pencocokan Pegawai Menggunakan NIP Ternormalisasi (Bukan Nama), FR-03: Rekonsiliasi Rentang Tanggal Surat Tugas (*Date Range Overlap*), FR-04: Resolusi Tarif SBM & Pajak PPh 21 Adaptif (Handling Anomali Database), FR-05: Penanganan Hari Libur Nasional & Akhir Pekan (Anti Salah Alpa) (+3 more)
@@ -2983,9 +3038,17 @@ Nodes (3): [2026-06-19] Mobile App Implementation - Task 18 (Milestone 1), Compl
 Cohesion: 0.08
 Nodes (25): Assess Adaptation Challenge, Breakpoints: Content-Driven, Content Adaptation, Desktop Adaptation (Mobile → Desktop), Detect Input Method, Not Just Screen Size, Email Adaptation (Web → Email), Implement Adaptations, Layout Adaptation Patterns (+17 more)
 
+### Community 645 - "Infrastruktur Environment E2E & Verifikasi Keamanan (`Stage 2`)"
+Cohesion: 0.14
+Nodes (14): 10. DR Recovery Gate Non-DB State & Pengaman Eksekusi Stage 6, 11. Guard Pra-Koneksi Stage 7 (`TargetEnvironmentGuard`), Sandbox PHP 8.4 & Domain Kanonik, 1. Topologi Docker E2E & Port Allocation, 2. Konfigurasi Runtime Efektif Tanpa Secret & Isolasi Next.js, 3. Audit Privilege & Keamanan PostgreSQL (`bksda_superapp_e2e`), 4. Audit Bucket, Scoped Credential & CORS RustFS (`127.0.0.1:9012`), 5. Checklist Lengkap 22 Validasi `E2eSafetyGuard` (`SG-01` s.d. `SG-22`), 6. Hasil Negative Self-Test `E2eSafetyGuard` (`Phase01EnvironmentPreflightTest`) (+6 more)
+
 ### Community 647 - "dinas/page.tsx"
-Cohesion: 0.06
-Nodes (87): addTableColumnToRow(), createDefaultLampiranPage(), createDefaultRincianBlock(), createDefaultTableBlock(), DEFAULT_KEPALA_BALAI, DEFAULT_SURAT_DINAS_DATA, detectPointLevel(), findLastIndexOfLevels() (+79 more)
+Cohesion: 0.05
+Nodes (106): addTableColumnToRow(), createDefaultLampiranPage(), createDefaultRincianBlock(), createDefaultTableBlock(), DEFAULT_SURAT_DINAS_DATA, detectPointLevel(), findLastIndexOfLevels(), formatIsoDateToIndo() (+98 more)
+
+### Community 648 - "ImportBatch"
+Cohesion: 0.15
+Nodes (3): ImportReviewController, ImportBatch, ImportStaging
 
 ### Community 651 - "M. Bentuk dan Susunan Surat Pengantar"
 Cohesion: 0.40
@@ -3019,13 +3082,13 @@ Nodes (13): AssignmentFormPayload, createAssignment(), toAssignmentFormPayload()
 Cohesion: 0.06
 Nodes (31): Batas perubahan, Konfigurasi sesi browser, Pembaruan Sesi 19 November 2026 — Bagian 182 Dokumen/PDF, KTP dan Foto BMN Web, Pembaruan Sesi 19 November 2026 — Bagian 183 RustFS Produksi dan Sinkronisasi BMN Lokal, Pembaruan Sesi 19 November 2026 — Bagian 184 Thumbnail Daftar BMN 100 Aset, Pembaruan Sesi 19 November 2026 — Bagian 185 Ketersediaan Foto BMN pada Daftar dan Detail, Pembaruan Sesi 19 November 2026 — Bagian 186 Pembedaan Status Foto pada Daftar BMN, Pembaruan Sesi 19 November 2026 — Bagian 187 Isolasi Sesi dan Respons Async Portal Mobile (+23 more)
 
-### Community 660 - "frontend/package.json"
-Cohesion: 0.33
-Nodes (5): name, overrides, postcss, private, version
+### Community 660 - "Antislop Mode 2 (AFTER) Report: Modul Kepegawaian (`/kepegawaian`)"
+Cohesion: 0.25
+Nodes (7): Alasan Satu Baris per Keputusan Utama (R-31), Antislop Delivery Gate (PASS/FAIL Report), Antislop Mode 2 (AFTER) Report: Modul Kepegawaian (`/kepegawaian`), Block 1: Hard Gate (Absolute), Block 2 & 3 & 4: Purpose-Gate, Liveliness, & Quality Locks, Bukti Verifikasi (Setelah Edit Terakhir), Ringkasan Perbaikan 19 Temuan Audit
 
-### Community 661 - "Resource Exhaustion and Availability Hunting"
-Cohesion: 0.22
-Nodes (9): Computational amplification attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), Failure and recovery attack classes (subagent_type: `general`), Quota and scheduling attack classes (subagent_type: `general`), Resource accumulation attack classes (subagent_type: `general`), Resource Exhaustion and Availability Hunting, Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here) (+1 more)
+### Community 661 - "Laporan Pengujian Penerimaan Stage 3C — Full TO-BE Backend & Real Integration Acceptance Testing (`BKSDA Drive E2E`)"
+Cohesion: 0.12
+Nodes (16): 1. Ringkasan Eksekutif & Status Release Readiness (4 Status Terpisah), 2. Revalidasi Pre-Flight, Snapshot Baseline & Koreksi Pra-Uji Minimal, 3. Matriks Hasil Eksekusi Pengujian Lengkap, 4. Ringkasan Bukti Penerimaan Fungsional & Keamanan Stage 3C, 5. Investigasi Tuntas 4 Pre-Existing SQLite Failures, 6. Matriks Ketertelusuran Persyaratan (RTM) 22 Fase Hybrid Full-Stack E2E, 7. Temuan Keamanan Terkalibrasi (`security-audit`) & Usulan Remediasi Stage 6, 8. Lampiran Daftar Artefak Bukti & Verifikasi Kebersihan Akhir (+8 more)
 
 ### Community 662 - "Issue #348: Align Colons in SK Ditetapkan/Pada tanggal Block"
 Cohesion: 0.40
@@ -3035,9 +3098,9 @@ Nodes (5): Completed:, Issue #348: Align Colons in SK Ditetapkan/Pada tanggal Bl
 Cohesion: 0.40
 Nodes (5): 1. Kepala, 2. Batang Tubuh, 3. Kaki, Format / Contoh Surat Panggilan, R. Bentuk dan Susunan Surat Panggilan
 
-### Community 674 - "Supply Chain and Release Hunting"
-Cohesion: 0.22
-Nodes (8): CI and automation attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), Dependency and build-input attack classes (subagent_type: `general`), Release and update attack classes (subagent_type: `general`), Supply Chain and Release Hunting, Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here), When to use this file
+### Community 674 - "Issue #346: Widen TTD Spacing in BA and SK Documents"
+Cohesion: 0.40
+Nodes (5): Completed:, Issue #346: Widen TTD Spacing in BA and SK Documents, Key Files:, Progress - Phase 47: BA & SK TTD Spacing, Validation:
 
 ### Community 677 - "BMN Granular Permissions"
 Cohesion: 0.40
@@ -3060,8 +3123,8 @@ Cohesion: 0.40
 Nodes (5): 2. Batang Tubuh, 3. Kaki, E. Bentuk dan Susunan Nota Dinas, Format / Contoh Nota Dinas, Format / Contoh Nota Dinas dengan Tanda Tangan Elektronik (TTE)
 
 ### Community 686 - "Hasil uji lifecycle notifikasi Portal, Surat Tugas, BMN dan Kepegawaian"
-Cohesion: 0.29
-Nodes (7): 1. Penyebab peringatan Reverb dan lokasi aplikasi, 2. Perubahan dan alasan, 3. Kontrak bisnis yang dipakai, 4. Matriks 31 skenario dan lapisan bukti, 5. Reproduksi merah, perbaikan dan hasil ulang, 6. Isolasi, keterulangan dan batas hasil, Hasil uji lifecycle notifikasi Portal, Surat Tugas, BMN dan Kepegawaian
+Cohesion: 0.11
+Nodes (15): Native PostgreSQL security regressions, Portal notification lifecycle (run-8), 1. Penyebab peringatan Reverb dan lokasi aplikasi, 2. Perubahan dan alasan, 3. Kontrak bisnis yang dipakai, 4. Matriks 31 skenario dan lapisan bukti, 5. Reproduksi merah, perbaikan dan hasil ulang, 6. Isolasi, keterulangan dan batas hasil (+7 more)
 
 ### Community 688 - "Riwayat Dokumen `/bmn/reports`"
 Cohesion: 0.40
@@ -3073,7 +3136,7 @@ Nodes (5): Implementasi, Issue #398: Approve perubahan Import Review BMN per kol
 
 ### Community 690 - "AuctionDocumentRenderer.tsx"
 Cohesion: 0.11
-Nodes (41): AuctionDocumentRenderer(), AuctionDocumentRendererProps, DocumentContentEditorModal(), DocumentContentEditorModalProps, DocumentItemInfo, resolveInitialDocumentContent(), BaPemeriksaanContent, getDefaultDocumentContent() (+33 more)
+Nodes (37): AuctionDocumentRendererProps, DocumentContentEditorModal(), resolveInitialDocumentContent(), BaKoreksiContent, BaPemeriksaanContent, getDefaultDocumentContent(), LetterDocumentContent, newPernyataanItem() (+29 more)
 
 ### Community 691 - "native-boundary.cjs"
 Cohesion: 0.09
@@ -3083,13 +3146,13 @@ Nodes (19): assert, axios, baselineRoot, blocked, deadlines, fs, GatewayAdapter,
 Cohesion: 0.50
 Nodes (4): 1. Kepala, 3. Kaki, Format / Contoh Berita Acara, K. Bentuk dan Susunan Berita Acara
 
-### Community 694 - "AttendanceReconcilerService"
-Cohesion: 0.13
-Nodes (3): AdaptiveTariffResolver, AttendanceReconcilerService, MealAllowanceContractRegressionTest
+### Community 694 - "Laporan Pelaksanaan Stage 6 — Remaining Remediation, DR Security Reconciliation, Quota/Audit UI & Full Regression"
+Cohesion: 0.11
+Nodes (18): 1. Ringkasan Eksekutif & Keputusan Resmi Stage 6, 2. Rincian Implementasi per Workstream (`6A`–`6G`), 3. Hasil Regresi Penuh Berurutan (`Workstream 6H` — Layer 1 s.d. Layer 4), 4. Defect Register Stage 4–6 & Keterbatasan Operasional Tersisa, 5. Test Contract Change Register (Audit Transparansi Pengujian Stage 6), 6. Benchmark Memori Validator `128M` & Rincian Timing Upload `500 MiB` (`Stage5StorageResilienceE2eTest`), 7. Arsitektur External Durable Security Journal (`DR_INFRA_PENDING`) & Aturan `APP_KEY`, 8. Checklist Ekstensi Dokploy `php:8.4-fpm-alpine` & Proposal Benchmark Stage 7 (+10 more)
 
-### Community 695 - "scheduleAcceptCleanup"
-Cohesion: 0.31
-Nodes (11): acceptedDomAlreadyClean(), clearHandledWrapperReloadStamp(), deferredRecoverySuperseded(), ensureAcceptedDomClean(), findAcceptedRuntimeWrappers(), handledWrapperReloadKey(), reloadAfterMissingAcceptedDom(), restoreAcceptedDomFromSnapshot() (+3 more)
+### Community 695 - "AuctionBatchService.php"
+Cohesion: 0.18
+Nodes (3): AuctionBatchEventAction, DrRecoveryGatePausedException, RuntimeException
 
 ### Community 696 - "Daftar Tugas Teknis (Tasks): Modernisasi UI/UX & Pengerasan Keamanan BMN (Full Internals)"
 Cohesion: 0.33
@@ -3099,25 +3162,17 @@ Nodes (5): Daftar Tugas Teknis (Tasks): Modernisasi UI/UX & Pengerasan Keamanan 
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 12 (Milestone 1), Completed (Selesai), Next Steps
 
-### Community 698 - "Vulnerability Hunting"
-Cohesion: 0.20
-Nodes (10): Core hunting method — include in every hunter prompt, Core validation rules — include in every hunter prompt, Coverage-critic waves, Local validation boundaries, Parent consolidation and ledger update, Phase 2: Run coverage-led hunting waves, Promotion procedure — copy this promotion procedure verbatim into every hunter prompt, Required hunter prompt (+2 more)
-
 ### Community 700 - "Data Isolation and Lifecycle Hunting"
 Cohesion: 0.22
 Nodes (9): Core discipline (include in every agent prompt for this domain), Data Isolation and Lifecycle Hunting, Deletion, revocation, and lifecycle attack classes (subagent_type: `general`), Derived-data and disclosure attack classes (subagent_type: `general`), Export, backup, restore, and migration attack classes (subagent_type: `general`), Tenant and object-isolation attack classes (subagent_type: `general`), Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here) (+1 more)
-
-### Community 701 - "⚠️ STATUS TERKINI (Phase 8 CMS Module)"
-Cohesion: 0.29
-Nodes (7): 🔧 BUGFIX AUDIT (dilakukan sebelum #093):, ⚠️ CATATAN PENAMAAN (Ekternal vs Eksternal):, 📊 FILE SUMMARY PHASE 8:, File yang Dibuat/Diubah (Phase 8 - CMS), ✅ SELESAI (18/18 issues Phase 8):, 📝 SEMUA ISSUE PHASE 8 SELESAI (18/18) ✅, ⚠️ STATUS TERKINI (Phase 8 CMS Module)
 
 ### Community 707 - "[2026-06-18] Mobile App Planning - Requirements Draft"
 Cohesion: 0.67
 Nodes (3): [2026-06-18] Mobile App Planning - Requirements Draft, Completed (Selesai), Next Steps
 
-### Community 710 - "Progress - Phase 224: Master Klasifikasi Jenis Tugas ST, Dukungan Perjalanan Dinas Dalam Kawasan / Wilayah, Redesign Form Publik ST & Urutan Baku Diktum Untuk"
-Cohesion: 0.50
-Nodes (4): 1. Masalah & Kebutuhan, 2. Perubahan yang Dilakukan, 3. Validasi & Pengujian, Progress - Phase 224: Master Klasifikasi Jenis Tugas ST, Dukungan Perjalanan Dinas Dalam Kawasan / Wilayah, Redesign Form Publik ST & Urutan Baku Diktum Untuk
+### Community 710 - "st-delete-race.php"
+Cohesion: 0.22
+Nodes (7): actor(), bootFixture(), collectWorkers(), Application, spawnWorker(), waitFor(), workerEnvironment()
 
 ### Community 714 - "Progress — Keamanan Portal dan Panduan Pentest (31 Oktober 2026)"
 Cohesion: 0.40
@@ -3155,9 +3210,9 @@ Nodes (3): [2026-06-19] Mobile App Implementation - Task 8 (Milestone 1), Comple
 Cohesion: 0.12
 Nodes (15): assert, cutiSource, dashboardSource, employeesSource, frontendRoot, fs, inboxSource, packageJsonPath (+7 more)
 
-### Community 727 - "Issue #332: ST Builder TTE Placeholder & Tembusan Numbering"
+### Community 727 - "Secure Private Storage for Vehicle Documents"
 Cohesion: 0.40
-Nodes (5): Completed:, Issue #332: ST Builder TTE Placeholder & Tembusan Numbering, Key Files:, Progress - Phase 41: Kepegawaian ST Builder TTE & Tembusan Fix, Validation:
+Nodes (5): Implementasi, Progress - Phase 95: Secure Private Storage for Vehicle Documents, Secure Private Storage for Vehicle Documents, Status: SELESAI, Validasi
 
 ### Community 729 - "document.md"
 Cohesion: 0.08
@@ -3192,8 +3247,8 @@ Cohesion: 0.67
 Nodes (3): [2026-06-18] Mobile App Implementation - Task 1 s.d 4 (Milestone 1), Completed (Selesai), Next Steps
 
 ### Community 745 - "bmn-security-ui.playwright.cjs"
-Cohesion: 0.18
-Nodes (10): assert, CHROME_PATH, { chromium }, frontendRequire, frontendRoot, fs, Module, path (+2 more)
+Cohesion: 0.11
+Nodes (16): el(), assert, CHROME_PATH, { chromium }, frontendRequire, frontendRoot, fs, Module (+8 more)
 
 ### Community 746 - "[2026-06-19] Mobile App Implementation - Task 20 (Milestone 1)"
 Cohesion: 0.67
@@ -3211,9 +3266,9 @@ Nodes (3): [2026-06-19] Mobile App Implementation - Task 14 (Milestone 1), Compl
 Cohesion: 0.17
 Nodes (11): Batas dan dampak operasional, Dampak operasional, Hasil sebelum dan sesudah, Lanjutan portal — run-4, Pengujian akhir run-4, Pentest dan perbaikan keamanan portal — 31 Oktober 2026, Perbaikan, Regresi yang dapat dipelihara (+3 more)
 
-### Community 753 - "devicePermissions.ts"
-Cohesion: 0.38
-Nodes (7): mockGoBack, mockNavigate, getCurrentLocation(), hasCameraPermission(), hasLocationPermission(), requestCameraPermission(), requestLocationPermission()
+### Community 753 - "NotificationBell.tsx"
+Cohesion: 0.05
+Nodes (56): formatDate(), getStatusBadge(), LoansPage(), BmnDashboardPage(), DashboardData, JenisData, KpiCard(), LokasiData (+48 more)
 
 ### Community 754 - "Desktop, Mobile, and Local IPC Hunting"
 Cohesion: 0.18
@@ -3223,9 +3278,9 @@ Nodes (10): Application-state and device-lifecycle attack classes (subagent_type
 Cohesion: 0.20
 Nodes (9): AI, LLM, and Agent Hunting, Context, retrieval, and memory attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), MCP and sub-agent trust classes (subagent_type: `general`), Output and disclosure attack classes (subagent_type: `general`), Tool and action attack classes (subagent_type: `general`), Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here) (+1 more)
 
-### Community 756 - "Mobile BMN Photo Slots Component"
-Cohesion: 0.40
-Nodes (5): Implementasi, Mobile BMN Photo Slots Component, Progress - Phase 98: Mobile BMN Photo Slots Component, Status: SELESAI, Validasi
+### Community 756 - "AuditLog"
+Cohesion: 0.17
+Nodes (4): AuditLog, DriveQuotaAndAuditPolicyTest, self, Pass7SecurityAuditTest
 
 ### Community 757 - "mobile-spt-wording-parity.cjs"
 Cohesion: 0.17
@@ -3235,17 +3290,17 @@ Nodes (10): assert, cases, common, fs, mobile, path, root, ts (+2 more)
 Cohesion: 0.22
 Nodes (8): 1. Ringkasan Eksekutif, 2. Rincian Teknis Perubahan, 3. Hasil Pengujian Terverifikasi, 4. Status Layanan Saat Ini, A. Backend Laravel 11 (`HermesSuratTugasCommand.php`), B. Gateway WhatsApp & Web Assistant (`hermes-agent`), C. Konfigurasi Otak Hermes (VM 108), Laporan Progres Integrasi WhatsApp Hermes AI - Modul Surat Tugas
 
-### Community 760 - "export-st.ts"
-Cohesion: 0.46
-Nodes (7): buildSuratTugasFilename(), escapeWordHtml(), exportSuratTugasPdf(), exportSuratTugasWord(), inlineImagesAsBase64(), resolveAbsoluteUrl(), sanitizeFilenamePart()
+### Community 760 - "employees/[id]/page.tsx"
+Cohesion: 0.03
+Nodes (123): CandidateUser, DEFAULT_URUSAN_OPTIONS, DrawerProps, InternalUploadDrawer(), MasterItem, KepegawaianDialog(), KepegawaianTabContent(), CatatSuratIzinModal() (+115 more)
 
 ### Community 761 - "onboard.md"
 Cohesion: 0.09
 Nodes (22): Assess Onboarding Needs, Context Over Ceremony, Contextual Help, Design Onboarding Experiences, Documentation & Help, Empty State Design, Feature Discovery & Adoption, Guided Tours & Walkthroughs (+14 more)
 
-### Community 762 - "Progress - Phase 218: Frontend Web Modul Keuangan dan SPJ (Issue #579)"
-Cohesion: 0.50
-Nodes (4): 1. Ringkasan Fitur & Keputusan Bisnis yang Diimplementasikan, 2. File Frontend Utama, 3. Validasi, Progress - Phase 218: Frontend Web Modul Keuangan dan SPJ (Issue #579)
+### Community 762 - "qt"
+Cohesion: 0.21
+Nodes (13): de(), dt(), ft(), Ie(), jt(), Lt(), Mt(), oe() (+5 more)
 
 ### Community 767 - "[2026-06-19] Mobile App Implementation - Task 29 (Milestone 2)"
 Cohesion: 0.67
@@ -3255,13 +3310,9 @@ Nodes (3): [2026-06-19] Mobile App Implementation - Task 29 (Milestone 2), Compl
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 32 (Milestone 2), Completed (Selesai), Next Steps
 
-### Community 770 - "Surat Kuasa Kendaraan Document Generator"
-Cohesion: 0.40
-Nodes (5): Implementasi, Progress - Phase 96: Surat Kuasa Kendaraan Document Generator, Status: SELESAI, Surat Kuasa Kendaraan Document Generator, Validasi
-
-### Community 772 - "applyEditing"
-Cohesion: 0.09
-Nodes (32): addManualContextText(), applyEditing(), buildLocatorForLeaf(), canRestoreManualEditElement(), contextElementForManualEdit(), copyEditContainerContext(), copyEditLeafContext(), cssIdent() (+24 more)
+### Community 772 - "setLiveState"
+Cohesion: 0.10
+Nodes (60): applyEditing(), beginNewLiveConfiguration(), buildInsertPlaceholderSnapshotFromDom(), buildLocatorForLeaf(), buildPickedAnchorSnapshot(), cancelEditing(), cancelEditingToPicking(), cancelInsertConfigure() (+52 more)
 
 ### Community 773 - "Operate mode depth (and Read notes)"
 Cohesion: 0.10
@@ -3281,7 +3332,7 @@ Nodes (20): Animate complex properties, Assess What "Extraordinary" Means Here, 
 
 ### Community 777 - "portal-notification-bell.cjs"
 Cohesion: 0.17
-Nodes (8): assert, file, found, fs, text, tick(), ts, vm
+Nodes (9): assert, file, found, fs, setup(), text, tick(), ts (+1 more)
 
 ### Community 778 - "Content Security Policy (CSP) Enforcement"
 Cohesion: 0.40
@@ -3296,8 +3347,8 @@ Cohesion: 0.15
 Nodes (14): ALL_SURAT_KELUAR, assert, CHROME_PATH, { chromium }, createPersonaPage(), frontendRequire, frontendRoot, fs (+6 more)
 
 ### Community 781 - "SkKepalaBalai"
-Cohesion: 0.25
-Nodes (17): PernyataanDocumentContent, PernyataanDocument(), PernyataanDocumentProps, PernyataanIdentity(), SkKebenaranDokumenDocumentProps, SptjLimitDocument(), SptjLimitDocumentProps, handlePrintSptjm() (+9 more)
+Cohesion: 0.17
+Nodes (25): AUCTION_DOC_PRINTERS, AuctionPrintContext, PernyataanDocumentContent, PernyataanDocument(), PernyataanDocumentProps, PernyataanIdentity(), buildNomorText(), getOwnershipDocumentNumber() (+17 more)
 
 ### Community 782 - "portal-notification-callbacks.cjs"
 Cohesion: 0.21
@@ -3319,13 +3370,13 @@ Nodes (3): [2026-06-19] Mobile App Implementation - Task 11 (Milestone 1), Compl
 Cohesion: 0.40
 Nodes (5): Completed:, Issue #336: Reorder Selected Assets in Auction Candidates, Key Files:, Note:, Progress - Phase 43: BMN Reorder Selected Assets
 
-### Community 788 - "Mobile Floating Nav, Theme Toggle & Ultra-Compact 3x2 Grid"
-Cohesion: 0.50
-Nodes (4): Mobile Floating Nav, Theme Toggle & Ultra-Compact 3x2 Grid, Progress - Phase 146: Mobile Floating Nav, Theme Toggle & Ultra-Compact 3x2 Grid, Status: SELESAI, Validasi & Git Workflow Pro
+### Community 788 - "Tests\TestCase"
+Cohesion: 0.04
+Nodes (37): ApplyEmployeeLifecycleCommand, BackfillArchiveDocuments, CleanupDriveUploadsCommand, HealthMonitorCommand, PurgeDriveTrashCommand, ReconcileOrgFoldersCommand, SelfCheckFoundationCommand, BksdaConstants (+29 more)
 
-### Community 790 - "Progress - Phase 221: Optimasi Request Storming, In-Flight Deduplication, & Cooldown Throttling (Issue #581)"
-Cohesion: 0.50
-Nodes (4): 1. Masalah & Analisis Root Cause, 2. Perubahan yang Dilakukan, 3. Validasi, Progress - Phase 221: Optimasi Request Storming, In-Flight Deduplication, & Cooldown Throttling (Issue #581)
+### Community 790 - "SpreadsheetSanitizer"
+Cohesion: 0.12
+Nodes (3): TransactionExport, sanitizeSpjPayload(), SpreadsheetSanitizer
 
 ### Community 792 - "Sanctum SPA HttpOnly Cookie Authentication"
 Cohesion: 0.40
@@ -3339,41 +3390,33 @@ Nodes (12): 26. Audit Keamanan Menyeluruh (`/security-audit`) & Simplifikasi Kod
 Cohesion: 0.50
 Nodes (4): Progress - Phase 176: Sinkronisasi Form Detail Kegiatan ST Builder Premium, Sinkronisasi Form Detail Kegiatan ST Builder Premium (`create` & `builder/[id]`) dengan `/surat-tugas`, Status: SELESAI, Validasi & Git Workflow Pro
 
-### Community 796 - "Mobile Permission Helper Unit Tests"
-Cohesion: 0.33
-Nodes (6): Implementasi, Mobile Permission Helper Unit Tests, Next Steps, Progress - Phase 124: Mobile Permission Helper Unit Tests, Status: SELESAI, Validasi
+### Community 796 - "leave-master-concurrency.php"
+Cohesion: 0.24
+Nodes (8): actor(), bootFixture(), collect(), payload(), pending(), Application, spawnWorker(), workerEnvironment()
 
 ### Community 797 - "[2026-06-19] Mobile App Implementation - Task 33 (Milestone 2)"
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 33 (Milestone 2), Completed (Selesai), Next Steps
 
-### Community 798 - "Issue #344: BA Koreksi Lampiran Pagination & Bottom Margin"
-Cohesion: 0.33
-Nodes (6): Completed:, Issue #344: BA Koreksi Lampiran Pagination & Bottom Margin, Key Files:, Pending / Known Issues:, Progress - Phase 46: BA Koreksi Lampiran Pagination, Validation:
+### Community 798 - "Stage 1 — Audit Sistem Aktual BKSDA Drive (Revisi 2)"
+Cohesion: 0.14
+Nodes (14): 1. Reproducible Baseline: Git Commit & Perubahan Lokal `DRV-01` s.d. `DRV-19`, 2. Ringkasan Arsitektur BKSDA Drive Saat Ini, 3. Discovery Organisasi & Potret Lingkungan Dev Lokal, 4. Audit Menyeluruh `DriveAccess::isDriveAdmin()` & Existing RBAC Model, 5. Daftar Gap & Perbedaan vs Target Kebutuhan Multi-Kantor, 6. Inventarisasi Existing Test Coverage & Celah Pengujian, 7. Audit Fitur yang Belum Diimplementasikan (`NOT_IMPLEMENTED` & `PARTIAL`), 8. Risiko Keamanan & Integritas Data Teridentifikasi (+6 more)
 
 ### Community 799 - "[2026-06-19] Mobile App Implementation - Task 36 (Milestone 2)"
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 36 (Milestone 2), Completed (Selesai), Next Steps
 
-### Community 800 - "Progress - Phase 225: Sistem Notifikasi In-App Portal Pegawai, Akses Publik Form Surat Tugas, Pemformatan Huruf Miring (Markdown Italic) Naskah Dinas, & Hardening Keamanan"
-Cohesion: 0.50
-Nodes (4): 1. Masalah & Kebutuhan, 2. Perubahan yang Dilakukan, 3. Validasi & Pengujian, Progress - Phase 225: Sistem Notifikasi In-App Portal Pegawai, Akses Publik Form Surat Tugas, Pemformatan Huruf Miring (Markdown Italic) Naskah Dinas, & Hardening Keamanan
+### Community 800 - "AuctionBatchController"
+Cohesion: 0.07
+Nodes (7): AuctionBatchController, AddAuctionAssetsRequest, FirstAuctionResultsRequest, ReauctionResultsRequest, UpdateAuctionAssetOrderRequest, AuctionBatchAssetResource, AuctionBatchResource
 
 ### Community 802 - "[2026-06-19] Mobile App Implementation - Task 38 (Milestone 2)"
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 38 (Milestone 2), Completed (Selesai), Next Steps
 
-### Community 803 - "Fix Tombol Kembali Header & Navigasi Portal Utama"
-Cohesion: 0.50
-Nodes (4): Fix Tombol Kembali Header & Navigasi Portal Utama, Progress - Phase 159: Fix Tombol Kembali Header & Navigasi Portal Utama, Status: SELESAI, Validasi & Git Workflow Pro
-
-### Community 804 - "Issue #346: Widen TTD Spacing in BA and SK Documents"
-Cohesion: 0.40
-Nodes (5): Completed:, Issue #346: Widen TTD Spacing in BA and SK Documents, Key Files:, Progress - Phase 47: BA & SK TTD Spacing, Validation:
-
-### Community 805 - "Deployment Portal dan pemulihan Reverb — 9 November 2026"
-Cohesion: 0.33
-Nodes (6): Bukti dan kelanjutan, Catatan job arsip yang terpisah, Deployment Portal dan pemulihan Reverb — 9 November 2026, Masalah deployment yang ditemukan dan tindakan, Pengujian sesudah deploy, Release dan cadangan
+### Community 805 - "Cloud and Deployment Hunting"
+Cohesion: 0.18
+Nodes (10): Cloud and Deployment Hunting, Configuration and secret lifecycle attack classes (subagent_type: `general`), Container and orchestration attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), Ingress, network, and control-plane attack classes (subagent_type: `general`), Managed storage, events, and edge attack classes (subagent_type: `general`), Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here) (+2 more)
 
 ### Community 808 - "UI/UX Pro Max - Design Intelligence"
 Cohesion: 0.11
@@ -3391,9 +3434,9 @@ Nodes (14): Accessibility and control, Choose material by meaning, Find the job,
 Cohesion: 0.50
 Nodes (4): Dropdown Select Modal, Custom Notification & Validasi Ketat Form Mobile (`BuatSuratTugasScreen.tsx`), Progress - Phase 178: Dropdown Select Modal, Custom Notification & Validasi Ketat ST Mobile, Status: SELESAI, Validasi & Git Workflow Pro
 
-### Community 812 - "Form Builder Structured Jenis Perjalanan Dinas vs Kegiatan (1 Hari) Presisi Directive User"
-Cohesion: 0.50
-Nodes (4): Form Builder Structured Jenis Perjalanan Dinas vs Kegiatan (1 Hari) Presisi Directive User, Progress - Phase 168: Form Builder Jenis Perjalanan & Kegiatan Surat Tugas, Status: SELESAI, Validasi & Git Workflow Pro
+### Community 812 - "SOP Migrasi Aman & Rekonsiliasi Organisasi (`08-migration-and-reconciliation-runbook`)"
+Cohesion: 0.14
+Nodes (13): 1. Guard Keamanan Global Seluruh Perintah Migrasi Stage 6, 2. `drive:migrate-stage3b` — Pembersihan Legacy `manager` & `office_admin` Tanpa IAM Grant, 3. `drive:migrate-dereporting-keys` — Kanonisasi Key S3 Legacy DeReporting, 4. `drive:reconcile-org-folders` — Sinkronisasi 26 Master Lokasi vs `drive_units` & `drive_folders`, 5. Pengamanan Pra-Koneksi Stage 7 (`TargetEnvironmentGuard`) & Resumable Checkpoint, 6. Official Archive Versioning (`2026_11_27_000002_add_official_archive_versioning_to_drive_files`), Langkah Eksekusi, Langkah Eksekusi (+5 more)
 
 ### Community 813 - "Audit dan penutupan perbaikan Surat Tugas dan Kepegawaian"
 Cohesion: 0.18
@@ -3415,9 +3458,9 @@ Nodes (8): _filter_anti_patterns_for_mode(), Drop "avoid dark mode" advice once 
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 30 (Milestone 2), Completed (Selesai), Next Steps
 
-### Community 818 - "Secure Private Storage for Vehicle Documents"
-Cohesion: 0.40
-Nodes (5): Implementasi, Progress - Phase 95: Secure Private Storage for Vehicle Documents, Secure Private Storage for Vehicle Documents, Status: SELESAI, Validasi
+### Community 818 - "stage4-runtime.cjs"
+Cohesion: 0.12
+Nodes (25): { attachNetworkIsolationGuard }, { BACKEND_ROOT, FRONTEND_ROOT, startIsolatedServers, launchIsolatedBrowser }, clearBrowserSession(), createSuiteRecorder(), crypto, detectIdmProcess(), { execFileSync }, fs (+17 more)
 
 ### Community 819 - "New visual work"
 Cohesion: 0.14
@@ -3443,9 +3486,9 @@ Nodes (5): Implementasi, Mobile API Readiness, Progress - Phase 97: Mobile API R
 Cohesion: 0.15
 Nodes (12): Accessibility, Common Rules for Professional UI + Pre-Delivery Checklist, Icons & Visual Elements, Interaction, Interaction (App), Layout, Layout & Spacing, Light/Dark Mode (+4 more)
 
-### Community 825 - "extra"
-Cohesion: 0.67
-Nodes (3): extra, laravel, dont-discover
+### Community 825 - "2. Katalog Skenario Rinci per Kelompok Fase (Model TO-BE & Penandaan `[AS-IS Historical]`)"
+Cohesion: 0.22
+Nodes (8): 1. Peta Fase Pengujian & Pemetaan Eksekusi (22 Fase), 2. Katalog Skenario Rinci per Kelompok Fase (Model TO-BE & Penandaan `[AS-IS Historical]`), 3. Test Contract Change Register (Pembaruan Kontrak Uji Stage 7), Katalog Skenario Uji BKSDA Drive (22 Fase Hybrid Full-Stack E2E), Kelompok A — Infrastruktur, Organisasi, Provisioning & IAM (Fase 01–04), Kelompok B — Matriks Akses, Privasi *Drive Saya* & Operasi Berkas (Fase 05–12), Kelompok C — Mutasi, Rotasi Admin, Nonaktif & Handover (Fase 13–17), Kelompok D — Concurrency, Security, DR, Browser & Audit (Fase 18–22)
 
 ### Community 826 - "Progress - Phase 199: Audit & Refactoring Kerapihan Modul Kepegawaian, BMN, Portal ST, dan Persuratan"
 Cohesion: 0.40
@@ -3467,17 +3510,13 @@ Nodes (11): Action Summary, Ask the User, Assessment A: Design Review, Assessmen
 Cohesion: 0.17
 Nodes (11): Assess Current State, Code Simplification, Content Simplification, Document Removed Complexity, Information Architecture, Interaction Simplification, Layout Simplification, Plan Simplification (+3 more)
 
-### Community 831 - "Mobile Login Keyboard Avoiding & Input Focus Fix"
-Cohesion: 0.50
-Nodes (4): Mobile Login Keyboard Avoiding & Input Focus Fix, Progress - Phase 149: Mobile Login Keyboard Avoiding & Input Focus Fix, Status: SELESAI, Validasi & Git Workflow Pro
+### Community 831 - "13. Security Findings (`FND-01` .. `FND-10`)"
+Cohesion: 0.18
+Nodes (11): 13. Security Findings (`FND-01` .. `FND-10`), `FND-01` — Privilege Escalation Admin Drive Global via Empty `module_roles` (`Critical`), `FND-02` — Bypass Lintas Kantor Global Admin & Ketidaklengkapan Kewenangan Admin Kantor (`High`), `FND-03` — Ketiadaan Middleware `module.access:drive` pada Rute `/api/drive/*` (`High`), `FND-04` — Pelanggaran Privasi Drive Saya Pegawai Aktif & Blankspot Audit Preview (`High`), `FND-05` — Arsip Resmi Negara (AutoArchive Cuti & Surat Tugas) Tersimpan di Drive Pribadi & Dapat Dihapus Permanen Sepihak (`High`), `FND-06` — Residual Window Presigned URL RustFS (`60m`/`120m`) & Public Link Bertahan Saat Folder Di-Restrict (`Medium`), `FND-07` — Folder Master Lokasi Nonaktif Tetap Bisa Ditulisi, Diselesaikan Upload In-Flight & Link Publik (`Medium`) (+3 more)
 
 ### Community 835 - "Hardening Dimensions"
 Cohesion: 0.17
 Nodes (11): Accessibility Resilience, Assess Hardening Needs, Edge Cases & Boundary Conditions, Error Handling, Hardening Dimensions, Input Validation & Sanitization, Internationalization (i18n), Performance Resilience (+3 more)
-
-### Community 836 - "Progress - Phase 214: Redesain UI Portal BKSDA Kaltim Terinspirasi MYASN, Restrukturisasi Navigasi Sidebar, dan Opsi Cover Manual Laporan"
-Cohesion: 0.50
-Nodes (4): 1. Redesain Portal BKSDA Kaltim Terinspirasi MYASN (GitHub Issue #564), 2. Penyempurnaan Kartu Profil & Layout Shift Fix, 3. Opsi Pengaturan Cover Manual Laporan Pelaksanaan (`GeneralReportPrint.tsx` & `GeneralReportInlineForm.tsx`), Progress - Phase 214: Redesain UI Portal BKSDA Kaltim Terinspirasi MYASN, Restrukturisasi Navigasi Sidebar, dan Opsi Cover Manual Laporan
 
 ### Community 837 - "Progress - Phase 201: Fix Edit Mode Parsing, Database Nomor Surat Unique Constraint & Mobile Ajukan Persetujuan Alignment"
 Cohesion: 0.50
@@ -3487,13 +3526,17 @@ Nodes (4): 1. Presisi Parsing Mode Edit Teks Single-Day Activity (`builder/[id]/
 Cohesion: 0.18
 Nodes (10): Actions and navigation, Audit the language, Errors and permissions, Forms, Help and instructional text, Loading, empty, and success states, Rewrite by function, Set the message hierarchy (+2 more)
 
-### Community 839 - "Penataan Daftar Personil di Atas Lokasi & Fix Gestur Swipe Back Detail ST"
-Cohesion: 0.50
-Nodes (4): Penataan Daftar Personil di Atas Lokasi & Fix Gestur Swipe Back Detail ST, Progress - Phase 164: Penataan Daftar Personil di Atas Lokasi & Fix Gestur Swipe Back Detail ST, Status: SELESAI, Validasi & Git Workflow Pro
+### Community 839 - "Illuminate\Http\Resources\Json\JsonResource"
+Cohesion: 0.03
+Nodes (24): App\Modules\Bmn\Traits\ResolvesDocumentStatus, MeDashboardResource, UserResource, CoveringLetterController, DocumentHistoryController, HandoverAgreementController, PowerOfAttorneyController, UsageAgreementController (+16 more)
 
 ### Community 840 - "Nielsen's 10 Heuristics"
 Cohesion: 0.18
 Nodes (11): 10. Help and Documentation, 1. Visibility of System Status, 2. Match Between System and Real World, 3. User Control and Freedom, 4. Consistency and Standards, 5. Error Prevention, 6. Recognition Rather Than Recall, 7. Flexibility and Efficiency of Use (+3 more)
+
+### Community 841 - "Mobile BMN Photo Slots Component"
+Cohesion: 0.40
+Nodes (5): Implementasi, Mobile BMN Photo Slots Component, Progress - Phase 98: Mobile BMN Photo Slots Component, Status: SELESAI, Validasi
 
 ### Community 843 - "Generate Combined Critique Report"
 Cohesion: 0.18
@@ -3503,9 +3546,13 @@ Nodes (11): Design Health Score, Design Specificity Verdict, Generate Combined C
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 40 (Milestone 2), Completed (Selesai), Next Steps
 
-### Community 846 - "Progress — Remediasi & Penuntasan Pentest Modul Surat Tugas (31 Oktober 2026)"
+### Community 845 - "Dynamic Logged-In User Profile & Web Backend Data Sync"
 Cohesion: 0.50
-Nodes (4): Catatan Migrasi & Operasional, Perubahan yang Selesai & Terverifikasi, Progress — Remediasi & Penuntasan Pentest Modul Surat Tugas (31 Oktober 2026), Verifikasi yang Dapat Direproduksi
+Nodes (4): Dynamic Logged-In User Profile & Web Backend Data Sync, Progress - Phase 150: Dynamic Logged-In User Profile & Web Backend Data Sync, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 846 - "Resource Exhaustion and Availability Hunting"
+Cohesion: 0.22
+Nodes (9): Computational amplification attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), Failure and recovery attack classes (subagent_type: `general`), Quota and scheduling attack classes (subagent_type: `general`), Resource accumulation attack classes (subagent_type: `general`), Resource Exhaustion and Availability Hunting, Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here) (+1 more)
 
 ### Community 847 - "[2026-06-19] Mobile App Implementation - Task 15 (Milestone 1)"
 Cohesion: 0.67
@@ -3543,33 +3590,37 @@ Nodes (4): 1. Inisiatif Hermes Agent (WhatsApp Assistant 24/7 & Coding Sandbox 1
 Cohesion: 0.50
 Nodes (4): 1. Modul BMN: Perbaikan Prefill Form & State Reset Laporan (Edit & Duplikasi Dokumen), 2. Sinkronisasi Data Aset & Media Storage BMN (Live EC2 ➔ VM 100 Proxmox), 3. Penyesuaian & Standardisasi Roster Pegawai Aktual (147 Pegawai), Status Update: 27 Oktober 2026
 
-### Community 858 - "Deteksi Otomatis Kota Asal Default Berdasarkan Penempatan Satker Pegawai"
-Cohesion: 0.50
-Nodes (4): Deteksi Otomatis Kota Asal Default Berdasarkan Penempatan Satker Pegawai, Progress - Phase 171: Deteksi Otomatis Kota Asal Berdasarkan Satker Pegawai, Status: SELESAI, Validasi & Git Workflow Pro
-
 ### Community 860 - "providers.tsx"
-Cohesion: 0.27
-Nodes (5): inter, metadata, Providers(), ThemeProvider(), Toaster()
+Cohesion: 0.24
+Nodes (6): inter, metadata, plusJakartaSans, Providers(), ThemeProvider(), Toaster()
+
+### Community 863 - "LAMPIRAN PERATURAN MENTERI KEHUTANAN REPUBLIK INDONESIA"
+Cohesion: 0.40
+Nodes (5): DAFTAR ISI, LAMPIRAN PERATURAN MENTERI KEHUTANAN REPUBLIK INDONESIA, NOMOR 1 TAHUN 2025, SISTEMATIKA LAMPIRAN, TENTANG TATA NASKAH DINAS KEMENTERIAN KEHUTANAN
 
 ### Community 864 - "Progress - Phase 198: Refactoring & Clean Code Modul Portal"
 Cohesion: 0.50
 Nodes (4): 1. Pembersihan Import & Ikon Modul Portal, 2. Penyederhanaan Formatter Merk & Tipe Aset, 3. Verifikasi & Build Status, Progress - Phase 198: Refactoring & Clean Code Modul Portal
 
-### Community 866 - "Dynamic Logged-In User Profile & Web Backend Data Sync"
-Cohesion: 0.50
-Nodes (4): Dynamic Logged-In User Profile & Web Backend Data Sync, Progress - Phase 150: Dynamic Logged-In User Profile & Web Backend Data Sync, Status: SELESAI, Validasi & Git Workflow Pro
+### Community 865 - "Supply Chain and Release Hunting"
+Cohesion: 0.22
+Nodes (8): CI and automation attack classes (subagent_type: `general`), Core discipline (include in every agent prompt for this domain), Dependency and build-input attack classes (subagent_type: `general`), Release and update attack classes (subagent_type: `general`), Supply Chain and Release Hunting, Universal moves (apply across the above), Validation rules (apply before reporting ANY finding here), When to use this file
 
-### Community 867 - "Perbaikan Evaluasi Pratinjau Teks Hasil Resmi & Format Menugaskan Staf"
-Cohesion: 0.50
-Nodes (4): Perbaikan Evaluasi Pratinjau Teks Hasil Resmi & Format Menugaskan Staf, Progress - Phase 175: Perbaikan Evaluasi Pratinjau Teks & Formulasi Menugaskan Staf, Status: SELESAI, Validasi & Git Workflow Pro
+### Community 866 - "EmployeeIncomingLetter"
+Cohesion: 0.12
+Nodes (4): EmployeeIncomingLetterController, EmployeeIncomingLetter, EmployeeIncomingLetterAttachment, Illuminate\Database\Eloquent\Builder
+
+### Community 867 - "Laporan Pengujian Penerimaan Stage 4 — Browser Full-Stack End-to-End Testing (`BKSDA Drive E2E`)"
+Cohesion: 0.12
+Nodes (16): 1. Ringkasan Eksekutif & Status Release Readiness (4 Dimensi), 2. Lingkungan Pengujian, Safety Guard & Snapshot Baseline, 3. Hasil Master Run 12 Suite Stage 4 (`stage4_master_20261126080022`), 4. Register Cacat Produk Lengkap (Defect Register), 5. Matriks Feature Gap & Klasifikasi Lengkap (13 Kolom — 20 Item + Notifikasi WebSocket), 6. Matriks Ketertelusuran Persyaratan (RTM) 22 Fase (Update Pasca-Stage 4), 7. Consolidated Stage 6 Remediation Backlog (Stage 3C + Stage 4), 8. Verifikasi Regresi Pasca-Stage 4, Perbaikan Manifest & Kebersihan Akhir (+8 more)
 
 ### Community 869 - "Init flow"
 Cohesion: 0.20
 Nodes (10): Completion gate, Init flow, Step 1: Load current state, Step 2: Explore the project, Step 3: Interview for product truth, Step 4: Write PRODUCT.md, Step 5: Record workflow defaults, Step 6: Wrap up or resume (+2 more)
 
-### Community 870 - "impeccable"
-Cohesion: 0.33
-Nodes (7): impeccable script, check_download(), fetch_url(), hash_file(), probe_ok(), read_expected(), setup_help()
+### Community 870 - "BackupRestoreDrManager"
+Cohesion: 0.23
+Nodes (3): hash_file(), BackupRestoreDrManager, PDO
 
 ### Community 872 - "Common Cognitive Load Violations"
 Cohesion: 0.22
@@ -3578,6 +3629,10 @@ Nodes (9): 1. The Wall of Options, 2. The Memory Bridge, 3. The Hidden Navigatio
 ### Community 873 - "iOS platform"
 Cohesion: 0.22
 Nodes (9): Color & materials, Components & controls, iOS platform, Layout & structure, Motion, The iOS slop test, Touch targets, Typography (+1 more)
+
+### Community 874 - "Fix Tombol Kembali Header & Navigasi Portal Utama"
+Cohesion: 0.50
+Nodes (4): Fix Tombol Kembali Header & Navigasi Portal Utama, Progress - Phase 159: Fix Tombol Kembali Header & Navigasi Portal Utama, Status: SELESAI, Validasi & Git Workflow Pro
 
 ### Community 875 - "Issue #350: SK Builder Panel beside SK Preview"
 Cohesion: 0.40
@@ -3631,9 +3686,9 @@ Nodes (6): globToRegex(), matchesScope(), normalizeIgnoreRule(), normalizeIgnore
 Cohesion: 0.38
 Nodes (5): Every script invocation in the shipped skill markdown resolves from the skill di, Return (target, None) for a skill-relative path, or (None, reason)., resolve(), shipped_invocations(), SkillScriptPathsTest
 
-### Community 888 - "Mobile App Empty States 100% Sync with Web Portal"
-Cohesion: 0.50
-Nodes (4): Mobile App Empty States 100% Sync with Web Portal, Progress - Phase 151: Mobile App Empty States 100% Sync with Web Portal, Status: SELESAI, Validasi & Git Workflow Pro
+### Community 888 - "node-outbound-guard.cjs"
+Cohesion: 0.36
+Nodes (8): assertAllowed(), FORBIDDEN_PORTS, guardHttpCall(), http, https, inspectUrl(), LOOPBACK_HOSTS, net
 
 ### Community 889 - "Diagnostic Scan"
 Cohesion: 0.33
@@ -3735,9 +3790,9 @@ Nodes (10): Conditions, Confidence, Evidence, Execution, Intended Behavior, Orig
 Cohesion: 0.20
 Nodes (10): Conditions, Confidence, Evidence, Execution, Historical nonadmin approval route bypassed official-letter revision restriction; current guard verified, Intended Behavior, Remediation, Root Cause (+2 more)
 
-### Community 920 - "Local Dev CSRF Proxy & Production Cookie Fix"
-Cohesion: 0.40
-Nodes (5): Implementasi, Local Dev CSRF Proxy & Production Cookie Fix, Progress - Phase 91: Local Dev CSRF Proxy & Production Cookie Fix, Status: SELESAI, Validasi
+### Community 920 - "Form Builder Structured Jenis Perjalanan Dinas vs Kegiatan (1 Hari) Presisi Directive User"
+Cohesion: 0.50
+Nodes (4): Form Builder Structured Jenis Perjalanan Dinas vs Kegiatan (1 Hari) Presisi Directive User, Progress - Phase 168: Form Builder Jenis Perjalanan & Kegiatan Surat Tugas, Status: SELESAI, Validasi & Git Workflow Pro
 
 ### Community 921 - "Original snapshot restore bypassed active scheduling validation; current worktree repaired"
 Cohesion: 0.20
@@ -3839,17 +3894,21 @@ Nodes (10): Conditions, Confidence, Evidence, Execution, Intended Behavior, Orig
 Cohesion: 0.20
 Nodes (10): Conditions, Confidence, Evidence, Execution, Intended Behavior, Own employee assignment history disclosed unpublished letters (repaired), Remediation, Root Cause (+2 more)
 
-### Community 947 - "Issue #402: Generate BA Pemakaian BMN per pegawai"
-Cohesion: 0.40
-Nodes (5): Implementasi, Issue #402: Generate BA Pemakaian BMN per pegawai, Progress - Phase 75: BA Pemakaian BMN Per Pegawai, Status: WIP - UI lokal siap dicek, Validasi
-
-### Community 948 - "Mobile Login Screen Branding & Clean Up"
+### Community 947 - "Progress - Phase 222: Granular RBAC Modul BMN (Admin Unit Kerja Restriksi, Super Admin Force Delete, User Biasa Read-Only)"
 Cohesion: 0.50
-Nodes (4): Mobile Login Screen Branding & Clean Up, Progress - Phase 148: Mobile Login Screen Branding & Clean Up, Status: SELESAI, Validasi & Git Workflow Pro
+Nodes (4): 1. Masalah & Kebutuhan, 2. Perubahan yang Dilakukan, 3. Validasi & Pengujian, Progress - Phase 222: Granular RBAC Modul BMN (Admin Unit Kerja Restriksi, Super Admin Force Delete, User Biasa Read-Only)
+
+### Community 948 - "impeccable"
+Cohesion: 0.36
+Nodes (6): impeccable script, check_download(), fetch_url(), probe_ok(), read_expected(), setup_help()
 
 ### Community 949 - "Original public task submission disclosed selected employees' private fields; current projection verified"
 Cohesion: 0.20
 Nodes (10): Conditions, Confidence, Evidence, Execution, Intended Behavior, Original public task submission disclosed selected employees' private fields; current projection verified, Remediation, Root Cause (+2 more)
+
+### Community 950 - "Surat Kuasa Kendaraan Document Generator"
+Cohesion: 0.40
+Nodes (5): Implementasi, Progress - Phase 96: Surat Kuasa Kendaraan Document Generator, Status: SELESAI, Surat Kuasa Kendaraan Document Generator, Validasi
 
 ### Community 951 - "kpg-identity.actual-app.cjs"
 Cohesion: 0.31
@@ -3863,10 +3922,6 @@ Nodes (8): assert, draft, fs, { outputText }, path, restored, source, ts
 Cohesion: 0.50
 Nodes (4): 1. Masalah & Kebutuhan, 2. Perubahan yang Dilakukan, 3. Validasi & Pengujian, Progress - Phase 223: Perbaikan Form Prefill Dokumen Laporan BMN & Sinkronisasi Storage/Database Live ke VM 100
 
-### Community 955 - "Penghapusan Tombol Toggle Tema Header Modul"
-Cohesion: 0.50
-Nodes (4): Penghapusan Tombol Toggle Tema Header Modul, Progress - Phase 162: Penghapusan Tombol Toggle Tema Header Modul, Status: SELESAI, Validasi & Git Workflow Pro
-
 ### Community 956 - "st-legacy-items.cjs"
 Cohesion: 0.22
 Nodes (8): assert, filename, fs, loaded, Module, ordered, path, ts
@@ -3877,23 +3932,15 @@ Nodes (8): api(), assert, { chromium }, deadline, hosts, main(), origin, output(
 
 ### Community 959 - "Progress Development - BKSDA SuperApp"
 Cohesion: 0.01
-Nodes (176): 100. Penyempurnaan Kontras Badge Tab Aktif, Kesejajaran Tabel, Optimasi Viewport 1366x768, dan Harmonisasi Sidebar Kepegawaian (11 November 2026), 101. Audit Visual & Penyelarasan Modul Persuratan dengan Standar BMN & Kepegawaian (`/ponytail`) (11 November 2026), 102. Migrasi Palet Teal Kedinasan, Penipisan Border/Shadow Naskah Dinas, dan Penyelarasan Header Dashboard BMN & Persuratan (11–12 November 2026), 103. Standardisasi Tema 3 Warna Utama Modul Persuratan & Harmonisasi Sidebar Teal Seragam (12 November 2026), 104. Pembersihan Menyeluruh Warna Non-Standar di Modul Persuratan & Penyesuaian Ikon Modul Aktif Teal Tua (12 November 2026), 105. Harmonisasi Animasi & Mikro-Interaksi Modul Persuratan Sesuai Standar BMN & Kepegawaian (12 November 2026), 106. Standarisasi Header Card Halaman dan Harmonisasi Label Menu Modul Persuratan (12 November 2026), 107. Peningkatan Arsitektur Modul DeReporting Internal: Multi-Penerima (Urusan & Personal), Anti-IDOR, Enterprise Header Card, Segmented Tabs, Quick PDF Viewer, dan E2E Test Suite (12 November 2026) (+168 more)
-
-### Community 960 - "notification-transport.cjs"
-Cohesion: 0.33
-Nodes (6): assert, { chromium, request }, eventually(), fs, pause(), { spawnSync }
+Nodes (205): 100. Penyempurnaan Kontras Badge Tab Aktif, Kesejajaran Tabel, Optimasi Viewport 1366x768, dan Harmonisasi Sidebar Kepegawaian (11 November 2026), 101. Audit Visual & Penyelarasan Modul Persuratan dengan Standar BMN & Kepegawaian (`/ponytail`) (11 November 2026), 102. Migrasi Palet Teal Kedinasan, Penipisan Border/Shadow Naskah Dinas, dan Penyelarasan Header Dashboard BMN & Persuratan (11–12 November 2026), 103. Standardisasi Tema 3 Warna Utama Modul Persuratan & Harmonisasi Sidebar Teal Seragam (12 November 2026), 104. Pembersihan Menyeluruh Warna Non-Standar di Modul Persuratan & Penyesuaian Ikon Modul Aktif Teal Tua (12 November 2026), 105. Harmonisasi Animasi & Mikro-Interaksi Modul Persuratan Sesuai Standar BMN & Kepegawaian (12 November 2026), 106. Standarisasi Header Card Halaman dan Harmonisasi Label Menu Modul Persuratan (12 November 2026), 107. Peningkatan Arsitektur Modul DeReporting Internal: Multi-Penerima (Urusan & Personal), Anti-IDOR, Enterprise Header Card, Segmented Tabs, Quick PDF Viewer, dan E2E Test Suite (12 November 2026) (+197 more)
 
 ### Community 961 - "scripts"
 Cohesion: 0.12
-Nodes (16): scripts, dev, post-autoload-dump, post-create-project-cmd, pre-package-uninstall, test, Composer\\Config::disableProcessTimeout, Illuminate\\Foundation\\ComposerScripts::postAutoloadDump (+8 more)
+Nodes (16): scripts, dev, post-autoload-dump, post-update-cmd, pre-package-uninstall, test, Composer\\Config::disableProcessTimeout, Illuminate\\Foundation\\ComposerScripts::postAutoloadDump (+8 more)
 
 ### Community 962 - "Historical stale creator DELETE could trash a concurrently approved letter; current locking repairs it"
 Cohesion: 0.20
 Nodes (10): Conditions, Confidence, Evidence, Execution, Historical stale creator DELETE could trash a concurrently approved letter; current locking repairs it, Intended Behavior, Remediation, Root Cause (+2 more)
-
-### Community 963 - "Penyelarasan Form Buat Surat Tugas Mobile (`BuatSuratTugasScreen.tsx`) dengan Localhost"
-Cohesion: 0.50
-Nodes (4): Penyelarasan Form Buat Surat Tugas Mobile (`BuatSuratTugasScreen.tsx`) dengan Localhost, Progress - Phase 177: Penyelarasan Form Buat Surat Tugas Mobile & Date Picker, Status: SELESAI, Validasi & Git Workflow Pro
 
 ### Community 964 - "Dinamisasi Form Detail Kegiatan Presisi Menurut Pilihan Jenis Tugas"
 Cohesion: 0.50
@@ -3911,9 +3958,9 @@ Nodes (14): 1. Tujuan & Batasan Scope, 2. Skenario Notifikasi Detail BMN, 3. Eva
 Cohesion: 0.67
 Nodes (3): [2026-10-27] Phase 225 – Kategori Pegawai (PNS / PPPK / MMP), Auto-Deteksi NIP/NIPPPK, Upload Foto RustFS & Modal Hapus Pegawai, Completed (Selesai), Problem Description
 
-### Community 969 - "Perbaikan Presisi Layout Grid 7-Kolom DatePicker Mobile (`BuatSuratTugasScreen.tsx`)"
-Cohesion: 0.50
-Nodes (4): Perbaikan Presisi Layout Grid 7-Kolom DatePicker Mobile (`BuatSuratTugasScreen.tsx`), Progress - Phase 179: Perbaikan Presisi Layout Grid 7-Kolom DatePicker Mobile, Status: SELESAI, Validasi & Git Workflow Pro
+### Community 969 - "SOP Fail-Closed Disaster Recovery Gate, Signed Manifest & Rekonsiliasi DR (`07-dr-recovery-and-backup-runbook`)"
+Cohesion: 0.18
+Nodes (10): 1. Prinsip Arsitektur Fail-Closed Recovery Gate, 2. Skema *Signed Security Manifest* & Perlindungan Anti-Rollback, 3. Prosedur Operasional Resmi Pemulihan DR (Step-by-Step), 4. Hardening DR Recovery Gate & Queue Safety Stage 7, 5. Status Keterbatasan Infrastruktur (`DR_INFRA_PENDING: OPEN`), SOP Fail-Closed Disaster Recovery Gate, Signed Manifest & Rekonsiliasi DR (`07-dr-recovery-and-backup-runbook`), Tahap 1 — Isolasi & Penguncian Pra-Restore, Tahap 2 — Dry-Run & Verifikasi Signed Manifest (+2 more)
 
 ### Community 970 - "notification-supervisor.py"
 Cohesion: 0.53
@@ -3923,21 +3970,21 @@ Nodes (3): controls(), start(), start_reverb()
 Cohesion: 0.67
 Nodes (3): [2026-06-18] Mobile App Planning - Design Draft, Completed (Selesai), Next Steps
 
-### Community 975 - "Issue #338: SK Penghentian Penggunaan BMN"
-Cohesion: 0.40
-Nodes (5): Completed:, Issue #338: SK Penghentian Penggunaan BMN, Key Files:, Pending:, Progress - Phase 44: SK Penghentian Penggunaan BMN
+### Community 974 - "k"
+Cohesion: 0.48
+Nodes (7): er(), fe(), k(), Kt(), tr(), x(), Zt()
 
-### Community 977 - "Descriptive Audit Logging for Observability"
-Cohesion: 0.40
-Nodes (5): Descriptive Audit Logging for Observability, Implementasi, Progress - Phase 94: Descriptive Audit Logging for Observability, Status: SELESAI, Validasi
+### Community 975 - "Symfony\Component\HttpFoundation\BinaryFileResponse"
+Cohesion: 0.17
+Nodes (4): ExportController, AssetExport, ExportController, Symfony\Component\HttpFoundation\BinaryFileResponse
 
 ### Community 978 - "Mobile Application Overhaul & Redesign"
 Cohesion: 0.40
 Nodes (5): Implementasi, Mobile Application Overhaul & Redesign, Progress - Phase 142: Mobile Application Overhaul & Redesign (Forest Emerald & Dark Glassmorphism), Status: SELESAI, Validasi & Git Workflow Pro
 
-### Community 979 - "Halaman `/bmn/auction-candidates`"
-Cohesion: 0.40
-Nodes (5): Halaman `/bmn/auction-candidates`, Implementasi, Progress - Phase 78: UX Polish Aset Akan Dilelang, Status: MERGED, Validasi
+### Community 979 - "Mobile Floating Nav, Theme Toggle & Ultra-Compact 3x2 Grid"
+Cohesion: 0.50
+Nodes (4): Mobile Floating Nav, Theme Toggle & Ultra-Compact 3x2 Grid, Progress - Phase 146: Mobile Floating Nav, Theme Toggle & Ultra-Compact 3x2 Grid, Status: SELESAI, Validasi & Git Workflow Pro
 
 ### Community 981 - "notification-proxy.cjs"
 Cohesion: 0.50
@@ -3947,21 +3994,13 @@ Nodes (3): http, net, server
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 19 (Milestone 1), Completed (Selesai), Next Steps
 
-### Community 983 - "Issue #404: Generate BA Serah Terima BMN"
-Cohesion: 0.40
-Nodes (5): Implementasi, Issue #404: Generate BA Serah Terima BMN, Progress - Phase 76: BA Serah Terima BMN, Status: MERGED, Validasi
-
-### Community 985 - "Mobile Application Kepegawaian & SDM Module Screen"
-Cohesion: 0.50
-Nodes (4): Mobile Application Kepegawaian & SDM Module Screen, Progress - Phase 152: Mobile Application Kepegawaian & SDM Module Screen, Status: SELESAI, Validasi & Git Workflow Pro
-
-### Community 986 - "Antislop Audit 002: Web Portal (`/portal`) - Verifikasi Live Browser + Source Code"
+### Community 986 - "Issue #344: BA Koreksi Lampiran Pagination & Bottom Margin"
 Cohesion: 0.33
-Nodes (5): Antislop Audit 002: Web Portal (`/portal`) - Verifikasi Live Browser + Source Code, HIGH (Hard Gate), LOW (Quality Locks & Copy/Code Hygiene), MEDIUM (Purpose-Gate), Ringkasan Prioritas
+Nodes (6): Completed:, Issue #344: BA Koreksi Lampiran Pagination & Bottom Margin, Key Files:, Pending / Known Issues:, Progress - Phase 46: BA Koreksi Lampiran Pagination, Validation:
 
-### Community 988 - "post-update-cmd"
-Cohesion: 0.50
-Nodes (4): post-update-cmd, @php artisan ide-helper:generate, @php artisan ide-helper:meta, @php artisan vendor:publish --tag=laravel-assets --ansi --force
+### Community 988 - "Mobile Regular Employee Path Validation"
+Cohesion: 0.33
+Nodes (6): Implementasi & Verifikasi, Mobile Regular Employee Path Validation, Next Steps, Progress - Phase 129: Mobile Regular Employee Path Validation, Status: SELESAI, Validasi
 
 ### Community 989 - "[2026-06-19] Mobile App Implementation - Task 5 (Milestone 1)"
 Cohesion: 0.67
@@ -3971,45 +4010,49 @@ Nodes (3): [2026-06-19] Mobile App Implementation - Task 5 (Milestone 1), Comple
 Cohesion: 0.33
 Nodes (6): 1. Route Restructure ✅, 2. Portal Dashboard (`/portal`) ✅, 3. Backend API Endpoint ✅, 4. ModuleSwitcher Update ✅, 5. Module Layouts - ThemeToggle & User Profile ✅, Completed Tasks
 
-### Community 991 - "Progress - Phase 227: Auto-Sinkronisasi Template ST dari Sumber Dana (FOLU Dinamis), Redesign Konsiderans 2 Card Mandiri, Perbaikan Placeholder `{paket}`, & Sanitasi Butir Tambahan Untuk"
+### Community 991 - "2. Existing Regression Baseline Report"
 Cohesion: 0.50
-Nodes (4): 1. Masalah & Kebutuhan, 2. Perubahan yang Dilakukan, 3. Validasi & Pengujian, Progress - Phase 227: Auto-Sinkronisasi Template ST dari Sumber Dana (FOLU Dinamis), Redesign Konsiderans 2 Card Mandiri, Perbaikan Placeholder `{paket}`, & Sanitasi Butir Tambahan Untuk
+Nodes (4): 2. Existing Regression Baseline Report, Daftar Lengkap 12 Test Non-Passing (Baseline Sebelum Perubahan Stage 3B), Rincian Per Suite pada Cakupan Terinventarisasi (24 Suites), Ringkasan Total Backend vs Cakupan Terinventarisasi
 
-### Community 993 - "2-Item Per Row Tab Grid Layout & Glassmorphic Reset Password Modal"
+### Community 993 - "Proposal Infrastruktur Production-Like Multi-Worker (`7B` & `7C`)"
+Cohesion: 0.29
+Nodes (6): 1. Latar Belakang & Alasan Wajib Terpisah dari E2E Windows Single-Worker, 2. Fakta Aktual Host & Inventaris Image Docker Lokal, 3. Arsitektur Topologi Terisolasi & Guard `PRODUCTION_LIKE_E2E`, 4. Matriks Skenario Pengujian Multi-Worker (`7C`), 5. Daftar Persetujuan Eksplisit yang Diperlukan Sebelum Eksekusi, Proposal Infrastruktur Production-Like Multi-Worker (`7B` & `7C`)
+
+### Community 995 - "Local Dev CSRF Proxy & Production Cookie Fix"
+Cohesion: 0.40
+Nodes (5): Implementasi, Local Dev CSRF Proxy & Production Cookie Fix, Progress - Phase 91: Local Dev CSRF Proxy & Production Cookie Fix, Status: SELESAI, Validasi
+
+### Community 996 - "Mobile Permission Helper Unit Tests"
+Cohesion: 0.33
+Nodes (6): Implementasi, Mobile Permission Helper Unit Tests, Next Steps, Progress - Phase 124: Mobile Permission Helper Unit Tests, Status: SELESAI, Validasi
+
+### Community 1007 - "Issue #402: Generate BA Pemakaian BMN per pegawai"
+Cohesion: 0.40
+Nodes (5): Implementasi, Issue #402: Generate BA Pemakaian BMN per pegawai, Progress - Phase 75: BA Pemakaian BMN Per Pegawai, Status: WIP - UI lokal siap dicek, Validasi
+
+### Community 1008 - "Progress - Phase 224: Master Klasifikasi Jenis Tugas ST, Dukungan Perjalanan Dinas Dalam Kawasan / Wilayah, Redesign Form Publik ST & Urutan Baku Diktum Untuk"
 Cohesion: 0.50
-Nodes (4): 2-Item Per Row Tab Grid Layout & Glassmorphic Reset Password Modal, Progress - Phase 156: 2-Item Per Row Tab Grid Layout & Glassmorphic Reset Password Modal, Status: SELESAI, Validasi & Git Workflow Pro
+Nodes (4): 1. Masalah & Kebutuhan, 2. Perubahan yang Dilakukan, 3. Validasi & Pengujian, Progress - Phase 224: Master Klasifikasi Jenis Tugas ST, Dukungan Perjalanan Dinas Dalam Kawasan / Wilayah, Redesign Form Publik ST & Urutan Baku Diktum Untuk
 
-### Community 994 - "FabMenu Drawer Sidebar Presisi 100% Kepegawaian Web Portal"
+### Community 1010 - "4. AS-IS Authorization Matrix"
+Cohesion: 0.67
+Nodes (3): 4. AS-IS Authorization Matrix, Inventaris Aktual Seluruh 20 Call Site `DriveAccess::isDriveAdmin()`, Matriks HTTP AS-IS Aktual
+
+### Community 1011 - "BaPemeriksaanDocument.tsx"
+Cohesion: 0.20
+Nodes (15): DocumentContentEditorModalProps, BaLampiranPage, BaPemeriksaanDocument(), BaPemeriksaanDocumentProps, buildBaLampiranPages(), buildNomorText(), formatStNumberText(), formatStTanggalText() (+7 more)
+
+### Community 1012 - "FabMenu Drawer Sidebar Presisi 100% Kepegawaian Web Portal"
 Cohesion: 0.50
 Nodes (4): FabMenu Drawer Sidebar Presisi 100% Kepegawaian Web Portal, Progress - Phase 157: FabMenu Drawer Sidebar Presisi 100% Kepegawaian Web Portal, Status: SELESAI, Validasi & Git Workflow Pro
 
-### Community 995 - "Mobile Employee Detail Screen & SuperAdmin IAM Access Management Modal"
+### Community 1013 - "Progress - Phase 218: Frontend Web Modul Keuangan dan SPJ (Issue #579)"
 Cohesion: 0.50
-Nodes (4): Mobile Employee Detail Screen & SuperAdmin IAM Access Management Modal, Progress - Phase 153: Mobile Employee Detail Screen & SuperAdmin IAM Access Management Modal, Status: SELESAI, Validasi & Git Workflow Pro
+Nodes (4): 1. Ringkasan Fitur & Keputusan Bisnis yang Diimplementasikan, 2. File Frontend Utama, 3. Validasi, Progress - Phase 218: Frontend Web Modul Keuangan dan SPJ (Issue #579)
 
-### Community 996 - "Phase 33: Module Themes & Fluid Layouts"
-Cohesion: 0.50
-Nodes (4): Completed:, Next Steps:, Phase 33: Module Themes & Fluid Layouts, Progress - Phase 33: Module Themes & Fluid Layouts
-
-### Community 1007 - "Custom Premium Logout Confirmation Modal & FAB Menu"
-Cohesion: 0.50
-Nodes (4): Custom Premium Logout Confirmation Modal & FAB Menu, Progress - Phase 147: Custom Premium Logout Confirmation Modal & FAB Menu, Status: SELESAI, Validasi & Git Workflow Pro
-
-### Community 1008 - "Sinkronisasi Detail Kegiatan 100% Presisi `http://localhost:3000/kepegawaian/surat-tugas/create`"
-Cohesion: 0.50
-Nodes (4): Progress - Phase 170: Sinkronisasi Detail Kegiatan 100% dengan /kepegawaian/surat-tugas/create, Sinkronisasi Detail Kegiatan 100% Presisi `http://localhost:3000/kepegawaian/surat-tugas/create`, Status: SELESAI, Validasi & Git Workflow Pro
-
-### Community 1011 - "pemeriksa-defaults.ts"
-Cohesion: 0.67
-Nodes (3): DEFAULT_PEMERIKSA, makeId(), newPemeriksaAnggota()
-
-### Community 1012 - "Audit sidebar BMN lanjutan"
-Cohesion: 0.40
-Nodes (5): Audit sidebar BMN lanjutan, Audit warna, hover, dan animasi, Pemeriksaan build sebelum PR production-server — 11 November 2026, Temuan yang diperbaiki dan alasannya, Verifikasi akhir aktual
-
-### Community 1013 - "Progress - Phase 141: LAN Access Authentication & Precision Disposition Print Optimization"
-Cohesion: 0.50
-Nodes (4): Implementasi, Progress - Phase 141: LAN Access Authentication & Precision Disposition Print Optimization, Status: SELESAI, Validasi
+### Community 1016 - "portal-leave-callbacks.cjs"
+Cohesion: 0.21
+Nodes (11): assert, file, fresh(), fs, main(), refs, setup(), source (+3 more)
 
 ### Community 1017 - "Profil Pegawai Portal Mobile"
 Cohesion: 0.50
@@ -4023,17 +4066,25 @@ Nodes (3): createFakeReact(), loadLetterUtilsModule(), loadSuratDinasModule()
 Cohesion: 0.36
 Nodes (10): authorizeSuratRequest(), CHROMIUM_CANDIDATES, getBrowser(), getUserVerifyUrls(), isAllowedOrigin(), normalizeOrigin(), POST(), sanitizeHtmlForPdf() (+2 more)
 
+### Community 1022 - "theme-toggler.tsx"
+Cohesion: 0.23
+Nodes (12): ThemeToggleProps, ChildrenRender, Direction, getClipKeyframes(), getSystemEffective(), Resolved, startWipe(), subscribeToNothing() (+4 more)
+
 ### Community 1024 - "export-pdf-route.cjs"
 Cohesion: 0.33
 Nodes (5): assert, exporterSrc, fs, path, routeSrc
 
-### Community 1025 - "Sinkronisasi Data Real-Time Backend API Tanpa Fallback Dummy"
-Cohesion: 0.50
-Nodes (4): Progress - Phase 165: Sinkronisasi Data Real-Time Backend API Tanpa Fallback Dummy, Sinkronisasi Data Real-Time Backend API Tanpa Fallback Dummy, Status: SELESAI, Validasi & Git Workflow Pro
-
 ### Community 1027 - "[2026-06-19] Mobile App Implementation - Task 24 (Milestone 1)"
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 24 (Milestone 1), Completed (Selesai), Next Steps
+
+### Community 1029 - "Proposal Audit Read-Only Dev DB (`:5435`)"
+Cohesion: 0.33
+Nodes (5): 1. Tujuan Audit Dev DB (`:5435` / `bksda_superapp` Lokal), 2. Mekanisme Safety Guard Wajib Sebelum Eksekusi, 3. Daftar Query Read-Only yang Mengajukan Izin, 4. Syarat Eksekusi, Proposal Audit Read-Only Dev DB (`:5435`)
+
+### Community 1030 - "Mobile App Empty States 100% Sync with Web Portal"
+Cohesion: 0.50
+Nodes (4): Mobile App Empty States 100% Sync with Web Portal, Progress - Phase 151: Mobile App Empty States 100% Sync with Web Portal, Status: SELESAI, Validasi & Git Workflow Pro
 
 ### Community 1031 - "[2026-06-19] Mobile App Implementation - Task 31 (Milestone 2)"
 Cohesion: 0.67
@@ -4047,45 +4098,193 @@ Nodes (3): [2026-06-19] Mobile App Implementation - Task 23 (Milestone 1), Compl
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 27 (Milestone 1), Completed (Selesai), Next Steps
 
+### Community 1034 - "Proposal Durable Tamper-Evident DR Security Journal (`7D`)"
+Cohesion: 0.33
+Nodes (5): 1. Masalah Inti yang Diselesaikan (`7D`), 2. Perbandingan Tiga Alternatif Infrastruktur Durable Journal, 3. Rekomendasi Teknis (Alternatif A sebagai Target Utama, atau Hibrida A+Hash-Chain), 4. Kriteria Penutupan `DR_INFRA_PENDING`, Proposal Durable Tamper-Evident DR Security Journal (`7D`)
+
 ### Community 1035 - "[2026-06-19] Mobile App Implementation - Task 7 (Milestone 1)"
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 7 (Milestone 1), Completed (Selesai), Next Steps
+
+### Community 1036 - "Mobile Employee Detail Screen & SuperAdmin IAM Access Management Modal"
+Cohesion: 0.50
+Nodes (4): Mobile Employee Detail Screen & SuperAdmin IAM Access Management Modal, Progress - Phase 153: Mobile Employee Detail Screen & SuperAdmin IAM Access Management Modal, Status: SELESAI, Validasi & Git Workflow Pro
 
 ### Community 1038 - "[2026-06-19] Mobile App Implementation - Task 41 (Milestone 2)"
 Cohesion: 0.67
 Nodes (3): [2026-06-19] Mobile App Implementation - Task 41 (Milestone 2), Completed (Selesai), Next Steps
 
+### Community 1039 - "stage4-php-bridge.cjs"
+Cohesion: 0.22
+Nodes (7): { BACKEND_ROOT, buildSanitizedBaseEnv }, BRIDGE_SCRIPT, { execFileSync }, path, assert, {
+  attachPageMonitors,
+  apiJson,
+  waitForPathMatch,
+  loginViaUi,
+  authenticateViaTokenInjection,
+  captureSanitizedScreenshot,
+  runStandaloneOrShared,
+}, { runStage4Bridge }
+
+### Community 1040 - "Issue #338: SK Penghentian Penggunaan BMN"
+Cohesion: 0.40
+Nodes (5): Completed:, Issue #338: SK Penghentian Penggunaan BMN, Key Files:, Pending:, Progress - Phase 44: SK Penghentian Penggunaan BMN
+
+### Community 1043 - "Sinkronisasi Detail Kegiatan 100% Presisi `http://localhost:3000/kepegawaian/surat-tugas/create`"
+Cohesion: 0.50
+Nodes (4): Progress - Phase 170: Sinkronisasi Detail Kegiatan 100% dengan /kepegawaian/surat-tugas/create, Sinkronisasi Detail Kegiatan 100% Presisi `http://localhost:3000/kepegawaian/surat-tugas/create`, Status: SELESAI, Validasi & Git Workflow Pro
+
 ### Community 1044 - "[2026-08-10] Dynamic ST Templates Management for Superadmin"
 Cohesion: 0.67
 Nodes (3): [2026-08-10] Dynamic ST Templates Management for Superadmin, Completed (Selesai), Validation
 
-### Community 1046 - "Screen Tambah Pegawai Baru & Inbox Surat Tugas Presisi 100% Web Portal"
-Cohesion: 0.50
-Nodes (4): Progress - Phase 160: Screen Tambah Pegawai Baru & Inbox Surat Tugas Presisi 100% Web Portal, Screen Tambah Pegawai Baru & Inbox Surat Tugas Presisi 100% Web Portal, Status: SELESAI, Validasi & Git Workflow Pro
+### Community 1045 - "Descriptive Audit Logging for Observability"
+Cohesion: 0.40
+Nodes (5): Descriptive Audit Logging for Observability, Implementasi, Progress - Phase 94: Descriptive Audit Logging for Observability, Status: SELESAI, Validasi
+
+### Community 1046 - "Halaman `/bmn/auction-candidates`"
+Cohesion: 0.40
+Nodes (5): Halaman `/bmn/auction-candidates`, Implementasi, Progress - Phase 78: UX Polish Aset Akan Dilelang, Status: MERGED, Validasi
 
 ### Community 1048 - "[2026-06-18] Mobile App Planning - Spec Quality Upgrade"
 Cohesion: 0.67
 Nodes (3): [2026-06-18] Mobile App Planning - Spec Quality Upgrade, Completed (Selesai), Next Steps
 
+### Community 1055 - "Progress - Phase 227: Auto-Sinkronisasi Template ST dari Sumber Dana (FOLU Dinamis), Redesign Konsiderans 2 Card Mandiri, Perbaikan Placeholder `{paket}`, & Sanitasi Butir Tambahan Untuk"
+Cohesion: 0.50
+Nodes (4): 1. Masalah & Kebutuhan, 2. Perubahan yang Dilakukan, 3. Validasi & Pengujian, Progress - Phase 227: Auto-Sinkronisasi Template ST dari Sumber Dana (FOLU Dinamis), Redesign Konsiderans 2 Card Mandiri, Perbaikan Placeholder `{paket}`, & Sanitasi Butir Tambahan Untuk
+
+### Community 1056 - "Rencana Integrasi Rilis & Audit Divergensi Git (`origin/production-server` vs `feat/portal-soft-forest-redesign`)"
+Cohesion: 0.40
+Nodes (4): 1. Hasil Audit Read-Only Topologi Commit, 2. Peta Dampak & Potensi Konflik (`20 / 20` Berkas Tumpang Tindih), 3. Rencana Integrasi Bertahap (Setelah Persetujuan Eksplisit), Rencana Integrasi Rilis & Audit Divergensi Git (`origin/production-server` vs `feat/portal-soft-forest-redesign`)
+
+### Community 1057 - "2-Item Per Row Tab Grid Layout & Glassmorphic Reset Password Modal"
+Cohesion: 0.50
+Nodes (4): 2-Item Per Row Tab Grid Layout & Glassmorphic Reset Password Modal, Progress - Phase 156: 2-Item Per Row Tab Grid Layout & Glassmorphic Reset Password Modal, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1058 - "Progress - Phase 221: Optimasi Request Storming, In-Flight Deduplication, & Cooldown Throttling (Issue #581)"
+Cohesion: 0.50
+Nodes (4): 1. Masalah & Analisis Root Cause, 2. Perubahan yang Dilakukan, 3. Validasi, Progress - Phase 221: Optimasi Request Storming, In-Flight Deduplication, & Cooldown Throttling (Issue #581)
+
+### Community 1059 - "Progress - Phase 214: Redesain UI Portal BKSDA Kaltim Terinspirasi MYASN, Restrukturisasi Navigasi Sidebar, dan Opsi Cover Manual Laporan"
+Cohesion: 0.50
+Nodes (4): 1. Redesain Portal BKSDA Kaltim Terinspirasi MYASN (GitHub Issue #564), 2. Penyempurnaan Kartu Profil & Layout Shift Fix, 3. Opsi Pengaturan Cover Manual Laporan Pelaksanaan (`GeneralReportPrint.tsx` & `GeneralReportInlineForm.tsx`), Progress - Phase 214: Redesain UI Portal BKSDA Kaltim Terinspirasi MYASN, Restrukturisasi Navigasi Sidebar, dan Opsi Cover Manual Laporan
+
+### Community 1061 - "Penyesuaian Label Pilihan Jenis Tugas di Web & Mobile"
+Cohesion: 0.50
+Nodes (4): Penyesuaian Label Pilihan Jenis Tugas di Web & Mobile, Progress - Phase 174: Penyesuaian Label Pilihan Jenis Tugas Surat Tugas, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1062 - "6. Module-Specific Rules"
+Cohesion: 0.29
+Nodes (7): 6.1 Kepegawaian Module, 6.2 Surat Tugas Module, 6.3 BMN Module (Barang Milik Negara), 6.4 Inventory Module, 6.5 DeReporting Module, 6.6 CMS Module, 6. Module-Specific Rules
+
+### Community 1063 - "Antislop Mode 2 (AFTER) Report: Modul BMN (`/bmn`)"
+Cohesion: 0.33
+Nodes (5): Alasan Satu Baris per Keputusan Utama (Ponytail), Antislop Delivery Gate & Temuan Sisa (Jujur), Antislop Mode 2 (AFTER) Report: Modul BMN (`/bmn`), Bukti Verifikasi (Setelah Edit Terakhir), Ringkasan Perbaikan 19 Temuan Audit
+
+### Community 1067 - "Phase 33: Module Themes & Fluid Layouts"
+Cohesion: 0.50
+Nodes (4): Completed:, Next Steps:, Phase 33: Module Themes & Fluid Layouts, Progress - Phase 33: Module Themes & Fluid Layouts
+
+### Community 1068 - "Custom Premium Logout Confirmation Modal & FAB Menu"
+Cohesion: 0.50
+Nodes (4): Custom Premium Logout Confirmation Modal & FAB Menu, Progress - Phase 147: Custom Premium Logout Confirmation Modal & FAB Menu, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1072 - "Mobile Kepegawaian Table Pagination & SuperAdmin Edit Detail"
+Cohesion: 0.50
+Nodes (4): Mobile Kepegawaian Table Pagination & SuperAdmin Edit Detail, Progress - Phase 155: Mobile Kepegawaian Table Pagination & SuperAdmin Edit Detail, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1073 - "Mobile Login Screen Branding & Clean Up"
+Cohesion: 0.50
+Nodes (4): Mobile Login Screen Branding & Clean Up, Progress - Phase 148: Mobile Login Screen Branding & Clean Up, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1074 - "Sinkronisasi Data Real-Time Backend API Tanpa Fallback Dummy"
+Cohesion: 0.50
+Nodes (4): Progress - Phase 165: Sinkronisasi Data Real-Time Backend API Tanpa Fallback Dummy, Sinkronisasi Data Real-Time Backend API Tanpa Fallback Dummy, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1077 - "Pemisahan Rute Perjalanan 2 Kolom (Dari & Ke) + Kolom 'Pada' + Clean State Default"
+Cohesion: 0.50
+Nodes (4): Pemisahan Rute Perjalanan 2 Kolom (Dari & Ke) + Kolom 'Pada' + Clean State Default, Progress - Phase 169: Pemisahan Rute Perjalanan (Dari/Ke) & Kolom Pada Kegiatan, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1079 - "Penyelarasan Form Buat Surat Tugas Mobile (`BuatSuratTugasScreen.tsx`) dengan Localhost"
+Cohesion: 0.50
+Nodes (4): Penyelarasan Form Buat Surat Tugas Mobile (`BuatSuratTugasScreen.tsx`) dengan Localhost, Progress - Phase 177: Penyelarasan Form Buat Surat Tugas Mobile & Date Picker, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1082 - "Perbaikan Tampilan Lokasi Tempat Tujuan di Inbox Surat Tugas (`/kepegawaian/surat-tugas/inbox`)"
+Cohesion: 0.50
+Nodes (4): Perbaikan Tampilan Lokasi Tempat Tujuan di Inbox Surat Tugas (`/kepegawaian/surat-tugas/inbox`), Progress - Phase 172: Perbaikan Tampilan Lokasi di Inbox Surat Tugas, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1083 - "Screen Tambah Pegawai Baru & Inbox Surat Tugas Presisi 100% Web Portal"
+Cohesion: 0.50
+Nodes (4): Progress - Phase 160: Screen Tambah Pegawai Baru & Inbox Surat Tugas Presisi 100% Web Portal, Screen Tambah Pegawai Baru & Inbox Surat Tugas Presisi 100% Web Portal, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1086 - "Issue #332: ST Builder TTE Placeholder & Tembusan Numbering"
+Cohesion: 0.40
+Nodes (5): Completed:, Issue #332: ST Builder TTE Placeholder & Tembusan Numbering, Key Files:, Progress - Phase 41: Kepegawaian ST Builder TTE & Tembusan Fix, Validation:
+
+### Community 1088 - "Progress - Phase 225: Sistem Notifikasi In-App Portal Pegawai, Akses Publik Form Surat Tugas, Pemformatan Huruf Miring (Markdown Italic) Naskah Dinas, & Hardening Keamanan"
+Cohesion: 0.50
+Nodes (4): 1. Masalah & Kebutuhan, 2. Perubahan yang Dilakukan, 3. Validasi & Pengujian, Progress - Phase 225: Sistem Notifikasi In-App Portal Pegawai, Akses Publik Form Surat Tugas, Pemformatan Huruf Miring (Markdown Italic) Naskah Dinas, & Hardening Keamanan
+
+### Community 1089 - "Phase 34: Data Security & Linting Finalization"
+Cohesion: 0.50
+Nodes (4): Completed:, Next Steps:, Phase 34: Data Security & Linting Finalization, Progress - Phase 34: Data Security & Linting Finalization
+
+### Community 1091 - "Mobile Employee Full Search Sync & Single-Line NIP Layout"
+Cohesion: 0.50
+Nodes (4): Mobile Employee Full Search Sync & Single-Line NIP Layout, Progress - Phase 154: Mobile Employee Full Search Sync & Single-Line NIP Layout, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1092 - "Mobile Login Keyboard Avoiding & Input Focus Fix"
+Cohesion: 0.50
+Nodes (4): Mobile Login Keyboard Avoiding & Input Focus Fix, Progress - Phase 149: Mobile Login Keyboard Avoiding & Input Focus Fix, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1093 - "Penataan Daftar Personil di Atas Lokasi & Fix Gestur Swipe Back Detail ST"
+Cohesion: 0.50
+Nodes (4): Penataan Daftar Personil di Atas Lokasi & Fix Gestur Swipe Back Detail ST, Progress - Phase 164: Penataan Daftar Personil di Atas Lokasi & Fix Gestur Swipe Back Detail ST, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1097 - "Perbaikan Tampilan Ringkasan Kegiatan & Sumber Dana Mobile (`BuatSuratTugasScreen.tsx`)"
+Cohesion: 0.50
+Nodes (4): Perbaikan Tampilan Ringkasan Kegiatan & Sumber Dana Mobile (`BuatSuratTugasScreen.tsx`), Progress - Phase 195: Creation of `develop-bmn` Branch & BMN Reports Print Page 2 Margin Fix, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1113 - "post-create-project-cmd"
+Cohesion: 0.50
+Nodes (4): post-create-project-cmd, @php artisan key:generate --ansi, @php artisan migrate --graceful --ansi, @php -r \"file_exists('database/database.sqlite') || touch('database/database.sqlite');\
+
+### Community 1115 - "Progress — Remediasi & Penuntasan Pentest Modul Surat Tugas (31 Oktober 2026)"
+Cohesion: 0.50
+Nodes (4): Catatan Migrasi & Operasional, Perubahan yang Selesai & Terverifikasi, Progress — Remediasi & Penuntasan Pentest Modul Surat Tugas (31 Oktober 2026), Verifikasi yang Dapat Direproduksi
+
+### Community 1116 - "Fitur Pengajuan Surat Tugas Baru 3-Step Wizard Mobile Presisi `http://localhost:3000/surat-tugas`"
+Cohesion: 0.50
+Nodes (4): Fitur Pengajuan Surat Tugas Baru 3-Step Wizard Mobile Presisi `http://localhost:3000/surat-tugas`, Progress - Phase 166: Pengajuan Surat Tugas Baru 3-Step Wizard Mobile, Status: SELESAI, Validasi & Git Workflow Pro
+
+### Community 1117 - "keywords"
+Cohesion: 0.67
+Nodes (3): keywords, framework, laravel
+
+### Community 1118 - "Location"
+Cohesion: 0.05
+Nodes (9): LocationController, Location, self, up(), up(), DriveAuditRemediationTest, DriveCentralizedIamAuthorizationTest, self (+1 more)
+
 ## Knowledge Gaps
-- **7030 isolated node(s):** `fs`, `path`, `{ TextDecoder }`, `REQUIRED_FIELDS`, `REF_FIELDS` (+7025 more)
+- **7522 isolated node(s):** `fs`, `path`, `{ TextDecoder }`, `REQUIRED_FIELDS`, `REF_FIELDS` (+7517 more)
   These have ≤1 connection - possible missing edges or undocumented components.
-- **102 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
+- **122 thin communities (<3 nodes) omitted from report** — run `graphify query` to explore isolated nodes.
 
 ## Suggested Questions
 _Questions this graph is uniquely positioned to answer:_
 
-- **Why does `dependencies` connect `dependencies` to `zod`, `@tanstack/react-query-devtools`, `frontend/package.json`, `lib/utils.ts`, `clsx`, `dayjs`, `axios`, `html2canvas-pro`, `jspdf`, `lucide-react`, `next-themes`, `pusher-js`, `radix-ui`, `react-hook-form`, `recharts`, `react-quill-new`, `laravel-echo`, `next`, `@hookform/resolvers`, `tailwind-merge`?**
-  _High betweenness centrality (0.100) - this node is a cross-community bridge._
-- **Why does `leaflet` connect `dependencies` to `Controller`?**
-  _High betweenness centrality (0.096) - this node is a cross-community bridge._
-- **Why does `leaflet` connect `Controller` to `dependencies`, `Illuminate\Database\Eloquent\Model`?**
-  _High betweenness centrality (0.096) - this node is a cross-community bridge._
-- **Are the 91 inferred relationships involving `User` (e.g. with `.handle()` and `.handle()`) actually correct?**
-  _`User` has 91 INFERRED edges - model-reasoned connections that need verification._
-- **Are the 105 inferred relationships involving `Employee` (e.g. with `.handle()` and `.handleApproveDraft()`) actually correct?**
-  _`Employee` has 105 INFERRED edges - model-reasoned connections that need verification._
+- **Why does `dependencies` connect `dependencies` to `export-st.ts`, `dayjs`, `playwright-core`, `leaflet.markercluster`, `pusher-js`, `react-qr-code`, `sanitizeHtml`, `html2canvas-pro`, `react-quill-new`, `@tanstack/react-query`, `next`, `@types/leaflet`, `@hookform/resolvers`, `zod`, `scripts`, `clsx`, `laravel-echo`?**
+  _High betweenness centrality (0.120) - this node is a cross-community bridge._
+- **Why does `leaflet` connect `dependencies` to `Illuminate\Database\Eloquent\Model`?**
+  _High betweenness centrality (0.113) - this node is a cross-community bridge._
+- **Why does `leaflet` connect `Illuminate\Database\Eloquent\Model` to `dependencies`?**
+  _High betweenness centrality (0.113) - this node is a cross-community bridge._
+- **Are the 118 inferred relationships involving `User` (e.g. with `.handleManifestExecution()` and `.handle()`) actually correct?**
+  _`User` has 118 INFERRED edges - model-reasoned connections that need verification._
+- **Are the 134 inferred relationships involving `Employee` (e.g. with `.handle()` and `.handleManifestExecution()`) actually correct?**
+  _`Employee` has 134 INFERRED edges - model-reasoned connections that need verification._
 - **What connects `fs`, `path`, `{ TextDecoder }` to the rest of the system?**
-  _7030 weakly-connected nodes found - possible documentation gaps or missing edges._
-- **Should `AuctionBatchController` be split into smaller, more focused modules?**
-  _Cohesion score 0.06341463414634146 - nodes in this community are weakly interconnected._
+  _7522 weakly-connected nodes found - possible documentation gaps or missing edges._
+- **Should `Asset` be split into smaller, more focused modules?**
+  _Cohesion score 0.022705979608707634 - nodes in this community are weakly interconnected._

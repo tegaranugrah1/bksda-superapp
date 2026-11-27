@@ -64,17 +64,21 @@ class Pass9SecurityAuditTest extends TestCase
 
             $this->assertNotContains('http://localhost:3000', $cors['allowed_origins']);
             $this->assertNotContains('http://127.0.0.1:3000', $cors['allowed_origins']);
-            $this->assertContains('https://bksdakaltim.net', $cors['allowed_origins']);
+            $this->assertContains('https://bksdakaltim.web.id', $cors['allowed_origins']);
+            $this->assertNotContains('https://bksdakaltim.net', $cors['allowed_origins']);
 
             $prodPattern = $cors['allowed_origins_patterns'][0] ?? '';
-            $this->assertSame('#^https://([a-z0-9-]+\.)*bksdakaltim\.(net|web\.id)$#', $prodPattern);
-            $this->assertSame(1, preg_match($prodPattern, 'https://bksdakaltim.net'));
-            $this->assertSame(0, preg_match($prodPattern, 'http://bksdakaltim.net'));
-            $this->assertSame(0, preg_match($prodPattern, 'https://bksdakaltim.net:8443'));
+            $this->assertSame('#^https://(api\.)?bksdakaltim\.web\.id$#', $prodPattern);
+            $this->assertSame(1, preg_match($prodPattern, 'https://bksdakaltim.web.id'));
+            $this->assertSame(1, preg_match($prodPattern, 'https://api.bksdakaltim.web.id'));
+            $this->assertSame(0, preg_match($prodPattern, 'https://bksdakaltim.net'));
+            $this->assertSame(0, preg_match($prodPattern, 'http://bksdakaltim.web.id'));
+            $this->assertSame(0, preg_match($prodPattern, 'https://bksdakaltim.web.id:8443'));
 
             $this->assertNotContains('localhost', $sanctum['stateful']);
             $this->assertNotContains('127.0.0.1', $sanctum['stateful']);
-            $this->assertContains('bksdakaltim.net', $sanctum['stateful']);
+            $this->assertContains('bksdakaltim.web.id', $sanctum['stateful']);
+            $this->assertNotContains('bksdakaltim.net', $sanctum['stateful']);
         } finally {
             foreach ($snapshot as $key => $prev) {
                 if ($prev['env'] !== null) {

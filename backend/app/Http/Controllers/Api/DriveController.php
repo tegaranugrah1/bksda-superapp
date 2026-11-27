@@ -88,7 +88,7 @@ class DriveController extends Controller
             }
 
             $folderQuery = DriveFolder::query();
-            $fileQuery = DriveFile::query();
+            $fileQuery = DriveFile::query()->where('is_current_archive', true);
 
             if ($filter === 'trash') {
                 $folderQuery->onlyTrashed();
@@ -352,6 +352,11 @@ class DriveController extends Controller
         }
 
         $file = ($trashed ? DriveFile::onlyTrashed() : DriveFile::query())->findOrFail($id);
+        if (DriveAccess::isHistoricalArchive($file)) {
+            return response()->json([
+                'message' => 'Arsip resmi historis bersifat baca-saja dan tidak dapat dimodifikasi.',
+            ], 403);
+        }
         if (DriveAccess::isProtectedOfficialArchive($file)) {
             DriveAccess::recordAudit(request(), $user, 'Drive Archive Protection Blocked', [
                 'resource_type' => 'file',
@@ -396,6 +401,9 @@ class DriveController extends Controller
     {
         $user = $request->user();
         $model = $type === 'folder' ? DriveFolder::findOrFail($id) : DriveFile::findOrFail($id);
+        if ($model instanceof DriveFile && DriveAccess::isHistoricalArchive($model)) {
+            return response()->json(['message' => 'Arsip resmi historis bersifat baca-saja dan tidak dapat diubah namanya.'], 403);
+        }
         $canRead = $type === 'folder'
             ? DriveAccess::canReadFolder($user, $model)
             : DriveAccess::canReadFile($user, $model);
@@ -1522,6 +1530,7 @@ class DriveController extends Controller
 
         if ($depth > $maxDepth) {
             $readableCount = DriveFile::where('folder_id', $folder->id)
+                ->where('is_current_archive', true)
                 ->whereNull('deleted_at')
                 ->get()
                 ->filter(fn (DriveFile $f) => DriveAccess::canReadFile($user, $f))
@@ -1534,7 +1543,10 @@ class DriveController extends Controller
             return;
         }
 
-        $files = DriveFile::where('folder_id', $folder->id)->whereNull('deleted_at')->get();
+        $files = DriveFile::where('folder_id', $folder->id)
+            ->where('is_current_archive', true)
+            ->whereNull('deleted_at')
+            ->get();
         foreach ($files as $file) {
             if (! DriveAccess::canReadFile($user, $file)) {
                 continue;
@@ -1583,6 +1595,9 @@ class DriveController extends Controller
     {
         $user = $request->user();
         $file = DriveFile::findOrFail($id);
+        if (DriveAccess::isHistoricalArchive($file)) {
+            return response()->json(['message' => 'Arsip resmi historis tidak dapat dipindahkan.'], 403);
+        }
 
         if (DriveAccess::isProtectedOfficialArchive($file)) {
             DriveAccess::recordAudit($request, $user, 'Drive Archive Protection Blocked', [
@@ -2135,6 +2150,110 @@ class DriveController extends Controller
     }
 
     /**
+     * GET /api/drive/admin/archive-history
+     * Daftar read-only riwayat revisi arsip resmi (Super Admin atau Admin Kantor sesuai cakupan kantor).
+     */
+    public function listAdminArchiveHistory(Request $request): JsonResponse
+    {
+        $user = $request->user();
+        if (! $user || ! DriveAccess::isEffectiveActiveUser($user)) {
+            return response()->json(['message' => 'Akses ditolak.'], 403);
+        }
+
+        $isSuperAdmin = DriveAccess::isGlobalDriveAdmin($user);
+        $managedUnitIds = $isSuperAdmin ? [] : DriveAccess::managedUnitIds($user);
+        if (! $isSuperAdmin && $managedUnitIds === []) {
+            return response()->json(['message' => 'Hanya Super Admin atau Admin Kantor yang dapat melihat riwayat revisi arsip resmi.'], 403);
+        }
+
+        $sourceModule = $request->query('source_module');
+        if (is_string($sourceModule) && $sourceModule !== '' && ! in_array($sourceModule, DriveAccess::OFFICIAL_ARCHIVE_MODULES, true)) {
+            return response()->json(['message' => 'Filter source_module tidak valid.'], 422);
+        }
+
+        $unitFilter = null;
+        if ($request->filled('unit_id')) {
+            if (! ctype_digit((string) $request->query('unit_id')) || (int) $request->query('unit_id') < 1) {
+                return response()->json(['message' => 'Filter unit_id tidak valid.'], 422);
+            }
+            $unitFilter = (int) $request->query('unit_id');
+            if (! $isSuperAdmin && ! in_array($unitFilter, $managedUnitIds, true)) {
+                return response()->json(['message' => 'Anda tidak berhak melihat riwayat arsip kantor lain.'], 403);
+            }
+        }
+
+        $query = DriveFile::query()
+            ->whereIn('source_module', DriveAccess::OFFICIAL_ARCHIVE_MODULES)
+            ->whereNull('user_id');
+
+        if (! $isSuperAdmin) {
+            $query->where(function ($q) use ($managedUnitIds): void {
+                $q->whereIn('archive_owner_office_id', $managedUnitIds)
+                    ->orWhere(function ($q2) use ($managedUnitIds): void {
+                        $q2->whereNull('archive_owner_office_id')->whereIn('unit_id', $managedUnitIds);
+                    });
+            });
+        } elseif ($unitFilter !== null) {
+            $query->where(function ($q) use ($unitFilter): void {
+                $q->where('archive_owner_office_id', $unitFilter)
+                    ->orWhere(function ($q2) use ($unitFilter): void {
+                        $q2->whereNull('archive_owner_office_id')->where('unit_id', $unitFilter);
+                    });
+            });
+        }
+
+        if (is_string($sourceModule) && $sourceModule !== '') {
+            $query->where('source_module', $sourceModule);
+        }
+
+        if ($request->filled('source_id')) {
+            $query->where('source_id', (string) $request->query('source_id'));
+        }
+
+        $perPage = min(50, max(1, (int) $request->query('per_page', 25)));
+        $paginator = $query
+            ->orderByDesc('updated_at')
+            ->orderByDesc('archive_revision')
+            ->paginate($perPage);
+
+        $unitNames = \App\Models\DriveUnit::query()->pluck('name', 'id');
+
+        $items = collect($paginator->items())->map(function (DriveFile $file) use ($unitNames): array {
+            $officeId = $file->archive_owner_office_id ? (int) $file->archive_owner_office_id : ($file->unit_id ? (int) $file->unit_id : null);
+
+            return [
+                'id' => (int) $file->id,
+                'source_module' => $file->source_module,
+                'source_id' => $file->source_id,
+                'office_id' => $officeId,
+                'office_name' => $officeId ? ($unitNames[$officeId] ?? "Unit #{$officeId}") : null,
+                'name' => $file->name,
+                'mime_type' => $file->mime_type,
+                'size_bytes' => (int) $file->size_bytes,
+                'content_sha256' => $file->content_sha256,
+                'archive_revision' => (int) ($file->archive_revision ?? 1),
+                'is_current_archive' => (bool) ($file->is_current_archive ?? true),
+                'is_locked_archive' => (bool) $file->is_locked_archive,
+                'superseded_at' => $file->superseded_at?->toIso8601String(),
+                'superseded_by_file_id' => $file->superseded_by_file_id ? (int) $file->superseded_by_file_id : null,
+                'replacement_reason' => $file->replacement_reason,
+                'created_at' => $file->created_at?->toIso8601String(),
+                'updated_at' => $file->updated_at?->toIso8601String(),
+            ];
+        })->values()->all();
+
+        return response()->json([
+            'data' => $items,
+            'meta' => [
+                'current_page' => $paginator->currentPage(),
+                'last_page' => $paginator->lastPage(),
+                'per_page' => $paginator->perPage(),
+                'total' => $paginator->total(),
+            ],
+        ]);
+    }
+
+    /**
      * PUT /api/drive/admin/units/{unitId}/quota
      * Hanya Super Admin yang dapat mengubah alokasi kuota kantor; dikunci atomic dan menolak nilai di bawah terpakai + tereservasi.
      */
@@ -2476,6 +2595,9 @@ class DriveController extends Controller
 
         $user = $request->user();
         $model = $type === 'folder' ? DriveFolder::findOrFail($id) : DriveFile::findOrFail($id);
+        if ($model instanceof DriveFile && DriveAccess::isHistoricalArchive($model)) {
+            return response()->json(['message' => 'Arsip resmi historis bersifat baca-saja dan tidak dapat diubah namanya.'], 403);
+        }
 
         if (DriveAccess::isProtectedOfficialArchive($model)
             || ($model instanceof DriveFolder && DriveAccess::folderTreeContainsProtectedArchive($model->id))) {
