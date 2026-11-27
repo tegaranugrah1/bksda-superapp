@@ -558,7 +558,7 @@ export default function BmnAssetsPage() {
               updateUrl({ tahun: val, tahun_from: "", tahun_to: "", page: 1 });
             }
           }}
-          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)]"
         >
           <option value="Semua">Semua Tahun</option>
           <option value="range">Rentang Tahun...</option>
@@ -582,7 +582,7 @@ export default function BmnAssetsPage() {
               updateUrl({ modified_preset: val, modified_from: "", modified_to: "", page: 1 });
             }
           }}
-          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)]"
         >
           <option value="">Semua Waktu Diubah</option>
           <option value="today">Diubah Hari Ini</option>
@@ -599,7 +599,7 @@ export default function BmnAssetsPage() {
             setPageState(1);
             updateUrl({ sort: val, page: 1 });
           }}
-          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)]"
+          className="min-h-11 h-11 px-3 text-xs border border-slate-200/80 dark:border-zinc-800 rounded-lg bg-[var(--ds-surface)] text-[var(--ds-fg)] focus:outline-none focus:ring-2 focus:ring-[var(--ds-accent-ring)]"
         >
           <option value="updated_desc">Urut: Terbaru Diubah</option>
           <option value="created_desc">Urut: Terbaru Dibuat</option>

@@ -92,7 +92,6 @@ class AssetController extends Controller
                 Log::warning('BMN photo inventory could not be checked.');
             }
         }
-
         return AssetResource::collection($assets)->additional([
             'filter_options' => [
                 'years' => $years,
