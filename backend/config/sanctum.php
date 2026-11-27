@@ -5,8 +5,9 @@ use Illuminate\Foundation\Http\Middleware\ValidateCsrfToken;
 use Laravel\Sanctum\Http\Middleware\AuthenticateSession;
 use Laravel\Sanctum\Sanctum;
 
+$isProduction = env('APP_ENV', 'production') === 'production';
 $defaultDomains = 'bksdakaltim.web.id,api.bksdakaltim.web.id';
-if (env('APP_ENV', 'production') !== 'production') {
+if (! $isProduction) {
     $defaultDomains .= ',localhost,localhost:3000,localhost:8081,localhost:19006,127.0.0.1,127.0.0.1:8000,127.0.0.1:8081,127.0.0.1:19006,::1,192.168.100.183,192.168.100.183:3000,192.168.100.183:8081,192.168.100.176,192.168.100.176:3000,192.168.100.176:8081';
 }
 
@@ -23,11 +24,11 @@ return [
     |
     */
 
-    'stateful' => explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
+    'stateful' => array_values(array_filter(array_map('trim', explode(',', env('SANCTUM_STATEFUL_DOMAINS', sprintf(
         '%s%s',
         $defaultDomains,
-        Sanctum::currentApplicationUrlWithPort(),
-    ))),
+        $isProduction ? '' : Sanctum::currentApplicationUrlWithPort(),
+    )))))),
 
     /*
     |--------------------------------------------------------------------------

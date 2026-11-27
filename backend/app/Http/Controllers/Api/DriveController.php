@@ -2805,7 +2805,7 @@ class DriveController extends Controller
         if ($model instanceof DriveFolder) {
             $allFolderIds = array_merge([$model->id], $this->collectDescendantFolderIds($model->id, withTrashed: true));
             $quotaExceeded = false;
-            DB::transaction(function () use ($model, $allFolderIds, $targetUser, &$quotaExceeded) {
+            DB::transaction(function () use ($model, $allFolderIds, $targetUser, $user, &$quotaExceeded) {
                 if ($model->unit_id === null) {
                     $treeBytes = (int) DriveFile::withTrashed()
                         ->whereIn('folder_id', $allFolderIds)

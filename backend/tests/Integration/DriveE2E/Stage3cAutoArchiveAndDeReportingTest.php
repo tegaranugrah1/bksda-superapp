@@ -236,6 +236,13 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
             $stId = (string) $stRes->json('data.id');
             IntegrityAndCleanupService::appendPendingResource($this->runId, 'st_assignment_letter_id', $stId);
             $this->localDirsToDelete[] = "surat-tugas/{$stId}";
+            $this->assertSame(0, DriveFile::where('source_module', 'surat_tugas')->where('source_id', $stId)->count());
+
+            $this->app['auth']->forgetGuards();
+            DriveAccess::clearCache();
+            $this->withToken($this->tokenFor((int) $admSkw1['user_id']))
+                ->putJson("/api/surat-tugas/{$stId}/status", ['status' => 'approved'])
+                ->assertStatus(200);
 
             $stArchive = DriveFile::where('source_module', 'surat_tugas')->where('source_id', $stId)->firstOrFail();
             $this->assertTrue((bool) $stArchive->is_locked_archive);
@@ -253,7 +260,7 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
                 'tanggal_mulai' => now()->addDay()->toDateString(),
                 'tanggal_selesai' => now()->addDays(2)->toDateString(),
                 'sumber_dana' => 'DIPA',
-                'status' => 'pending',
+                'status' => 'approved',
                 'employees' => [['id' => (int) $uSkw1['employee_id']]],
                 'file_surat' => UploadedFile::fake()->createWithContent('st-rev.pdf', $pdfBytes2),
             ], ['Accept' => 'application/json']);
@@ -267,7 +274,7 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
             $this->assertSame(2, (int) $stArchiveCurrent->archive_revision);
             $this->assertSame($sha2, (string) $stArchiveCurrent->content_sha256);
 
-            // Lintas kantor pegawai via public submit (/api/surat-tugas/submit, created_by=null) -> unit_id null & MANUAL_REVIEW_REQUIRED
+            // Lintas kantor pegawai via public submit (/api/surat-tugas/submit, created_by=null) -> arsip resmi tertunda hingga disetujui (DEF-06), lalu unit_id null & MANUAL_REVIEW_REQUIRED
             $this->app['auth']->forgetGuards();
             DriveAccess::clearCache();
             $stAmbigRes = $this->withoutToken()->post('/api/surat-tugas/submit', [
@@ -286,7 +293,16 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
             $stAmbigId = (string) $stAmbigRes->json('data.id');
             IntegrityAndCleanupService::appendPendingResource($this->runId, 'st_assignment_letter_id', $stAmbigId);
             $this->localDirsToDelete[] = "surat-tugas/{$stAmbigId}";
+            $this->assertSame(0, DriveFile::where('source_module', 'surat_tugas')->where('source_id', $stAmbigId)->count());
+
+            $this->app['auth']->forgetGuards();
+            DriveAccess::clearCache();
+            $this->withToken($this->tokenFor((int) $sa01['user_id']))
+                ->putJson("/api/surat-tugas/{$stAmbigId}/status", ['status' => 'approved'])
+                ->assertStatus(200);
+
             $stAmbigFile = DriveFile::where('source_module', 'surat_tugas')->where('source_id', $stAmbigId)->firstOrFail();
+            $this->assertNull($stAmbigFile->unit_id);
             $this->assertSame('MANUAL_REVIEW_REQUIRED', (string) $stAmbigFile->archive_review_status);
 
             // -----------------------------------------------------------------

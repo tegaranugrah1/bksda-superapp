@@ -1673,6 +1673,9 @@ class DriveAccess
                 if ($creatorUnitId !== null) {
                     return $creatorUnitId;
                 }
+                if ($empUnitIds->count() > 1) {
+                    return null;
+                }
             }
         }
 

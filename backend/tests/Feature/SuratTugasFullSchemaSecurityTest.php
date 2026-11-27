@@ -60,6 +60,16 @@ class SuratTugasFullSchemaSecurityTest extends TestCase
         ], $overrides), ['Accept' => 'application/json']);
     }
 
+    private function approveLetter(AssignmentLetter $letter, string $nomorSurat): void
+    {
+        [$admin] = $this->actor('admin', ['surat_tugas'], ['surat_tugas.approve']);
+        Sanctum::actingAs($admin);
+        $this->putJson('/api/surat-tugas/'.$letter->id.'/status', [
+            'status' => 'approved',
+            'nomor_surat' => $nomorSurat,
+        ])->assertOk();
+    }
+
     public function test_real_archive_runs_after_commit_and_retries_idempotently(): void
     {
         [, $employee] = $this->actor();
@@ -70,6 +80,8 @@ class SuratTugasFullSchemaSecurityTest extends TestCase
         });
         $response = $this->submit($employee)->assertCreated();
         $letter = AssignmentLetter::findOrFail($response->json('data.id'));
+        $this->assertSame(0, DriveFile::where('source_module', 'surat_tugas')->where('source_id', $letter->id)->count());
+        $this->approveLetter($letter, 'ST/DUMMY/ARCH-1');
         $archive = DriveFile::where('source_module', 'surat_tugas')->where('source_id', $letter->id)->sole();
         $this->assertSame(Storage::disk('local')->get($letter->file_surat_path), Storage::disk('drive')->get($archive->s3_key));
         $job = new ArchiveOfficialDocument('surat_tugas', $letter->id, 'local', $letter->file_surat_path);
@@ -90,12 +102,14 @@ class SuratTugasFullSchemaSecurityTest extends TestCase
     public function test_archive_write_failure_keeps_committed_document_and_can_be_retried(): void
     {
         [, $employee] = $this->actor();
+        $response = $this->submit($employee)->assertCreated();
+        $letter = AssignmentLetter::findOrFail($response->json('data.id'));
+        $this->assertSame(0, DriveFile::where('source_id', $letter->id)->count());
         $disk = Storage::disk('drive');
         $failing = \Mockery::mock($disk);
         $failing->shouldReceive('writeStream')->once()->andReturn(false);
         Storage::set('drive', $failing);
-        $response = $this->submit($employee)->assertCreated();
-        $letter = AssignmentLetter::findOrFail($response->json('data.id'));
+        $this->approveLetter($letter, 'ST/DUMMY/ARCH-2');
         Storage::disk('local')->assertExists($letter->file_surat_path);
         $this->assertSame(0, DriveFile::where('source_id', $letter->id)->count());
         Storage::set('drive', $disk);
@@ -212,6 +226,9 @@ class SuratTugasFullSchemaSecurityTest extends TestCase
         [, $employee] = $this->actor();
         $response = $this->submit($employee)->assertCreated();
         $id = $response->json('data.id');
+        $this->assertSame(0, DB::table('jobs')->count());
+        $this->assertSame(0, DriveFile::where('source_id', $id)->count());
+        $this->approveLetter(AssignmentLetter::findOrFail($id), 'ST/DUMMY/ARCH-3');
         $this->assertSame(1, DB::table('jobs')->count());
         $this->assertSame(0, DriveFile::where('source_id', $id)->count());
         $disk = Storage::disk('drive');
@@ -242,7 +259,10 @@ class SuratTugasFullSchemaSecurityTest extends TestCase
     {
         [, $employee] = $this->actor();
         $response = $this->submit($employee)->assertCreated();
-        $archive = DriveFile::where('source_id', $response->json('data.id'))->sole();
+        $letter = AssignmentLetter::findOrFail($response->json('data.id'));
+        $this->assertSame(0, DriveFile::where('source_id', $letter->id)->count());
+        $this->approveLetter($letter, 'ST/DUMMY/ARCH-4');
+        $archive = DriveFile::where('source_id', $letter->id)->sole();
         $migration = require database_path('migrations/2026_10_31_180000_allow_system_owned_drive_archives.php');
         try {
             $migration->down();

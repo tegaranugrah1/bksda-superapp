@@ -83,8 +83,13 @@ final class DrSecurityOutboxService
             return null;
         }
 
-        $cacheKey = DB::getDefaultConnection() . '|' . (string) DB::connection()->getDatabaseName();
-        if (! isset(self::$tableExistsCache[$cacheKey])) {
+        $dbName = (string) DB::connection()->getDatabaseName();
+        $cacheKey = DB::getDefaultConnection().'|'.$dbName;
+        if ($dbName === ':memory:' || app()->runningUnitTests()) {
+            if (! Schema::hasTable('dr_security_outbox')) {
+                return null;
+            }
+        } elseif (! isset(self::$tableExistsCache[$cacheKey])) {
             if (! Schema::hasTable('dr_security_outbox')) {
                 return null;
             }

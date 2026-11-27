@@ -130,6 +130,18 @@ async function runSuite(sharedCtx = null) {
       const stRes = await apiJson(servers.backendUrl, uSkw1Tok, "POST", "/api/surat-tugas", stFd);
       assert.strictEqual(stRes.status, 201, `Create ST failed: ${stRes.text}`);
 
+      const stPendingArchives = runStage4Bridge("query_state", {
+        kind: "archive_for_source",
+        source_module: "surat_tugas",
+        source_id: String(stRes.json.data.id),
+      }).data;
+      assert.strictEqual(stPendingArchives.length, 0, "Pending Surat Tugas must not archive prematurely (DEF-06)");
+
+      const stApproveRes = await apiJson(servers.backendUrl, admSkw1Tok, "PUT", `/api/surat-tugas/${stRes.json.data.id}/status`, {
+        status: "approved",
+      });
+      assert.strictEqual(stApproveRes.status, 200, `Approve ST failed: ${stApproveRes.text}`);
+
       const stArchives = runStage4Bridge("query_state", {
         kind: "archive_for_source",
         source_module: "surat_tugas",
@@ -138,7 +150,7 @@ async function runSuite(sharedCtx = null) {
       assert.strictEqual(stArchives.length, 1);
       assert.strictEqual(Boolean(stArchives[0].is_locked_archive), true);
 
-      // Lintas SKW ambiguous public submit -> MANUAL_REVIEW_REQUIRED
+      // Lintas SKW ambiguous public submit -> pending tidak diarsipkan sampai disetujui -> MANUAL_REVIEW_REQUIRED
       const ambFd = new FormData();
       ambFd.append("nomor_surat", `E2E-ST-AMB-${ctx.runId}`);
       ambFd.append("maksud_tujuan", "Patroli Gabungan SKW I & SKW II");
@@ -150,11 +162,24 @@ async function runSuite(sharedCtx = null) {
       ambFd.append("file_surat", new Blob([pdfBytes], { type: "application/pdf" }), "st-ambig-stage4.pdf");
       const ambRes = await apiJson(servers.backendUrl, null, "POST", "/api/surat-tugas/submit", ambFd);
       assert.strictEqual(ambRes.status, 201);
+      const ambPendingFiles = runStage4Bridge("query_state", {
+        kind: "archive_for_source",
+        source_module: "surat_tugas",
+        source_id: String(ambRes.json.data.id),
+      }).data;
+      assert.strictEqual(ambPendingFiles.length, 0, "Public pending Surat Tugas must not archive prematurely (DEF-06)");
+
+      const ambApproveRes = await apiJson(servers.backendUrl, saToken, "PUT", `/api/surat-tugas/${ambRes.json.data.id}/status`, {
+        status: "approved",
+      });
+      assert.strictEqual(ambApproveRes.status, 200, `Approve ambiguous ST failed: ${ambApproveRes.text}`);
+
       const ambFiles = runStage4Bridge("query_state", {
         kind: "archive_for_source",
         source_module: "surat_tugas",
         source_id: String(ambRes.json.data.id),
       }).data;
+      assert.strictEqual(ambFiles.length, 1);
       assert.strictEqual(ambFiles[0]?.archive_review_status, "MANUAL_REVIEW_REQUIRED");
 
       recorder.addCase("TC-409-02", "Phase 15", "AutoArchive Surat Tugas + deteksi lintas SKW menjadi MANUAL_REVIEW_REQUIRED", "PASS");
