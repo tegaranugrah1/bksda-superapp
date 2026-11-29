@@ -1222,14 +1222,22 @@ final class DrRecoveryGate
 
         self::ensureDirectory(dirname($lockPath), 'state_lock_dir_failed');
 
+        if (is_link($lockPath)) {
+            throw new \RuntimeException("FAIL-CLOSED [dr_state_symlink_forbidden]: Symlink tidak diizinkan pada file lock {$lockPath}.");
+        }
+
         $isNewLock = ! file_exists($lockPath);
         $fh = @fopen($lockPath, 'c+');
         if (! is_resource($fh)) {
             throw new \RuntimeException("FAIL-CLOSED [state_lock_open_failed]: Gagal membuka file lock {$lockPath}.");
         }
         if ($isNewLock || (function_exists('posix_geteuid') && posix_geteuid() === 0)) {
-            @chmod($lockPath, 0640);
-            self::alignRuntimeOwnership($lockPath);
+            try {
+                self::alignRuntimeOwnership($lockPath, 0640);
+            } catch (\Throwable $e) {
+                @fclose($fh);
+                throw $e;
+            }
         }
 
         if (! @flock($fh, $exclusive ? LOCK_EX : LOCK_SH)) {
@@ -1268,86 +1276,130 @@ final class DrRecoveryGate
     }
 
     /**
-     * Selaraskan UID/GID file/direktori DR agar proses runtime non-root (mis. www-data) tetap dapat membaca/mengunci saat gate dijalankan sebagai root.
+     * Selaraskan permission (0640/0750) dan UID/GID file/direktori DR secara fail-closed tanpa menyembunyikan kegagalan.
      */
-    public static function alignRuntimeOwnership(string $path): void
+    public static function alignRuntimeOwnership(string $path, int $expectedMode = 0640): void
     {
-        if (DIRECTORY_SEPARATOR !== '/' || ! function_exists('posix_geteuid') || posix_geteuid() !== 0) {
+        if (! in_array($expectedMode, [0640, 0750], true)) {
+            throw new \InvalidArgumentException('Mode DR gate tidak diizinkan: ' . decoct($expectedMode));
+        }
+
+        if (is_link($path)) {
+            throw new \RuntimeException("FAIL-CLOSED [dr_state_symlink_forbidden]: Symlink tidak diizinkan pada path DR {$path}.");
+        }
+
+        if (DIRECTORY_SEPARATOR !== '/') {
             return;
         }
 
         if (! file_exists($path)) {
-            return;
+            throw new \RuntimeException("FAIL-CLOSED [dr_state_path_missing]: Path DR {$path} tidak ditemukan.");
+        }
+
+        $hasPosix = function_exists('posix_geteuid');
+        $currentUid = $hasPosix ? posix_geteuid() : -1;
+        $isRoot = $hasPosix && $currentUid === 0;
+        $ownerUid = @fileowner($path);
+
+        if ($isRoot || ($currentUid >= 0 && $ownerUid === $currentUid)) {
+            if (! @chmod($path, $expectedMode)) {
+                throw new \RuntimeException("FAIL-CLOSED [dr_state_chmod_failed]: Gagal mengatur permission " . decoct($expectedMode) . " pada {$path}.");
+            }
         }
 
         $uid = 0;
         $gid = 0;
 
-        $envUser = $_ENV['DRIVE_DR_RUNTIME_USER']
-            ?? $_SERVER['DRIVE_DR_RUNTIME_USER']
-            ?? getenv('DRIVE_DR_RUNTIME_USER');
-        if (is_string($envUser) && trim($envUser) !== '' && function_exists('posix_getpwnam')) {
-            $pw = @posix_getpwnam(trim($envUser));
-            if (is_array($pw) && isset($pw['uid'], $pw['gid'])) {
+        if ($isRoot) {
+            $envUser = $_ENV['DRIVE_DR_RUNTIME_USER']
+                ?? $_SERVER['DRIVE_DR_RUNTIME_USER']
+                ?? getenv('DRIVE_DR_RUNTIME_USER');
+            if (is_string($envUser) && trim($envUser) !== '') {
+                $cleanUser = trim($envUser);
+                $pw = function_exists('posix_getpwnam') ? @posix_getpwnam($cleanUser) : false;
+                if (! is_array($pw) || ! isset($pw['uid'], $pw['gid'])) {
+                    throw new \RuntimeException("FAIL-CLOSED [dr_state_runtime_owner_invalid]: User runtime DR '{$cleanUser}' tidak valid.");
+                }
                 $uid = (int) $pw['uid'];
                 $gid = (int) $pw['gid'];
             }
-        }
 
-        $envGroup = $_ENV['DRIVE_DR_RUNTIME_GROUP']
-            ?? $_SERVER['DRIVE_DR_RUNTIME_GROUP']
-            ?? getenv('DRIVE_DR_RUNTIME_GROUP');
-        if (is_string($envGroup) && trim($envGroup) !== '' && function_exists('posix_getgrnam')) {
-            $gr = @posix_getgrnam(trim($envGroup));
-            if (is_array($gr) && isset($gr['gid'])) {
+            $envGroup = $_ENV['DRIVE_DR_RUNTIME_GROUP']
+                ?? $_SERVER['DRIVE_DR_RUNTIME_GROUP']
+                ?? getenv('DRIVE_DR_RUNTIME_GROUP');
+            if (is_string($envGroup) && trim($envGroup) !== '') {
+                $cleanGroup = trim($envGroup);
+                $gr = function_exists('posix_getgrnam') ? @posix_getgrnam($cleanGroup) : false;
+                if (! is_array($gr) || ! isset($gr['gid'])) {
+                    throw new \RuntimeException("FAIL-CLOSED [dr_state_runtime_owner_invalid]: Group runtime DR '{$cleanGroup}' tidak valid.");
+                }
                 $gid = (int) $gr['gid'];
             }
-        }
 
-        $parentDir = dirname($path);
-        if ($uid <= 0 && is_dir($parentDir)) {
-            $parentUid = @fileowner($parentDir);
-            if (is_int($parentUid) && $parentUid > 0) {
-                $uid = $parentUid;
-            }
-        }
-        if ($gid <= 0 && is_dir($parentDir)) {
-            $parentGid = @filegroup($parentDir);
-            if (is_int($parentGid) && $parentGid > 0) {
-                $gid = $parentGid;
-            }
-        }
-
-        if (($uid <= 0 || $gid <= 0) && function_exists('posix_getpwnam')) {
-            $pw = @posix_getpwnam('www-data');
-            if (is_array($pw)) {
-                if ($uid <= 0 && isset($pw['uid'])) {
-                    $uid = (int) $pw['uid'];
-                }
-                if ($gid <= 0 && isset($pw['gid'])) {
-                    $gid = (int) $pw['gid'];
+            $parentDir = dirname($path);
+            if ($uid <= 0 && is_dir($parentDir)) {
+                $parentUid = @fileowner($parentDir);
+                if (is_int($parentUid) && $parentUid > 0) {
+                    $uid = $parentUid;
                 }
             }
+            if ($gid <= 0 && is_dir($parentDir)) {
+                $parentGid = @filegroup($parentDir);
+                if (is_int($parentGid) && $parentGid > 0) {
+                    $gid = $parentGid;
+                }
+            }
+
+            if (($uid <= 0 || $gid <= 0) && function_exists('posix_getpwnam')) {
+                $pw = @posix_getpwnam('www-data');
+                if (is_array($pw)) {
+                    if ($uid <= 0 && isset($pw['uid'])) {
+                        $uid = (int) $pw['uid'];
+                    }
+                    if ($gid <= 0 && isset($pw['gid'])) {
+                        $gid = (int) $pw['gid'];
+                    }
+                }
+            }
+
+            if ($uid <= 0 || $gid <= 0) {
+                throw new \RuntimeException("FAIL-CLOSED [dr_state_runtime_owner_unresolved]: UID/GID runtime non-root tidak teresolusi untuk {$path}.");
+            }
+
+            if (! @chown($path, $uid)) {
+                throw new \RuntimeException("FAIL-CLOSED [dr_state_ownership_failed]: Gagal chown({$uid}) pada {$path}.");
+            }
+            if (! @chgrp($path, $gid)) {
+                throw new \RuntimeException("FAIL-CLOSED [dr_state_ownership_failed]: Gagal chgrp({$gid}) pada {$path}.");
+            }
         }
 
-        if ($uid > 0) {
-            @chown($path, $uid);
+        clearstatcache(true, $path);
+        if (is_link($path)) {
+            throw new \RuntimeException("FAIL-CLOSED [dr_state_symlink_forbidden]: Symlink terdeteksi pasca alignment pada {$path}.");
         }
-        if ($gid > 0) {
-            @chgrp($path, $gid);
+        $actualMode = @fileperms($path);
+        if (! is_int($actualMode) || ($actualMode & 0777) !== $expectedMode) {
+            $seen = is_int($actualMode) ? decoct($actualMode & 0777) : 'unknown';
+            throw new \RuntimeException("FAIL-CLOSED [dr_state_mode_mismatch]: Mode {$path} adalah {$seen}, wajib " . decoct($expectedMode) . '.');
+        }
+        if ($isRoot && (@fileowner($path) !== $uid || @filegroup($path) !== $gid)) {
+            throw new \RuntimeException("FAIL-CLOSED [dr_state_ownership_mismatch]: Ownership akhir {$path} tidak sesuai UID={$uid} GID={$gid}.");
         }
     }
 
     private static function ensureDirectory(string $dir, string $errorCode = 'state_dir_failed'): void
     {
+        if (is_link($dir)) {
+            throw new \RuntimeException("FAIL-CLOSED [dr_state_symlink_forbidden]: Symlink direktori tidak diizinkan pada {$dir}.");
+        }
         if (is_dir($dir)) {
             return;
         }
         if (! @mkdir($dir, 0750, true) && ! is_dir($dir)) {
             throw new \RuntimeException("FAIL-CLOSED [{$errorCode}]: Gagal membuat direktori DR state {$dir}.");
         }
-        @chmod($dir, 0750);
-        self::alignRuntimeOwnership($dir);
+        self::alignRuntimeOwnership($dir, 0750);
     }
 
     /**
@@ -1355,6 +1407,10 @@ final class DrRecoveryGate
      */
     private static function writeJsonFileAtomic(string $path, array $payload): void
     {
+        if (is_link($path)) {
+            throw new \RuntimeException("FAIL-CLOSED [dr_state_symlink_forbidden]: Symlink target tidak diizinkan pada {$path}.");
+        }
+
         $inTest = app()->runningUnitTests() || app()->environment(['testing', 'e2e']);
         if ($inTest && self::$testFaultMode === 'write_fail' && (self::$testFaultTarget === null || self::$testFaultTarget === $path)) {
             throw new \RuntimeException("FAIL-CLOSED: Simulasi kegagalan tulis file DR {$path}.");
@@ -1371,8 +1427,7 @@ final class DrRecoveryGate
             if ($written !== strlen($encoded)) {
                 throw new \RuntimeException("FAIL-CLOSED: Penulisan atomik file DR {$path} tidak lengkap.");
             }
-            @chmod($tmpPath, 0640);
-            self::alignRuntimeOwnership($tmpPath);
+            self::alignRuntimeOwnership($tmpPath, 0640);
             if ($inTest && self::$testFaultMode === 'rename_fail' && (self::$testFaultTarget === null || self::$testFaultTarget === $path)) {
                 $keepTempOnFault = true;
                 throw new \RuntimeException("FAIL-CLOSED: Simulasi kegagalan rename file DR {$path}.");

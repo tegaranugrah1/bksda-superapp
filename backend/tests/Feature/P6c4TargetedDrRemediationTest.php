@@ -245,6 +245,10 @@ class P6c4TargetedDrRemediationTest extends TestCase
             'revoke_all_tokens_before_cutoff' => true,
         ])));
 
+        if (DB::getDriverName() === 'pgsql') {
+            DB::flushQueryLog();
+            DB::enableQueryLog();
+        }
         $exit2 = Artisan::call('drive:dr-reconcile', [
             '--apply' => true,
             '--manifest' => $m2Path,
@@ -253,6 +257,28 @@ class P6c4TargetedDrRemediationTest extends TestCase
             '--checkpoint' => $cpPath,
             '--operator' => 'p6c4.op',
         ]);
+        if (DB::getDriverName() === 'pgsql') {
+            $queries = DB::getQueryLog();
+            DB::disableQueryLog();
+            $patDeleteQueries = array_values(array_filter(
+                $queries,
+                static fn (array $q): bool => str_contains(strtolower($q['query'] ?? ''), 'delete from "personal_access_tokens"')
+                    && str_contains(strtolower($q['query'] ?? ''), '"created_at"')
+            ));
+            $this->assertNotEmpty($patDeleteQueries, 'Expected PostgreSQL delete query on personal_access_tokens.created_at.');
+            $this->assertSame('2026-11-29 20:13:07.000000', $patDeleteQueries[0]['bindings'][0] ?? null);
+
+            $pgBoundary = DB::selectOne(
+                "SELECT
+                    ('2026-11-29 20:13:06.500000'::timestamp <= ?::timestamp) AS before_us,
+                    ('2026-11-29 20:13:07.000000'::timestamp <= ?::timestamp) AS exact_after_us,
+                    ('2026-11-29 20:13:07.000000'::timestamp <= ?::timestamp) AS exact_eq_us",
+                ['2026-11-29 20:13:06.999999', '2026-11-29 20:13:06.999999', '2026-11-29 20:13:07.000000']
+            );
+            $this->assertTrue((bool) $pgBoundary->before_us);
+            $this->assertFalse((bool) $pgBoundary->exact_after_us);
+            $this->assertTrue((bool) $pgBoundary->exact_eq_us);
+        }
         $this->assertSame(0, $exit2, Artisan::output());
 
         $this->assertDatabaseMissing('personal_access_tokens', ['id' => $tokExactEq]);
@@ -365,17 +391,73 @@ class P6c4TargetedDrRemediationTest extends TestCase
             'Manifest expires_at must represent now()+12h in explicit UTC.'
         );
 
-        // Backward compatibility: GenerateDrManifestCommand converts untouched historical naive WITA S3 batch events to UTC ISO-8601
-        $genCmd = $this->app->make(\App\Console\Commands\GenerateDrManifestCommand::class);
-        $projRef = new \ReflectionMethod(\App\Console\Commands\GenerateDrManifestCommand::class, 'projectManifestPayload');
-        $projRef->setAccessible(true);
-        $projectedLegacy = $projRef->invoke($genCmd, [[
-            'journal_seq' => 88,
-            'event_type' => 'user.iam_changed',
-            'created_at' => '2026-11-29 21:18:29',
-            'payload' => ['id' => 1, 'is_active' => true],
-        ]], ['source_env' => 'primary', 'target_env' => (string) config('app.env')]);
-        $this->assertSame('2026-11-29T13:18:29Z', $projectedLegacy['token_revocation_cutoff']);
+        // Backward compatibility: GenerateDrManifestCommand verifies untouched signed historical S3 batch raw payload first,
+        // then normalizes naive WITA events[].created_at into UTC ISO-8601, and rejects any created_at tamper fail-closed.
+        Storage::fake('dr_journal');
+        $histDisk = Storage::disk('dr_journal');
+        $histPayload = ['id' => 1, 'is_active' => true, 'role' => 'super_admin'];
+        $histPayloadSha = hash('sha256', DrSecurityOutboxService::canonicalJson($histPayload));
+        $histUuid = (string) Str::uuid();
+        $prev0 = str_repeat('0', 64);
+        $evHash1 = DrSecurityOutboxService::computeEventHash(1, $histUuid, 'user.iam_changed', $histPayloadSha, $prev0);
+        $histBatch = [
+            'schema_version' => '1.0',
+            'key_id' => 'journal-key-v1',
+            'from_seq' => 1,
+            'to_seq' => 1,
+            'event_count' => 1,
+            'prev_batch_hash' => $prev0,
+            'last_event_hash' => $evHash1,
+            'events' => [[
+                'journal_seq' => 1,
+                'outbox_id' => 1,
+                'event_uuid' => $histUuid,
+                'event_type' => 'user.iam_changed',
+                'aggregate_type' => 'user',
+                'aggregate_id' => '1',
+                'actor_user_id' => null,
+                'payload' => $histPayload,
+                'payload_sha256' => $histPayloadSha,
+                'prev_event_hash' => $prev0,
+                'event_hash' => $evHash1,
+                'created_at' => '2026-11-29 21:18:29',
+            ]],
+            'created_at' => '2026-11-29T13:18:30Z',
+        ];
+        $histBatch['batch_sha256'] = hash('sha256', DrSecurityOutboxService::canonicalJson($histBatch));
+        $histBatch['signature_hmac_sha256'] = hash_hmac('sha256', DrSecurityOutboxService::canonicalJson($histBatch), self::JOURNAL_KEY);
+        $histKey = 'batches/seq-000000000001-000000000001-' . substr($evHash1, 0, 12) . '.json';
+        $histDisk->put($histKey, json_encode($histBatch, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+
+        $histOutPath = $this->tempDir . '/historical-manifest.json';
+        Artisan::call('drive:dr-generate-manifest', [
+            '--source-env' => 'primary',
+            '--source-db' => DrRecoveryGate::currentDatabaseName(),
+            '--target-env' => (string) config('app.env'),
+            '--target-db' => DrRecoveryGate::currentDatabaseName(),
+            '--allow-incomplete-candidate' => true,
+            '--out' => $histOutPath,
+        ]);
+        $histSummary = json_decode(trim(Artisan::output()), true);
+        $this->assertSame('UNKNOWN', $histSummary['completeness_status'] ?? null);
+        $this->assertFileExists($histOutPath);
+        $histManifest = json_decode((string) file_get_contents($histOutPath), true);
+        $this->assertSame('2026-11-29T13:18:29Z', $histManifest['token_revocation_cutoff'] ?? null);
+
+        $tamperedBatch = $histBatch;
+        $tamperedBatch['events'][0]['created_at'] = '2026-11-29 21:18:30';
+        $histDisk->put($histKey, json_encode($tamperedBatch, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n");
+        $tamperExit = Artisan::call('drive:dr-generate-manifest', [
+            '--source-env' => 'primary',
+            '--source-db' => DrRecoveryGate::currentDatabaseName(),
+            '--target-env' => (string) config('app.env'),
+            '--target-db' => DrRecoveryGate::currentDatabaseName(),
+            '--allow-incomplete-candidate' => true,
+        ]);
+        $tamperSummary = json_decode(trim(Artisan::output()), true);
+        $this->assertSame(1, $tamperExit);
+        $this->assertSame('INCOMPLETE', $tamperSummary['completeness_status'] ?? null);
+        $this->assertStringStartsWith('invalid_batch_signature_or_checksum:', (string) ($tamperSummary['completeness_reason'] ?? ''));
     }
 
     public function test_org_folders_seeder_uses_canonical_locations_and_marks_dereporting_as_submission(): void
@@ -470,5 +552,8 @@ class P6c4TargetedDrRemediationTest extends TestCase
         $this->assertFileExists($cpPath);
         $decoded = json_decode((string) file_get_contents($cpPath), true);
         $this->assertTrue(DrRecoveryGate::verifyCheckpoint($decoded, self::STATE_KEY));
+
+        $this->expectException(\InvalidArgumentException::class);
+        DrRecoveryGate::alignRuntimeOwnership($cpPath, 0666);
     }
 }
