@@ -393,10 +393,7 @@ final class DrRecoveryGate
                 throw new \RuntimeException('FAIL-CLOSED: Init bootstrap DR Gate sudah pernah dijalankan dan tidak boleh diulang.');
             }
 
-            $markerDir = dirname($markerPath);
-            if (! is_dir($markerDir)) {
-                @mkdir($markerDir, 0750, true);
-            }
+            self::ensureDirectory(dirname($markerPath), 'init_marker_dir_failed');
 
             $markerPayload = [
                 'marker_version' => self::MANIFEST_VERSION,
@@ -600,8 +597,8 @@ final class DrRecoveryGate
                 self::readDbInterlockEpoch()
             ) + 1;
             $cutoffIso = $sessionInvalidatedBefore !== null && trim($sessionInvalidatedBefore) !== ''
-                ? CarbonImmutable::parse($sessionInvalidatedBefore)->utc()->format('Y-m-d\TH:i:s.u\Z')
-                : CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u\Z');
+                ? DrTimestamp::toUtcIso8601($sessionInvalidatedBefore, true)
+                : DrTimestamp::toUtcIso8601(null, true);
 
             $history = is_array($prev['history'] ?? null) ? $prev['history'] : [];
             $history[] = [
@@ -836,22 +833,23 @@ final class DrRecoveryGate
         }
 
         try {
-            $genAt = Carbon::parse((string) $manifest['generated_at']);
-            $expAt = Carbon::parse((string) $manifest['expires_at']);
-            $cutoffAt = Carbon::parse((string) $manifest['token_revocation_cutoff']);
+            $genAt = DrTimestamp::parseToUtc((string) $manifest['generated_at']);
+            $expAt = DrTimestamp::parseToUtc((string) $manifest['expires_at']);
+            $cutoffAt = DrTimestamp::parseToUtc((string) $manifest['token_revocation_cutoff']);
         } catch (\Throwable) {
             return ['valid' => false, 'reason_code' => 'invalid_timestamp', 'error' => 'Format timestamp manifest tidak valid.', 'checksum_sha256' => $computedChecksum];
         }
 
-        if ($cutoffAt->gt(now()->addMinutes(5))) {
+        $nowUtc = CarbonImmutable::now('UTC');
+        if ($cutoffAt->gt($nowUtc->addMinutes(5))) {
             return ['valid' => false, 'reason_code' => 'invalid_manifest_cutoff', 'error' => 'Cutoff pencabutan token manifest berada di masa depan.', 'checksum_sha256' => $computedChecksum];
         }
 
-        if ($genAt->gt(now()->addMinutes(5))) {
+        if ($genAt->gt($nowUtc->addMinutes(5))) {
             return ['valid' => false, 'reason_code' => 'future_manifest', 'error' => 'Timestamp generated_at manifest berada di masa depan.', 'checksum_sha256' => $computedChecksum];
         }
 
-        if (now()->gt($expAt)) {
+        if ($nowUtc->gt($expAt)) {
             return ['valid' => false, 'reason_code' => 'expired_manifest', 'error' => 'Manifest keamanan DR telah kedaluwarsa (stale).', 'checksum_sha256' => $computedChecksum];
         }
 
@@ -1153,10 +1151,10 @@ final class DrRecoveryGate
             $cutoff = null;
             $rawCutoff = $data['session_invalidated_before'] ?? null;
             if (is_string($rawCutoff) && trim($rawCutoff) !== '') {
-                $cutoff = CarbonImmutable::parse($rawCutoff)->utc()->format('Y-m-d H:i:s.uP');
+                $cutoff = DrTimestamp::toPgTimestamptzUtc($rawCutoff);
             }
 
-            $now = gmdate('Y-m-d H:i:s');
+            $now = DrTimestamp::toAppWallClock(null, false);
             $attrs = [
                 'status' => (string) ($data['status'] ?? 'RECOVERY_LOCKED'),
                 'recovery_epoch' => (int) ($data['recovery_epoch'] ?? 0),
@@ -1222,14 +1220,16 @@ final class DrRecoveryGate
             }
         }
 
-        $dir = dirname($lockPath);
-        if (! is_dir($dir) && ! @mkdir($dir, 0750, true) && ! is_dir($dir)) {
-            throw new \RuntimeException("FAIL-CLOSED [state_lock_dir_failed]: Gagal membuat direktori lock {$dir}.");
-        }
+        self::ensureDirectory(dirname($lockPath), 'state_lock_dir_failed');
 
+        $isNewLock = ! file_exists($lockPath);
         $fh = @fopen($lockPath, 'c+');
         if (! is_resource($fh)) {
             throw new \RuntimeException("FAIL-CLOSED [state_lock_open_failed]: Gagal membuka file lock {$lockPath}.");
+        }
+        if ($isNewLock || (function_exists('posix_geteuid') && posix_geteuid() === 0)) {
+            @chmod($lockPath, 0640);
+            self::alignRuntimeOwnership($lockPath);
         }
 
         if (! @flock($fh, $exclusive ? LOCK_EX : LOCK_SH)) {
@@ -1258,6 +1258,99 @@ final class DrRecoveryGate
     }
 
     /**
+     * Tulis file checkpoint rekonsiliasi secara atomik dengan permission 0640 dan ownership runtime.
+     *
+     * @param  array<string, mixed>  $payload
+     */
+    public static function writeCheckpointFile(string $path, array $payload): void
+    {
+        self::writeJsonFileAtomic($path, $payload);
+    }
+
+    /**
+     * Selaraskan UID/GID file/direktori DR agar proses runtime non-root (mis. www-data) tetap dapat membaca/mengunci saat gate dijalankan sebagai root.
+     */
+    public static function alignRuntimeOwnership(string $path): void
+    {
+        if (DIRECTORY_SEPARATOR !== '/' || ! function_exists('posix_geteuid') || posix_geteuid() !== 0) {
+            return;
+        }
+
+        if (! file_exists($path)) {
+            return;
+        }
+
+        $uid = 0;
+        $gid = 0;
+
+        $envUser = $_ENV['DRIVE_DR_RUNTIME_USER']
+            ?? $_SERVER['DRIVE_DR_RUNTIME_USER']
+            ?? getenv('DRIVE_DR_RUNTIME_USER');
+        if (is_string($envUser) && trim($envUser) !== '' && function_exists('posix_getpwnam')) {
+            $pw = @posix_getpwnam(trim($envUser));
+            if (is_array($pw) && isset($pw['uid'], $pw['gid'])) {
+                $uid = (int) $pw['uid'];
+                $gid = (int) $pw['gid'];
+            }
+        }
+
+        $envGroup = $_ENV['DRIVE_DR_RUNTIME_GROUP']
+            ?? $_SERVER['DRIVE_DR_RUNTIME_GROUP']
+            ?? getenv('DRIVE_DR_RUNTIME_GROUP');
+        if (is_string($envGroup) && trim($envGroup) !== '' && function_exists('posix_getgrnam')) {
+            $gr = @posix_getgrnam(trim($envGroup));
+            if (is_array($gr) && isset($gr['gid'])) {
+                $gid = (int) $gr['gid'];
+            }
+        }
+
+        $parentDir = dirname($path);
+        if ($uid <= 0 && is_dir($parentDir)) {
+            $parentUid = @fileowner($parentDir);
+            if (is_int($parentUid) && $parentUid > 0) {
+                $uid = $parentUid;
+            }
+        }
+        if ($gid <= 0 && is_dir($parentDir)) {
+            $parentGid = @filegroup($parentDir);
+            if (is_int($parentGid) && $parentGid > 0) {
+                $gid = $parentGid;
+            }
+        }
+
+        if (($uid <= 0 || $gid <= 0) && function_exists('posix_getpwnam')) {
+            $pw = @posix_getpwnam('www-data');
+            if (is_array($pw)) {
+                if ($uid <= 0 && isset($pw['uid'])) {
+                    $uid = (int) $pw['uid'];
+                }
+                if ($gid <= 0 && isset($pw['gid'])) {
+                    $gid = (int) $pw['gid'];
+                }
+            }
+        }
+
+        if ($uid > 0) {
+            @chown($path, $uid);
+        }
+        if ($gid > 0) {
+            @chgrp($path, $gid);
+        }
+    }
+
+    private static function ensureDirectory(string $dir, string $errorCode = 'state_dir_failed'): void
+    {
+        if (is_dir($dir)) {
+            return;
+        }
+        if (! @mkdir($dir, 0750, true) && ! is_dir($dir)) {
+            throw new \RuntimeException("FAIL-CLOSED [{$errorCode}]: Gagal membuat direktori DR state {$dir}.");
+        }
+        @chmod($dir, 0750);
+        self::alignRuntimeOwnership($dir);
+    }
+
+    /**
      * @param  array<string, mixed>  $payload
      */
     private static function writeJsonFileAtomic(string $path, array $payload): void
@@ -1267,10 +1360,7 @@ final class DrRecoveryGate
             throw new \RuntimeException("FAIL-CLOSED: Simulasi kegagalan tulis file DR {$path}.");
         }
 
-        $dir = dirname($path);
-        if (! is_dir($dir) && ! @mkdir($dir, 0750, true) && ! is_dir($dir)) {
-            throw new \RuntimeException("FAIL-CLOSED: Gagal membuat direktori DR state {$dir}.");
-        }
+        self::ensureDirectory(dirname($path), 'state_dir_failed');
 
         $encoded = json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_THROW_ON_ERROR) . "\n";
         $tmpPath = $path . '.tmp.' . getmypid() . '.' . bin2hex(random_bytes(4));
@@ -1282,6 +1372,7 @@ final class DrRecoveryGate
                 throw new \RuntimeException("FAIL-CLOSED: Penulisan atomik file DR {$path} tidak lengkap.");
             }
             @chmod($tmpPath, 0640);
+            self::alignRuntimeOwnership($tmpPath);
             if ($inTest && self::$testFaultMode === 'rename_fail' && (self::$testFaultTarget === null || self::$testFaultTarget === $path)) {
                 $keepTempOnFault = true;
                 throw new \RuntimeException("FAIL-CLOSED: Simulasi kegagalan rename file DR {$path}.");

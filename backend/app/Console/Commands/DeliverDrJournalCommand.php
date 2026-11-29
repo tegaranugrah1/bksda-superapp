@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DrSecurityOutboxService;
+use App\Support\Security\DrTimestamp;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -192,7 +194,7 @@ class DeliverDrJournalCommand extends Command
                         'payload_sha256' => (string) $r->payload_sha256,
                         'prev_event_hash' => (string) $r->prev_event_hash,
                         'event_hash' => (string) $r->event_hash,
-                        'created_at' => (string) $r->created_at,
+                        'created_at' => DrTimestamp::toUtcIso8601((string) $r->created_at),
                     ];
                 }
 
@@ -265,7 +267,7 @@ class DeliverDrJournalCommand extends Command
                     'payload_sha256' => (string) $row->payload_sha256,
                     'prev_event_hash' => $prevHash,
                     'event_hash' => $eventHash,
-                    'created_at' => (string) $row->created_at,
+                    'created_at' => DrTimestamp::toUtcIso8601((string) $row->created_at),
                 ];
 
                 $prevHash = $eventHash;
@@ -326,7 +328,7 @@ class DeliverDrJournalCommand extends Command
             'prev_batch_hash' => (string) $claimed['prev_batch_hash'],
             'last_event_hash' => (string) $claimed['last_event_hash'],
             'events' => $claimed['events'],
-            'created_at' => gmdate('c'),
+            'created_at' => DrTimestamp::toUtcIso8601(),
         ];
         $batch['batch_sha256'] = hash('sha256', DrSecurityOutboxService::canonicalJson($batch));
         $batch['signature_hmac_sha256'] = hash_hmac('sha256', DrSecurityOutboxService::canonicalJson($batch), $signingKey);
@@ -373,7 +375,7 @@ class DeliverDrJournalCommand extends Command
                 ->update([
                     'status' => 'delivered',
                     'last_error' => null,
-                    'delivered_at' => now(),
+                    'delivered_at' => DrTimestamp::toPgTimestamptzUtc(),
                     'updated_at' => now(),
                 ]);
 
@@ -407,6 +409,7 @@ class DeliverDrJournalCommand extends Command
         $checkpointId = 'sealed-' . str_pad((string) $sealedSeq, 12, '0', STR_PAD_LEFT) . '-' . substr((string) Str::uuid(), 0, 8);
         $objectKey = "checkpoints/{$checkpointId}.json";
 
+        $sealedAtUtc = CarbonImmutable::now('UTC');
         $payload = [
             'schema_version' => '1.0',
             'artifact_type' => 'sealed_checkpoint',
@@ -417,7 +420,7 @@ class DeliverDrJournalCommand extends Command
             'last_event_hash' => $lastEventHash,
             'db_max_outbox_id' => $dbMaxOutboxId,
             'pending_outbox_count' => 0,
-            'sealed_at' => gmdate('c'),
+            'sealed_at' => DrTimestamp::toUtcIso8601($sealedAtUtc),
         ];
         $payload['signature_hmac_sha256'] = hash_hmac('sha256', DrSecurityOutboxService::canonicalJson($payload), $signingKey);
 
@@ -426,7 +429,7 @@ class DeliverDrJournalCommand extends Command
         DB::table('dr_journal_watermarks')->where('id', 1)->update([
             'last_sealed_checkpoint_id' => $checkpointId,
             'last_sealed_seq' => $sealedSeq,
-            'last_sealed_at' => now(),
+            'last_sealed_at' => DrTimestamp::toPgTimestamptzUtc($sealedAtUtc),
             'updated_at' => now(),
         ]);
 
@@ -498,7 +501,7 @@ class DeliverDrJournalCommand extends Command
             'last_journal_seq' => $toSeq,
             'last_event_hash' => $lastEventHash,
             'last_batch_object_key' => $objectKey,
-            'updated_at' => gmdate('c'),
+            'updated_at' => DrTimestamp::toUtcIso8601(),
         ];
         $watermarkObj['signature_hmac_sha256'] = hash_hmac('sha256', DrSecurityOutboxService::canonicalJson($watermarkObj), $signingKey);
         $disk->put('watermarks/latest.json', json_encode($watermarkObj, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");

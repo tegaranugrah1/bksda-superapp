@@ -89,7 +89,12 @@ class FormBuilderController extends Controller
                 'parent_id' => null,
                 'name' => 'Formulir DeReporting',
             ], [
+                'location_id' => null,
                 'user_id' => $parentOwnerId,
+                'is_restricted' => false,
+                'folder_scope' => 'submission',
+                'room_code' => null,
+                'resor_code' => null,
                 'color' => '#10B981',
             ]);
 

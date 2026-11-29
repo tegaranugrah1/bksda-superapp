@@ -6,6 +6,7 @@ namespace App\Support\Security;
 
 use App\Models\DrSecurityOutbox;
 use App\Models\User;
+use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Schema;
@@ -462,16 +463,17 @@ final class DrSecurityOutboxService
         }
 
         try {
-            $issuedAt = \Illuminate\Support\Carbon::parse((string) $cutoff['issued_at']);
-            $expiresAt = \Illuminate\Support\Carbon::parse((string) $cutoff['expires_at']);
+            $issuedAt = DrTimestamp::parseToUtc((string) $cutoff['issued_at']);
+            $expiresAt = DrTimestamp::parseToUtc((string) $cutoff['expires_at']);
         } catch (\Throwable) {
             return ['valid' => false, 'reason_code' => 'authoritative_cutoff_invalid_timestamp', 'error' => 'Format timestamp cutoff tidak valid.'];
         }
 
-        if ($issuedAt->gt(now()->addMinutes(5))) {
+        $nowUtc = CarbonImmutable::now('UTC');
+        if ($issuedAt->gt($nowUtc->addMinutes(5))) {
             return ['valid' => false, 'reason_code' => 'authoritative_cutoff_future_issued', 'error' => 'issued_at cutoff berada di masa depan.'];
         }
-        if ($expiresAt->lte($issuedAt) || now()->gt($expiresAt)) {
+        if ($expiresAt->lte($issuedAt) || $nowUtc->gt($expiresAt)) {
             return ['valid' => false, 'reason_code' => 'authoritative_cutoff_expired', 'error' => 'Authoritative incident cutoff sudah kedaluwarsa.'];
         }
 

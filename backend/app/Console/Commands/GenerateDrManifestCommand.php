@@ -6,6 +6,8 @@ namespace App\Console\Commands;
 
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DrSecurityOutboxService;
+use App\Support\Security\DrTimestamp;
+use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
@@ -277,15 +279,16 @@ class GenerateDrManifestCommand extends Command
             }
         }
 
+        $nowUtc = CarbonImmutable::now('UTC');
         $projected = $this->projectManifestPayload(
             array_values($eventsBySeq),
             [
                 'manifest_version' => DrRecoveryGate::MANIFEST_VERSION,
-                'manifest_id' => 'dr-manifest-' . gmdate('YmdHis') . '-' . substr((string) Str::uuid(), 0, 8),
+                'manifest_id' => 'dr-manifest-' . $nowUtc->format('YmdHis') . '-' . substr((string) Str::uuid(), 0, 8),
                 'sequence' => max(1, (int) $this->option('sequence')),
                 'previous_sequence' => max(0, (int) $this->option('previous-sequence')),
-                'generated_at' => gmdate('c'),
-                'expires_at' => now()->addHours(12)->toIso8601String(),
+                'generated_at' => DrTimestamp::toUtcIso8601($nowUtc),
+                'expires_at' => DrTimestamp::toUtcIso8601($nowUtc->addHours(12)),
                 'source_env' => $sourceEnv,
                 'source_db_identity' => $sourceDb,
                 'target_env' => $targetEnv,
@@ -594,12 +597,14 @@ class GenerateDrManifestCommand extends Command
         $unitMemberUserIds = [];
         $unitMembers = [];
         $unitMemberRemovals = [];
-        $cutoff = gmdate('c');
+        $cutoff = DrTimestamp::toUtcIso8601();
 
         foreach ($events as $ev) {
             $type = (string) ($ev['event_type'] ?? '');
             $p = is_array($ev['payload'] ?? null) ? $ev['payload'] : [];
-            $cutoff = (string) ($ev['created_at'] ?? $cutoff);
+            if (! empty($ev['created_at'])) {
+                $cutoff = DrTimestamp::toUtcIso8601((string) $ev['created_at']);
+            }
 
             if (in_array($type, ['user.iam_changed', 'user.deactivated', 'user.deleted'], true) && ! empty($p['id'])) {
                 $uid = (int) $p['id'];

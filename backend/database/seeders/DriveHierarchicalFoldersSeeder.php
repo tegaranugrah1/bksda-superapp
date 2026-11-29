@@ -35,50 +35,7 @@ class DriveHierarchicalFoldersSeeder extends Seeder
             ->get()
             ->keyBy('code');
 
-        // 2. Buat / Perbarui Folder Ruangan di Balai BKSDA Samarinda (Unit 1)
-        foreach (BksdaConstants::BALAI_ROOMS as $roomCode => $roomName) {
-            $loc = $locationsByCode->get($roomCode);
-            $folder = DriveFolder::withTrashed()
-                ->where('unit_id', 1)
-                ->whereNull('parent_id')
-                ->where(function ($q) use ($roomCode, $roomName, $loc) {
-                    $q->where('room_code', $roomCode)->orWhere('name', $loc?->name ?: $roomName);
-                })
-                ->first();
-
-            if (! $folder) {
-                DriveFolder::create([
-                    'unit_id' => 1,
-                    'location_id' => $loc?->id,
-                    'user_id' => $superAdminId,
-                    'parent_id' => null,
-                    'name' => $loc?->name ?: $roomName,
-                    'is_restricted' => $loc ? (bool) $loc->is_restricted : false,
-                    'folder_scope' => 'ruangan',
-                    'room_code' => $roomCode,
-                    'color' => '#059669',
-                ]);
-            }
-        }
-
-        // 3. Buat 14 Folder Resor Resmi di bawah SKW I, II, III
-        foreach (BksdaConstants::RESORS as $resorCode => $resor) {
-            $loc = $locationsByCode->get($resorCode);
-            DriveFolder::firstOrCreate([
-                'unit_id' => $loc?->effectiveDriveUnitId() ?: $resor['unit_id'],
-                'parent_id' => null,
-                'resor_code' => $resorCode,
-            ], [
-                'location_id' => $loc?->id,
-                'name' => $loc?->name ?: $resor['name'],
-                'user_id' => $superAdminId,
-                'is_restricted' => $loc ? (bool) $loc->is_restricted : true,
-                'folder_scope' => 'resor',
-                'color' => '#10B981',
-            ]);
-        }
-
-        // 4. Buat Folder Umum di bawah Balai & SKW I, II, III
+        // 2. Buat Folder Umum di bawah Balai & SKW I, II, III terlebih dahulu agar scope = 'general'
         $generalFolders = [
             1 => ['name' => 'Berkas Umum & Koordinasi Balai', 'code' => 'balai-samarinda'],
             2 => ['name' => 'Berkas Umum & Koordinasi SKW I', 'code' => 'skw-1-berau'],
@@ -100,6 +57,85 @@ class DriveHierarchicalFoldersSeeder extends Seeder
                 'color' => '#64748B',
             ]);
         }
+
+        // Sinkronkan hierarki Master Lokasi (SSoT) agar kode, parent_id, dan drive_unit_id terisi lengkap.
+        \App\Modules\Bmn\Models\Location::syncHierarchyAndBackfill();
+
+        // 3. Sinkronkan Folder Ruangan Balai (SSoT Master Lokasi; fallback BksdaConstants hanya bila kosong)
+        $roomLocations = \App\Modules\Bmn\Models\Location::where('location_type', \App\Modules\Bmn\Models\Location::TYPE_ROOM)
+            ->orderBy('id')
+            ->get();
+
+        if ($roomLocations->isNotEmpty()) {
+            foreach ($roomLocations as $loc) {
+                $loc->syncDriveFolder($superAdminId);
+            }
+        } else {
+            foreach (BksdaConstants::BALAI_ROOMS as $roomCode => $roomName) {
+                $folder = DriveFolder::withTrashed()
+                    ->where('unit_id', 1)
+                    ->whereNull('parent_id')
+                    ->where(function ($q) use ($roomCode, $roomName) {
+                        $q->where('room_code', $roomCode)->orWhere('name', $roomName);
+                    })
+                    ->first();
+
+                if (! $folder) {
+                    DriveFolder::create([
+                        'unit_id' => 1,
+                        'location_id' => null,
+                        'user_id' => $superAdminId,
+                        'parent_id' => null,
+                        'name' => $roomName,
+                        'is_restricted' => false,
+                        'folder_scope' => 'ruangan',
+                        'room_code' => $roomCode,
+                        'color' => '#059669',
+                    ]);
+                }
+            }
+        }
+
+        // 4. Sinkronkan Folder Resor di bawah SKW I, II, III (SSoT Master Lokasi; fallback BksdaConstants hanya bila kosong)
+        $resorLocations = \App\Modules\Bmn\Models\Location::where('location_type', \App\Modules\Bmn\Models\Location::TYPE_RESOR)
+            ->orderBy('id')
+            ->get();
+
+        if ($resorLocations->isNotEmpty()) {
+            foreach ($resorLocations as $loc) {
+                $loc->syncDriveFolder($superAdminId);
+            }
+        } else {
+            foreach (BksdaConstants::RESORS as $resorCode => $resor) {
+                DriveFolder::firstOrCreate([
+                    'unit_id' => $resor['unit_id'],
+                    'parent_id' => null,
+                    'resor_code' => $resorCode,
+                ], [
+                    'location_id' => null,
+                    'name' => $resor['name'],
+                    'user_id' => $superAdminId,
+                    'is_restricted' => true,
+                    'folder_scope' => 'resor',
+                    'color' => '#10B981',
+                ]);
+            }
+        }
+
+        // 5. Folder Non-Organisasi untuk lampiran Formulir DeReporting (scope 'submission', bukan ruangan/resor)
+        DriveFolder::firstOrCreate([
+            'unit_id' => 1,
+            'parent_id' => null,
+            'name' => 'Formulir DeReporting',
+        ], [
+            'location_id' => null,
+            'user_id' => $superAdminId,
+            'is_restricted' => false,
+            'folder_scope' => 'submission',
+            'room_code' => null,
+            'resor_code' => null,
+            'color' => '#10B981',
+        ]);
 
         \App\Modules\Bmn\Models\Location::syncHierarchyAndBackfill();
     }

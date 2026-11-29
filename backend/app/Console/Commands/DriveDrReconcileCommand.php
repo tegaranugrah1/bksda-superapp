@@ -10,6 +10,7 @@ use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
 use App\Support\Security\DrSecurityOutboxService;
+use App\Support\Security\DrTimestamp;
 use App\Support\Security\TargetEnvironmentGuard;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
@@ -394,7 +395,7 @@ class DriveDrReconcileCommand extends Command
                 }
 
                 if (! empty($manifest['revoke_all_tokens_before_cutoff'])) {
-                    $cutoff = \Illuminate\Support\Carbon::parse((string) $manifest['token_revocation_cutoff']);
+                    $cutoff = DrTimestamp::toAppWallClock((string) $manifest['token_revocation_cutoff']);
                     $counts['tokens_revoked'] += DB::table('personal_access_tokens')
                         ->where('created_at', '<=', $cutoff)
                         ->delete();
@@ -577,7 +578,7 @@ class DriveDrReconcileCommand extends Command
             return self::FAILURE;
         }
 
-        $sessionCutoffAt = CarbonImmutable::now('UTC')->format('Y-m-d\TH:i:s.u\Z');
+        $sessionCutoffAt = DrTimestamp::toUtcIso8601(null, true);
 
         $checkpointData = DrRecoveryGate::signCheckpoint([
             'manifest_id' => $manifest['manifest_id'],
@@ -593,14 +594,10 @@ class DriveDrReconcileCommand extends Command
             'applied_counts' => $counts,
             'invariants_clean' => true,
             'operator' => $operator,
-            'completed_at' => gmdate('c'),
+            'completed_at' => DrTimestamp::toUtcIso8601(),
             'duration_ms' => round((microtime(true) - $t0) * 1000, 2),
         ], $stateKey !== '' ? $stateKey : null);
-        $cpDir = dirname($checkpointPath);
-        if (! is_dir($cpDir)) {
-            @mkdir($cpDir, 0750, true);
-        }
-        file_put_contents($checkpointPath, json_encode($checkpointData, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES) . "\n", LOCK_EX);
+        DrRecoveryGate::writeCheckpointFile($checkpointPath, $checkpointData);
 
         $prevConsumed = array_values(array_map('strval', (array) ($state['consumed_cutoff_ids'] ?? [])));
         if ($cutoffId !== '' && ! in_array($cutoffId, $prevConsumed, true)) {
@@ -760,15 +757,17 @@ class DriveDrReconcileCommand extends Command
             })
             ->count();
 
+        $nowWallClock = DrTimestamp::toAppWallClock();
+
         $unrevokedCutoffTokens = 0;
         $tokenCutoff = (string) ($state['token_revocation_cutoff'] ?? '');
         if (! empty($state['revoke_all_tokens_before_cutoff']) && $tokenCutoff !== '') {
             try {
-                $cutoffAt = \Illuminate\Support\Carbon::parse($tokenCutoff);
+                $cutoffAt = DrTimestamp::toAppWallClock($tokenCutoff);
                 $unrevokedCutoffTokens = DB::table('personal_access_tokens')
                     ->where('created_at', '<=', $cutoffAt)
-                    ->where(function ($q): void {
-                        $q->whereNull('expires_at')->orWhere('expires_at', '>', now());
+                    ->where(function ($q) use ($nowWallClock): void {
+                        $q->whereNull('expires_at')->orWhere('expires_at', '>', $nowWallClock);
                     })
                     ->count();
             } catch (\Throwable) {
@@ -780,8 +779,8 @@ class DriveDrReconcileCommand extends Command
         $staleInactiveOrTargetedTokens = DB::table('personal_access_tokens as pat')
             ->join('users as u', 'u.id', '=', 'pat.tokenable_id')
             ->where('pat.tokenable_type', User::class)
-            ->where(function ($q): void {
-                $q->whereNull('pat.expires_at')->orWhere('pat.expires_at', '>', now());
+            ->where(function ($q) use ($nowWallClock): void {
+                $q->whereNull('pat.expires_at')->orWhere('pat.expires_at', '>', $nowWallClock);
             })
             ->where(function ($q) use ($targetedUserIds): void {
                 $q->where('u.is_active', false)->orWhereNotNull('u.deleted_at');

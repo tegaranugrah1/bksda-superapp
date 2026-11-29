@@ -22,13 +22,13 @@ class BksdaConstants
     ];
 
     public const BALAI_ROOMS = [
-        'subbag_tu' => 'Subbagian Tata Usaha',
-        'perencanaan' => 'Urusan Perencanaan, Kerjasama & Kehumasan',
-        'keuangan_bmn' => 'Urusan Keuangan & BMN',
-        'kepegawaian_umum' => 'Urusan Kepegawaian & Umum',
-        'teknis_konservasi' => 'Urusan Teknis Konservasi & Perlindungan Hutan',
-        'kepala_balai' => 'Ruang Kepala Balai',
-        'pelayanan_publik' => 'Ruang Pelayanan Publik & Call Center',
-        'dereporting' => 'Formulir DeReporting',
+        'urusan_umum_dan_perlengkapan' => 'Urusan Umum dan Perlengkapan',
+        'ruang_tu' => 'Urusan Kepegawaian',
+        'ruang_pevh' => 'Urusan Program dan Perencanaan',
+        'ruang_keuangan' => 'Urusan Keuangan',
+        'urusan_evlab' => 'Urusan Evlab',
+        'ruang_teknis' => 'Urusan Teknis',
+        'urusan_perlindungan' => 'Urusan Perlindungan',
+        'urusan_ikn' => 'Urusan IKN',
     ];
 }
