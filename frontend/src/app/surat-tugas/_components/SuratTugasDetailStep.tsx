@@ -1263,7 +1263,7 @@ export function SuratTugasDetailStep({
             <label className="text-xs font-bold uppercase tracking-wider text-[var(--ds-fg-muted)]">
               Upload Dasar Surat{" "}
               <span className="text-[var(--ds-fg-muted)] font-normal normal-case tracking-normal ml-1">
-                (Opsional, PDF/Gambar Max. 10MB)
+                Opsional · PDF, JPG, PNG, WebP · Maks. 10 MiB · PDF maks. 50 halaman.
               </span>
             </label>
             <div className="mt-2 relative">
@@ -1293,7 +1293,7 @@ export function SuratTugasDetailStep({
                         {selectedFile.name}
                       </p>
                       <p className="text-xs text-[var(--ds-accent-fg)] font-medium mt-1 tabular-nums">
-                        {(selectedFile.size / (1024 * 1024)).toFixed(2)} MB
+                        {(selectedFile.size / (1024 * 1024)).toFixed(2)} MiB
                       </p>
                     </>
                   ) : (
@@ -1303,7 +1303,7 @@ export function SuratTugasDetailStep({
                         Klik untuk upload dokumen pendukung / disposisi
                       </p>
                       <p className="text-xs text-[var(--ds-fg-muted)] mt-1">
-                        PDF atau Gambar (Max. 10MB)
+                        Dokumen harus dapat dibaca. PDF tanpa enkripsi. Gambar maksimal 8.192 piksel per sisi dan 16 juta piksel. WebP animasi tidak didukung.
                       </p>
                     </>
                   )}

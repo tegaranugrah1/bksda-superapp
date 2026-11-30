@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Models\DriveShare;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Support\Archive\PendingArchiveStagingService;
+use App\Support\Security\CorrectiveAuthorization;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
 use App\Support\Security\DrSecurityOutboxService;
@@ -214,6 +215,15 @@ class DriveDrReconcileCommand extends Command
             return self::FAILURE;
         }
 
+        try {
+            CorrectiveAuthorization::verifyReplay($manifest);
+        } catch (\RuntimeException | \TypeError) {
+            $this->reportOrRecordFailure($apply, 'corrective_authorization_invalid',
+                'Otorisasi korektif atau bukti kepercayaan independen tidak valid.', $stateKey);
+
+            return self::FAILURE;
+        }
+
         $sameManifestIdentity = $minSeq > 0
             && (int) $manifest['sequence'] === $minSeq
             && ($manifest['manifest_id'] === ($state['last_manifest_id'] ?? null))
@@ -330,6 +340,7 @@ class DriveDrReconcileCommand extends Command
 
             DrSecurityOutboxService::withoutRecording(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
                 DB::transaction(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
+                CorrectiveAuthorization::verifyReplay($manifest);
                 $this->verifyReplayBindings($manifest);
                 $journalReplay = ($manifest['replay_identity_version'] ?? null) === 1;
                 $userTombstones = array_fill_keys((array) ($manifest['user_tombstones'] ?? []), true);
@@ -380,8 +391,15 @@ class DriveDrReconcileCommand extends Command
                 }
 
                 // Explicit deactivated employees & demoted admins (canonical Employee -> User lock)
+                $employeeBindings = array_column((array) ($manifest['employees'] ?? []), 'identity', 'id');
                 foreach ((array) ($manifest['deactivated_employee_ids'] ?? []) as $empId) {
                     [$emp, $usr] = Employee::lockEmployeeAndUser((int) $empId, withTrashedUser: true);
+                    if ($journalReplay && $emp) {
+                        $this->requireReplayIdentity($employeeBindings[$emp->id] ?? null, (string) $emp->nip, $emp->created_at);
+                        if ($usr) {
+                            $this->requireReplayIdentity($manifest['user_bindings'][$usr->id] ?? null, (string) $usr->username, $usr->created_at);
+                        }
+                    }
                     if ($emp) {
                         DB::table('kpg_employees')->where('id', $emp->id)->update(['is_active' => false, 'updated_at' => now()]);
                         $counts['employees']++;
@@ -439,6 +457,9 @@ class DriveDrReconcileCommand extends Command
                         $counts['employee_tombstone_already_absent']++;
                     }
                     if ($lockedEmp) {
+                        if ($journalReplay) {
+                            $this->requireReplayIdentity($emp['identity'] ?? null, (string) $lockedEmp->nip, $lockedEmp->created_at);
+                        }
                         DB::table('kpg_employees')->where('id', $lockedEmp->id)->update([
                             'location_id' => $emp['location_id'],
                             'satuan_kerja' => $emp['satuan_kerja'],
@@ -640,7 +661,9 @@ class DriveDrReconcileCommand extends Command
                     $fid = (int) ($fdf['id'] ?? 0);
                     if ($fid > 0) {
                         $file = DB::table('drive_files')->where('id', $fid)->lockForUpdate()->first();
-                        if ($journalReplay && $file && (empty($fdf['s3_key']) || $file->s3_key !== $fdf['s3_key'])) {
+                        if ($journalReplay && (($file && (empty($fdf['s3_key']) || $file->s3_key !== $fdf['s3_key']))
+                            || (! empty($fdf['s3_key']) && DB::table('drive_files')->where('s3_key', $fdf['s3_key'])
+                                ->where('id', '<>', $fid)->exists()))) {
                             throw new \DomainException('dr_deleted_file_identity_mismatch');
                         }
                         DB::table('drive_shares')->where('file_id', $fid)->delete();
@@ -667,6 +690,7 @@ class DriveDrReconcileCommand extends Command
                         ->whereNotNull('remember_token')
                         ->update(['remember_token' => null]);
                 }
+                CorrectiveAuthorization::verifyReplay($manifest);
                 });
             });
 
@@ -718,7 +742,10 @@ class DriveDrReconcileCommand extends Command
 
         $sessionCutoffAt = DrTimestamp::toUtcIso8601(null, true);
 
-        $checkpointData = DrRecoveryGate::signCheckpoint([
+        $correctiveDependencies = array_intersect_key($manifest, array_flip([
+            'journal_to_seq', 'source_env', 'source_db_identity', 'corrective_authorizations', 'corrective_authorizations_sha256',
+        ]));
+        $checkpointData = DrRecoveryGate::signCheckpoint($correctiveDependencies + [
             'manifest_id' => $manifest['manifest_id'],
             'sequence' => (int) $manifest['sequence'],
             'checksum_sha256' => $check['checksum_sha256'],
@@ -751,6 +778,7 @@ class DriveDrReconcileCommand extends Command
             'last_manifest_checksum' => $check['checksum_sha256'],
             'last_sequence' => (int) $manifest['sequence'],
             'last_verified_cutoff_seq' => $newVerifiedCutoffSeq,
+            'last_journal_to_seq' => (int) ($manifest['journal_to_seq'] ?? 0),
             'consumed_cutoff_ids' => $prevConsumed,
             'backup_manifest_path' => $backupManifestOpt !== '' ? $backupManifestOpt : ($state['backup_manifest_path'] ?? null),
             'backup_manifest_sha256' => $backupManifestSha ?? ($state['backup_manifest_sha256'] ?? null),
@@ -833,6 +861,11 @@ class DriveDrReconcileCommand extends Command
         }
 
         try {
+            // Checkpoints from the former projector cannot prove whether they included a correction.
+            if (! array_key_exists('last_journal_to_seq', $state) && ! empty($state['last_verified_cutoff_seq'])) {
+                throw new \RuntimeException('Checkpoint must be regenerated under independent corrective verification.');
+            }
+            CorrectiveAuthorization::verifyReplay($cp);
             $opened = DrRecoveryGate::reopen(
                 $operator,
                 true,
@@ -907,7 +940,7 @@ class DriveDrReconcileCommand extends Command
     {
         $actual = DrSecurityOutboxService::replayIdentity($identifier, $createdAt);
         if (! isset($expected['identifier_sha256']) || $expected['identifier_sha256'] !== $actual['identifier_sha256']
-            || (isset($expected['created_at']) && $expected['created_at'] !== $actual['created_at'])) {
+            || ! isset($expected['created_at']) || $expected['created_at'] !== $actual['created_at']) {
             throw new \DomainException(empty($expected['identifier_sha256']) ? 'dr_identity_binding_missing' : 'dr_identity_mismatch');
         }
     }

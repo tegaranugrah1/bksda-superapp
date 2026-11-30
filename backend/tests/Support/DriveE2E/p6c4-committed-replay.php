@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Models\DrSecurityOutbox;
+use App\Support\Security\CorrectiveTrustRegistry as Trust;
+use Tests\Support\CorrectiveAuthorizationFixture;
 use App\Support\Security\DrRecoveryGate as Gate;
 use App\Support\Security\DrSecurityOutboxService as Journal;
 use Illuminate\Support\Facades\Artisan;
@@ -62,6 +65,7 @@ if ($mode === 'cleanup') {
 }
 
 $db = Gate::currentDatabaseName();
+$app->instance(Trust::class, new Trust($dir));
 $keys = [];
 foreach (['STATE', 'JOURNAL', 'MANIFEST', 'CUTOFF'] as $label) {
     $path = $dir.'/'.strtolower($label).'.key';
@@ -93,7 +97,7 @@ try {
     $options = ['--target-env' => 'e2e', '--target-host' => '127.0.0.1', '--target-port' => '5446', '--target-db' => $db,
         '--manifest' => $manifestPath, '--checkpoint' => $checkpointPath];
 
-    if (in_array($mode, ['seed-clean', 'seed-stale'], true)) {
+    if (in_array($mode, ['seed-clean', 'seed-stale', 'seed-hmac-only', 'seed-false-restore'], true)) {
         $stale = $mode === 'seed-stale';
         $fixture = DB::transaction(function () use ($schema, $stale): array {
             $uid = DB::table('drive_units')->insertGetId(['slug' => $schema, 'name' => 'Synthetic replay unit',
@@ -119,6 +123,7 @@ try {
             return [
                 'old' => $old->id, 'owner' => $recipient->id, 'folder' => $folder->id, 'file' => $file->id, 'stale' => $stale,
                 'corrective_identity' => Journal::replayIdentity($old->username, $old->created_at),
+                'synthetic_legacy_identifier' => $old->username,
                 'snapshot_user' => (array) DB::table('users')->where('id', $old->id)->first(),
                 'snapshot_member' => $member,
             ];
@@ -139,34 +144,52 @@ try {
         }
         must(DB::table('dr_security_outbox')->where('event_type', 'drive_unit_member.changed')
             ->whereRaw("payload_json::jsonb->>'action' = ?", ['revoked'])->exists(), 'Cleanup revocation event missing.');
-        $evidenceSha = hash('sha256', 'synthetic attestation '.$schema);
-        $bindingEventUuid = DB::table('dr_security_outbox')->where('event_type', 'user.iam_changed')
-            ->where('aggregate_id', (string) $fixture['old'])->value('event_uuid');
-        $authorizationId = (string) \Illuminate\Support\Str::uuid();
-        $keypair = sodium_crypto_sign_keypair();
-        $_ENV['DRIVE_DR_CORRECTIVE_VERIFY_KEY'] = base64_encode(sodium_crypto_sign_publickey($keypair));
-        $signed = Journal::canonicalJson([
-            'purpose' => 'drive-dr-corrective-user-deletion-v1',
-            'source_env' => app()->environment(),
-            'source_db_identity' => $db,
-            'deletion' => ['id' => (int) $fixture['old'], 'identity' => $fixture['corrective_identity'],
-                'evidence_sha256' => $evidenceSha, 'binding_event_uuid' => $bindingEventUuid, 'authorization_id' => $authorizationId],
-        ]);
-        $signature = base64_encode(sodium_crypto_sign_detached($signed, sodium_crypto_sign_secretkey($keypair)));
-        unset($keypair);
+        // Shape the synthetic anchor like the historic payload before the first signed batch delivery.
+        $anchor = DrSecurityOutbox::where('event_type', 'user.iam_changed')
+            ->where('aggregate_id', (string) $fixture['old'])->firstOrFail();
+        $payload = json_decode($anchor->payload_json, true, flags: JSON_THROW_ON_ERROR);
+        unset($payload['identity']);
+        $payload['username'] = $fixture['synthetic_legacy_identifier'];
+        $anchor->update(['payload_json' => Journal::canonicalJson($payload), 'payload_sha256' => Trust::digest($payload)]);
+        command('drive:dr-deliver-journal', ['--once' => true]);
+        $anchor->refresh();
+        $synthetic = new CorrectiveAuthorizationFixture($dir, 'e2e', $db);
+        $synthetic->publish(2, ['status' => 'REVOKED', 'revoked_at' => now()->utc()->format('Y-m-d\TH:i:s.u\Z'),
+            'revocation_reason' => 'synthetic regression']);
+        foreach (['anchors', 'head', 'registry'] as $name) {
+            rename($dir.'/'.$name.'.json', $dir.'/'.$name.'-revoked.json');
+        }
+        $synthetic->publish();
+        $proof = $synthetic->proof($anchor->toArray(), $fixture['corrective_identity']);
+        $bad = $proof;
+        $bad['envelope']['evidence_sha256'] = hash('sha256', 'incorrect synthetic evidence');
         try {
-            Journal::recordCorrectiveUserDeletion((int) $fixture['old'], $fixture['corrective_identity'],
-                hash('sha256', 'incorrect synthetic evidence'), $bindingEventUuid, $authorizationId, $signature);
+            Journal::recordCorrectiveUserDeletion($bad);
             must(false, 'Incorrect evidence authorization accepted.');
-        } catch (\DomainException $e) {
+        } catch (\RuntimeException $e) {
             must(str_contains($e->getMessage(), 'authorization'), 'Wrong corrective authorization failure.');
         }
-        $firstCorrection = Journal::recordCorrectiveUserDeletion((int) $fixture['old'], $fixture['corrective_identity'],
-            $evidenceSha, $bindingEventUuid, $authorizationId, $signature);
-        $repeatCorrection = Journal::recordCorrectiveUserDeletion((int) $fixture['old'], $fixture['corrective_identity'],
-            $evidenceSha, $bindingEventUuid, $authorizationId, $signature);
-        must($firstCorrection && $firstCorrection->id === $repeatCorrection?->id, 'Corrective event was appended twice.');
-        unset($fixture['corrective_identity']);
+        if ($mode === 'seed-hmac-only') {
+            $bad = $synthetic->proof($anchor->toArray(), $fixture['corrective_identity'], wrongSigner: true);
+            $payload = ['id' => $fixture['old'], 'authorization_id' => $bad['envelope']['authorization_id'], 'proof' => $bad];
+            DrSecurityOutbox::create([
+                'event_uuid' => (string) \Illuminate\Support\Str::uuid(),
+                'event_type' => 'user.deletion_corrected', 'aggregate_type' => 'user', 'aggregate_id' => (string) $fixture['old'],
+                'payload_json' => Journal::canonicalJson($payload), 'payload_sha256' => Trust::digest($payload),
+                'status' => 'pending',
+            ]);
+        } else {
+            $firstCorrection = Journal::recordCorrectiveUserDeletion($proof);
+            $repeatCorrection = Journal::recordCorrectiveUserDeletion($proof);
+            must($firstCorrection && $firstCorrection->id === $repeatCorrection?->id, 'Corrective event was appended twice.');
+        }
+        if ($mode === 'seed-false-restore') {
+            Journal::record('user.iam_changed', 'user', $fixture['old'], [
+                'id' => $fixture['old'], 'username' => $fixture['synthetic_legacy_identifier'],
+                'is_active' => true, 'reason' => 'restored',
+            ]);
+        }
+        unset($fixture['corrective_identity'], $fixture['synthetic_legacy_identifier']);
         if ($stale) {
             // Restore pre-cleanup fixture rows without manufacturing new source journal events.
             DB::transaction(function () use ($fixture): void {
@@ -188,6 +211,23 @@ try {
 
                 return ['folder' => $folder->id, 'file' => $file->id];
             });
+        }
+        if ($stale) {
+            $employee = \App\Modules\Kepegawaian\Models\Employee::create([
+                'nip' => '98'.str_pad((string) hexdec(substr($schema, -12)), 16, '0', STR_PAD_LEFT),
+                'nama_lengkap' => 'Synthetic tombstone employee', 'is_active' => true, 'satuan_kerja' => 'Fixture',
+            ]);
+            $employee->delete();
+            DB::table('kpg_employees')->where('id', $employee->id)->update(['is_active' => true, 'deleted_at' => null]);
+            $fixture['employee_tombstone'] = $employee->id;
+            $share = \App\Models\DriveShare::create([
+                'file_id' => $fixture['file'], 'share_type' => 'internal', 'user_id' => $fixture['owner'],
+                'created_by' => $fixture['old'], 'role' => 'viewer',
+            ]);
+            Journal::record('drive_share.revoked', 'drive_share', $share->id, [
+                'id' => $share->id, 'share_binding' => Journal::shareFingerprint($share),
+            ]);
+            $fixture['share'] = $share->id;
         }
         unset($fixture['snapshot_user'], $fixture['snapshot_member']);
         if ($stale) {
@@ -234,6 +274,13 @@ try {
         ], $keys['CUTOFF'], $schema.'-cutoff');
         file_put_contents($dir.'/cutoff.json', json_encode($cutoff, JSON_THROW_ON_ERROR));
         $result += ['journal_events' => $first['delivered_events'], 'checkpoint_reused' => true, 'cleanup_lifecycle_verified' => true];
+    } elseif ($mode === 'legacy-attestation-red') {
+        require $dir.'/PreviousGenerateDrManifestCommand.php';
+        $kernel->registerCommand($app->make('App\Console\Commands\PreviousGenerateDrManifestCommand'));
+        $exit = Artisan::call('drive:dr-generate-manifest', $gen);
+        must($exit !== 0 && str_contains(Artisan::output(), 'journal_projection_invalid'),
+            'Previous candidate did not exhibit the expected legacy attestation failure.');
+        $result['previous_candidate_rejected_valid_legacy_attestation'] = true;
     } elseif ($mode === 'legacy-red') {
         foreach (['GenerateDrManifestCommand', 'DriveDrReconcileCommand'] as $class) {
             require $dir.'/Baseline'.$class.'.php';
@@ -250,6 +297,7 @@ try {
             $manifest = json_decode((string) file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
             $fixture = json_decode((string) file_get_contents($dir.'/fixture.json'), true, 512, JSON_THROW_ON_ERROR);
             must($manifest['user_tombstones'] === [(int) $fixture['old']]
+                && count($manifest['corrective_authorizations']) === 1
                 && ! in_array((int) $fixture['old'], array_column($manifest['unit_members'], 'user_id'), true),
                 'Corrective tombstone or grant projection mismatch.');
         }
@@ -258,13 +306,32 @@ try {
             $f = $fixture;
             $cases = [
                 'username_mismatch' => ['dr_identity_mismatch', static function (array &$m) use ($f): void {
-                    $m['user_bindings'][$f['old']]['identifier_sha256'] = hash('sha256', 'different-synthetic-identity');
+                    $m['user_bindings'][$f['owner']]['identifier_sha256'] = hash('sha256', 'different-synthetic-identity');
                 }],
                 'created_at_mismatch' => ['dr_identity_mismatch', static function (array &$m) use ($f): void {
-                    $m['user_bindings'][$f['old']]['created_at'] = '2000-01-01T00:00:00.000000Z';
+                    $m['user_bindings'][$f['owner']]['created_at'] = '2000-01-01T00:00:00.000000Z';
                 }],
                 'missing_user_binding' => ['dr_identity_binding_missing', static function (array &$m) use ($f): void {
-                    unset($m['user_bindings'][$f['old']]);
+                    unset($m['user_bindings'][$f['owner']]);
+                }],
+                'legacy_unattested_identity' => ['dr_identity_mismatch', static function (array &$m) use ($f): void {
+                    $m['user_bindings'][$f['owner']]['created_at'] = null;
+                }],
+                'unbound_legacy_employee' => ['dr_identity_mismatch', static function (array &$m) use ($f): void {
+                    foreach ($m['employees'] as &$employee) {
+                        if ($employee['id'] === (int) $f['employee_tombstone']) {
+                            $employee['identity']['created_at'] = null;
+                        }
+                    }
+                }],
+                'unbound_legacy_share' => ['dr_share_binding_missing', static function (array &$m) use ($f): void {
+                    unset($m['share_bindings'][$f['share']]);
+                }],
+                'unbound_legacy_folder' => ['dr_folder_tombstone_identity_mismatch', static function (array &$m) use ($f): void {
+                    unset($m['folder_bindings'][$f['asset_tombstones']['folder']]);
+                }],
+                'unbound_legacy_file' => ['dr_file_tombstone_identity_mismatch', static function (array &$m): void {
+                    $m['file_tombstones'][0]['s3_key'] = null;
                 }],
                 'unit_slug_mismatch' => ['dr_unit_identity_mismatch', static function (array &$m) use ($f): void {
                     $m['unit_bindings'][$f['office_transfer']['new']] = 'different-synthetic-office';
@@ -314,6 +381,44 @@ try {
             $result['apply_action'] = command('drive:dr-reconcile', $options + ['--apply' => true, '--plan-checksum' => $plan['plan_checksum']])['action'];
             $result['manifest_sha256'] = hash_file('sha256', $manifestPath);
         }
+    } elseif (in_array($mode, ['revoked-before-apply', 'revoked-after-apply'], true)) {
+        if ($mode === 'revoked-before-apply') {
+            command('drive:dr-generate-manifest', $gen);
+        }
+        $plan = command('drive:dr-reconcile', $options + ['--dry-run' => true]);
+        foreach (['anchors', 'head', 'registry'] as $name) {
+            copy($dir.'/'.$name.'.json', $dir.'/'.$name.'-active.json');
+            copy($dir.'/'.$name.'-revoked.json', $dir.'/'.$name.'.json');
+        }
+        try {
+            if ($mode === 'revoked-after-apply') {
+                $exit = Artisan::call('drive:dr-reconcile', $options + ['--reopen' => true, '--operator' => 'next-rc-local',
+                    '--storage-isolated' => true, '--confirm-manual-review' => true]);
+                must($exit !== 0 && str_contains(Artisan::output(), 'independent trust evidence'), 'Reopen did not reject revoked authorization.');
+            }
+            foreach (['--dry-run', '--apply'] as $flag) {
+                $exit = Artisan::call('drive:dr-reconcile', $options + [$flag => true, '--plan-checksum' => $plan['plan_checksum']]);
+                must($exit !== 0 && str_contains(Artisan::output(), 'corrective_authorization_invalid'),
+                    'Revoked authorization accepted by '.$flag);
+            }
+            $exit = Artisan::call('drive:dr-generate-manifest', $gen);
+            must($exit !== 0 && str_contains(Artisan::output(), 'journal_projection_invalid'), 'Generation accepted revoked key.');
+            must(Gate::isLocked(), 'Revocation opened the recovery gate.');
+            $result['revocation_blocked'] = true;
+        } finally {
+            foreach (['anchors', 'head', 'registry'] as $name) {
+                copy($dir.'/'.$name.'-active.json', $dir.'/'.$name.'.json');
+            }
+        }
+    } elseif ($mode === 'false-legacy-restore') {
+        $exit = Artisan::call('drive:dr-generate-manifest', $gen);
+        must($exit !== 0 && str_contains(Artisan::output(), 'journal_projection_invalid'),
+            'An ordinary legacy restore cleared a corrective tombstone.');
+        $result['false_legacy_restore_blocked'] = true;
+    } elseif ($mode === 'invalid-ed-valid-hmac') {
+        $exit = Artisan::call('drive:dr-generate-manifest', $gen);
+        must($exit !== 0 && str_contains(Artisan::output(), 'journal_projection_invalid'), 'HMAC-only correction was accepted.');
+        $result['signed_journal_with_invalid_ed25519_blocked'] = true;
     } elseif ($mode === 'verify') {
         $f = json_decode((string) file_get_contents($dir.'/fixture.json'), true, 512, JSON_THROW_ON_ERROR);
         $user = DB::table('users')->where('id', $f['old'])->first();
@@ -334,7 +439,12 @@ try {
                 must(DB::table($table)->where('id', $f['asset_tombstones'][$ref])->whereNotNull('deleted_at')->exists(),
                     'A deleted synthetic asset became visible.');
             }
+            must(DB::table('kpg_employees')->where('id', $f['employee_tombstone'])->where('is_active', false)
+                ->whereNotNull('deleted_at')->exists(), 'Employee tombstone failed to persist.');
+            must(! DB::table('drive_shares')->where('id', $f['share'])->exists(), 'Bound share revocation failed.');
             $result['asset_tombstones_persisted'] = true;
+            $result['employee_tombstone_persisted'] = true;
+            $result['bound_share_revocation_persisted'] = true;
         }
         $state = Gate::readState();
         $checkpoint = json_decode((string) file_get_contents($checkpointPath), true, 512, JSON_THROW_ON_ERROR);

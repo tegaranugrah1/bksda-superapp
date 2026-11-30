@@ -4,6 +4,8 @@ declare(strict_types=1);
 
 namespace App\Console\Commands;
 
+use App\Support\Security\CorrectiveAuthorization;
+use App\Support\Security\CorrectiveTrustRegistry;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DrSecurityOutboxService;
 use App\Support\Security\DrTimestamp;
@@ -630,6 +632,8 @@ class GenerateDrManifestCommand extends Command
         $officeAdminAssignments = [];
         $userTombstones = [];
         $userBindingEvents = [];
+        $correctiveAuthorizations = [];
+        $correctedUsers = [];
         $employeeTombstones = [];
         $unitMemberRemovals = [];
         $cutoff = DrTimestamp::toUtcIso8601();
@@ -642,18 +646,22 @@ class GenerateDrManifestCommand extends Command
             }
 
             if ($type === 'user.deletion_corrected') {
-                $uid = (int) ($p['id'] ?? 0);
-                $bindingId = (string) ($p['binding_event_uuid'] ?? '');
-                if (! isset($userBindings[$uid], $userBindingEvents[$uid][$bindingId]) || empty($p['identity'])
-                    || ! is_string($p['evidence_sha256'] ?? null) || ! is_string($p['authority_fingerprint'] ?? null)
-                    || ! preg_match('/^[a-f0-9]{64}$/D', $p['evidence_sha256'])
-                    || ! preg_match('/^[a-f0-9]{64}$/D', $p['authority_fingerprint'])
-                    || ! \Illuminate\Support\Str::isUuid($p['authorization_id'] ?? '')
-                    || ($userBindingEvents[$uid][$bindingId]['identifier_sha256'] ?? null) !== ($p['identity']['identifier_sha256'] ?? null)
-                    || ($userBindingEvents[$uid][$bindingId]['created_at'] ?? null) !== ($p['identity']['created_at'] ?? null)) {
+                $proof = $p['proof'] ?? null;
+                $envelope = CorrectiveAuthorization::verify($proof, $base['source_env'], $base['source_db_identity']);
+                $uid = $envelope['subject']['id'];
+                $bindingId = $envelope['anchor']['event_uuid'];
+                $authorizationId = $envelope['authorization_id'];
+                if (($p['id'] ?? null) !== $uid || ($p['authorization_id'] ?? null) !== $authorizationId
+                    || ($ev['aggregate_type'] ?? null) !== 'user' || (string) ($ev['aggregate_id'] ?? '') !== (string) $uid
+                    || ! isset($userBindingEvents[$bindingId]) || isset($correctiveAuthorizations[$authorizationId])) {
                     throw new \RuntimeException('invalid_corrective_tombstone');
                 }
-                $this->bindIdentity($userBindings, $uid, $p['identity']);
+                CorrectiveAuthorization::verifyAnchor($envelope, $userBindingEvents[$bindingId]);
+                $correctiveAuthorizations[$authorizationId] = [
+                    'proof' => $proof, 'anchor_receipt' => CorrectiveAuthorization::anchorReceipt($userBindingEvents[$bindingId]),
+                ];
+                $correctedUsers[$uid] = true;
+                $this->bindIdentity($userBindings, $uid, $envelope['subject']['identity']);
                 $userTombstones[$uid] = $uid;
                 if (isset($users[$uid])) {
                     $users[$uid]['is_active'] = false;
@@ -668,8 +676,12 @@ class GenerateDrManifestCommand extends Command
                     throw new \RuntimeException('reused_journal_user_id');
                 }
                 $seenUserSnapshots[$uid] = true;
-                if (isset($p['identity'], $ev['event_uuid']) && is_array($p['identity'])) {
-                    $userBindingEvents[$uid][(string) $ev['event_uuid']] = $p['identity'];
+                if (isset($ev['event_uuid'])) {
+                    $bindingId = (string) $ev['event_uuid'];
+                    if (isset($userBindingEvents[$bindingId])) {
+                        throw new \RuntimeException('reused_journal_event_uuid');
+                    }
+                    $userBindingEvents[$bindingId] = $ev;
                 }
                 $this->bindIdentity($userBindings, $uid, $p['identity'] ?? null, $p['username'] ?? null);
                 $inactive = $type !== 'user.iam_changed' || empty($p['is_active']) || ! empty($p['deleted_at']);
@@ -683,6 +695,9 @@ class GenerateDrManifestCommand extends Command
                 if ($type === 'user.deleted') {
                     $userTombstones[$uid] = $uid;
                 } elseif (($p['reason'] ?? '') === 'restored' && ! $inactive) {
+                    if (isset($correctedUsers[$uid])) {
+                        throw new \RuntimeException('corrected_user_cannot_be_restored_from_lifecycle_event');
+                    }
                     unset($userTombstones[$uid]);
                 } elseif (! $inactive && isset($userTombstones[$uid])) {
                     $users[$uid]['is_active'] = false;
@@ -903,7 +918,11 @@ class GenerateDrManifestCommand extends Command
             unset($handedOverFiles[$id]);
         }
 
+        $proofs = array_values($correctiveAuthorizations);
+
         return array_merge($base, [
+            'corrective_authorizations' => $proofs,
+            'corrective_authorizations_sha256' => CorrectiveTrustRegistry::digest($proofs),
             'replay_identity_version' => 1,
             'user_bindings' => $userBindings,
             'unit_bindings' => $unitBindings,

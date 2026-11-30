@@ -286,74 +286,44 @@ final class DrSecurityOutboxService
         );
     }
 
-    /** Record a correction authorized by the independent evidence custodian. */
-    public static function recordCorrectiveUserDeletion(
-        int $userId,
-        array $identity,
-        string $evidenceSha256,
-        string $bindingEventUuid,
-        string $authorizationId,
-        string $authorizationSignature,
-    ): ?DrSecurityOutbox {
-        $identifier = $identity['identifier_sha256'] ?? null;
-        $createdAt = $identity['created_at'] ?? null;
-        if (! app()->runningInConsole() || $userId <= 0 || ! is_string($identifier)
-            || ! preg_match('/^[a-f0-9]{64}$/D', $identifier) || ! preg_match('/^[a-f0-9]{64}$/D', $evidenceSha256)
-            || ! is_string($createdAt) || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/D', $createdAt)
-            || ! Str::isUuid($bindingEventUuid) || ! Str::isUuid($authorizationId)) {
-            throw new \InvalidArgumentException('Corrective deletion requires a verified identity and evidence authorization.');
-        }
+    /** Record an independently authorized correction without rewriting its historical anchor. */
+    public static function recordCorrectiveUserDeletion(array $proof): ?DrSecurityOutbox
+    {
+        CorrectiveTrustRegistry::require(app()->runningInConsole());
+        $environment = app()->environment();
+        $database = DrRecoveryGate::currentDatabaseName();
+        $envelope = CorrectiveAuthorization::verify($proof, $environment, $database);
+        $authorizationId = $envelope['authorization_id'];
+        $userId = $envelope['subject']['id'];
+        $bindingUuid = $envelope['anchor']['event_uuid'];
+        $keys = ["corrective_authorization:{$authorizationId}", "user:{$userId}", "drive_unit_member:{$userId}"];
 
-        $payload = [
-            'id' => $userId,
-            'identity' => ['identifier_sha256' => $identifier, 'created_at' => $createdAt],
-            'evidence_sha256' => $evidenceSha256,
-            'binding_event_uuid' => $bindingEventUuid,
-            'authorization_id' => $authorizationId,
-        ];
-        $signed = [
-            'purpose' => 'drive-dr-corrective-user-deletion-v1',
-            'source_env' => app()->environment(),
-            'source_db_identity' => DrRecoveryGate::currentDatabaseName(),
-            'deletion' => $payload,
-        ];
-        $encodedKey = $_ENV['DRIVE_DR_CORRECTIVE_VERIFY_KEY'] ?? $_SERVER['DRIVE_DR_CORRECTIVE_VERIFY_KEY']
-            ?? getenv('DRIVE_DR_CORRECTIVE_VERIFY_KEY');
-        $publicKey = base64_decode(trim((string) $encodedKey), true);
-        $signature = base64_decode($authorizationSignature, true);
-        if (! function_exists('sodium_crypto_sign_verify_detached')
-            || ! is_string($publicKey) || strlen($publicKey) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES
-            || ! is_string($signature) || strlen($signature) !== SODIUM_CRYPTO_SIGN_BYTES
-            || ! sodium_crypto_sign_verify_detached($signature, self::canonicalJson($signed), $publicKey)) {
-            throw new \DomainException('Invalid independent corrective deletion authorization.');
-        }
-        $payload['authority_fingerprint'] = hash('sha256', $publicKey);
-
-        return self::transactionalMutation(["user:{$userId}", "drive_unit_member:{$userId}"],
-            static function () use ($userId, $bindingEventUuid, $payload): ?DrSecurityOutbox {
-                if (User::withTrashed()->whereKey($userId)->exists()) {
-                    throw new \DomainException('Corrective deletion requires proof that the source account was removed.');
-                }
-                $binding = DrSecurityOutbox::where('event_uuid', $bindingEventUuid)->where('aggregate_type', 'user')
-                    ->where('aggregate_id', (string) $userId)->whereIn('event_type', ['user.iam_changed', 'user.deactivated', 'user.deleted'])
-                    ->first();
-                $source = $binding ? json_decode($binding->payload_json, true, flags: JSON_THROW_ON_ERROR) : null;
-                if (! is_array($source) || ! hash_equals($binding->payload_sha256, hash('sha256', self::canonicalJson($source)))
-                    || (int) ($source['id'] ?? 0) !== $userId
-                    || ($source['identity']['identifier_sha256'] ?? null) !== $payload['identity']['identifier_sha256']
-                    || ($source['identity']['created_at'] ?? null) !== $payload['identity']['created_at']) {
-                    throw new \DomainException('Corrective deletion identity does not match its source lifecycle event.');
-                }
-
+        return self::transactionalMutation($keys,
+            static function () use ($userId, $bindingUuid, $proof, $authorizationId, $environment, $database): ?DrSecurityOutbox {
+                $authorizationField = DB::getDriverName() === 'pgsql'
+                    ? "payload_json::jsonb->>'authorization_id'" : "json_extract(payload_json, '$.authorization_id')";
                 $prior = DrSecurityOutbox::where('event_type', 'user.deletion_corrected')
-                    ->where('aggregate_type', 'user')->where('aggregate_id', (string) $userId)->first();
+                    ->whereRaw("{$authorizationField} = ?", [$authorizationId])->first();
+                $envelope = CorrectiveAuthorization::verify($proof, $environment, $database, recording: ! $prior);
+                $payload = [
+                    'id' => $userId,
+                    'authorization_id' => $authorizationId,
+                    'proof' => $proof,
+                ];
                 if ($prior) {
-                    if (! hash_equals($prior->payload_sha256, hash('sha256', self::canonicalJson($payload)))) {
-                        throw new \DomainException('Corrective deletion conflicts with an earlier attestation.');
-                    }
+                    CorrectiveTrustRegistry::require($prior->payload_sha256 === CorrectiveTrustRegistry::digest($payload));
 
                     return $prior;
                 }
+
+                // A claimed deletion must be independently evidenced and must agree with current source state.
+                CorrectiveTrustRegistry::require(! User::withTrashed()->whereKey($userId)->exists());
+                $binding = DrSecurityOutbox::where('event_uuid', $bindingUuid)->where('status', 'delivered')->first();
+                CorrectiveTrustRegistry::require($binding !== null);
+                $source = $binding->getAttributes();
+                $source['journal_seq'] = $binding->journal_seq;
+                $source['payload'] = json_decode($binding->payload_json, true, flags: JSON_THROW_ON_ERROR);
+                CorrectiveAuthorization::verifyAnchor($envelope, $source);
 
                 return self::writeEvent('user.deletion_corrected', 'user', $userId, $payload);
             });
