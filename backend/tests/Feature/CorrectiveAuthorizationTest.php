@@ -174,6 +174,23 @@ final class CorrectiveAuthorizationTest extends TestCase
         Authorization::verifyReplay(['journal_to_seq' => 20, 'corrective_authorizations_sha256' => Trust::digest([])]);
     }
 
+    public function test_ordinary_timestamp_rotation_preserves_historical_receipts(): void
+    {
+        $this->fixture->publish();
+        $proof = $this->fixture->proof($this->event, $this->identity, ['issued_at' => '2024-01-01T00:00:00.000000Z']);
+        $this->fixture->rotateTimestampAuthority(2);
+        $this->assertSame($proof['envelope'], Authorization::verify($proof, 'testing', 'fixture-db'));
+    }
+
+    public function test_compromised_timestamp_history_is_not_eligible_for_replay(): void
+    {
+        $this->fixture->publish();
+        $proof = $this->fixture->proof($this->event, $this->identity, ['issued_at' => '2024-01-01T00:00:00.000000Z']);
+        $this->fixture->rotateTimestampAuthority(2, 'COMPROMISED');
+        $this->expectException(RuntimeException::class);
+        Authorization::verify($proof, 'testing', 'fixture-db');
+    }
+
     public function test_legacy_wita_derivation_preserves_explicit_utc_and_microseconds(): void
     {
         config(['app.timezone' => 'Asia/Makassar']);

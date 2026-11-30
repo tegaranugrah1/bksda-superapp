@@ -185,6 +185,24 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
      */
     private function runGenerateManifest(array $args = []): array
     {
+        if (! empty($args['--sign']) && ! isset($args['--completeness-file'])) {
+            $review = $this->tempDir.'/review-projection.json';
+            $reviewArgs = ['--sign' => false, '--out' => $review] + $args;
+            if (Artisan::call('drive:dr-generate-manifest', $reviewArgs) === 0 && is_file($review)) {
+                $projection = json_decode(file_get_contents($review), true, flags: JSON_THROW_ON_ERROR);
+                if (($projection['completeness_status'] ?? '') === 'COMPLETE') {
+                    $fixture = new \Tests\Support\CorrectiveAuthorizationFixture($this->tempDir,
+                        $projection['source_env'], $projection['source_db_identity']);
+                    $fixture->publish();
+                    $this->app->instance(\App\Support\Security\CorrectiveTrustRegistry::class,
+                        new \App\Support\Security\CorrectiveTrustRegistry($this->tempDir));
+                    $certificate = $this->tempDir.'/independent-completeness.json';
+                    file_put_contents($certificate, json_encode($fixture->certificate($projection), JSON_THROW_ON_ERROR));
+                    $args['--completeness-file'] = $certificate;
+                }
+                unlink($review);
+            }
+        }
         $code = Artisan::call('drive:dr-generate-manifest', $args);
         $out = trim(Artisan::output());
         $lastLine = collect(explode("\n", $out))->filter()->last() ?? '{}';

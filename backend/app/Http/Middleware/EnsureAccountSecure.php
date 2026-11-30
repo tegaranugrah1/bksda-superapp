@@ -62,7 +62,7 @@ class EnsureAccountSecure
         $employee = $user->employee;
         $isInactiveByEmployee = $employee && ! $employee->isEffectiveActive();
 
-        if (! $user->is_active || $isInactiveByEmployee) {
+        if ($user->dr_retired_at !== null || ! $user->is_active || $isInactiveByEmployee) {
             DrSecurityOutboxService::transactionalMutation(["user:{$user->id}"], function () use ($user, $isInactiveByEmployee): void {
                 if ($user->is_active && $isInactiveByEmployee) {
                     $user->update(['is_active' => false]);

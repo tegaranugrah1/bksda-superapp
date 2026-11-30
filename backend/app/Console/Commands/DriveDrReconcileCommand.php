@@ -8,7 +8,8 @@ use App\Models\User;
 use App\Models\DriveShare;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Support\Archive\PendingArchiveStagingService;
-use App\Support\Security\CorrectiveAuthorization;
+use App\Support\Security\DrReplayCompleteness;
+use App\Support\Security\DrAccountRetirement;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
 use App\Support\Security\DrSecurityOutboxService;
@@ -216,7 +217,7 @@ class DriveDrReconcileCommand extends Command
         }
 
         try {
-            CorrectiveAuthorization::verifyReplay($manifest);
+            DrReplayCompleteness::verify($manifest);
         } catch (\RuntimeException | \TypeError) {
             $this->reportOrRecordFailure($apply, 'corrective_authorization_invalid',
                 'Otorisasi korektif atau bukti kepercayaan independen tidak valid.', $stateKey);
@@ -340,7 +341,7 @@ class DriveDrReconcileCommand extends Command
 
             DrSecurityOutboxService::withoutRecording(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
                 DB::transaction(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
-                CorrectiveAuthorization::verifyReplay($manifest);
+                DrReplayCompleteness::verify($manifest);
                 $this->verifyReplayBindings($manifest);
                 $journalReplay = ($manifest['replay_identity_version'] ?? null) === 1;
                 $userTombstones = array_fill_keys((array) ($manifest['user_tombstones'] ?? []), true);
@@ -373,6 +374,13 @@ class DriveDrReconcileCommand extends Command
                     }
                     if ($lockedUser?->trashed() && ! empty($updates['is_active'])) {
                         throw new \DomainException('dr_active_user_is_deleted');
+                    }
+                    if ($lockedUser && isset($manifest['retired_users'][$uid])) {
+                        $retirement = $manifest['retired_users'][$uid];
+                        DrAccountRetirement::verifyRestoredSubject($lockedUser, $retirement['subject'], $lockedEmp);
+                        DrAccountRetirement::apply($lockedUser, $retirement['effective_at']);
+                        $counts['users']++;
+                        continue;
                     }
                     if ($updates !== [] && $lockedUser) {
                         DB::table('users')->where('id', $lockedUser->id)->update(array_merge($updates, ['updated_at' => now()]));
@@ -690,10 +698,12 @@ class DriveDrReconcileCommand extends Command
                         ->whereNotNull('remember_token')
                         ->update(['remember_token' => null]);
                 }
-                CorrectiveAuthorization::verifyReplay($manifest);
+                DrAccountRetirement::verifyApplied($manifest);
+                DrReplayCompleteness::verify($manifest);
                 });
             });
 
+            DrReplayCompleteness::verify($manifest);
             $counts['session_files_wiped'] = $this->wipeSessionFiles();
 
             // Delete S3 objects strictly AFTER DB commit; idempotent on missing keys
@@ -742,10 +752,7 @@ class DriveDrReconcileCommand extends Command
 
         $sessionCutoffAt = DrTimestamp::toUtcIso8601(null, true);
 
-        $correctiveDependencies = array_intersect_key($manifest, array_flip([
-            'journal_to_seq', 'source_env', 'source_db_identity', 'corrective_authorizations', 'corrective_authorizations_sha256',
-        ]));
-        $checkpointData = DrRecoveryGate::signCheckpoint($correctiveDependencies + [
+        $checkpointData = DrRecoveryGate::signCheckpoint(DrReplayCompleteness::checkpoint($manifest) + [
             'manifest_id' => $manifest['manifest_id'],
             'sequence' => (int) $manifest['sequence'],
             'checksum_sha256' => $check['checksum_sha256'],
@@ -865,7 +872,13 @@ class DriveDrReconcileCommand extends Command
             if (! array_key_exists('last_journal_to_seq', $state) && ! empty($state['last_verified_cutoff_seq'])) {
                 throw new \RuntimeException('Checkpoint must be regenerated under independent corrective verification.');
             }
-            CorrectiveAuthorization::verifyReplay($cp);
+            $verifyCurrentCheckpoint = static function (array $lockedState) use ($cp): void {
+                if (($cp['manifest_id'] ?? null) !== ($lockedState['last_manifest_id'] ?? null)
+                    || ($cp['checksum_sha256'] ?? null) !== ($lockedState['last_manifest_checksum'] ?? null)) {
+                    throw new \RuntimeException('Recovery checkpoint changed before reopen.');
+                }
+                DrAccountRetirement::verifyApplied(DrReplayCompleteness::verifyCheckpoint($cp, $lockedState));
+            };
             $opened = DrRecoveryGate::reopen(
                 $operator,
                 true,
@@ -879,7 +892,8 @@ class DriveDrReconcileCommand extends Command
                 ],
                 $reviewer !== '' ? $reviewer : null,
                 $requireDual,
-                $stateKey !== '' ? $stateKey : null
+                $stateKey !== '' ? $stateKey : null,
+                verifyBeforeOpen: $verifyCurrentCheckpoint,
             );
         } catch (\Throwable $e) {
             $this->error($e->getMessage());
@@ -919,6 +933,10 @@ class DriveDrReconcileCommand extends Command
             array_column((array) ($manifest['unit_member_removals'] ?? []), 'user_id')
         );
         foreach (User::withTrashed()->whereIn('id', array_unique($ids))->orderBy('id')->get() as $user) {
+            if (isset($manifest['retired_users'][$user->id])) {
+                // Verified under the canonical employee/user lock immediately before retirement.
+                continue;
+            }
             $this->requireReplayIdentity($bindings[$user->id] ?? null, (string) $user->username, $user->created_at);
         }
 

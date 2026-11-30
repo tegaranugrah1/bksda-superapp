@@ -11,23 +11,24 @@ final class CorrectiveTrustRegistry
 {
     private const MOUNT = '/run/bksda-dr-trust';
 
-    /** The alternate directory is an injection point for synthetic tests only. */
-    public function __construct(private ?string $fixtureDirectory = null) {}
+    /** Both alternate paths are for guarded synthetic environments. */
+    public function __construct(private ?string $fixtureDirectory = null, private ?string $fixtureExternalDirectory = null) {}
 
     public function current(string $environment, string $database): array
     {
         $directory = $this->fixtureDirectory ?? self::MOUNT;
+        $external = $this->fixtureExternalDirectory ?? ($this->fixtureDirectory ?? self::MOUNT.'/external');
         if ($this->fixtureDirectory === null) {
             $mounts = @file('/proc/self/mountinfo', FILE_IGNORE_NEW_LINES) ?: [];
-            $mountedReadOnly = false;
+            $readOnly = [];
             foreach ($mounts as $mount) {
                 $fields = explode(' ', $mount, 7);
-                if (($fields[4] ?? null) === self::MOUNT) {
-                    $mountedReadOnly = in_array('ro', explode(',', $fields[5] ?? ''), true);
-                }
+                $readOnly[$fields[4] ?? ''] = in_array('ro', explode(',', $fields[5] ?? ''), true);
             }
-            self::require($mountedReadOnly && ! is_link($directory)
-                && @fileowner($directory) === 0 && (fileperms($directory) & 0022) === 0);
+            foreach ([$directory, $external] as $path) {
+                self::require(! empty($readOnly[$path]) && ! is_link($path)
+                    && @fileowner($path) === 0 && (fileperms($path) & 0022) === 0);
+            }
         } else {
             self::require(app()->runningInConsole() && (app()->environment('testing')
                 || (app()->environment('e2e') && config('database.connections.pgsql.host') === '127.0.0.1'
@@ -35,30 +36,90 @@ final class CorrectiveTrustRegistry
                     && $database === 'bksda_superapp_e2e_dr')));
         }
 
-        $anchors = $this->read($directory, 'anchors.json');
+        $anchors = $this->read($external, 'anchors.json');
         $registryKey = self::publicKey($anchors['registry_key'] ?? null);
         $timestampKey = self::publicKey($anchors['timestamp_key'] ?? null);
-        self::require($registryKey !== $timestampKey);
+        $reviewerKey = self::publicKey($anchors['reviewer_key'] ?? null);
+        self::require(count(array_unique([$registryKey, $timestampKey, $reviewerKey])) === 3);
 
-        // This pin is published and maintained by the trust custodian outside restored state.
+        $pin = $this->read($external, 'pin.json');
         $head = $this->read($directory, 'head.json');
         $registry = $this->read($directory, 'registry.json');
-        $floor = $anchors['minimum_version'] ?? null;
+        self::verifySignature($pin, $timestampKey, 'drive-dr-external-freshness-v1');
         self::verifySignature($head, $registryKey, 'drive-dr-trust-head-v1');
         self::verifySignature($registry, $registryKey, 'drive-dr-trust-registry-v1');
-        $now = new DateTimeImmutable('now');
-        self::require(($head['source_env'] ?? null) === $environment && ($head['source_db_identity'] ?? null) === $database
-            && ($registry['source_env'] ?? null) === $environment && ($registry['source_db_identity'] ?? null) === $database
-            && is_int($floor) && $floor > 0 && is_int($head['version'] ?? null)
-            && $head['version'] === $floor && ($registry['version'] ?? null) === $head['version']
-            && ($head['registry_sha256'] ?? null) === self::digest($registry)
+        $observed = self::time($pin['observed_at'] ?? null);
+        $local = new DateTimeImmutable('now');
+        self::require($local >= $observed->modify('-5 seconds') && $local <= $observed->modify('+60 seconds'));
+        $now = max($local, $observed);
+        $digest = self::digest($registry);
+        $version = $head['version'] ?? null;
+        foreach ([$head, $registry, $pin] as $document) {
+            self::require(($document['source_env'] ?? null) === $environment
+                && ($document['source_db_identity'] ?? null) === $database && ($document['version'] ?? null) === $version);
+        }
+        self::require(is_int($version) && $version > 0 && $version === ($anchors['minimum_version'] ?? null)
+            && $digest === ($head['registry_sha256'] ?? null) && $digest === ($pin['registry_sha256'] ?? null)
             && self::time($head['published_at'] ?? null) <= $now && self::time($head['expires_at'] ?? null) > $now
+            && self::time($pin['expires_at'] ?? null) > $now && self::time($pin['expires_at']) <= $observed->modify('+60 seconds')
             && is_array($registry['keys'] ?? null));
-        // A publication in progress must never combine a former pin with a replacement registry.
-        self::require($head === $this->read($directory, 'head.json')
-            && $anchors === $this->read($directory, 'anchors.json'));
 
-        return ['keys' => $registry['keys'], 'timestamp_key' => $timestampKey, 'registry_key' => $registryKey];
+        // Inconsistent or changing publications can be retried with a complete snapshot.
+        self::require($head === $this->read($directory, 'head.json') && $anchors === $this->read($external, 'anchors.json')
+            && $pin === $this->read($external, 'pin.json'));
+
+        $timeHistory = $registry['timestamp_history'] ?? [];
+        self::require(is_array($timeHistory) && count($timeHistory) <= 32);
+
+        return ['keys' => $registry['keys'], 'timestamp_key' => $timestampKey, 'registry_key' => $registryKey,
+            'timestamp_history' => $timeHistory, 'reviewer_key' => $reviewerKey, 'external_path' => $external, 'version' => $version, 'registry_sha256' => $digest, 'now' => $now];
+    }
+
+    public static function verifyTimestampReceipt(array $receipt, array $registry, DateTimeImmutable $issued): array
+    {
+        $eligible = [$registry['timestamp_key']];
+        $custodyKeys = [$registry['timestamp_key']];
+        foreach ($registry['timestamp_history'] as $fingerprint => $entry) {
+            $key = self::publicKey($entry['public_key'] ?? null);
+            self::require(hash('sha256', $key) === $fingerprint && ! in_array($key, [
+                $registry['registry_key'], $registry['reviewer_key'], $registry['timestamp_key'],
+            ], true));
+            $custodyKeys[] = $key;
+            $from = self::time($entry['valid_from'] ?? null);
+            $until = self::time($entry['valid_until'] ?? null);
+            self::require($from < $until && $until <= $registry['now']
+                && in_array($entry['status'] ?? null, ['RETIRED', 'REVOKED', 'COMPROMISED'], true));
+            if ($entry['status'] === 'RETIRED' && $issued >= $from && $issued < $until) {
+                $eligible[] = $key;
+            }
+        }
+        foreach ($eligible as $key) {
+            try {
+                self::verifySignature($receipt, $key, 'drive-dr-corrective-time-v1');
+
+                return $custodyKeys;
+            } catch (RuntimeException) {
+                // A pre-rotation receipt has no key ID. Try only independently certified eligible keys.
+            }
+        }
+        self::require(false);
+
+        return [];
+    }
+
+    public function verifyRetirementCohort(array $registry, array $envelope): void
+    {
+        $cohort = $this->read($registry['external_path'], 'cohort.json');
+        self::verifySignature($cohort, $registry['reviewer_key'], 'drive-dr-e2e-cohort-v1');
+        $members = $cohort['members'] ?? null;
+        self::require(($cohort['source_env'] ?? null) === $envelope['source_env']
+            && ($cohort['source_db_identity'] ?? null) === $envelope['source_db_identity']
+            && ($cohort['cohort'] ?? null) === DrAccountRetirement::COHORT
+            && ($cohort['checkpoint_sha256'] ?? null) === $envelope['evidence']['checkpoint_sha256']
+            && is_array($members) && count($members) <= 47
+            && ($members[$envelope['anchor']['event_uuid']] ?? null) === self::digest([
+                'anchor' => $envelope['anchor'], 'subject' => $envelope['subject'],
+            ]));
     }
 
     private function read(string $directory, string $name): array

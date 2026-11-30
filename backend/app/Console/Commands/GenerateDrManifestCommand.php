@@ -7,6 +7,8 @@ namespace App\Console\Commands;
 use App\Support\Security\CorrectiveAuthorization;
 use App\Support\Security\CorrectiveTrustRegistry;
 use App\Support\Security\DrRecoveryGate;
+use App\Support\Security\DrAccountRetirement;
+use App\Support\Security\DrReplayCompleteness;
 use App\Support\Security\DrSecurityOutboxService;
 use App\Support\Security\DrTimestamp;
 use Carbon\CarbonImmutable;
@@ -24,6 +26,7 @@ class GenerateDrManifestCommand extends Command
                             {--disk=dr_journal : Disk storage eksternal jurnal DR}
                             {--out= : Path output file JSON manifest/candidate}
                             {--sign : Tandatangani manifest dengan DRIVE_DR_MANIFEST_HMAC_KEY (wajib COMPLETE)}
+                            {--completeness-file= : Independent signed projection certificate}
                             {--signing-key-file= : Path file kunci offline DRIVE_DR_MANIFEST_HMAC_KEY (0400)}
                             {--journal-key-file= : Path file kunci online DRIVE_DR_JOURNAL_SIGNING_KEY}
                             {--journal-key-id= : Identitas key_id utama jika memakai --journal-key-file}
@@ -176,7 +179,9 @@ class GenerateDrManifestCommand extends Command
         // Pisahkan tegas online_checkpoint (sealed_checkpoint / delivery_watermark) vs authoritative_incident_cutoff.
         // Online checkpoint TIDAK PERNAH boleh mempromosikan status menjadi COMPLETE tanpa cutoff otoritatif independen.
         $hasInvalidCheckpoint = false;
-        $bestSealed = $this->resolveBestSealedCheckpoint($disk, $checkpointFiles, $keyMap, $eventsBySeq, $hasInvalidCheckpoint);
+        $verifiedCheckpointDigests = [];
+        $bestSealed = $this->resolveBestSealedCheckpoint($disk, $checkpointFiles, $keyMap, $eventsBySeq,
+            $hasInvalidCheckpoint, $verifiedCheckpointDigests);
         if ($hasInvalidCheckpoint && $completenessStatus === 'COMPLETE') {
             $completenessStatus = 'INCOMPLETE';
             $completenessReason = 'invalid_checkpoint_signature';
@@ -310,6 +315,15 @@ class GenerateDrManifestCommand extends Command
                     'authoritative_cutoff_hash' => $verifiedCutoff['last_event_hash'] ?? null,
                 ]
             );
+            foreach ($projected['authorization_journal'] as $dependency) {
+                $envelope = $dependency['proof']['envelope'];
+                if (CorrectiveAuthorization::authorizedAction($envelope) === DrAccountRetirement::EVENT) {
+                    $checkpointSequence = $verifiedCheckpointDigests[$envelope['evidence']['checkpoint_sha256']] ?? null;
+                    CorrectiveTrustRegistry::require(is_int($checkpointSequence)
+                        && $checkpointSequence >= $envelope['anchor']['journal_seq']
+                        && $checkpointSequence < $dependency['action_receipt']['journal_seq']);
+                }
+            }
         } catch (\RuntimeException | \TypeError $e) {
             $this->error('FAIL-CLOSED [journal_projection_invalid]: Identitas atau struktur event tidak dapat diverifikasi.');
 
@@ -364,6 +378,17 @@ class GenerateDrManifestCommand extends Command
                 return self::FAILURE;
             }
 
+            $proofPath = trim((string) $this->option('completeness-file'));
+            try {
+                $certificate = $proofPath !== '' && is_file($proofPath) ? file_get_contents($proofPath, length: 65537) : false;
+                CorrectiveTrustRegistry::require(is_string($certificate) && strlen($certificate) <= 65536);
+                $projected['independent_completeness'] = json_decode($certificate, true, 24, JSON_THROW_ON_ERROR);
+                DrReplayCompleteness::verify($projected);
+            } catch (\RuntimeException | \TypeError | \JsonException) {
+                $this->error('FAIL-CLOSED [independent_completeness_invalid]: Bukti proyeksi independen hilang atau tidak sesuai.');
+
+                return self::FAILURE;
+            }
             $projected = DrRecoveryGate::signManifest($projected, $manifestSigningKey);
         }
 
@@ -566,11 +591,14 @@ class GenerateDrManifestCommand extends Command
      * @param  array<string, string>  $keyMap
      * @return array<string, mixed>|null
      */
-    private function resolveBestSealedCheckpoint($disk, array $checkpointFiles, array $keyMap, array $eventsBySeq, bool &$hasInvalidCheckpoint = false): ?array
+    private function resolveBestSealedCheckpoint($disk, array $checkpointFiles, array $keyMap, array $eventsBySeq,
+        bool &$hasInvalidCheckpoint, array &$verifiedCheckpointDigests
+    ): ?array
     {
         $best = null;
         foreach ($checkpointFiles as $path) {
-            $decoded = json_decode((string) $disk->get($path), true);
+            $raw = (string) $disk->get($path);
+            $decoded = json_decode($raw, true);
             if (! is_array($decoded) || ! $this->verifySignedObject($decoded, $keyMap, hasBatchSha: false)) {
                 $hasInvalidCheckpoint = true;
 
@@ -593,6 +621,7 @@ class GenerateDrManifestCommand extends Command
 
                 continue;
             }
+            $verifiedCheckpointDigests[hash('sha256', $raw)] = $seq;
             if ($best === null || [$seq, $decoded['sealed_at'], $path]
                 > [$best['sealed_through_seq'], $best['sealed_at'], 'checkpoints/'.$best['checkpoint_id'].'.json']) {
                 $best = $decoded;
@@ -631,8 +660,9 @@ class GenerateDrManifestCommand extends Command
         $unitMembers = [];
         $officeAdminAssignments = [];
         $userTombstones = [];
-        $userBindingEvents = [];
-        $correctiveAuthorizations = [];
+        $dependencies = CorrectiveAuthorization::journalDependencies($events, $base['source_env'], $base['source_db_identity']);
+        $resolved = CorrectiveAuthorization::resolveJournal($dependencies, $base['source_env'], $base['source_db_identity'],
+            $base['journal_to_seq']);
         $correctedUsers = [];
         $employeeTombstones = [];
         $unitMemberRemovals = [];
@@ -645,21 +675,9 @@ class GenerateDrManifestCommand extends Command
                 $cutoff = DrTimestamp::toUtcIso8601((string) $ev['created_at']);
             }
 
-            if ($type === 'user.deletion_corrected') {
-                $proof = $p['proof'] ?? null;
-                $envelope = CorrectiveAuthorization::verify($proof, $base['source_env'], $base['source_db_identity']);
+            if (isset($resolved['origins'][$ev['event_uuid'] ?? ''])) {
+                $envelope = $resolved['origins'][$ev['event_uuid']];
                 $uid = $envelope['subject']['id'];
-                $bindingId = $envelope['anchor']['event_uuid'];
-                $authorizationId = $envelope['authorization_id'];
-                if (($p['id'] ?? null) !== $uid || ($p['authorization_id'] ?? null) !== $authorizationId
-                    || ($ev['aggregate_type'] ?? null) !== 'user' || (string) ($ev['aggregate_id'] ?? '') !== (string) $uid
-                    || ! isset($userBindingEvents[$bindingId]) || isset($correctiveAuthorizations[$authorizationId])) {
-                    throw new \RuntimeException('invalid_corrective_tombstone');
-                }
-                CorrectiveAuthorization::verifyAnchor($envelope, $userBindingEvents[$bindingId]);
-                $correctiveAuthorizations[$authorizationId] = [
-                    'proof' => $proof, 'anchor_receipt' => CorrectiveAuthorization::anchorReceipt($userBindingEvents[$bindingId]),
-                ];
                 $correctedUsers[$uid] = true;
                 $this->bindIdentity($userBindings, $uid, $envelope['subject']['identity']);
                 $userTombstones[$uid] = $uid;
@@ -676,13 +694,6 @@ class GenerateDrManifestCommand extends Command
                     throw new \RuntimeException('reused_journal_user_id');
                 }
                 $seenUserSnapshots[$uid] = true;
-                if (isset($ev['event_uuid'])) {
-                    $bindingId = (string) $ev['event_uuid'];
-                    if (isset($userBindingEvents[$bindingId])) {
-                        throw new \RuntimeException('reused_journal_event_uuid');
-                    }
-                    $userBindingEvents[$bindingId] = $ev;
-                }
                 $this->bindIdentity($userBindings, $uid, $p['identity'] ?? null, $p['username'] ?? null);
                 $inactive = $type !== 'user.iam_changed' || empty($p['is_active']) || ! empty($p['deleted_at']);
                 $users[$uid] = [
@@ -918,11 +929,9 @@ class GenerateDrManifestCommand extends Command
             unset($handedOverFiles[$id]);
         }
 
-        $proofs = array_values($correctiveAuthorizations);
-
         return array_merge($base, [
-            'corrective_authorizations' => $proofs,
-            'corrective_authorizations_sha256' => CorrectiveTrustRegistry::digest($proofs),
+            'authorization_journal' => $dependencies,
+            'retired_users' => $resolved['retirements'],
             'replay_identity_version' => 1,
             'user_bindings' => $userBindings,
             'unit_bindings' => $unitBindings,

@@ -1,0 +1,16 @@
+# Planning artifact. The operator supplies independently managed public paths after approval.
+services:
+  backend:
+    volumes:
+      - type: bind
+        source: ${DR_TRUST_REGISTRY_PUBLIC_DIR:?Set the approved read-only registry path}
+        target: /run/bksda-dr-trust
+        read_only: true
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${DR_TRUST_EXTERNAL_PUBLIC_DIR:?Set the approved external pin path}
+        target: /run/bksda-dr-trust/external
+        read_only: true
+        bind:
+          create_host_path: false

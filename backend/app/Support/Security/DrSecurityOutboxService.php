@@ -177,7 +177,7 @@ final class DrSecurityOutboxService
         array $payload = [],
         ?int $actorUserId = null
     ): ?DrSecurityOutbox {
-        if (trim($eventType) === 'user.deletion_corrected') {
+        if (in_array(trim($eventType), CorrectiveAuthorization::EVENTS, true)) {
             throw new \DomainException('Corrective events require independently signed authorization.');
         }
 
@@ -286,47 +286,74 @@ final class DrSecurityOutboxService
         );
     }
 
-    /** Record an independently authorized correction without rewriting its historical anchor. */
+    /** Append an independently authorized action without rewriting an earlier journal event. */
     public static function recordCorrectiveUserDeletion(array $proof): ?DrSecurityOutbox
+    {
+        return self::recordAuthorizedAction(CorrectiveAuthorization::CORRECTION, $proof);
+    }
+
+    public static function recordAuthorizedAction(string $eventType, array $proof): ?DrSecurityOutbox
     {
         CorrectiveTrustRegistry::require(app()->runningInConsole());
         $environment = app()->environment();
         $database = DrRecoveryGate::currentDatabaseName();
         $envelope = CorrectiveAuthorization::verify($proof, $environment, $database);
+        $requiredType = isset($envelope['predecessor'])
+            ? CorrectiveAuthorization::REAUTHORIZATION : CorrectiveAuthorization::authorizedAction($envelope);
+        CorrectiveTrustRegistry::require($eventType === $requiredType);
         $authorizationId = $envelope['authorization_id'];
         $userId = $envelope['subject']['id'];
-        $bindingUuid = $envelope['anchor']['event_uuid'];
         $keys = ["corrective_authorization:{$authorizationId}", "user:{$userId}", "drive_unit_member:{$userId}"];
 
-        return self::transactionalMutation($keys,
-            static function () use ($userId, $bindingUuid, $proof, $authorizationId, $environment, $database): ?DrSecurityOutbox {
-                $authorizationField = DB::getDriverName() === 'pgsql'
-                    ? "payload_json::jsonb->>'authorization_id'" : "json_extract(payload_json, '$.authorization_id')";
-                $prior = DrSecurityOutbox::where('event_type', 'user.deletion_corrected')
-                    ->whereRaw("{$authorizationField} = ?", [$authorizationId])->first();
-                $envelope = CorrectiveAuthorization::verify($proof, $environment, $database, recording: ! $prior);
-                $payload = [
-                    'id' => $userId,
-                    'authorization_id' => $authorizationId,
-                    'proof' => $proof,
-                ];
-                if ($prior) {
-                    CorrectiveTrustRegistry::require($prior->payload_sha256 === CorrectiveTrustRegistry::digest($payload));
+        return self::transactionalMutation($keys, static function () use (
+            $userId, $proof, $authorizationId, $environment, $database, $eventType
+        ): ?DrSecurityOutbox {
+            $authorizationField = DB::getDriverName() === 'pgsql'
+                ? "payload_json::jsonb->>'authorization_id'" : "json_extract(payload_json, '$.authorization_id')";
+            $prior = DrSecurityOutbox::whereIn('event_type', CorrectiveAuthorization::EVENTS)
+                ->whereRaw("{$authorizationField} = ?", [$authorizationId])->first();
+            $envelope = CorrectiveAuthorization::verify($proof, $environment, $database, recording: ! $prior);
+            $payload = ['id' => $userId, 'authorization_id' => $authorizationId, 'proof' => $proof];
+            if ($prior) {
+                CorrectiveTrustRegistry::require($prior->payload_sha256 === CorrectiveTrustRegistry::digest($payload));
 
-                    return $prior;
-                }
+                return $prior;
+            }
 
-                // A claimed deletion must be independently evidenced and must agree with current source state.
+            $binding = DrSecurityOutbox::where('event_uuid', $envelope['anchor']['event_uuid'])->where('status', 'delivered')->first();
+            CorrectiveTrustRegistry::require($binding !== null);
+            $source = $binding->toArray();
+            $source['payload'] = json_decode($binding->payload_json, true, flags: JSON_THROW_ON_ERROR);
+            CorrectiveAuthorization::verifyAnchor($envelope, $source);
+            if ($eventType === CorrectiveAuthorization::REAUTHORIZATION) {
+                $predecessor = $envelope['predecessor'];
+                $previous = DrSecurityOutbox::where('event_uuid', $predecessor['event_uuid'])
+                    ->whereIn('event_type', CorrectiveAuthorization::EVENTS)->where('status', 'delivered')->first();
+                CorrectiveTrustRegistry::require($previous !== null);
+                $priorPayload = json_decode($previous->payload_json, true, flags: JSON_THROW_ON_ERROR);
+                $priorEnvelope = CorrectiveAuthorization::verify($priorPayload['proof'], $environment, $database, historical: true);
+                $registry = app(CorrectiveTrustRegistry::class)->current($environment, $database);
+                $retiredKey = $registry['keys'][$priorEnvelope['key_fingerprint']] ?? [];
+                $predecessorField = DB::getDriverName() === 'pgsql'
+                    ? "payload_json::jsonb #>> '{proof,envelope,predecessor,authorization_id}'"
+                    : "json_extract(payload_json, '$.proof.envelope.predecessor.authorization_id')";
+                CorrectiveTrustRegistry::require(! DrSecurityOutbox::where('event_type', CorrectiveAuthorization::REAUTHORIZATION)
+                    ->whereRaw("{$predecessorField} = ?", [$predecessor['authorization_id']])->exists()
+                    && in_array($retiredKey['status'] ?? null, ['COMPROMISED', 'REVOKED'], true)
+                    && $envelope['issued_at'] >= ($retiredKey['revoked_at'] ?? '') && $envelope['issued_at'] > $priorEnvelope['issued_at']
+                    && $previous->journal_seq === $predecessor['journal_seq'] && $previous->event_hash === $predecessor['event_hash']
+                    && $previous->payload_sha256 === CorrectiveTrustRegistry::digest($priorPayload)
+                    && $priorEnvelope['authorization_id'] === $predecessor['authorization_id']
+                    && CorrectiveTrustRegistry::digest($priorEnvelope) === $predecessor['envelope_sha256']
+                    && CorrectiveAuthorization::authorizedAction($priorEnvelope) === $envelope['action']
+                    && CorrectiveTrustRegistry::digest($priorEnvelope['subject']) === CorrectiveTrustRegistry::digest($envelope['subject'])
+                    && CorrectiveTrustRegistry::digest($priorEnvelope['anchor']) === CorrectiveTrustRegistry::digest($envelope['anchor']));
+            } elseif ($eventType === CorrectiveAuthorization::CORRECTION) {
                 CorrectiveTrustRegistry::require(! User::withTrashed()->whereKey($userId)->exists());
-                $binding = DrSecurityOutbox::where('event_uuid', $bindingUuid)->where('status', 'delivered')->first();
-                CorrectiveTrustRegistry::require($binding !== null);
-                $source = $binding->getAttributes();
-                $source['journal_seq'] = $binding->journal_seq;
-                $source['payload'] = json_decode($binding->payload_json, true, flags: JSON_THROW_ON_ERROR);
-                CorrectiveAuthorization::verifyAnchor($envelope, $source);
+            }
 
-                return self::writeEvent('user.deletion_corrected', 'user', $userId, $payload);
-            });
+            return self::writeEvent($eventType, 'user', $userId, $payload);
+        });
     }
 
     /**

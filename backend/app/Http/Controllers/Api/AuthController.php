@@ -62,7 +62,7 @@ class AuthController extends Controller
 
             $isInactiveByEmployee = $employee && (! $employee->isEffectiveActive() || $employee->trashed());
 
-            if (! $lockedUser->is_active || $isInactiveByEmployee) {
+            if ($lockedUser->dr_retired_at !== null || ! $lockedUser->is_active || $isInactiveByEmployee) {
                 if ($lockedUser->is_active && $isInactiveByEmployee) {
                     $lockedUser->update(['is_active' => false]);
                     $lockedUser->tokens()->delete();
@@ -1003,7 +1003,7 @@ class AuthController extends Controller
                 return ['status' => 'expired'];
             }
 
-            if (! $lockedUser->is_active || ($employee && (! $employee->isEffectiveActive() || $employee->trashed()))) {
+            if ($lockedUser->dr_retired_at !== null || ! $lockedUser->is_active || ($employee && (! $employee->isEffectiveActive() || $employee->trashed()))) {
                 if ($lockedUser->is_active && $employee && (! $employee->isEffectiveActive() || $employee->trashed())) {
                     $lockedUser->update(['is_active' => false]);
                     \App\Support\Security\DriveAccess::revokeInactiveUserAccess($lockedUser);

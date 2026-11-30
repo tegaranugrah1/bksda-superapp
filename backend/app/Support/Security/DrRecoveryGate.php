@@ -562,7 +562,8 @@ final class DrRecoveryGate
         ?string $reviewer = null,
         bool $requireDualControl = false,
         ?string $explicitStateKey = null,
-        ?string $sessionInvalidatedBefore = null
+        ?string $sessionInvalidatedBefore = null,
+        ?callable $verifyBeforeOpen = null,
     ): array {
         return self::withStateLock(static function () use (
             $operator,
@@ -572,7 +573,8 @@ final class DrRecoveryGate
             $reviewer,
             $requireDualControl,
             $explicitStateKey,
-            $sessionInvalidatedBefore
+            $sessionInvalidatedBefore,
+            $verifyBeforeOpen,
         ): array {
             $prev = self::readStateUnlocked($explicitStateKey);
             if (($prev['reconcile_status'] ?? null) !== 'completed') {
@@ -589,6 +591,10 @@ final class DrRecoveryGate
                 if ($cleanReviewer === null || $cleanReviewer === '' || strcasecmp($cleanReviewer, $cleanOp) === 0) {
                     throw new \RuntimeException('FAIL-CLOSED: Dual-control mewajibkan --reviewer berbeda dari --operator.');
                 }
+            }
+
+            if ($verifyBeforeOpen !== null) {
+                $verifyBeforeOpen($prev);
             }
 
             $nextEpoch = max(

@@ -3,6 +3,9 @@
 declare(strict_types=1);
 
 use App\Models\User;
+use App\Support\Security\DrAccountRetirement;
+use App\Support\Security\CorrectiveAuthorization;
+use App\Support\Security\DrTimestamp;
 use App\Models\DrSecurityOutbox;
 use App\Support\Security\CorrectiveTrustRegistry as Trust;
 use Tests\Support\CorrectiveAuthorizationFixture;
@@ -35,7 +38,11 @@ function command(string $name, array $options): array
     $output = trim(Artisan::output());
     if ($status !== 0) {
         preg_match('/FAIL-CLOSED \[([a-z_]+)\]/', $output, $match);
-        throw new LogicException($name.' failed '.($match[1] ?? '(no reason code)'));
+        $detail = $match[1] ?? null;
+        if ($detail === null && preg_match('/(?:FAIL-CLOSED:|Corrective authorization)[^\r\n]*/', $output, $reason)) {
+            $detail = substr($reason[0], 0, 220);
+        }
+        throw new LogicException($name.' failed '.($detail ?? '(no reason code)'));
     }
 
     return json_decode((string) collect(explode("\n", $output))->last(), true, 512, JSON_THROW_ON_ERROR);
@@ -65,7 +72,10 @@ if ($mode === 'cleanup') {
 }
 
 $db = Gate::currentDatabaseName();
-$app->instance(Trust::class, new Trust($dir));
+$external = $root.DIRECTORY_SEPARATOR.$schema.'-external';
+must(is_dir($external), 'Independent synthetic trust directory missing.');
+$app->instance(Trust::class, new Trust($dir, $external));
+$synthetic = new CorrectiveAuthorizationFixture($dir, 'e2e', $db, $external);
 $keys = [];
 foreach (['STATE', 'JOURNAL', 'MANIFEST', 'CUTOFF'] as $label) {
     $path = $dir.'/'.strtolower($label).'.key';
@@ -88,6 +98,17 @@ foreach ([
     $_ENV[$name] = $_SERVER[$name] = $value;
 }
 
+function certifiedManifest(array $options, CorrectiveAuthorizationFixture $reviewer, string $dir): array
+{
+    $reviewPath = $dir.'/candidate-review.json';
+    command('drive:dr-generate-manifest', ['--sign' => false, '--out' => $reviewPath] + $options);
+    $projection = json_decode(file_get_contents($reviewPath), true, flags: JSON_THROW_ON_ERROR);
+    $certificatePath = $dir.'/completeness.json';
+    file_put_contents($certificatePath, json_encode($reviewer->certificate($projection), JSON_THROW_ON_ERROR));
+
+    return command('drive:dr-generate-manifest', $options + ['--completeness-file' => $certificatePath]);
+}
+
 try {
     $result = ['mode' => $mode, 'database_version' => DB::scalar('SHOW server_version')];
     $manifestPath = $dir.'/manifest.json';
@@ -97,9 +118,10 @@ try {
     $options = ['--target-env' => 'e2e', '--target-host' => '127.0.0.1', '--target-port' => '5446', '--target-db' => $db,
         '--manifest' => $manifestPath, '--checkpoint' => $checkpointPath];
 
-    if (in_array($mode, ['seed-clean', 'seed-stale', 'seed-hmac-only', 'seed-false-restore'], true)) {
-        $stale = $mode === 'seed-stale';
-        $fixture = DB::transaction(function () use ($schema, $stale): array {
+    if (in_array($mode, ['seed-clean', 'seed-stale', 'seed-hmac-only', 'seed-false-restore', 'seed-retirement', 'seed-reauthorized', 'seed-apply-race', 'seed-generation-race'], true)) {
+        $retirement = in_array($mode, ['seed-retirement', 'seed-reauthorized'], true);
+        $stale = in_array($mode, ['seed-stale', 'seed-apply-race'], true) || $retirement;
+        $fixture = DB::transaction(function () use ($schema, $stale, $retirement): array {
             $uid = DB::table('drive_units')->insertGetId(['slug' => $schema, 'name' => 'Synthetic replay unit',
                 'storage_quota_bytes' => 1048576, 'created_at' => now(), 'updated_at' => now()]);
             $old = User::factory()->create(['username' => $schema.'-old', 'is_active' => true]);
@@ -122,7 +144,9 @@ try {
             DB::table('drive_unit_members')->insert($member);
             return [
                 'old' => $old->id, 'owner' => $recipient->id, 'folder' => $folder->id, 'file' => $file->id, 'stale' => $stale,
-                'corrective_identity' => Journal::replayIdentity($old->username, $old->created_at),
+                'corrective_identity' => Journal::replayIdentity($old->username, $retirement ? null : $old->created_at),
+                'backup_instance' => DrAccountRetirement::backupInstance($old),
+                'retirement' => $retirement,
                 'synthetic_legacy_identifier' => $old->username,
                 'snapshot_user' => (array) DB::table('users')->where('id', $old->id)->first(),
                 'snapshot_member' => $member,
@@ -144,27 +168,43 @@ try {
         }
         must(DB::table('dr_security_outbox')->where('event_type', 'drive_unit_member.changed')
             ->whereRaw("payload_json::jsonb->>'action' = ?", ['revoked'])->exists(), 'Cleanup revocation event missing.');
-        // Shape the synthetic anchor like the historic payload before the first signed batch delivery.
+        // User IAM snapshot producer at 1c1070b5, with a synthetic model's values before cleanup.
         $anchor = DrSecurityOutbox::where('event_type', 'user.iam_changed')
             ->where('aggregate_id', (string) $fixture['old'])->firstOrFail();
-        $payload = json_decode($anchor->payload_json, true, flags: JSON_THROW_ON_ERROR);
-        unset($payload['identity']);
-        $payload['username'] = $fixture['synthetic_legacy_identifier'];
+        $snapshot = $fixture['snapshot_user'];
+        $payload = [
+            'id' => (int) $snapshot['id'], 'username' => $snapshot['username'], 'name' => $snapshot['name'],
+            'email' => $snapshot['email'], 'is_active' => true, 'role' => $snapshot['role'],
+            'access_modules' => [], 'module_roles' => [], 'permissions' => [],
+            'must_change_password' => (bool) $snapshot['must_change_password'],
+            'two_factor_enabled' => false, 'deleted_at' => null, 'reason' => 'created',
+        ];
         $anchor->update(['payload_json' => Journal::canonicalJson($payload), 'payload_sha256' => Trust::digest($payload)]);
-        command('drive:dr-deliver-journal', ['--once' => true]);
+        $anchorDelivery = command('drive:dr-deliver-journal', ['--once' => true, '--seal-checkpoint' => $retirement]);
         $anchor->refresh();
-        $synthetic = new CorrectiveAuthorizationFixture($dir, 'e2e', $db);
-        $synthetic->publish(2, ['status' => 'REVOKED', 'revoked_at' => now()->utc()->format('Y-m-d\TH:i:s.u\Z'),
-            'revocation_reason' => 'synthetic regression']);
-        foreach (['anchors', 'head', 'registry'] as $name) {
-            rename($dir.'/'.$name.'.json', $dir.'/'.$name.'-revoked.json');
-        }
         $synthetic->publish();
-        $proof = $synthetic->proof($anchor->toArray(), $fixture['corrective_identity']);
+        $envelopeFields = [];
+        if ($retirement) {
+            $evidence = [
+                'identity_sha256' => hash('sha256', 'synthetic exact identity'),
+                'provisioning_sha256' => hash('sha256', 'synthetic fixture provisioning'),
+                'continuity_sha256' => hash('sha256', 'synthetic continuity dossier'),
+                'checkpoint_sha256' => hash('sha256', $disk->get($anchorDelivery['sealed_checkpoint']['object_key'])),
+            ];
+            $envelopeFields = ['purpose' => DrAccountRetirement::PURPOSE,
+                'subject' => ['id' => (int) $fixture['old'], 'identity' => $fixture['corrective_identity'],
+                    'employee' => null, 'backup_instance_sha256' => $fixture['backup_instance']],
+                'evidence' => $evidence, 'evidence_sha256' => Trust::digest($evidence)];
+        }
+        $act = $retirement ? DrAccountRetirement::EVENT : CorrectiveAuthorization::CORRECTION;
+        $proof = $synthetic->proof($anchor->toArray(), $fixture['corrective_identity'], $envelopeFields);
+        if ($retirement) {
+            $synthetic->approveCohortMember($proof);
+        }
         $bad = $proof;
         $bad['envelope']['evidence_sha256'] = hash('sha256', 'incorrect synthetic evidence');
         try {
-            Journal::recordCorrectiveUserDeletion($bad);
+            Journal::recordAuthorizedAction($act, $bad);
             must(false, 'Incorrect evidence authorization accepted.');
         } catch (\RuntimeException $e) {
             must(str_contains($e->getMessage(), 'authorization'), 'Wrong corrective authorization failure.');
@@ -179,9 +219,51 @@ try {
                 'status' => 'pending',
             ]);
         } else {
-            $firstCorrection = Journal::recordCorrectiveUserDeletion($proof);
-            $repeatCorrection = Journal::recordCorrectiveUserDeletion($proof);
+            $firstCorrection = Journal::recordAuthorizedAction($act, $proof);
+            $repeatCorrection = Journal::recordAuthorizedAction($act, $proof);
             must($firstCorrection && $firstCorrection->id === $repeatCorrection?->id, 'Corrective event was appended twice.');
+        }
+        if ($mode === 'seed-reauthorized') {
+            command('drive:dr-deliver-journal', ['--once' => true]);
+            $firstCorrection->refresh();
+            $revokedAt = DrTimestamp::toUtcIso8601(withMicroseconds: true);
+            $synthetic->publish(2, ['status' => 'REVOKED', 'revoked_at' => $revokedAt, 'revocation_reason' => 'synthetic']);
+            $replacementFields = [
+                'purpose' => 'drive-dr-reauthorization-v1', 'action' => $act, 'reason_code' => 'key_revoked',
+                'predecessor' => ['authorization_id' => $proof['envelope']['authorization_id'],
+                    'envelope_sha256' => Trust::digest($proof['envelope']), 'event_uuid' => $firstCorrection->event_uuid,
+                    'event_hash' => $firstCorrection->event_hash, 'journal_seq' => $firstCorrection->journal_seq],
+            ] + $envelopeFields;
+            $foreign = $replacementFields;
+            $foreign['predecessor']['event_uuid'] = (string) \Illuminate\Support\Str::uuid();
+            $staleAuthorization = ['issued_at' => $proof['envelope']['issued_at']] + $replacementFields;
+            $cycle = ['authorization_id' => $proof['envelope']['authorization_id']] + $replacementFields;
+            $wrongSubject = $replacementFields;
+            $wrongSubject['subject']['backup_instance_sha256'] = hash('sha256', 'different backup instance');
+            foreach (['missing_predecessor' => [$foreign, 'replacement'], 'stale' => [$staleAuthorization, 'replacement'],
+                'cycle' => [$cycle, 'replacement'], 'different_subject' => [$wrongSubject, 'replacement'],
+                'revoked_replacement_key' => [$replacementFields, 'signer']] as $case => [$invalid, $role]) {
+                try {
+                    Journal::recordAuthorizedAction(CorrectiveAuthorization::REAUTHORIZATION,
+                        $synthetic->proof($anchor->toArray(), $fixture['corrective_identity'], $invalid, role: $role));
+                    must(false, 'Invalid supersession accepted: '.$case);
+                } catch (RuntimeException $e) {
+                    must(str_contains($e->getMessage(), 'authorization'), 'Unexpected supersession failure: '.$case);
+                    $result['supersession_denials'][] = $case;
+                }
+            }
+            $replacement = $synthetic->proof($anchor->toArray(), $fixture['corrective_identity'], $replacementFields, role: 'replacement');
+            must(Journal::recordAuthorizedAction(CorrectiveAuthorization::REAUTHORIZATION, $replacement) !== null,
+                'Valid reauthorization not written.');
+            try {
+                Journal::recordAuthorizedAction(CorrectiveAuthorization::REAUTHORIZATION,
+                    $synthetic->proof($anchor->toArray(), $fixture['corrective_identity'], $replacementFields, role: 'replacement'));
+                must(false, 'Conflicting supersession accepted.');
+            } catch (RuntimeException $e) {
+                must(str_contains($e->getMessage(), 'authorization'), 'Unexpected supersession conflict failure.');
+                $result['supersession_denials'][] = 'conflicting_replacement';
+            }
+            $result['reauthorization_recorded'] = true;
         }
         if ($mode === 'seed-false-restore') {
             Journal::record('user.iam_changed', 'user', $fixture['old'], [
@@ -259,10 +341,27 @@ try {
             });
         }
 
+        if ($retirement) {
+            $archiveBytes = 'Synthetic official archive integrity after retirement';
+            $archiveKey = 'fixtures/official-archive.txt';
+            must($disk->put($archiveKey, $archiveBytes), 'Synthetic archive bytes were not stored.');
+            $archive = \App\Models\DriveFile::create(['name' => 'Synthetic official archive.txt', 's3_key' => $schema.'/'.$archiveKey,
+                'user_id' => $fixture['owner'], 'size_bytes' => strlen($archiveBytes), 'mime_type' => 'text/plain',
+                'is_locked_archive' => true]);
+            $fixture['archive'] = ['id' => $archive->id, 'key' => $archiveKey, 'sha256' => hash('sha256', $archiveBytes)];
+            $account = User::findOrFail($fixture['old']);
+            $fixture['old_token'] = $account->createToken('synthetic-stale-token')->plainTextToken;
+            $secret = bin2hex(random_bytes(16));
+            $fixture['session_id'] = hash('sha1', $secret);
+            $fixture['old_epoch'] = Gate::currentRecoveryEpoch();
+            DB::table('sessions')->insert(['id' => $fixture['session_id'], 'user_id' => $account->id,
+                'payload' => base64_encode(serialize(['dr_recovery_epoch' => $fixture['old_epoch']])),
+                'last_activity' => time()]);
+        }
         file_put_contents($dir.'/fixture.json', json_encode($fixture, JSON_THROW_ON_ERROR));
         $first = command('drive:dr-deliver-journal', ['--once' => true, '--seal-checkpoint' => true]);
         $again = command('drive:dr-deliver-journal', ['--once' => true, '--seal-checkpoint' => true]);
-        must($first['sealed_checkpoint'] === $again['sealed_checkpoint'] && count($disk->files('checkpoints')) === 1, 'Checkpoint changed.');
+        must($first['sealed_checkpoint'] === $again['sealed_checkpoint'] && count($disk->files('checkpoints')) === ($retirement ? 2 : 1), 'Checkpoint changed.');
         $state = Gate::enterRecovery('Synthetic committed recovery', 'next-rc-local', 'e2e', $db);
         $tail = DB::table('dr_security_outbox')->orderByDesc('journal_seq')->first();
         $cutoff = Journal::signAuthoritativeCutoff([
@@ -291,13 +390,14 @@ try {
         $exit = Artisan::call('drive:dr-reconcile', $options + ['--apply' => true, '--plan-checksum' => $plan['plan_checksum']]);
         must($exit !== 0 && str_contains(Artisan::output(), 'SQLSTATE[23503]'), 'Old command did not report the expected FK failure.');
         $result['actual_sqlstate'] = '23503';
-    } elseif (in_array($mode, ['apply', 'negative', 'repeat'], true)) {
+    } elseif (in_array($mode, ['apply', 'negative', 'repeat', 'completeness-negative'], true)) {
         if ($mode !== 'repeat') {
-            command('drive:dr-generate-manifest', $gen);
+            $synthetic->refreshPin();
+            certifiedManifest($gen, $synthetic, $dir);
             $manifest = json_decode((string) file_get_contents($manifestPath), true, 512, JSON_THROW_ON_ERROR);
             $fixture = json_decode((string) file_get_contents($dir.'/fixture.json'), true, 512, JSON_THROW_ON_ERROR);
             must($manifest['user_tombstones'] === [(int) $fixture['old']]
-                && count($manifest['corrective_authorizations']) === 1
+                && count($manifest['authorization_journal']) >= 1
                 && ! in_array((int) $fixture['old'], array_column($manifest['unit_members'], 'user_id'), true),
                 'Corrective tombstone or grant projection mismatch.');
         }
@@ -305,6 +405,10 @@ try {
             unset($manifest['checksum_sha256'], $manifest['signature']);
             $f = $fixture;
             $cases = [
+                'force_delete_key_belongs_to_a_different_file' => ['dr_deleted_file_identity_mismatch', static function (array &$m) use ($f): void {
+                    $m['force_deleted_files'][] = ['id' => 1999000000,
+                        's3_key' => DB::table('drive_files')->where('id', $f['file'])->value('s3_key')];
+                }],
                 'username_mismatch' => ['dr_identity_mismatch', static function (array &$m) use ($f): void {
                     $m['user_bindings'][$f['owner']]['identifier_sha256'] = hash('sha256', 'different-synthetic-identity');
                 }],
@@ -358,6 +462,7 @@ try {
             foreach ($cases as $case => [$reason, $mutate]) {
                 $candidate = $manifest;
                 $mutate($candidate);
+                $candidate['independent_completeness'] = $synthetic->certificate($candidate);
                 file_put_contents($manifestPath, json_encode(Gate::signManifest($candidate, $keys['MANIFEST']), JSON_THROW_ON_ERROR));
                 $plan = command('drive:dr-reconcile', $options + ['--dry-run' => true]);
                 $exit = Artisan::call('drive:dr-reconcile', $options + ['--apply' => true, '--plan-checksum' => $plan['plan_checksum']]);
@@ -376,39 +481,173 @@ try {
                 $result['rejected_cases'][$case] = $reason;
             }
             $result['rollback_verified'] = true;
+        } elseif ($mode === 'completeness-negative') {
+            foreach (['missing', 'empty', 'omitted_dependency', 'projection', 'missing_certificate', 'substituted'] as $case) {
+                $candidate = $manifest;
+                switch ($case) {
+                    case 'missing': unset($candidate['authorization_journal']); break;
+                    case 'empty': $candidate['authorization_journal'] = []; break;
+                    case 'omitted_dependency': array_pop($candidate['authorization_journal']); break;
+                    case 'projection': $candidate['user_tombstones'] = []; break;
+                    case 'missing_certificate': unset($candidate['independent_completeness']); break;
+                    case 'substituted': $candidate['authorization_journal'][0]['action_receipt']['aggregate_id'] = '999'; break;
+                }
+                file_put_contents($manifestPath, json_encode(Gate::signManifest($candidate, $keys['MANIFEST']), JSON_THROW_ON_ERROR));
+                foreach (['--dry-run', '--apply'] as $flag) {
+                    $exit = Artisan::call('drive:dr-reconcile', $options + [$flag => true]);
+                    must($exit !== 0 && str_contains(Artisan::output(), 'corrective_authorization_invalid'),
+                        'Incomplete independent proof accepted at '.$flag.' '.$case);
+                }
+                must(Gate::isLocked(), 'A denied plan unlocked recovery.');
+                $result['denied'][] = $case;
+            }
         } else {
             $plan = command('drive:dr-reconcile', $options + ['--dry-run' => true]);
             $result['apply_action'] = command('drive:dr-reconcile', $options + ['--apply' => true, '--plan-checksum' => $plan['plan_checksum']])['action'];
             $result['manifest_sha256'] = hash_file('sha256', $manifestPath);
         }
-    } elseif (in_array($mode, ['revoked-before-apply', 'revoked-after-apply'], true)) {
-        if ($mode === 'revoked-before-apply') {
-            command('drive:dr-generate-manifest', $gen);
+    } elseif ($mode === 'apply-race' || $mode === 'generation-race') {
+        $synthetic->refreshPin();
+        certifiedManifest($gen, $synthetic, $dir);
+        $revoked = false;
+        $revoke = static function () use ($synthetic, &$revoked): void {
+            if (! $revoked) {
+                $revoked = true;
+                $synthetic->publish(2, ['status' => 'REVOKED', 'revoked_at' => DrTimestamp::toUtcIso8601(withMicroseconds: true),
+                    'revocation_reason' => 'synthetic concurrent revocation']);
+            }
+        };
+        if ($mode === 'apply-race') {
+            $fixture = json_decode(file_get_contents($dir.'/fixture.json'), true, flags: JSON_THROW_ON_ERROR);
+            $plan = command('drive:dr-reconcile', $options + ['--dry-run' => true]);
+            DB::listen(static function (\Illuminate\Database\Events\QueryExecuted $event) use ($revoke): void {
+                if ($event->connection->transactionLevel() > 0 && str_starts_with($event->sql, 'update "users"')) {
+                    $revoke();
+                }
+            });
+            $exit = Artisan::call('drive:dr-reconcile', $options + ['--apply' => true, '--plan-checksum' => $plan['plan_checksum']]);
+            must($revoked && $exit !== 0 && Gate::isLocked(), 'Apply accepted concurrently revoked authorization.');
+            must((bool) DB::table('users')->where('id', $fixture['old'])->value('is_active')
+                && DB::table('drive_unit_members')->where('user_id', $fixture['old'])->exists(), 'Concurrent apply escaped rollback.');
+            $result['transaction_rolled_back'] = true;
+        } else {
+            $handler = $disk->getClient()->getHandlerList();
+            $handler->appendSign(\Aws\Middleware::tap(static function (\Aws\CommandInterface $command) use ($revoke): void {
+                if ($command->getName() === 'GetObject') {
+                    $revoke();
+                }
+            }), 'synthetic-concurrent-revocation');
+            $before = hash_file('sha256', $manifestPath);
+            $exit = Artisan::call('drive:dr-generate-manifest', $gen + ['--completeness-file' => $dir.'/completeness.json']);
+            must($revoked && $exit !== 0 && Gate::isLocked() && hash_file('sha256', $manifestPath) === $before,
+                'Generation published under an authorization revoked during journal reading.');
+            $result['generation_denied_no_output_replacement'] = true;
         }
-        $plan = command('drive:dr-reconcile', $options + ['--dry-run' => true]);
-        foreach (['anchors', 'head', 'registry'] as $name) {
-            copy($dir.'/'.$name.'.json', $dir.'/'.$name.'-active.json');
-            copy($dir.'/'.$name.'-revoked.json', $dir.'/'.$name.'.json');
-        }
+    } elseif ($mode === 'positive-reopen') {
+        $synthetic->refreshPin();
+        $reopenOptions = $options + ['--reopen' => true, '--operator' => 'fixture-operator',
+            '--reviewer' => 'independent-fixture-reviewer', '--require-dual-control' => true,
+            '--storage-isolated' => true, '--confirm-manual-review' => true];
+        $checkpoint = json_decode(file_get_contents($checkpointPath), true, flags: JSON_THROW_ON_ERROR);
+        $broken = $checkpoint;
+        unset($broken['replay_projection']);
+        Gate::writeCheckpointFile($checkpointPath, Gate::signCheckpoint($broken));
+        $exit = Artisan::call('drive:dr-reconcile', $reopenOptions);
+        must($exit !== 0 && Gate::isLocked(), 'A checkpoint without independent completeness opened the gate.');
+        Gate::writeCheckpointFile($checkpointPath, $checkpoint);
+        $previousEpoch = Gate::currentRecoveryEpoch();
+        $opened = command('drive:dr-reconcile', $reopenOptions);
+        must($opened['status'] === 'OPEN' && Gate::currentRecoveryEpoch() > $previousEpoch, 'Gate epoch did not advance.');
+        $result += ['checkpoint_removal_denied' => true, 'opened' => true, 'epoch_advanced' => true];
+    } elseif ($mode === 'verify-open') {
+        $fixture = json_decode(file_get_contents($dir.'/fixture.json'), true, flags: JSON_THROW_ON_ERROR);
+        $state = Gate::readState();
+        $interlock = DB::table('dr_recovery_interlocks')->where('id', 1)->first();
+        $retired = User::withTrashed()->find($fixture['old']);
+        $legitimate = User::find($fixture['owner']);
+        must(! Gate::isLocked() && $state['status'] === 'OPEN' && $interlock->status === 'OPEN'
+            && (int) $interlock->recovery_epoch === Gate::currentRecoveryEpoch(), 'OPEN interlock did not persist.');
+        must($retired && $retired->dr_retired_at !== null && ! $retired->is_active && ! $retired->tokens()->exists()
+            && $legitimate && $legitimate->is_active, 'Retirement or legitimate subject state mismatch.');
         try {
-            if ($mode === 'revoked-after-apply') {
-                $exit = Artisan::call('drive:dr-reconcile', $options + ['--reopen' => true, '--operator' => 'next-rc-local',
-                    '--storage-isolated' => true, '--confirm-manual-review' => true]);
-                must($exit !== 0 && str_contains(Artisan::output(), 'independent trust evidence'), 'Reopen did not reject revoked authorization.');
+            $retired->update(['is_active' => true]);
+            must(false, 'Ordinary activation bypassed retirement.');
+        } catch (DomainException) {
+            must(! $retired->refresh()->is_active, 'Retired user reactivated.');
+        }
+        must(! DB::table('drive_unit_members')->where('user_id', $fixture['old'])->exists(), 'Retired membership persisted.');
+        must(! DB::table('sessions')->where('id', $fixture['session_id'])->exists(), 'Old session survived apply.');
+        must(! \Laravel\Sanctum\PersonalAccessToken::findToken($fixture['old_token']), 'Old token survived apply.');
+        $archive = $fixture['archive'];
+        must(DB::table('drive_files')->where('id', $archive['id'])->where('is_locked_archive', true)->whereNull('deleted_at')->exists()
+            && hash('sha256', $disk->get($archive['key'])) === $archive['sha256'], 'Official archive state or object changed.');
+        config(['session.driver' => 'database', 'sanctum.stateful' => ['127.0.0.1']]);
+        $sessionId = $fixture['session_id'];
+        $loginSessionKey = \Illuminate\Support\Facades\Auth::guard('web')->getName();
+        DB::table('sessions')->insert(['id' => $sessionId, 'user_id' => $legitimate->id,
+            'payload' => base64_encode(serialize([$loginSessionKey => $legitimate->id, 'dr_recovery_epoch' => $fixture['old_epoch'],
+                'session_issued_at' => now()->subMinutes(5)->toIso8601String()])), 'last_activity' => time()]);
+        $cookieName = config('session.cookie');
+        $cipher = app('encrypter');
+        $cookie = $cipher->encrypt(\Illuminate\Cookie\CookieValuePrefix::create($cookieName, $cipher->getKey()).$sessionId, false);
+        $http = $app->make(\Illuminate\Contracts\Http\Kernel::class);
+        $testRequest = static function (string $method, string $path, array $parameters = [], ?string $bearer = null, array $cookies = []) use ($http): int {
+            \Illuminate\Support\Facades\Auth::forgetGuards();
+            $server = ['HTTP_ACCEPT' => 'application/json', 'HTTP_HOST' => '127.0.0.1'];
+            if ($bearer !== null) {
+                $server['HTTP_AUTHORIZATION'] = 'Bearer '.$bearer;
             }
+            if ($cookies !== []) {
+                $server['HTTP_REFERER'] = 'http://127.0.0.1/';
+            }
+            $request = \Illuminate\Http\Request::create('http://127.0.0.1'.$path, $method, $parameters, cookies: $cookies, server: $server);
+            $response = $http->handle($request);
+            $http->terminate($request, $response);
+
+            return $response->getStatusCode();
+        };
+
+        $sessionStatus = $testRequest('GET', '/api/me', cookies: [$cookieName => $cookie]);
+        must($sessionStatus === 401, 'Old session with unchanged application key returned '.$sessionStatus);
+        must($testRequest('GET', '/api/me', bearer: $fixture['old_token']) === 401, 'Old token was not rejected by authentication.');
+        $activeToken = $legitimate->createToken('synthetic-fresh-token')->plainTextToken;
+        $status = $testRequest('GET', '/api/me', bearer: $activeToken);
+        must($status === 200, 'Legitimate authentication failed with status '.$status);
+        $result += ['persisted_open' => true, 'retired_access_denied' => true, 'active_subject_intact' => true,
+            'old_token_http_rejected' => true, 'old_session_http_rejected' => true,
+            'active_http_authenticated' => true, 'archive_object_preserved' => true];
+
+    } elseif ($mode === 'prepare-trust-rollback') {
+        $stamp = DrTimestamp::toUtcIso8601(withMicroseconds: true);
+        $synthetic->publish(2, ['status' => 'REVOKED', 'revoked_at' => $stamp, 'revocation_reason' => 'synthetic']);
+        foreach (['registry', 'head'] as $name) {
+            copy($dir.'/'.$name.'.json', $external.'/'.$name.'-v2.json');
+        }
+        DB::table('users')->update(['is_active' => false]);
+        Gate::enterRecovery('Synthetic changed state before restore', 'fixture-operator', 'e2e', $db);
+        $result['external_revocation_published'] = true;
+    } elseif ($mode === 'test-trust-rollback') {
+        $reopenOptions = $options + ['--reopen' => true, '--operator' => 'fixture-operator',
+            '--storage-isolated' => true, '--confirm-manual-review' => true];
+        $fixture = json_decode(file_get_contents($dir.'/fixture.json'), true, flags: JSON_THROW_ON_ERROR);
+        must((bool) DB::table('users')->where('id', $fixture['owner'])->value('is_active'),
+            'Actual PostgreSQL restore did not recover the v1 snapshot.');
+        must((Gate::readState()['reconcile_status'] ?? null) === 'completed',
+            'Restored recovery state is not the completed v1 state.');
+        foreach (['restored_cache', 'current_registry_revoked'] as $case) {
+            if ($case === 'current_registry_revoked') {
+                foreach (['registry', 'head'] as $name) {
+                    copy($external.'/'.$name.'-v2.json', $dir.'/'.$name.'.json');
+                }
+            }
+            must(Artisan::call('drive:dr-generate-manifest', $gen) !== 0, 'Untrusted generation succeeded.');
+            Gate::updateRecoveryState(['reconcile_status' => 'completed'], 'SYNTHETIC_RECHECK', 'fixture-operator');
+            must(Artisan::call('drive:dr-reconcile', $reopenOptions) !== 0 && Gate::isLocked(), 'Untrusted reopen succeeded.');
             foreach (['--dry-run', '--apply'] as $flag) {
-                $exit = Artisan::call('drive:dr-reconcile', $options + [$flag => true, '--plan-checksum' => $plan['plan_checksum']]);
-                must($exit !== 0 && str_contains(Artisan::output(), 'corrective_authorization_invalid'),
-                    'Revoked authorization accepted by '.$flag);
+                must(Artisan::call('drive:dr-reconcile', $options + [$flag => true]) !== 0, 'Untrusted '.$flag.' succeeded.');
+                must(Gate::isLocked(), 'Untrusted rollback unlocked recovery.');
             }
-            $exit = Artisan::call('drive:dr-generate-manifest', $gen);
-            must($exit !== 0 && str_contains(Artisan::output(), 'journal_projection_invalid'), 'Generation accepted revoked key.');
-            must(Gate::isLocked(), 'Revocation opened the recovery gate.');
-            $result['revocation_blocked'] = true;
-        } finally {
-            foreach (['anchors', 'head', 'registry'] as $name) {
-                copy($dir.'/'.$name.'-active.json', $dir.'/'.$name.'.json');
-            }
+            $result['denied'][] = $case;
         }
     } elseif ($mode === 'false-legacy-restore') {
         $exit = Artisan::call('drive:dr-generate-manifest', $gen);
@@ -458,7 +697,7 @@ try {
     must(DB::transactionLevel() === 0, 'An outer transaction obscured durability.');
     echo json_encode($result + ['result' => 'PASS'], JSON_THROW_ON_ERROR).PHP_EOL;
 } catch (Throwable $e) {
-    $error = $e instanceof LogicException ? $e->getMessage() : $e::class;
+    $error = $e instanceof LogicException ? $e->getMessage() : $e::class.' at '.basename($e->getFile()).':'.$e->getLine();
     if ($e instanceof \Illuminate\Database\QueryException) {
         $error .= ' SQLSTATE '.($e->errorInfo[0] ?? 'unknown');
         if (preg_match('/constraint "([a-z0-9_]+)"/i', (string) ($e->errorInfo[2] ?? ''), $match)) {

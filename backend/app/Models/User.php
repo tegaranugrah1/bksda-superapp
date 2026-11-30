@@ -30,6 +30,16 @@ class User extends Authenticatable
             }
         });
 
+        static::saving(static function (User $user): void {
+            if ($user->getRawOriginal('dr_retired_at') !== null && ($user->is_active || $user->isDirty('dr_retired_at'))) {
+                throw new \DomainException('DR-retired account cannot be reactivated.');
+            }
+        });
+
+        static::restoring(static function (User $user): bool {
+            return $user->dr_retired_at === null;
+        });
+
         static::created(function (User $user) {
             DrSecurityOutboxService::recordUserSnapshot($user, 'created');
         });
