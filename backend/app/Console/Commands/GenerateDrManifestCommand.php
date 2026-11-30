@@ -629,6 +629,7 @@ class GenerateDrManifestCommand extends Command
         $unitMembers = [];
         $officeAdminAssignments = [];
         $userTombstones = [];
+        $userBindingEvents = [];
         $employeeTombstones = [];
         $unitMemberRemovals = [];
         $cutoff = DrTimestamp::toUtcIso8601();
@@ -642,9 +643,14 @@ class GenerateDrManifestCommand extends Command
 
             if ($type === 'user.deletion_corrected') {
                 $uid = (int) ($p['id'] ?? 0);
-                if (! isset($userBindings[$uid]) || empty($p['identity'])
-                    || ! is_string($p['evidence_sha256'] ?? null)
-                    || ! preg_match('/^[a-f0-9]{64}$/D', $p['evidence_sha256'])) {
+                $bindingId = (string) ($p['binding_event_uuid'] ?? '');
+                if (! isset($userBindings[$uid], $userBindingEvents[$uid][$bindingId]) || empty($p['identity'])
+                    || ! is_string($p['evidence_sha256'] ?? null) || ! is_string($p['authority_fingerprint'] ?? null)
+                    || ! preg_match('/^[a-f0-9]{64}$/D', $p['evidence_sha256'])
+                    || ! preg_match('/^[a-f0-9]{64}$/D', $p['authority_fingerprint'])
+                    || ! \Illuminate\Support\Str::isUuid($p['authorization_id'] ?? '')
+                    || ($userBindingEvents[$uid][$bindingId]['identifier_sha256'] ?? null) !== ($p['identity']['identifier_sha256'] ?? null)
+                    || ($userBindingEvents[$uid][$bindingId]['created_at'] ?? null) !== ($p['identity']['created_at'] ?? null)) {
                     throw new \RuntimeException('invalid_corrective_tombstone');
                 }
                 $this->bindIdentity($userBindings, $uid, $p['identity']);
@@ -662,6 +668,9 @@ class GenerateDrManifestCommand extends Command
                     throw new \RuntimeException('reused_journal_user_id');
                 }
                 $seenUserSnapshots[$uid] = true;
+                if (isset($p['identity'], $ev['event_uuid']) && is_array($p['identity'])) {
+                    $userBindingEvents[$uid][(string) $ev['event_uuid']] = $p['identity'];
+                }
                 $this->bindIdentity($userBindings, $uid, $p['identity'] ?? null, $p['username'] ?? null);
                 $inactive = $type !== 'user.iam_changed' || empty($p['is_active']) || ! empty($p['deleted_at']);
                 $users[$uid] = [

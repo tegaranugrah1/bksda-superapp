@@ -6,6 +6,7 @@ use App\Jobs\ArchiveOfficialDocument;
 use App\Models\DriveArchivePending;
 use App\Models\DriveFile;
 use App\Models\User;
+use App\Support\Archive\AssignmentDocumentValidator;
 use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DriveAccess;
 use App\Modules\Kepegawaian\Models\Employee;
@@ -163,21 +164,23 @@ class AssignmentLetter extends Model
         if (! $replacement && $current && ! $current->trashed() && $current->is_locked_archive
             && $current->user_id === null && $archivedRevision === $revision
             && $current->name === $storedName && $current->content_sha256
-            && ArchiveOfficialDocument::computeDiskFileSha256('drive', (string) $current->s3_key) === $current->content_sha256) {
+            && $current->unit_id === $unitId && $current->archive_owner_office_id === $unitId
+            && ($unitId !== null || $current->archive_review_status === 'MANUAL_REVIEW_REQUIRED')
+            && AssignmentDocumentValidator::validatedSha256('drive', (string) $current->s3_key, $extension) === $current->content_sha256) {
             return;
         }
 
         if (! $replacement && $pending && $pending->source_revision_seq === $revision
             && ($path === '' || $pending->source_path === $path)
+            && $pending->source_disk === 'local' && $pending->owning_office_unit_id === $unitId && $pending->unit_id === $unitId
             && in_array($pending->target_name, [$name, $storedName], true)
             && $pending->expected_source_sha256 && $pending->staging_path
             && $pending->staging_sha256 === $pending->expected_source_sha256
-            && ArchiveOfficialDocument::computeDiskFileSha256('local', $pending->staging_path) === $pending->expected_source_sha256) {
+            && AssignmentDocumentValidator::validatedSha256('local', $pending->staging_path, $extension) === $pending->expected_source_sha256) {
             return;
         }
 
-        $sha = $path !== '' && $this->hasSupportedArchiveHeader($path, $extension)
-            ? ArchiveOfficialDocument::computeDiskFileSha256('local', $path) : null;
+        $sha = AssignmentDocumentValidator::validatedSha256('local', $path, $extension);
         $previousSha = $pending && $pending->source_path === $path
             ? $pending->expected_source_sha256
             : ($current && $archivedRevision === $revision ? $current->content_sha256 : null);
@@ -189,7 +192,8 @@ class AssignmentLetter extends Model
         try {
             PendingArchiveStagingService::stagePendingRevision(
                 'surat_tugas', $id, $revision, 'local', $path, $name, $unitId, true,
-                $unitId === null ? 'issuing_office_requires_review' : 'awaiting_archive_delivery', pendingStatus: DriveArchivePending::STATUS_PENDING_DELIVERY,
+                $unitId === null ? 'issuing_office_requires_review' : 'awaiting_archive_delivery',
+                pendingStatus: DriveArchivePending::STATUS_PENDING_DELIVERY, validatedSha256: $sha,
             );
         } catch (\Throwable) {
             $this->rejectArchiveOperation('st_archive_intent_not_durable');
@@ -200,34 +204,6 @@ class AssignmentLetter extends Model
                 'surat_tugas', $id, 'local', $path, $name, $unitId, $actorId, true, null, $sha, $revision
             );
         });
-    }
-
-    private function hasSupportedArchiveHeader(string $path, string $extension): bool
-    {
-        try {
-            $stream = Storage::disk('local')->readStream($path);
-            if (! is_resource($stream)) {
-                return false;
-            }
-            try {
-                $header = fread($stream, 12);
-            } finally {
-                fclose($stream);
-            }
-        } catch (\Throwable) {
-            return false;
-        }
-        if ($header === false) {
-            return false;
-        }
-
-        return match (strtolower($extension)) {
-            'pdf' => str_starts_with($header, '%PDF-'),
-            'jpg', 'jpeg' => str_starts_with($header, "\xff\xd8\xff"),
-            'png' => str_starts_with($header, "\x89PNG\r\n\x1a\n"),
-            'webp' => str_starts_with($header, 'RIFF') && substr($header, 8) === 'WEBP',
-            default => false,
-        };
     }
 
     private function rejectArchiveOperation(string $reason): never

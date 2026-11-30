@@ -5,6 +5,8 @@ namespace Tests\Feature;
 use App\Events\AdminInboxChanged;
 use App\Events\PortalNotificationCreated;
 use App\Jobs\ArchiveOfficialDocument;
+use App\Models\DriveArchivePending;
+use App\Models\DriveFile;
 use App\Models\User;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
@@ -17,6 +19,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Event;
 use Illuminate\Support\Facades\Storage;
 use Laravel\Sanctum\Sanctum;
+use Tests\Support\SyntheticPdf;
 use Tests\TestCase;
 
 class SuratTugasPublicationRegressionTest extends TestCase
@@ -85,7 +88,7 @@ class SuratTugasPublicationRegressionTest extends TestCase
         [$admin, $employee] = $this->actor();
         Sanctum::actingAs($admin);
         $path = 'surat-tugas/test/archive.pdf';
-        Storage::disk('local')->put($path, '%PDF-1.4 synthetic document');
+        Storage::disk('local')->put($path, SyntheticPdf::document());
         $letter = $this->letter($employee, ['created_by' => $admin->id, 'file_surat_path' => $path]);
 
         $this->putJson("/api/surat-tugas/{$letter->id}/approve", $this->payload($employee, [
@@ -129,11 +132,134 @@ class SuratTugasPublicationRegressionTest extends TestCase
         Bus::assertNotDispatched(ArchiveOfficialDocument::class);
     }
 
+    public function test_pdf_with_header_but_without_a_valid_structure_rolls_back_before_archive_intent(): void
+    {
+        [$admin] = $this->actor();
+        Sanctum::actingAs($admin);
+
+        foreach (["%PDF-1.4\nInvalid PDF\n%%EOF\n", substr(SyntheticPdf::document(), 0, -32)] as $index => $brokenPdf) {
+            [, $employee] = $this->actor();
+            $path = 'surat-tugas/test/corrupt.pdf';
+            Storage::disk('local')->put($path, $brokenPdf);
+            $letter = $this->letter($employee, ['created_by' => $admin->id, 'file_surat_path' => $path]);
+
+            $this->putJson("/api/surat-tugas/{$letter->id}/approve", $this->payload($employee, [
+                'status' => 'approved', 'nomor_surat' => 'CORRUPT-'.$index,
+            ]))->assertUnprocessable()->assertJsonValidationErrors('file_surat');
+            $this->assertSame('pending', $letter->refresh()->status);
+            $this->assertDatabaseMissing('drive_archive_pending', ['source_module' => 'surat_tugas', 'source_id' => $letter->id]);
+            $this->assertDatabaseMissing('drive_uploads', ['reservation_type' => 'system_archive']);
+            Bus::assertNotDispatched(ArchiveOfficialDocument::class);
+        }
+    }
+
+    public function test_approval_validates_jpeg_png_and_webp_and_rejects_invalid_or_oversized_images(): void
+    {
+        [$admin] = $this->actor();
+        Sanctum::actingAs($admin);
+        foreach (['jpg' => imagejpeg(...), 'png' => imagepng(...), 'webp' => imagewebp(...)] as $extension => $encode) {
+            $image = imagecreatetruecolor(32, 32);
+            ob_start();
+            $encode($image);
+            $imageBytes = ob_get_clean();
+
+            foreach ([$imageBytes, substr($imageBytes, 0, 16)] as $index => $bytes) {
+                [, $employee] = $this->actor();
+                $path = 'surat-tugas/test/image.'.$extension;
+                Storage::disk('local')->put($path, $bytes);
+                $letter = $this->letter($employee, ['created_by' => $admin->id, 'file_surat_path' => $path]);
+                $response = $this->putJson("/api/surat-tugas/{$letter->id}/approve", $this->payload($employee, [
+                    'nomor_surat' => 'IMAGE-'.$extension.'-'.$index, 'status' => 'approved',
+                ]));
+                if ($index === 0) {
+                    $response->assertOk();
+                    $this->assertDatabaseHas('drive_archive_pending', ['source_id' => $letter->id, 'expected_source_sha256' => hash('sha256', $bytes)]);
+                } else {
+                    $response->assertUnprocessable()->assertJsonValidationErrors('file_surat');
+                    $this->assertSame('pending', $letter->refresh()->status);
+                    $this->assertDatabaseMissing('drive_archive_pending', ['source_id' => $letter->id]);
+                }
+            }
+        }
+
+        $wideImage = imagecreatetruecolor(8193, 1);
+        ob_start();
+        imagepng($wideImage);
+        Storage::disk('local')->put('surat-tugas/test/oversized.png', ob_get_clean());
+        [, $employee] = $this->actor();
+        $letter = $this->letter($employee, ['created_by' => $admin->id, 'file_surat_path' => 'surat-tugas/test/oversized.png']);
+        $this->putJson("/api/surat-tugas/{$letter->id}/approve", ['status' => 'approved'])->assertUnprocessable()->assertJsonValidationErrors('file_surat');
+        $this->assertSame('pending', $letter->refresh()->status);
+        $this->assertDatabaseMissing('drive_archive_pending', ['source_id' => $letter->id]);
+        $this->assertDatabaseMissing('drive_uploads', ['reservation_type' => 'system_archive']);
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 3);
+    }
+
+    public function test_restore_revalidates_pending_bytes_even_when_the_stored_digest_matches(): void
+    {
+        [$admin, $employee] = $this->actor();
+        Sanctum::actingAs($admin);
+        $path = 'surat-tugas/test/staged-for-restore.pdf';
+        Storage::disk('local')->put($path, SyntheticPdf::document());
+        $letter = $this->letter($employee, ['created_by' => $admin->id, 'file_surat_path' => $path]);
+        $this->putJson("/api/surat-tugas/{$letter->id}/approve", ['status' => 'approved'])->assertOk();
+        $pending = DriveArchivePending::where('source_module', 'surat_tugas')->where('source_id', $letter->id)->sole();
+        $invalid = "%PDF-1.4\nInvalid staged document\n%%EOF\n";
+        Storage::disk('local')->delete($path);
+        Storage::disk('local')->put($pending->staging_path, $invalid);
+        $pending->update(['expected_source_sha256' => hash('sha256', $invalid), 'staging_sha256' => hash('sha256', $invalid)]);
+        $letter->refresh()->delete();
+
+        $this->postJson("/api/surat-tugas/{$letter->id}/restore")->assertUnprocessable()->assertJsonValidationErrors('file_surat');
+        $this->assertTrue($letter->refresh()->trashed());
+        $this->assertSame(DriveArchivePending::STATUS_PENDING_DELIVERY, $pending->refresh()->status);
+        $this->assertSame(1, DriveArchivePending::where('source_id', $letter->id)->count());
+        $this->assertDatabaseMissing('drive_uploads', ['reservation_type' => 'system_archive']);
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 1);
+    }
+
+    public function test_restore_accepts_existing_usable_archive_and_rejects_matching_digest_for_corrupt_archive(): void
+    {
+        [$admin] = $this->actor();
+        Sanctum::actingAs($admin);
+        Storage::fake('drive');
+
+        foreach ([SyntheticPdf::document(), "%PDF-1.4\nCorrupt archive\n%%EOF\n"] as $index => $bytes) {
+            [, $employee] = $this->actor();
+            $letter = $this->letter($employee, [
+                'status' => 'approved', 'nomor_surat' => 'ARCHIVE-'.$index, 'created_by' => $admin->id,
+                'file_surat_path' => 'surat-tugas/test/absent.pdf',
+            ]);
+            $key = 'synthetic-archive-'.$index.'.pdf';
+            Storage::disk('drive')->put($key, $bytes);
+            DriveFile::create([
+                's3_key' => $key, 'name' => 'ST-ARCHIVE-'.$index.'.pdf', 'size_bytes' => strlen($bytes),
+                'mime_type' => 'application/pdf', 'content_sha256' => hash('sha256', $bytes),
+                'source_module' => 'surat_tugas', 'source_id' => $letter->id, 'source_revision_seq' => 1,
+                'archive_revision' => 1, 'is_locked_archive' => true, 'is_current_archive' => true,
+                'archive_review_status' => 'MANUAL_REVIEW_REQUIRED',
+            ]);
+            $letter->delete();
+            $response = $this->postJson("/api/surat-tugas/{$letter->id}/restore");
+            if ($index === 0) {
+                $response->assertOk();
+                $this->assertFalse($letter->refresh()->trashed());
+            } else {
+                $response->assertUnprocessable()->assertJsonValidationErrors('file_surat');
+                $this->assertTrue($letter->refresh()->trashed());
+                $this->assertSame('approved', $letter->status);
+            }
+            $this->assertDatabaseMissing('drive_archive_pending', ['source_module' => 'surat_tugas', 'source_id' => $letter->id]);
+            $this->assertDatabaseMissing('drive_uploads', ['reservation_type' => 'system_archive']);
+        }
+        Bus::assertNotDispatched(ArchiveOfficialDocument::class);
+    }
+
     public function test_hermes_approval_uses_explicit_approver_and_schedules_archive(): void
     {
         [$admin, $employee] = $this->actor();
         $path = 'surat-tugas/test/hermes.pdf';
-        Storage::disk('local')->put($path, '%PDF-1.4 synthetic document');
+        Storage::disk('local')->put($path, SyntheticPdf::document());
         $letter = $this->letter($employee, ['status' => 'draft', 'created_by' => $admin->id, 'file_surat_path' => $path]);
         $arguments = ['action' => 'approve-draft', '--draft' => $letter->id, '--nomor' => '71'];
 
@@ -144,6 +270,56 @@ class SuratTugasPublicationRegressionTest extends TestCase
         $this->assertSame('approved', $letter->fresh()->status);
         $this->assertSame($admin->id, $letter->fresh()->approved_by);
         Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 1);
+    }
+
+    public function test_official_store_validates_attachment_before_committing(): void
+    {
+        [$admin] = $this->actor();
+        Sanctum::actingAs($admin);
+        foreach ([SyntheticPdf::document(), "%PDF-1.4\nInvalid structure\n%%EOF\n"] as $index => $bytes) {
+            [, $employee] = $this->actor();
+            $before = AssignmentLetter::count();
+            $response = $this->postJson('/api/surat-tugas', $this->payload($employee, [
+                'status' => 'approved', 'nomor_surat' => 'STORE-FIXTURE-'.$index,
+                'file_surat' => UploadedFile::fake()->createWithContent('archive.pdf', $bytes),
+            ]));
+            if ($index === 0) {
+                $response->assertCreated();
+                $this->assertDatabaseHas('drive_archive_pending', ['source_id' => $response->json('data.id')]);
+            } else {
+                $response->assertUnprocessable()->assertJsonValidationErrors('file_surat');
+                $this->assertSame($before, AssignmentLetter::count());
+            }
+        }
+        $this->assertSame(1, DriveArchivePending::count());
+        $this->assertDatabaseMissing('drive_uploads', ['reservation_type' => 'system_archive']);
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 1);
+    }
+
+    public function test_delivery_scheduler_retries_persisted_intent_without_treating_it_as_quota(): void
+    {
+        [$admin, $employee] = $this->actor();
+        Sanctum::actingAs($admin);
+        $path = 'surat-tugas/test/scheduled-delivery.pdf';
+        Storage::disk('local')->put($path, SyntheticPdf::document());
+        $letter = $this->letter($employee, ['created_by' => $admin->id, 'file_surat_path' => $path]);
+        $this->putJson("/api/surat-tugas/{$letter->id}/approve", ['status' => 'approved'])->assertOk();
+        $pending = DriveArchivePending::where('source_id', $letter->id)->sole();
+
+        \App\Support\Archive\PendingArchiveStagingService::retryPendingDeliveries();
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 1);
+        $pending->update(['last_attempted_at' => now()->subMinutes(10)]);
+        \App\Support\Archive\PendingArchiveStagingService::retryPendingDeliveries();
+        \App\Support\Archive\PendingArchiveStagingService::retryPendingDeliveries();
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 2);
+        Bus::assertDispatched(ArchiveOfficialDocument::class, fn ($job) =>
+            $job->expectedSourceSha256 === $pending->expected_source_sha256 && $job->sourceRevisionSeq === $pending->source_revision_seq);
+        $this->assertSame(DriveArchivePending::STATUS_PENDING_DELIVERY, $pending->fresh()->status);
+        $this->assertDatabaseMissing('drive_uploads', ['reservation_type' => 'system_archive']);
+
+        $pending->update(['status' => DriveArchivePending::STATUS_PENDING_QUOTA, 'last_attempted_at' => now()->subMinutes(10)]);
+        \App\Support\Archive\PendingArchiveStagingService::retryPendingDeliveries();
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 2);
     }
 
     public function test_security_headers_are_present_on_success_auth_validation_and_preflight(): void

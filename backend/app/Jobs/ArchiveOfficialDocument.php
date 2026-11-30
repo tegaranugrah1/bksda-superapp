@@ -8,6 +8,7 @@ use App\Models\DriveUnit;
 use App\Models\DriveUpload;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
+use App\Support\Archive\AssignmentDocumentValidator;
 use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DrRecoveryGatePausedException;
@@ -253,6 +254,30 @@ class ArchiveOfficialDocument implements ShouldQueue
         }
     }
 
+    private function matchesArchivedSuratTugas(DriveFile $archive, ?DriveArchivePending $pending, ?string $digest): bool
+    {
+        $office = $pending
+            ? $pending->owning_office_unit_id
+            : ($this->unitId ?? DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $this->sourceId, $this->userId));
+        $name = $this->targetName ?? $pending?->target_name ?? basename($this->sourcePath);
+        $name = preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', $name);
+
+        return ! $archive->trashed() && $archive->is_locked_archive && $archive->user_id === null
+            && $archive->name === $name && $archive->unit_id === $office && $archive->archive_owner_office_id === $office
+            && ($office !== null || $archive->archive_review_status === 'MANUAL_REVIEW_REQUIRED')
+            && $digest !== null && $archive->content_sha256 === $digest
+            && static::computeDiskFileSha256('drive', (string) $archive->s3_key) === $digest;
+    }
+
+    private function flagSuratTugasArchiveRecovery(?DriveArchivePending $pending): void
+    {
+        $pending?->update(['failure_reason' => 'st_archive_recovery_required']);
+        Log::warning('Surat Tugas archive requires recovery.', [
+            'letter_id' => $this->sourceId,
+            'reason_code' => 'st_archive_recovery_required',
+        ]);
+    }
+
     private function handleArchive(): void
     {
         $pendingRecord = $this->findMatchingPendingRecord();
@@ -284,6 +309,16 @@ class ArchiveOfficialDocument implements ShouldQueue
             return;
         }
 
+        if ($this->sourceModule === 'surat_tugas') {
+            $extension = pathinfo((string) ($pendingRecord?->source_path ?: $this->sourcePath), PATHINFO_EXTENSION);
+            if ($contentSha256 === null
+                || AssignmentDocumentValidator::validatedSha256($effectiveSrcDisk, $effectiveSourcePath, $extension) !== $contentSha256) {
+                $this->flagSuratTugasArchiveRecovery($pendingRecord);
+
+                return;
+            }
+        }
+
         $effectiveSeq = $this->sourceRevisionSeq ?? ($pendingRecord?->source_revision_seq ? (int) $pendingRecord->source_revision_seq : null);
 
         // 4. Cek existing current archive & idempotensi berbasis (source_revision_seq, SHA-256)
@@ -296,6 +331,11 @@ class ArchiveOfficialDocument implements ShouldQueue
         $isOutOfOrderHistorical = false;
         if ($existing && $effectiveSeq !== null) {
             if ($existing->source_revision_seq !== null && $effectiveSeq === (int) $existing->source_revision_seq) {
+                if ($this->sourceModule === 'surat_tugas' && ! $this->matchesArchivedSuratTugas($existing, $pendingRecord, $contentSha256)) {
+                    $this->flagSuratTugasArchiveRecovery($pendingRecord);
+
+                    return;
+                }
                 foreach ($this->resolvePendingArchiveRecord($contentSha256, (int) $existing->id, $effectiveSeq) as $rp) {
                     PendingArchiveStagingService::cleanupResolvedStaging($rp);
                 }
@@ -310,6 +350,11 @@ class ArchiveOfficialDocument implements ShouldQueue
                     ->where('source_revision_seq', $effectiveSeq)
                     ->first();
                 if ($alreadyHistorical) {
+                    if ($this->sourceModule === 'surat_tugas' && ! $this->matchesArchivedSuratTugas($alreadyHistorical, $pendingRecord, $contentSha256)) {
+                        $this->flagSuratTugasArchiveRecovery($pendingRecord);
+
+                        return;
+                    }
                     foreach ($this->resolvePendingArchiveRecord($contentSha256, (int) $alreadyHistorical->id, $effectiveSeq) as $rp) {
                         PendingArchiveStagingService::cleanupResolvedStaging($rp);
                     }
@@ -375,6 +420,7 @@ class ArchiveOfficialDocument implements ShouldQueue
             && $existing->name === $cleanFilename
             && (int) ($existing->unit_id ?? 0) === (int) ($resolvedUnitId ?? 0)
             && (int) ($existing->folder_id ?? 0) === (int) ($archiveFolder?->id ?? 0)
+            && ($this->sourceModule !== 'surat_tugas' || $this->matchesArchivedSuratTugas($existing, $pendingRecord, $contentSha256))
         ) {
             foreach ($this->resolvePendingArchiveRecord($contentSha256, (int) $existing->id, $effectiveSeq) as $rp) {
                 PendingArchiveStagingService::cleanupResolvedStaging($rp);
@@ -830,7 +876,8 @@ class ArchiveOfficialDocument implements ShouldQueue
                     $unitId,
                     $isLatest,
                     'quota_exceeded',
-                    $requiredBytes
+                    $requiredBytes,
+                    validatedSha256: $this->sourceModule === 'surat_tugas' ? $sha256 : null,
                 );
 
                 return;

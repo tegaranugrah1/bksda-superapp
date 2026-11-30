@@ -113,7 +113,7 @@ final class BackupRestoreDrManager
 
         $pendingRowsJson = trim($this->runPsqlQuery(
             'bksda-e2e-db',
-            "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT source_module, source_id, source_revision_seq, owning_office_unit_id, expected_source_sha256, staging_path FROM drive_archive_pending WHERE status = 'ARCHIVE_PENDING_QUOTA' ORDER BY source_module, source_id, source_revision_seq, id) t;"
+            "SELECT COALESCE(json_agg(t), '[]'::json) FROM (SELECT source_module, source_id, source_revision_seq, owning_office_unit_id, expected_source_sha256, staging_path FROM drive_archive_pending WHERE status IN ('ARCHIVE_PENDING_QUOTA','ARCHIVE_PENDING_DELIVERY') ORDER BY source_module, source_id, source_revision_seq, id) t;"
         ));
         $expectedPendingRecords = json_decode($pendingRowsJson !== '' ? $pendingRowsJson : '[]', true);
         if (! is_array($expectedPendingRecords)) {

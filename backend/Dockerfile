@@ -17,7 +17,8 @@ RUN apk add --no-cache \
     libpng-dev
 
 # Install PHP extensions
-RUN docker-php-ext-configure gd --with-freetype --with-jpeg && \
+RUN apk add --no-cache --virtual .gd-webp-build-deps libwebp-dev && \
+    docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp && \
     docker-php-ext-install \
     pdo_pgsql \
     pgsql \
@@ -27,7 +28,9 @@ RUN docker-php-ext-configure gd --with-freetype --with-jpeg && \
     bcmath \
     pcntl \
     opcache \
-    gd
+    gd && \
+    apk del .gd-webp-build-deps && \
+    php -r 'exit((gd_info()["WebP Support"] ?? false) ? 0 : 1);'
 
 # Install Composer
 COPY --from=composer:2 /usr/bin/composer /usr/bin/composer

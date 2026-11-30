@@ -7,6 +7,7 @@ use App\Models\DriveArchivePending;
 use App\Models\DriveFile;
 use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
+use App\Support\Archive\AssignmentDocumentValidator;
 use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DrRecoveryGate;
 use App\Support\Security\DriveAccess;
@@ -65,11 +66,12 @@ class BackfillArchiveDocuments extends Command
         $candidates = [];
         $pendingCoveredLatestSha = [];
         $staleMarkedIds = [];
+        $recoveryPendingIds = [];
         $skippedCount = 0;
         $manualReviewCount = 0;
         $missingFileCount = 0;
 
-        // 0. Prioritaskan arsip tertunda di drive_archive_pending (status ARCHIVE_PENDING_QUOTA) terurut kronologis source_revision_seq.
+        // Prioritize recoverable archive intents in source revision order.
         if (Schema::hasTable('drive_archive_pending')) {
             $hasSeqCol = Schema::hasColumn('drive_archive_pending', 'source_revision_seq');
             $pendingQuery = DriveArchivePending::query()
@@ -90,6 +92,10 @@ class BackfillArchiveDocuments extends Command
             foreach ($pendingQuery->get() as $pending) {
                 $resolved = $this->resolveLivePendingSource($pending);
                 if (! $resolved['fresh']) {
+                    if ($resolved['needs_recovery'] ?? false) {
+                        $recoveryPendingIds[] = (int) $pending->id;
+                        continue;
+                    }
                     $staleMarkedIds[] = [
                         'pending_id' => (int) $pending->id,
                         'source_module' => $pending->source_module,
@@ -136,8 +142,14 @@ class BackfillArchiveDocuments extends Command
                     continue;
                 }
 
-                $liveSha = ArchiveOfficialDocument::computeDiskFileSha256('local', $letter->file_surat_path);
-                if ($liveSha !== null && ($pendingCoveredLatestSha[$seenKey] ?? null) === strtolower($liveSha)) {
+                $extension = pathinfo($letter->file_surat_path, PATHINFO_EXTENSION);
+                $liveSha = AssignmentDocumentValidator::validatedSha256('local', $letter->file_surat_path, $extension);
+                if ($liveSha === null) {
+                    $this->warn("ST #{$letter->id}: st_archive_recovery_required");
+                    $skippedCount++;
+                    continue;
+                }
+                if (($pendingCoveredLatestSha[$seenKey] ?? null) === $liveSha) {
                     continue;
                 }
                 $current = DriveFile::withTrashed()
@@ -148,7 +160,8 @@ class BackfillArchiveDocuments extends Command
 
                 if ($current && $liveSha !== null && hash_equals(strtolower((string) $current->content_sha256), $liveSha)) {
                     $hasNewerPending = isset($pendingCoveredLatestSha[$seenKey]);
-                    if (! $hasNewerPending) {
+                    if (! $hasNewerPending && ! $current->trashed() && $current->is_locked_archive
+                        && ArchiveOfficialDocument::computeDiskFileSha256('drive', (string) $current->s3_key) === $liveSha) {
                         $skippedCount++;
                         continue;
                     }
@@ -165,7 +178,7 @@ class BackfillArchiveDocuments extends Command
                     'source_module' => 'surat_tugas',
                     'source_id' => (string) $letter->id,
                     'source_path' => (string) $letter->file_surat_path,
-                    'target_name' => $letter->nomor_surat ? "ST-{$letter->nomor_surat}.pdf" : null,
+                    'target_name' => ($letter->nomor_surat ? "ST-{$letter->nomor_surat}" : 'dasar-surat').'.'.$extension,
                     'unit_id' => $resolvedUnitId,
                     'user_id' => $letter->created_by,
                     'source_sha256' => (string) $liveSha,
@@ -251,9 +264,11 @@ class BackfillArchiveDocuments extends Command
                 'source_id' => $c['source_id'],
                 'unit_id' => $c['unit_id'],
                 'source_sha256' => $c['source_sha256'],
+                'source_revision_seq' => $c['source_revision_seq'],
                 'reason' => $c['reason'],
             ], $candidates),
             'stale_pending' => $staleMarkedIds,
+            'recovery_required_pending' => $recoveryPendingIds,
         ];
         $canonicalPlan = TargetEnvironmentGuard::buildCanonicalPlan(
             'drive:backfill-archive',
@@ -270,6 +285,7 @@ class BackfillArchiveDocuments extends Command
                 'plan_checksum' => $planChecksum,
                 'candidate_count' => count($candidates),
                 'stale_pending_count' => count($staleMarkedIds),
+                'recovery_required_count' => count($recoveryPendingIds),
                 'skipped_count' => $skippedCount,
                 'manual_review_count' => $manualReviewCount,
                 'missing_file_count' => $missingFileCount,
@@ -300,8 +316,13 @@ class BackfillArchiveDocuments extends Command
             ]);
         }
 
+        if ($recoveryPendingIds !== []) {
+            DriveArchivePending::whereIn('id', $recoveryPendingIds)->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
+                ->update(['failure_reason' => 'st_archive_recovery_required']);
+        }
+
         $archivedCount = 0;
-        $pendingQuotaCount = 0;
+        $stillPendingCount = 0;
 
         foreach ($candidates as $c) {
             $seq = $c['source_revision_seq'] ?? null;
@@ -335,13 +356,20 @@ class BackfillArchiveDocuments extends Command
             }
             $stillPending = $stillPendingQuery ? $stillPendingQuery->exists() : false;
             if ($stillPending) {
-                $pendingQuotaCount++;
+                $stillPendingCount++;
             } else {
-                $archivedCount++;
+                $archive = DriveFile::where('source_module', $c['source_module'])->where('source_id', $c['source_id'])
+                    ->where('content_sha256', $c['source_sha256'])->when($seq !== null, fn ($q) => $q->where('source_revision_seq', $seq))
+                    ->first();
+                if ($archive) {
+                    $archivedCount++;
+                } else {
+                    $skippedCount++;
+                }
             }
         }
 
-        $this->info("\nBackfill selesai [{$modeLabel}]! Diarsipkan: {$archivedCount}, MasihPendingKuota: {$pendingQuotaCount}, Dilewati: {$skippedCount}, ManualReviewRequired: {$manualReviewCount}, FileHilang: {$missingFileCount}.");
+        $this->info("\nBackfill selesai [{$modeLabel}]! Diarsipkan: {$archivedCount}, MasihTertunda: {$stillPendingCount}, Dilewati: {$skippedCount}, ManualReviewRequired: {$manualReviewCount}, FileHilang: {$missingFileCount}.");
 
         return Command::SUCCESS;
     }
@@ -355,7 +383,9 @@ class BackfillArchiveDocuments extends Command
         $hasValidStaging = false;
         $stagedSha = null;
         if ($stagedPath !== null && Storage::disk('local')->exists($stagedPath)) {
-            $stagedSha = ArchiveOfficialDocument::computeDiskFileSha256('local', $stagedPath);
+            $stagedSha = $pending->source_module === 'surat_tugas'
+                ? AssignmentDocumentValidator::validatedSha256('local', $stagedPath, pathinfo($pending->source_path, PATHINFO_EXTENSION))
+                : ArchiveOfficialDocument::computeDiskFileSha256('local', $stagedPath);
             $expectedSha = $pending->staging_sha256 ?: $pending->expected_source_sha256;
             if ($stagedSha !== null && (! $expectedSha || hash_equals(strtolower((string) $expectedSha), $stagedSha))) {
                 $hasValidStaging = true;
@@ -428,7 +458,8 @@ class BackfillArchiveDocuments extends Command
             }
 
             $unitId = $pending->owning_office_unit_id ?? DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $letter->id, $letter->created_by) ?? $pending->unit_id;
-            $targetName = $pending->target_name ?: ($letter->nomor_surat ? "ST-{$letter->nomor_surat}.pdf" : null);
+            $extension = pathinfo($pending->source_path, PATHINFO_EXTENSION);
+            $targetName = $pending->target_name ?: ($letter->nomor_surat ? "ST-{$letter->nomor_surat}" : 'dasar-surat').'.'.$extension;
 
             if ($hasValidStaging) {
                 return [
@@ -442,19 +473,14 @@ class BackfillArchiveDocuments extends Command
                 ];
             }
 
-            if ($letter->trashed()) {
-                return ['fresh' => false];
+            $livePath = (string) $letter->file_surat_path;
+            if ($letter->trashed() || $livePath === '' || $livePath !== $pending->source_path) {
+                return ['fresh' => false, 'needs_recovery' => true];
             }
-            $livePath = $letter->file_surat_path;
-            if (! $livePath || ! Storage::disk('local')->exists($livePath)) {
-                return ['fresh' => false];
-            }
-            $liveSha = ArchiveOfficialDocument::computeDiskFileSha256('local', $livePath);
-            if ($liveSha === null) {
-                return ['fresh' => false];
-            }
-            if ($pending->expected_source_sha256 && ! hash_equals(strtolower((string) $pending->expected_source_sha256), $liveSha)) {
-                return ['fresh' => false];
+            $liveSha = AssignmentDocumentValidator::validatedSha256('local', $livePath, $extension);
+            if ($liveSha === null || ! is_string($pending->expected_source_sha256)
+                || ! hash_equals(strtolower($pending->expected_source_sha256), $liveSha)) {
+                return ['fresh' => false, 'needs_recovery' => true];
             }
 
             return [

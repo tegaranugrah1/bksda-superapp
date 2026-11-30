@@ -2057,9 +2057,12 @@ class DriveController extends Controller
         $unitIds = $units->pluck('id')->map(fn ($id) => (int) $id)->all();
         $pendingAgg = ($unitIds !== [] && \Illuminate\Support\Facades\Schema::hasTable('drive_archive_pending'))
             ? DriveArchivePending::query()
-                ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+                ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
                 ->whereIn('unit_id', $unitIds)
-                ->selectRaw('unit_id, COUNT(*) as pending_count, COALESCE(SUM(required_bytes), 0) as pending_bytes')
+                ->select('unit_id')
+                ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS pending_count', [DriveArchivePending::STATUS_PENDING_QUOTA])
+                ->selectRaw('SUM(CASE WHEN status = ? THEN required_bytes ELSE 0 END) AS pending_bytes', [DriveArchivePending::STATUS_PENDING_QUOTA])
+                ->selectRaw('SUM(CASE WHEN status = ? THEN 1 ELSE 0 END) AS delivery_count', [DriveArchivePending::STATUS_PENDING_DELIVERY])
                 ->groupBy('unit_id')
                 ->get()
                 ->keyBy('unit_id')
@@ -2089,6 +2092,7 @@ class DriveController extends Controller
             $agg = $pendingAgg->get($unit->id);
             $pendingCount = (int) ($agg->pending_count ?? 0);
             $pendingBytes = (int) ($agg->pending_bytes ?? 0);
+            $deliveryCount = (int) ($agg->delivery_count ?? 0);
             $shortfallBytes = max(0, $pendingBytes - $available);
             if ($pendingCount > 0) {
                 $totalPendingCount += $pendingCount;
@@ -2109,7 +2113,9 @@ class DriveController extends Controller
                 'pending_archive_count' => $pendingCount,
                 'pending_archive_bytes' => $pendingBytes,
                 'quota_shortfall_bytes' => $shortfallBytes,
-                'archive_status' => $pendingCount > 0 ? DriveArchivePending::STATUS_PENDING_QUOTA : 'OK',
+                'pending_archive_delivery_count' => $deliveryCount,
+                'archive_status' => $pendingCount > 0 ? DriveArchivePending::STATUS_PENDING_QUOTA
+                    : ($deliveryCount > 0 ? DriveArchivePending::STATUS_PENDING_DELIVERY : 'OK'),
                 'needs_quota_action' => $pendingCount > 0,
                 'can_edit' => $isGlobal,
             ];

@@ -3,12 +3,14 @@
 namespace App\Console\Commands;
 
 use App\Jobs\QueueHeartbeat;
+use App\Models\DriveArchivePending;
 use App\Models\User;
 use App\Services\PortalNotificationService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Facades\Schema;
 
 class HealthMonitorCommand extends Command
 {
@@ -90,6 +92,16 @@ class HealthMonitorCommand extends Command
             }
         } catch (\Throwable $e) {
             $this->warn('[FAILED_JOBS] Tidak dapat membaca tabel failed_jobs: '.$e->getMessage());
+        }
+
+        if (Schema::hasTable('drive_archive_pending')) {
+            $lateDeliveries = DriveArchivePending::where('status', DriveArchivePending::STATUS_PENDING_DELIVERY)
+                ->where('created_at', '<=', now()->subMinutes(15))->count();
+            if ($lateDeliveries > 0) {
+                $issues[] = "{$lateDeliveries} arsip resmi menunggu pengiriman lebih dari 15 menit.";
+                $statusOk = false;
+                $this->warn("[ARCHIVE] {$lateDeliveries} pengiriman tertunda");
+            }
         }
 
         // 4. Cek Penggunaan Disk (storage)

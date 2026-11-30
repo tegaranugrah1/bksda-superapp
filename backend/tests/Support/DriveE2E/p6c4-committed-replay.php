@@ -140,8 +140,31 @@ try {
         must(DB::table('dr_security_outbox')->where('event_type', 'drive_unit_member.changed')
             ->whereRaw("payload_json::jsonb->>'action' = ?", ['revoked'])->exists(), 'Cleanup revocation event missing.');
         $evidenceSha = hash('sha256', 'synthetic attestation '.$schema);
-        $firstCorrection = Journal::recordCorrectiveUserDeletion((int) $fixture['old'], $fixture['corrective_identity'], $evidenceSha);
-        $repeatCorrection = Journal::recordCorrectiveUserDeletion((int) $fixture['old'], $fixture['corrective_identity'], $evidenceSha);
+        $bindingEventUuid = DB::table('dr_security_outbox')->where('event_type', 'user.iam_changed')
+            ->where('aggregate_id', (string) $fixture['old'])->value('event_uuid');
+        $authorizationId = (string) \Illuminate\Support\Str::uuid();
+        $keypair = sodium_crypto_sign_keypair();
+        $_ENV['DRIVE_DR_CORRECTIVE_VERIFY_KEY'] = base64_encode(sodium_crypto_sign_publickey($keypair));
+        $signed = Journal::canonicalJson([
+            'purpose' => 'drive-dr-corrective-user-deletion-v1',
+            'source_env' => app()->environment(),
+            'source_db_identity' => $db,
+            'deletion' => ['id' => (int) $fixture['old'], 'identity' => $fixture['corrective_identity'],
+                'evidence_sha256' => $evidenceSha, 'binding_event_uuid' => $bindingEventUuid, 'authorization_id' => $authorizationId],
+        ]);
+        $signature = base64_encode(sodium_crypto_sign_detached($signed, sodium_crypto_sign_secretkey($keypair)));
+        unset($keypair);
+        try {
+            Journal::recordCorrectiveUserDeletion((int) $fixture['old'], $fixture['corrective_identity'],
+                hash('sha256', 'incorrect synthetic evidence'), $bindingEventUuid, $authorizationId, $signature);
+            must(false, 'Incorrect evidence authorization accepted.');
+        } catch (\DomainException $e) {
+            must(str_contains($e->getMessage(), 'authorization'), 'Wrong corrective authorization failure.');
+        }
+        $firstCorrection = Journal::recordCorrectiveUserDeletion((int) $fixture['old'], $fixture['corrective_identity'],
+            $evidenceSha, $bindingEventUuid, $authorizationId, $signature);
+        $repeatCorrection = Journal::recordCorrectiveUserDeletion((int) $fixture['old'], $fixture['corrective_identity'],
+            $evidenceSha, $bindingEventUuid, $authorizationId, $signature);
         must($firstCorrection && $firstCorrection->id === $repeatCorrection?->id, 'Corrective event was appended twice.');
         unset($fixture['corrective_identity']);
         if ($stale) {

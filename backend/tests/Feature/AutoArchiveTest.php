@@ -8,6 +8,7 @@ use App\Models\User;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
 use Illuminate\Foundation\Testing\RefreshDatabase;
 use Illuminate\Support\Facades\Storage;
+use Tests\Support\SyntheticPdf;
 use Tests\TestCase;
 
 class AutoArchiveTest extends TestCase
@@ -32,7 +33,7 @@ class AutoArchiveTest extends TestCase
 
         // 1. Put mock file on local disk
         $localPath = 'surat-tugas/2026-10/dasar-surat.pdf';
-        $dummyContent = '%PDF-1.4 Mock Official Document Content for Antigravity Verification';
+        $dummyContent = SyntheticPdf::document();
         Storage::disk('local')->put($localPath, $dummyContent);
 
         $this->assertTrue(Storage::disk('local')->exists($localPath));
@@ -120,7 +121,7 @@ class AutoArchiveTest extends TestCase
 
         // Create assignment letter with local file
         $path = 'surat-tugas/2026/st-sample.pdf';
-        Storage::disk('local')->put($path, 'Sample ST PDF');
+        Storage::disk('local')->put($path, SyntheticPdf::document('Backfill document'));
 
         $letter = AssignmentLetter::create([
             'nomor_surat' => '123/BKSDA/2026',

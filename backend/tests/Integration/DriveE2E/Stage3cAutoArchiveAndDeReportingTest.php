@@ -23,6 +23,7 @@ use PHPUnit\Framework\Attributes\Test;
 use Tests\Support\DriveE2E\E2eSafetyGuard;
 use Tests\Support\DriveE2E\IntegrityAndCleanupService;
 use Tests\Support\DriveE2E\Stage3bTestHelpers;
+use Tests\Support\SyntheticPdf;
 use Tests\TestCase;
 
 /**
@@ -108,7 +109,7 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
             // 1. AutoArchive CUTI via Kepegawaian API + Replacement + Idempotency + Quota + Confidentiality + Locked Protections
             // -----------------------------------------------------------------
             $pdfBytes1 = (string) file_get_contents($fixtures['pdf_valid']['path']);
-            $pdfBytes2 = "%PDF-1.4\n%Stage 3C Replacement PDF {$this->runId}\n%%EOF\n";
+            $pdfBytes2 = SyntheticPdf::document('Stage 3C replacement '.$this->runId);
             $sha1 = hash('sha256', $pdfBytes1);
             $sha2 = hash('sha256', $pdfBytes2);
 

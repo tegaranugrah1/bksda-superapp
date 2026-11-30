@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\Hash;
 use Illuminate\Support\Facades\Queue;
 use Illuminate\Support\Facades\Storage;
 use Illuminate\Support\Str;
+use Tests\Support\SyntheticPdf;
 use Tests\TestCase;
 
 class Stage7ArchiveVersioningAndQueueSafetyTest extends TestCase
@@ -266,8 +267,8 @@ class Stage7ArchiveVersioningAndQueueSafetyTest extends TestCase
         ]);
 
         $stUuid = (string) Str::uuid();
-        $pdfV1 = "%PDF-1.4\nSurat Tugas Revisi 1 Konten Resmi";
-        $pdfV2 = "%PDF-1.4\nSurat Tugas Revisi 2 Konten Diperbarui Lebih Panjang";
+        $pdfV1 = SyntheticPdf::document('Surat Tugas revision 1');
+        $pdfV2 = SyntheticPdf::document('Surat Tugas revision 2');
         Storage::disk('local')->put('st/st_v1.pdf', $pdfV1);
         Storage::disk('local')->put('st/st_v2.pdf', $pdfV2);
 
@@ -282,7 +283,7 @@ class Stage7ArchiveVersioningAndQueueSafetyTest extends TestCase
         (new ArchiveOfficialDocument('surat_tugas', $stUuid, 'local', 'st/st_v2.pdf', 'ST-2026-01.pdf', $balai->id, $superAdmin->id, true, 'archive', 'Perbaikan lampiran pegawai'))->handle();
 
         // Tambahkan 1 arsip SKW I untuk verifikasi isolasi kantor Admin Kantor
-        Storage::disk('local')->put('st/skw1_v1.pdf', '%PDF-1.4 SKW1');
+        Storage::disk('local')->put('st/skw1_v1.pdf', SyntheticPdf::document('SKW1'));
         $skwStUuid = (string) Str::uuid();
         (new ArchiveOfficialDocument('surat_tugas', $skwStUuid, 'local', 'st/skw1_v1.pdf', 'ST-SKW1.pdf', $skw1->id, $superAdmin->id, false))->handle();
 
@@ -363,7 +364,7 @@ class Stage7ArchiveVersioningAndQueueSafetyTest extends TestCase
             ['slug' => 'balai-samarinda'],
             ['name' => 'Balai KSDA Kaltim', 'storage_quota_bytes' => 1024 * 1024 * 10]
         );
-        Storage::disk('local')->put('st/queued.pdf', '%PDF-1.4 queued');
+        Storage::disk('local')->put('st/queued.pdf', SyntheticPdf::document('Queued document'));
 
         ArchiveOfficialDocument::dispatch('surat_tugas', (string) Str::uuid(), 'local', 'st/queued.pdf', 'ST-Q.pdf', $unit->id, null, false)
             ->onConnection('database');

@@ -5,6 +5,7 @@ namespace App\Support\Archive;
 use App\Jobs\ArchiveOfficialDocument;
 use App\Models\DriveArchivePending;
 use App\Models\DriveFile;
+use App\Support\Security\DrRecoveryGate;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
@@ -16,6 +17,31 @@ class PendingArchiveStagingService
     public const DEFAULT_PER_FILE_MAX_BYTES = 26214400; // 25 MiB
     public const DEFAULT_AGGREGATE_MAX_BYTES = 536870912; // 512 MiB
     public const STAGING_PREFIX = 'archive-pending';
+
+    public static function retryPendingDeliveries(): void
+    {
+        if (DrRecoveryGate::isLocked() || ! Schema::hasTable('drive_archive_pending')) {
+            return;
+        }
+
+        $readyBefore = now()->subMinutes(5);
+        $ready = DriveArchivePending::where('status', DriveArchivePending::STATUS_PENDING_DELIVERY)
+            ->where('source_module', 'surat_tugas')
+            ->whereNotNull('staging_path')
+            ->whereNotNull('expected_source_sha256')
+            ->where('last_attempted_at', '<=', $readyBefore)
+            ->where('failure_reason', '!=', 'st_archive_recovery_required');
+        foreach ((clone $ready)->orderBy('last_attempted_at')->orderBy('id')->limit(10)->get() as $pending) {
+            if ((clone $ready)->whereKey($pending->id)->update(['last_attempted_at' => now()]) !== 1) {
+                continue;
+            }
+            ArchiveOfficialDocument::dispatchBestEffort(
+                $pending->source_module, $pending->source_id, $pending->source_disk, $pending->source_path,
+                $pending->target_name, $pending->owning_office_unit_id, replaceExisting: true,
+                expectedSourceSha256: $pending->expected_source_sha256, sourceRevisionSeq: $pending->source_revision_seq,
+            );
+        }
+    }
 
     public static function perFileMaxBytes(): int
     {
@@ -181,7 +207,8 @@ class PendingArchiveStagingService
         bool $isLatestSourceRevision,
         string $failureReason = 'quota_exceeded',
         ?int $requiredBytes = null,
-        string $pendingStatus = DriveArchivePending::STATUS_PENDING_QUOTA
+        string $pendingStatus = DriveArchivePending::STATUS_PENDING_QUOTA,
+        ?string $validatedSha256 = null
     ): DriveArchivePending {
         if (! in_array($pendingStatus, DriveArchivePending::RECOVERABLE_STATUSES, true)) {
             throw new \InvalidArgumentException('Invalid archive staging status.');
@@ -191,6 +218,10 @@ class PendingArchiveStagingService
         $measured = static::measureLocalFile($sourceDisk, $sourcePath);
         $sourceSha = $measured['sha256'];
         $sourceBytes = $measured['size_bytes'];
+        if ($validatedSha256 !== null && ! hash_equals($validatedSha256, $sourceSha)) {
+            throw new \RuntimeException('Berkas sumber berubah setelah validasi dokumen.');
+        }
+
         $reqBytes = $requiredBytes !== null ? max(0, $requiredBytes) : $sourceBytes;
 
         $perFileMax = static::perFileMaxBytes();
@@ -600,7 +631,7 @@ class PendingArchiveStagingService
             return false;
         }
 
-        return DriveArchivePending::where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+        return DriveArchivePending::whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
             ->where('source_disk', $disk)
             ->where(function ($q) use ($path): void {
                 $q->where('source_path', $path)

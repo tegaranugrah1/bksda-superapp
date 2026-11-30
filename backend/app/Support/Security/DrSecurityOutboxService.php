@@ -177,6 +177,20 @@ final class DrSecurityOutboxService
         array $payload = [],
         ?int $actorUserId = null
     ): ?DrSecurityOutbox {
+        if (trim($eventType) === 'user.deletion_corrected') {
+            throw new \DomainException('Corrective events require independently signed authorization.');
+        }
+
+        return self::writeEvent($eventType, $aggregateType, $aggregateId, $payload, $actorUserId);
+    }
+
+    private static function writeEvent(
+        string $eventType,
+        string $aggregateType,
+        string|int $aggregateId,
+        array $payload,
+        ?int $actorUserId = null,
+    ): ?DrSecurityOutbox {
         if (self::$suppressionDepth > 0) {
             return null;
         }
@@ -272,28 +286,65 @@ final class DrSecurityOutboxService
         );
     }
 
-    /** Record an operator-attested deletion in the current journal without changing earlier events. */
-    public static function recordCorrectiveUserDeletion(int $userId, array $identity, string $evidenceSha256): ?DrSecurityOutbox
-    {
+    /** Record a correction authorized by the independent evidence custodian. */
+    public static function recordCorrectiveUserDeletion(
+        int $userId,
+        array $identity,
+        string $evidenceSha256,
+        string $bindingEventUuid,
+        string $authorizationId,
+        string $authorizationSignature,
+    ): ?DrSecurityOutbox {
         $identifier = $identity['identifier_sha256'] ?? null;
         $createdAt = $identity['created_at'] ?? null;
-        if ($userId <= 0 || ! is_string($identifier) || ! preg_match('/^[a-f0-9]{64}$/D', $identifier)
-            || ! preg_match('/^[a-f0-9]{64}$/D', $evidenceSha256)
-            || ($createdAt !== null && ! is_string($createdAt))) {
-            throw new \InvalidArgumentException('Corrective deletion requires a verified identity and evidence digest.');
+        if (! app()->runningInConsole() || $userId <= 0 || ! is_string($identifier)
+            || ! preg_match('/^[a-f0-9]{64}$/D', $identifier) || ! preg_match('/^[a-f0-9]{64}$/D', $evidenceSha256)
+            || ! is_string($createdAt) || ! preg_match('/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{6}Z$/D', $createdAt)
+            || ! Str::isUuid($bindingEventUuid) || ! Str::isUuid($authorizationId)) {
+            throw new \InvalidArgumentException('Corrective deletion requires a verified identity and evidence authorization.');
         }
 
         $payload = [
             'id' => $userId,
             'identity' => ['identifier_sha256' => $identifier, 'created_at' => $createdAt],
             'evidence_sha256' => $evidenceSha256,
+            'binding_event_uuid' => $bindingEventUuid,
+            'authorization_id' => $authorizationId,
         ];
+        $signed = [
+            'purpose' => 'drive-dr-corrective-user-deletion-v1',
+            'source_env' => app()->environment(),
+            'source_db_identity' => DrRecoveryGate::currentDatabaseName(),
+            'deletion' => $payload,
+        ];
+        $encodedKey = $_ENV['DRIVE_DR_CORRECTIVE_VERIFY_KEY'] ?? $_SERVER['DRIVE_DR_CORRECTIVE_VERIFY_KEY']
+            ?? getenv('DRIVE_DR_CORRECTIVE_VERIFY_KEY');
+        $publicKey = base64_decode(trim((string) $encodedKey), true);
+        $signature = base64_decode($authorizationSignature, true);
+        if (! function_exists('sodium_crypto_sign_verify_detached')
+            || ! is_string($publicKey) || strlen($publicKey) !== SODIUM_CRYPTO_SIGN_PUBLICKEYBYTES
+            || ! is_string($signature) || strlen($signature) !== SODIUM_CRYPTO_SIGN_BYTES
+            || ! sodium_crypto_sign_verify_detached($signature, self::canonicalJson($signed), $publicKey)) {
+            throw new \DomainException('Invalid independent corrective deletion authorization.');
+        }
+        $payload['authority_fingerprint'] = hash('sha256', $publicKey);
 
         return self::transactionalMutation(["user:{$userId}", "drive_unit_member:{$userId}"],
-            static function () use ($userId, $payload): ?DrSecurityOutbox {
+            static function () use ($userId, $bindingEventUuid, $payload): ?DrSecurityOutbox {
                 if (User::withTrashed()->whereKey($userId)->exists()) {
                     throw new \DomainException('Corrective deletion requires proof that the source account was removed.');
                 }
+                $binding = DrSecurityOutbox::where('event_uuid', $bindingEventUuid)->where('aggregate_type', 'user')
+                    ->where('aggregate_id', (string) $userId)->whereIn('event_type', ['user.iam_changed', 'user.deactivated', 'user.deleted'])
+                    ->first();
+                $source = $binding ? json_decode($binding->payload_json, true, flags: JSON_THROW_ON_ERROR) : null;
+                if (! is_array($source) || ! hash_equals($binding->payload_sha256, hash('sha256', self::canonicalJson($source)))
+                    || (int) ($source['id'] ?? 0) !== $userId
+                    || ($source['identity']['identifier_sha256'] ?? null) !== $payload['identity']['identifier_sha256']
+                    || ($source['identity']['created_at'] ?? null) !== $payload['identity']['created_at']) {
+                    throw new \DomainException('Corrective deletion identity does not match its source lifecycle event.');
+                }
+
                 $prior = DrSecurityOutbox::where('event_type', 'user.deletion_corrected')
                     ->where('aggregate_type', 'user')->where('aggregate_id', (string) $userId)->first();
                 if ($prior) {
@@ -304,7 +355,7 @@ final class DrSecurityOutboxService
                     return $prior;
                 }
 
-                return self::record('user.deletion_corrected', 'user', $userId, $payload);
+                return self::writeEvent('user.deletion_corrected', 'user', $userId, $payload);
             });
     }
 
