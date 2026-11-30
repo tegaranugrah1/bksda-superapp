@@ -240,6 +240,10 @@ const nextConfig: NextConfig = {
     },
 
     serverExternalPackages: ["playwright-core"],
+    // The PDF route loads browser metadata and server assets at runtime.
+    outputFileTracingIncludes: {
+        "/surat/export-pdf": ["./node_modules/playwright-core/**/*"],
+    },
 
     experimental: {
         optimizePackageImports: ["lucide-react", "recharts"],

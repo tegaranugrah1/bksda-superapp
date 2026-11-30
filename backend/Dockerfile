@@ -1,4 +1,4 @@
-FROM php:8.4-fpm-alpine
+FROM php:8.4-fpm-alpine@sha256:c0e41e0c856bf97b2e749f40a804031ce938d0d496c4c7d91ad416d993172826
 
 # Install system dependencies
 RUN apk add --no-cache \
@@ -9,6 +9,7 @@ RUN apk add --no-cache \
     unzip \
     curl \
     git \
+    libxml2=2.13.9-r5 \
     poppler-utils \
     icu-dev \
     oniguruma-dev \
@@ -33,7 +34,7 @@ RUN apk add --no-cache --virtual .gd-webp-build-deps libwebp-dev && \
     php -r 'exit((gd_info()["WebP Support"] ?? false) ? 0 : 1);'
 
 # Install Composer
-COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+COPY --from=composer:2@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 /usr/bin/composer /usr/bin/composer
 
 # Set working directory
 WORKDIR /var/www
