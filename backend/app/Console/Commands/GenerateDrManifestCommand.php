@@ -313,7 +313,9 @@ class GenerateDrManifestCommand extends Command
                     'authoritative_cutoff_outbox_id' => $verifiedCutoff !== null ? (int) $verifiedCutoff['last_committed_outbox_id'] : null,
                     'authoritative_cutoff_epoch' => $verifiedCutoff !== null ? (int) $verifiedCutoff['recovery_epoch'] : null,
                     'authoritative_cutoff_hash' => $verifiedCutoff['last_event_hash'] ?? null,
-                ]
+                    'authoritative_cutoff_sha256' => $verifiedCutoff !== null ? CorrectiveTrustRegistry::digest($verifiedCutoff) : null,
+                ],
+                $verifiedCutoff['issued_at'] ?? null,
             );
             foreach ($projected['authorization_journal'] as $dependency) {
                 $envelope = $dependency['proof']['envelope'];
@@ -636,7 +638,7 @@ class GenerateDrManifestCommand extends Command
      * @param  array<string, mixed>  $base
      * @return array<string, mixed>
      */
-    private function projectManifestPayload(array $events, array $base): array
+    private function projectManifestPayload(array $events, array $base, ?string $verifiedCutoffIssuedAt = null): array
     {
         $users = [];
         $userBindings = [];
@@ -666,7 +668,10 @@ class GenerateDrManifestCommand extends Command
         $correctedUsers = [];
         $employeeTombstones = [];
         $unitMemberRemovals = [];
-        $cutoff = DrTimestamp::toUtcIso8601();
+        // An empty journal has no event timestamp. The independently verified incident cutoff fixes the projection time.
+        $cutoff = $verifiedCutoffIssuedAt !== null
+            ? DrTimestamp::toUtcIso8601($verifiedCutoffIssuedAt, withMicroseconds: true)
+            : DrTimestamp::toUtcIso8601();
 
         foreach ($events as $ev) {
             $type = (string) ($ev['event_type'] ?? '');
