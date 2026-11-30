@@ -265,6 +265,7 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
                 'user_id' => $admin->id,
                 'parent_id' => null,
                 'name' => 'Restricted Handover',
+                'origin_created_at' => \App\Support\Security\DrTimestamp::toUtcIso8601($folder->created_at, withMicroseconds: true),
                 'is_restricted' => true,
                 'is_system_managed' => false,
                 'folder_scope' => 'general',
@@ -274,6 +275,7 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
                 'user_id' => $admin->id,
                 'unit_id' => null,
                 'folder_id' => $folder->id,
+                'storage_key_sha256' => hash('sha256', $file->s3_key),
             ]],
         ]);
 
@@ -540,7 +542,7 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         ]);
 
         $failingDisk = $this->createMock(FilesystemAdapter::class);
-        $failingDisk->method('put')->willReturn(false);
+        $failingDisk->expects($this->once())->method('put')->willReturn(false);
         Storage::shouldReceive('disk')->with('dr_journal')->andReturn($failingDisk);
 
         $deliver = $this->runDeliver(['--seal-checkpoint' => true]);

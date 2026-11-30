@@ -95,14 +95,38 @@ class SuratTugasPublicationRegressionTest extends TestCase
         $this->assertSame(1, $seq);
         Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 1);
 
+        Storage::disk('local')->delete($path); // Restore from verified durable staging.
         $letter->refresh()->delete();
         $this->postJson("/api/surat-tugas/{$letter->id}/restore")->assertOk();
         $letter->refresh()->delete();
         $this->postJson('/api/surat-tugas/bulk-restore', ['ids' => [$letter->id]])->assertOk();
 
-        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 3);
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 1);
         $this->assertSame($seq, \App\Support\Archive\PendingArchiveStagingService::currentSourceRevisionSeq('surat_tugas', $letter->id));
         $this->assertFalse($letter->refresh()->trashed());
+    }
+
+    public function test_approval_rolls_back_status_when_archive_source_cannot_be_recovered(): void
+    {
+        [$admin, $employee] = $this->actor();
+        Sanctum::actingAs($admin);
+        $letter = $this->letter($employee, [
+            'created_by' => $admin->id,
+            'file_surat_path' => 'surat-tugas/test/missing.pdf',
+        ]);
+
+        $this->putJson("/api/surat-tugas/{$letter->id}/approve", $this->payload($employee, [
+            'status' => 'approved',
+        ]))->assertUnprocessable()->assertJsonValidationErrors('file_surat');
+
+        $this->assertSame('pending', $letter->refresh()->status);
+        Storage::disk('local')->put('surat-tugas/test/missing.pdf', 'invalid document');
+        $this->putJson("/api/surat-tugas/{$letter->id}/approve", $this->payload($employee, [
+            'status' => 'approved',
+        ]))->assertUnprocessable()->assertJsonValidationErrors('file_surat');
+        $this->assertSame('pending', $letter->refresh()->status);
+        $this->assertDatabaseMissing('drive_archive_pending', ['source_module' => 'surat_tugas', 'source_id' => $letter->id]);
+        Bus::assertNotDispatched(ArchiveOfficialDocument::class);
     }
 
     public function test_hermes_approval_uses_explicit_approver_and_schedules_archive(): void

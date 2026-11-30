@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Console\Commands;
 
 use App\Models\User;
+use App\Models\DriveShare;
 use App\Modules\Kepegawaian\Models\Employee;
 use App\Support\Archive\PendingArchiveStagingService;
 use App\Support\Security\DrRecoveryGate;
@@ -309,6 +310,8 @@ class DriveDrReconcileCommand extends Command
         $checkpointPath = $this->resolveCheckpointPath();
         $counts = [
             'users' => 0,
+            'user_tombstone_already_absent' => 0,
+            'employee_tombstone_already_absent' => 0,
             'tokens_revoked' => 0,
             'sessions_wiped' => 0,
             'session_files_wiped' => 0,
@@ -328,6 +331,9 @@ class DriveDrReconcileCommand extends Command
             DrSecurityOutboxService::withoutRecording(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
                 DB::transaction(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
                 $this->verifyReplayBindings($manifest);
+                $journalReplay = ($manifest['replay_identity_version'] ?? null) === 1;
+                $userTombstones = array_fill_keys((array) ($manifest['user_tombstones'] ?? []), true);
+                $employeeTombstones = array_fill_keys((array) ($manifest['employee_tombstones'] ?? []), true);
 
                 // 1. Reconcile User IAM states & revoke stale tokens under canonical lock
                 foreach ((array) ($manifest['users'] ?? []) as $u) {
@@ -348,8 +354,14 @@ class DriveDrReconcileCommand extends Command
                     if ($lockedUser && (int) $lockedUser->getKey() !== $uid) {
                         throw new \RuntimeException('Replay user lock resolved a different account.');
                     }
-                    if ($lockedUser?->trashed()) {
-                        unset($updates['is_active']);
+                    if ($journalReplay && ! $lockedUser) {
+                        if (! isset($userTombstones[$uid])) {
+                            throw new \DomainException('dr_user_missing_without_tombstone');
+                        }
+                        $counts['user_tombstone_already_absent']++;
+                    }
+                    if ($lockedUser?->trashed() && ! empty($updates['is_active'])) {
+                        throw new \DomainException('dr_active_user_is_deleted');
                     }
                     if ($updates !== [] && $lockedUser) {
                         DB::table('users')->where('id', $lockedUser->id)->update(array_merge($updates, ['updated_at' => now()]));
@@ -416,44 +428,16 @@ class DriveDrReconcileCommand extends Command
                         ->delete();
                 }
 
-                // Replay scoped revocations first. Remaining projected grants are later assignments.
-                $scopedReplay = ($manifest['replay_identity_version'] ?? null) === 1;
-                if (! $scopedReplay && ! empty($manifest['unit_members'])) {
-                    throw new \RuntimeException('Membership grants require a journal identity binding.');
-                }
-                $unitMemberUserIds = array_values(array_unique(array_map('intval', (array) ($manifest['unit_member_user_ids'] ?? []))));
-                if ($unitMemberUserIds !== []) {
-                    $counts['unit_members'] += DB::table('drive_unit_members')->whereIn('user_id', $unitMemberUserIds)->delete();
-                }
-                foreach ((array) ($manifest['unit_member_removals'] ?? []) as $rem) {
-                    $query = DB::table('drive_unit_members')->where('user_id', (int) $rem['user_id']);
-                    if (isset($rem['drive_unit_id'])) {
-                        $query->where('drive_unit_id', (int) $rem['drive_unit_id']);
-                    }
-                    if (isset($rem['role'])) {
-                        $query->where('role', (string) $rem['role']);
-                    }
-                    $counts['unit_members'] += $query->delete();
-                }
-                foreach ((array) ($manifest['unit_members'] ?? []) as $member) {
-                    $uid = (int) $member['user_id'];
-                    $unitId = (int) $member['drive_unit_id'];
-                    if (! User::whereKey($uid)->where('is_active', true)->exists()) {
-                        continue;
-                    }
-                    if (empty($member['bound_at_event']) || ! DB::table('drive_units')->where('id', $unitId)->exists()) {
-                        throw new \RuntimeException('Membership replay has an unverified user or missing unit.');
-                    }
-                    DB::table('drive_unit_members')->updateOrInsert(
-                        ['drive_unit_id' => $unitId, 'user_id' => $uid],
-                        ['role' => (string) $member['role'], 'created_at' => now(), 'updated_at' => now()]
-                    );
-                    $counts['unit_members']++;
-                }
-
                 // 3. Employees placements & lifecycle
                 foreach ((array) ($manifest['employees'] ?? []) as $emp) {
-                    [$lockedEmp] = Employee::lockEmployeeAndUser((int) ($emp['id'] ?? 0), withTrashedUser: true);
+                    $employeeId = (int) ($emp['id'] ?? 0);
+                    [$lockedEmp] = Employee::lockEmployeeAndUser($employeeId, withTrashedUser: true);
+                    if ($journalReplay && ! $lockedEmp) {
+                        if (! isset($employeeTombstones[$employeeId])) {
+                            throw new \DomainException('dr_employee_missing_without_tombstone');
+                        }
+                        $counts['employee_tombstone_already_absent']++;
+                    }
                     if ($lockedEmp) {
                         DB::table('kpg_employees')->where('id', $lockedEmp->id)->update([
                             'location_id' => $emp['location_id'],
@@ -469,20 +453,119 @@ class DriveDrReconcileCommand extends Command
                     }
                 }
 
+                // Replay scoped revocations first. Remaining projected grants are later assignments.
+                $scopedReplay = ($manifest['replay_identity_version'] ?? null) === 1;
+                if (! $scopedReplay && ! empty($manifest['unit_members'])) {
+                    throw new \RuntimeException('Membership grants require a journal identity binding.');
+                }
+                $unitMemberUserIds = array_values(array_unique(array_map('intval', (array) ($manifest['unit_member_user_ids'] ?? []))));
+                if ($unitMemberUserIds !== []) {
+                    $counts['unit_members'] += DB::table('drive_unit_members')->whereIn('user_id', $unitMemberUserIds)->delete();
+                }
+                foreach ((array) ($manifest['unit_member_removals'] ?? []) as $rem) {
+                    $query = DB::table('drive_unit_members')->where('user_id', (int) $rem['user_id']);
+                    if (isset($rem['drive_unit_id'])) {
+                        $query->where('drive_unit_id', (int) $rem['drive_unit_id']);
+                        if ($journalReplay && $query->exists()) {
+                            $this->verifyUnitBinding($manifest, (int) $rem['drive_unit_id']);
+                        }
+                    }
+                    if (isset($rem['role'])) {
+                        $query->where('role', (string) $rem['role']);
+                    }
+                    $counts['unit_members'] += $query->delete();
+                }
+                foreach ((array) ($manifest['office_admin_assignments'] ?? []) as $uid => $unitId) {
+                    $this->verifyUnitBinding($manifest, (int) $unitId);
+                    $user = User::whereKey((int) $uid)->where('is_active', true)->first();
+                    $employee = $user ? DriveAccess::getEmployee($user) : null;
+                    $eligible = $employee ? DriveAccess::resolveEligibleOfficeAdminScope($employee) : [];
+                    if (! $user || ! DriveAccess::hasExplicitIamDriveAdminGrant($user)
+                        || (int) ($eligible['eligible_unit_id'] ?? 0) !== (int) $unitId) {
+                        throw new \DomainException('dr_office_admin_iam_scope_mismatch');
+                    }
+                    $counts['unit_members'] += DB::table('drive_unit_members')->where('user_id', (int) $uid)
+                        ->where('role', DriveAccess::ROLE_OFFICE_ADMIN)->where('drive_unit_id', '<>', (int) $unitId)->delete();
+                }
+                foreach ((array) ($manifest['unit_members'] ?? []) as $member) {
+                    $uid = (int) $member['user_id'];
+                    $unitId = (int) $member['drive_unit_id'];
+                    $user = User::whereKey($uid)->where('is_active', true)->lockForUpdate()->first();
+                    if (! $user) {
+                        throw new \DomainException('dr_membership_user_missing_or_inactive');
+                    }
+                    if (empty($member['bound_at_event'])) {
+                        throw new \DomainException('dr_membership_user_binding_missing');
+                    }
+                    $this->verifyUnitBinding($manifest, $unitId);
+                    if (($member['role'] ?? '') === DriveAccess::ROLE_OFFICE_ADMIN
+                        && (int) ($manifest['office_admin_assignments'][$uid] ?? 0) !== $unitId) {
+                        throw new \DomainException('dr_office_admin_assignment_unverified');
+                    }
+                    DB::table('drive_unit_members')->updateOrInsert(
+                        ['drive_unit_id' => $unitId, 'user_id' => $uid],
+                        ['role' => (string) $member['role'], 'created_at' => now(), 'updated_at' => now()]
+                    );
+                    $counts['unit_members']++;
+                }
+
                 // 4. Shares
                 $delShareIds = array_values(array_unique(array_map('intval', (array) ($manifest['deleted_share_ids'] ?? []))));
                 if ($delShareIds !== []) {
+                    if ($journalReplay) {
+                        foreach (DriveShare::whereIn('id', $delShareIds)->lockForUpdate()->get() as $share) {
+                            $binding = $manifest['share_bindings'][$share->id] ?? null;
+                            if ($binding !== DrSecurityOutboxService::shareFingerprint($share)) {
+                                throw new \DomainException($binding === null ? 'dr_share_binding_missing' : 'dr_share_identity_mismatch');
+                            }
+                        }
+                    }
                     $counts['shares_revoked'] += DB::table('drive_shares')->whereIn('id', $delShareIds)->delete();
                 }
 
                 // 5. Folder restrictions & deactivated locations
                 $restFolderIds = array_values(array_unique(array_map('intval', (array) ($manifest['restricted_folder_ids'] ?? []))));
                 if ($restFolderIds !== []) {
+                    if ($journalReplay) {
+                        foreach (DB::table('drive_folders')->whereIn('id', $restFolderIds)->lockForUpdate()->get(['id', 'created_at']) as $folder) {
+                            $binding = $manifest['folder_bindings'][$folder->id] ?? null;
+                            if (! $binding || ! $folder->created_at
+                                || $binding !== DrTimestamp::toUtcIso8601($folder->created_at, withMicroseconds: true)) {
+                                throw new \DomainException($binding === null ? 'dr_folder_binding_missing' : 'dr_folder_identity_mismatch');
+                            }
+                        }
+                    }
                     $counts['folders_restricted'] += DB::table('drive_folders')->whereIn('id', $restFolderIds)->update(['is_restricted' => true, 'updated_at' => now()]);
                 }
                 foreach ((array) ($manifest['deactivated_location_ids'] ?? []) as $lid) {
                     $counts['locations_deactivated'] += DB::table('bmn_locations')->where('id', (string) $lid)->update(['is_active' => false, 'updated_at' => now()]);
                     $counts['folders_restricted'] += DB::table('drive_folders')->where('location_id', (string) $lid)->update(['is_restricted' => true, 'updated_at' => now()]);
+                }
+
+                foreach ((array) ($manifest['folder_tombstones'] ?? []) as $entry) {
+                    $folder = DB::table('drive_folders')->where('id', (int) $entry['id'])->lockForUpdate()->first();
+                    if ($folder) {
+                        $binding = $manifest['folder_bindings'][$folder->id] ?? null;
+                        if (! $binding || ! $folder->created_at
+                            || $binding !== DrTimestamp::toUtcIso8601($folder->created_at, withMicroseconds: true)) {
+                            throw new \DomainException('dr_folder_tombstone_identity_mismatch');
+                        }
+                        DB::table('drive_folders')->where('id', $folder->id)->update([
+                            'deleted_at' => DrTimestamp::toAppWallClock($entry['deleted_at']),
+                            'is_restricted' => true,
+                        ]);
+                    }
+                }
+                foreach ((array) ($manifest['file_tombstones'] ?? []) as $entry) {
+                    $file = DB::table('drive_files')->where('id', (int) $entry['id'])->lockForUpdate()->first();
+                    if ($file) {
+                        if (empty($entry['s3_key']) || $entry['s3_key'] !== $file->s3_key) {
+                            throw new \DomainException('dr_file_tombstone_identity_mismatch');
+                        }
+                        DB::table('drive_files')->where('id', $file->id)->update([
+                            'deleted_at' => DrTimestamp::toAppWallClock($entry['deleted_at']),
+                        ]);
+                    }
                 }
 
                 // 6. Personal handover folders & files (idempotent upsert + least-privilege pg sequence align)
@@ -492,17 +575,17 @@ class DriveDrReconcileCommand extends Command
                     $fid = (int) $folder['id'];
                     $current = DB::table('drive_folders')->where('id', $fid)->lockForUpdate()->first();
                     $alreadyExists = $current !== null;
-                    if (! $alreadyExists && empty($folder['archive_root'])) {
-                        continue;
+                    if (! $alreadyExists && (empty($folder['archive_root']) || empty($folder['origin_created_at']))) {
+                        throw new \DomainException('dr_handover_folder_missing');
                     }
-                    if (! User::whereKey((int) $folder['user_id'])->where('is_active', true)->exists() && ! $alreadyExists) {
-                        continue;
+                    if (empty($folder['origin_created_at'])) {
+                        throw new \DomainException('dr_handover_folder_binding_missing');
                     }
                     $this->verifyHandoverReferences($manifest, $folder, $current, 'parent_id');
                     if ($current && ($current->name !== $folder['name'] || $current->deleted_at !== null
                         || (isset($folder['origin_created_at']) && (! $current->created_at
                             || DrTimestamp::toUtcIso8601($current->created_at, withMicroseconds: true) !== $folder['origin_created_at'])))) {
-                        throw new \RuntimeException('Handover folder identity does not match the restored row.');
+                        throw new \DomainException('dr_handover_folder_identity_mismatch');
                     }
                     DB::table('drive_folders')->updateOrInsert(
                         ['id' => $fid],
@@ -538,11 +621,11 @@ class DriveDrReconcileCommand extends Command
                 foreach ((array) ($manifest['handed_over_files'] ?? []) as $hf) {
                     $current = DB::table('drive_files')->where('id', (int) $hf['id'])->lockForUpdate()->first();
                     if (! $current) {
-                        continue;
+                        throw new \DomainException('dr_handover_file_missing');
                     }
                     $this->verifyHandoverReferences($manifest, $hf, $current, 'folder_id');
-                    if (isset($hf['storage_key_sha256']) && hash('sha256', (string) $current->s3_key) !== $hf['storage_key_sha256']) {
-                        throw new \RuntimeException('Handover file identity does not match the restored row.');
+                    if (empty($hf['storage_key_sha256']) || hash('sha256', (string) $current->s3_key) !== $hf['storage_key_sha256']) {
+                        throw new \DomainException('dr_handover_file_identity_mismatch');
                     }
                     $counts['handovers_applied'] += DB::table('drive_files')->where('id', (int) $hf['id'])->update([
                         'user_id' => $hf['user_id'],
@@ -556,6 +639,10 @@ class DriveDrReconcileCommand extends Command
                 foreach ((array) ($manifest['force_deleted_files'] ?? []) as $fdf) {
                     $fid = (int) ($fdf['id'] ?? 0);
                     if ($fid > 0) {
+                        $file = DB::table('drive_files')->where('id', $fid)->lockForUpdate()->first();
+                        if ($journalReplay && $file && (empty($fdf['s3_key']) || $file->s3_key !== $fdf['s3_key'])) {
+                            throw new \DomainException('dr_deleted_file_identity_mismatch');
+                        }
                         DB::table('drive_shares')->where('file_id', $fid)->delete();
                         $counts['objects_purged'] += DB::table('drive_files')->where('id', $fid)->delete();
                     }
@@ -602,7 +689,11 @@ class DriveDrReconcileCommand extends Command
 
             DriveAccess::clearCache();
         } catch (\Throwable $e) {
-            $this->recordFailure('reconcile_apply_exception', $e->getMessage(), $stateKey);
+            if ($e instanceof \DomainException && preg_match('/^dr_[a-z_]+$/D', $e->getMessage())) {
+                $this->recordFailure($e->getMessage(), 'Replay reference could not be verified. No changes were applied.', $stateKey);
+            } else {
+                $this->recordFailure('reconcile_apply_exception', $e->getMessage(), $stateKey);
+            }
 
             return self::FAILURE;
         }
@@ -807,7 +898,7 @@ class DriveDrReconcileCommand extends Command
         foreach ((array) ($manifest['unit_bindings'] ?? []) as $id => $slug) {
             $actual = DB::table('drive_units')->where('id', (int) $id)->value('slug');
             if ($actual !== null && $actual !== $slug) {
-                throw new \RuntimeException('Replay unit identity differs from the restored row.');
+                throw new \DomainException('dr_unit_identity_mismatch');
             }
         }
     }
@@ -817,7 +908,7 @@ class DriveDrReconcileCommand extends Command
         $actual = DrSecurityOutboxService::replayIdentity($identifier, $createdAt);
         if (! isset($expected['identifier_sha256']) || $expected['identifier_sha256'] !== $actual['identifier_sha256']
             || (isset($expected['created_at']) && $expected['created_at'] !== $actual['created_at'])) {
-            throw new \RuntimeException('Replay identity is missing or differs from the restored row.');
+            throw new \DomainException(empty($expected['identifier_sha256']) ? 'dr_identity_binding_missing' : 'dr_identity_mismatch');
         }
     }
 
@@ -841,17 +932,43 @@ class DriveDrReconcileCommand extends Command
         return $ordered;
     }
 
+    private function verifyUnitBinding(array $manifest, int $unitId): void
+    {
+        $expected = $manifest['unit_bindings'][$unitId] ?? null;
+        $actual = DB::table('drive_units')->where('id', $unitId)->value('slug');
+        if (! is_string($expected) || $expected === '') {
+            throw new \DomainException('dr_unit_identity_binding_missing');
+        }
+        if ($actual !== $expected) {
+            throw new \DomainException($actual === null ? 'dr_unit_missing' : 'dr_unit_identity_mismatch');
+        }
+    }
+
     private function verifyHandoverReferences(array $manifest, array $entry, ?object $current, string $parentField): void
     {
         $ownerId = (int) $entry['user_id'];
         $fromId = (int) ($entry['from_user_id'] ?? 0);
         if (($manifest['replay_identity_version'] ?? null) !== 1 || empty($entry['bound_at_event'])
-            || ! User::whereKey($ownerId)->where('is_active', true)->exists()
-            || ($current && ! in_array((int) $current->user_id, [$fromId, $ownerId], true))
-            || (isset($entry['unit_id']) && ! DB::table('drive_units')->where('id', (int) $entry['unit_id'])->exists())
-            || (isset($entry[$parentField]) && ! DB::table('drive_folders')->where('id', (int) $entry[$parentField])
-                ->where('user_id', $ownerId)->whereNull('deleted_at')->exists())) {
-            throw new \RuntimeException('Handover has an unverified owner, unit, parent or source.');
+            || (int) ($entry['to_user_id'] ?? 0) !== $ownerId
+            || ($entry['handover_unit_id'] ?? null) !== ($entry['unit_id'] ?? null)
+            || ($current && ! in_array((int) $current->user_id, [$fromId, $ownerId], true))) {
+            throw new \DomainException('dr_handover_party_mismatch');
+        }
+        if (! User::whereKey($ownerId)->where('is_active', true)->exists()) {
+            throw new \DomainException('dr_handover_owner_missing_or_inactive');
+        }
+        if (isset($entry['unit_id'])) {
+            $this->verifyUnitBinding($manifest, (int) $entry['unit_id']);
+        }
+        if (isset($entry[$parentField])) {
+            $parentId = (int) $entry[$parentField];
+            $parent = DB::table('drive_folders')->where('id', $parentId)
+                ->where('user_id', $ownerId)->where('unit_id', $entry['unit_id'] ?? null)->whereNull('deleted_at')->lockForUpdate()->first();
+            $binding = $manifest['folder_bindings'][$parentId] ?? null;
+            if (! $parent || ! $parent->created_at || ! $binding
+                || $binding !== DrTimestamp::toUtcIso8601($parent->created_at, withMicroseconds: true)) {
+                throw new \DomainException('dr_handover_parent_mismatch');
+            }
         }
     }
 
@@ -1007,7 +1124,7 @@ class DriveDrReconcileCommand extends Command
         }
 
         $pendingRows = DB::table('drive_archive_pending')
-            ->where('status', 'ARCHIVE_PENDING_QUOTA')
+            ->whereIn('status', \App\Models\DriveArchivePending::RECOVERABLE_STATUSES)
             ->orderBy('source_module')
             ->orderBy('source_id')
             ->orderBy('id')
@@ -1136,7 +1253,7 @@ class DriveDrReconcileCommand extends Command
                         $q = DB::table('drive_archive_pending')
                             ->where('source_module', (string) ($expRec['source_module'] ?? ''))
                             ->where('source_id', (string) ($expRec['source_id'] ?? ''))
-                            ->where('status', 'ARCHIVE_PENDING_QUOTA');
+                            ->whereIn('status', \App\Models\DriveArchivePending::RECOVERABLE_STATUSES);
                         if ($hasSeqCol && isset($expRec['source_revision_seq'])) {
                             $q->where('source_revision_seq', (int) $expRec['source_revision_seq']);
                         }

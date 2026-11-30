@@ -2036,8 +2036,7 @@ class DriveAccess
                 ->pluck('id')
                 ->all();
             if ($shareIdsToRevoke !== []) {
-                DriveShare::whereIn('id', $shareIdsToRevoke)->delete();
-                DrSecurityOutboxService::recordBulkSharesRevoked($shareIdsToRevoke, 'user_inactive_or_deleted', $actor?->id);
+                DrSecurityOutboxService::revokeSharesByIds($shareIdsToRevoke, 'user_inactive_or_deleted', $actor?->id);
             }
         }
 
@@ -2266,8 +2265,7 @@ class DriveAccess
 
                 $allOrgShareIds = array_values(array_unique(array_merge($orgFolderShareIds, $orgFileShareIds)));
                 if ($allOrgShareIds !== []) {
-                    DriveShare::whereIn('id', $allOrgShareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($allOrgShareIds, 'revoke_user_org_shares');
+                    DrSecurityOutboxService::revokeSharesByIds($allOrgShareIds, 'revoke_user_org_shares');
                 }
             }
 
@@ -2319,8 +2317,7 @@ class DriveAccess
             if (self::hasTableCached('drive_shares')) {
                 $fShareIds = DriveShare::where('user_id', $userId)->whereIn('folder_id', $targetFolderIds)->pluck('id')->all();
                 if ($fShareIds !== []) {
-                    DriveShare::whereIn('id', $fShareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($fShareIds, 'revoke_user_unit_folder_shares');
+                    DrSecurityOutboxService::revokeSharesByIds($fShareIds, 'revoke_user_unit_folder_shares');
                 }
             }
             if ($ownerId) {
@@ -2351,8 +2348,7 @@ class DriveAccess
                     ->pluck('id')
                     ->all();
                 if ($fileShareIds !== []) {
-                    DriveShare::whereIn('id', $fileShareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'revoke_user_unit_file_shares');
+                    DrSecurityOutboxService::revokeSharesByIds($fileShareIds, 'revoke_user_unit_file_shares');
                 }
             }
             if ($ownerId) {

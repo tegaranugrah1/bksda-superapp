@@ -40,3 +40,53 @@ Log pengujian, checksum artefak, diff sumber tersanitasi, dan bukti browser disi
 - **DR REPLAY SAFETY: FAIL — REMEDIATION REQUIRED** tetap menjadi status temuan pada staging. Hasil GREEN di atas berlaku untuk kandidat lokal. Manifest jurnal lama perlu dibuat ulang dari jurnal asli agar memakai kontrak identitas replay kandidat.
 - **Scenario B actual restore & reopen: PENDING.** Stack disposable dihentikan kembali dengan volume eksisting dipertahankan.
 - **PERFORMANCE READINESS: NO-GO.** **P6-D: NOT AUTHORIZED.** **PRODUCTION READINESS: NO-GO.** Batas fase ini berhenti sebelum rebuild dan deployment staging.
+
+## Koreksi akhir atas kandidat `a32f7eb4`
+
+Keputusan operator membatasi pekerjaan ke fixture sintetis. Verifikasi identitas dan penghapusan 47 akun historis berstatus **BLOCKED — INSUFFICIENT AUTHORITATIVE EVIDENCE**. Angka agregat 46 aktif dan satu nonaktif tetap konteks audit. Tidak ada akses ulang ke VM 109 atau ekspor jurnal historis.
+
+| Defect dalam kandidat awal | Koreksi |
+|---|---|
+| Replay melewati user, folder, atau file yang hilang tanpa bukti | Gunakan reason code fail-closed untuk referensi positif yang tidak dapat diverifikasi. Absennya user atau pegawai hanya diterima dengan tombstone, dan jumlahnya tercatat di checkpoint. Handover membuat folder root hanya jika identitas sumber dan tujuan terikat. |
+| `unit_member_user_ids` kosong tidak melindungi snapshot lama dari assignment kantor stale | Bagian `office_admin_assignments` membawa kantor tujuan dari event yang terurut. Applier memverifikasi IAM Kepegawaian dan lokasi aktif sebelum mengganti scope **office_admin** lama. Revokasi unit dan role serta revokasi menyeluruh tetap terpisah. Viewer dan editor tetap izin sharing. |
+| Mutasi target dengan ID numerik | User dan pegawai memakai fingerprint dan waktu penciptaan bila tercatat. Unit memakai slug. Folder memakai waktu penciptaan, file handover memakai digest storage key, dan share memakai fingerprint metadata yang ditangkap sebelum penghapusan. Target historis ambigu ditolak. Tombstone folder dan file menghentikan replay handover lama. |
+| Koreksi journal belum punya jalur yang bisa diuji | `recordCorrectiveUserDeletion()` membutuhkan identitas yang sudah diverifikasi dan digest bukti. Akun harus sudah tidak ada di sumber. Percobaan ulang untuk bukti yang sama mengembalikan event lama, konflik bukti ditolak, dan event baru dikirim melalui delivery bertanda tangan. Proyeksi harus mencocokkan binding historis sebelum menerima koreksi. |
+| Arsip resmi bisa hilang ketika source tidak terbaca atau dispatch gagal | Urutan pemeriksaan memverifikasi arsip terkunci yang sesuai, pending dengan bytes staging terverifikasi, lalu format dan SHA-256 sumber. Sumber valid distaging dalam transaksi bisnis dengan status `ARCHIVE_PENDING_DELIVERY`. Dispatch berlangsung setelah commit. Backfill dapat mencoba ulang intent; kuota yang benar-benar habis menghasilkan `ARCHIVE_PENDING_QUOTA`. Jika tidak ada sumber yang dapat dipakai, operasi di-rollback dan reason code tercatat. |
+| Cleanup bisa menghapus objek sebelum tombstone DB commit | Cleanup pengujian menyimpan mutasi DB dan event lifecycle sebelum penghapusan objek. Rehearsal memanggil helper yang sama dengan Stage3c, mengirimkan event cleanup ke RustFS, lalu mereplay hasilnya. |
+| PHPUnit notice pada mock delivery failure | Tes kini mewajibkan satu panggilan `put()` yang gagal dan tetap memeriksa event belum terkirim serta checkpoint ditolak. |
+
+### Bukti rehearsal dan batas uji
+
+Rehearsal menggunakan tabel dan foreign key PostgreSQL disposable dengan skema baru per fixture serta prefix RustFS per run. Tidak ada transaksi luar yang mengurung `--apply`. RED memakai command Git `1c1070b5` dan menghasilkan `23503` dari command. GREEN memakai signed cutoff dan signed manifest. Proses terpisah memverifikasi akun, membership, handover, state, interlock dan HMAC checkpoint sesudah commit serta replay ulang. Data yang gagal verifikasi tetap meninggalkan gate `RECOVERY_LOCKED`.
+
+| Gerbang regresi | Status | Nama tes dan bukti aktual |
+|---|---|---|
+| Clean baseline, snapshot lama, dry-run, apply, proses baru dan replay ulang | PASS | `p6c4-committed-replay.php` mode `seed-clean`, `seed-stale`, `apply`, `verify` dan `repeat`. `committed-dr.txt` mencatat hash manifest yang sama pada replay ulang dan state `RECOVERY_LOCKED` yang persisten. |
+| Grant/revoke, null role, revoked_all, overlap, transfer dan downgrade | PASS | `P6c4FinalReplayProjectionTest` menguji urutan proyeksi. Committed replay stale memverifikasi assignment kantor lama terhapus, assignment baru muncul dan membership akun yang dihapus tidak tersisa. |
+| Lifecycle user/employee, reaktivasi, koreksi append-only dan cleanup | PASS | `P6c4FinalReplayProjectionTest` dan committed replay. Helper `IntegrityAndCleanupService` menulis event cleanup, delivery mengirimkannya ke RustFS, dan koreksi sintetis menjaga tombstone pada dua baseline. |
+| Parent hilang, ketidakcocokan identitas dan rollback saat apply | PASS | Mode `legacy-red` menghasilkan `23503` melalui command lama. Mode `negative` menguji 10 penolakan sebelum memverifikasi kembali user, membership, pemilik dan aset dari snapshot sebelum apply. |
+| Handover, ID reuse, timestamp, slug unit, storage key dan resurrection | PASS | Mode `negative` mengubah binding untuk ID yang sama dan menolak parent serta pihak handover yang tidak cocok. Mode `verify` memeriksa hasil handover dan aset bertombstone setelah apply serta replay ulang. |
+| Duplicate delivery/checkpoint, event out-of-order, hilang dan invalid | PASS | `Stage7DrOutboxAndCompletenessTest` dan ulang seal RustFS pada committed replay. |
+| Signed cutoff valid, unknown cutoff, signature dan interlock | PASS | Committed replay memakai cutoff bertanda tangan. `Stage7DrOutboxAndCompletenessTest` dan `Stage7DualInterlockAndSessionDrTest` memeriksa cutoff unknown dan state interlock yang tidak valid. |
+| WITA/UTC, batas token, session epoch dan staging completeness | PASS | `P6c4TargetedDrRemediationTest`, `Stage7DualInterlockAndSessionDrTest` dan `Stage7DrGateHardeningTest`. |
+| Verifikasi dan koreksi 47 identitas historis | BLOCKED | Paket bukti offline otoritatif belum tersedia. Jurnal aktual belum direkonsiliasi. |
+| Arsip ST approval, kegagalan sesudah commit dan retry | PASS | Stage3c `stage3c_autoarchive_retention_audit_and_dereporting_integration` memverifikasi endpoint `/approve`, intent persisten, backfill, exhausted quota dan arsip resmi di PostgreSQL + RustFS. |
+| Tujuh jalur ST dan rollback sebelum commit | PASS | Approve, updateStatus dan update dicakup Stage3c. Official store, Hermes, restore dan bulk restore dicakup `SuratTugasPublicationRegressionTest`. Tes `test_approval_rolls_back_status_when_archive_source_cannot_be_recovered` menguji sumber hilang dan rusak. |
+| Retensi, versioning, duplikasi, akses lintas kantor, ST/Cuti | PASS | Stage3c, Stage6 archive retention/backfill, `Stage7ArchiveVersioningAndQueueSafetyTest` dan `Stage7PendingArchiveRetentionTest`. |
+| API langsung/rewrite, preview, streaming, CSP/CORS/presign, WebSocket | PASS | Lima alur Chrome dan 14 cek API. Reverb lulus autentikasi, reconnect, pergantian akun, logout dan penolakan autentikasi ulang saat DR relock. |
+| Scenario B actual restore & reopen | NOT TESTED | Gate tetap PENDING. |
+
+Nama tes yang menandai batas cakupan:
+
+- `test_transfer_replaces_only_office_admin_assignment_in_projection`, `test_null_role_revocations_downgrade_and_later_grant_are_applied_in_order` dan `test_only_explicit_restoration_can_clear_a_deletion_tombstone` untuk scope IAM dan urutan lifecycle.
+- `test_02_middle_sequence_gap_fails_closed_incomplete`, `test_04_missing_authoritative_watermark_yields_unknown_fail_closed`, `test_08_out_of_order_and_duplicate_delivery_handling`, `test_repeated_seal_reuses_verified_checkpoint` dan `test_13_invalid_hmac_signature_or_tampered_payload_or_checkpoint_fails_closed` untuk gap, cutoff, delivery dan integritas.
+- `test_tz01_token_revocation_cutoff_and_invariant_handle_wita_wall_clock_and_microsecond_boundaries`, `test_tz02_postgresql_timestamptz_and_s3_journal_manifest_interlock_utc_consistency` dan `test_def03_dr_reconcile_wipes_sessions_remember_token_and_revokes_stale_web_sessions` untuk timestamp, token dan sesi.
+- `test_approval_rolls_back_status_when_archive_source_cannot_be_recovered` untuk source hilang/rusak, `test_official_approval_and_restores_reconcile_the_same_archive_revision` untuk restore dari staging terverifikasi, dan `test_hermes_approval_uses_explicit_approver_and_schedules_archive` untuk caller CLI.
+
+Bukti substantif lintas storage adalah Stage3c **5 tes / 760 asersi** dan Stage6 archive **1 tes / 62 asersi**. Suite PHP 8.4.27 gabungan lulus **106 tes / 2.088 asersi** tanpa notice, dan rerun fokus terhadap perubahan terakhir pada binding parent lulus **32 tes / 277 asersi**. Composer platform `--lock --no-dev` juga lulus. Tidak ada perubahan frontend sehingga build lama digunakan untuk verifikasi browser yang terdampak.
+
+Fingerprint username atau NIP dengan SHA-256 tanpa kunci adalah **pseudonim**, sehingga perlu perlindungan dan inventaris sebagai bagian dari P6-HYGIENE-01. Digest tidak menggantikan bukti identitas. Rilis packaging dan riwayat migrasi H1 tetap mengikuti handoff, dan tidak ada migrasi baru untuk koreksi ini.
+
+Status akhir tetap **NO-GO menuju staging rebuild**. Historical journal reconciliation dan Scenario B actual restore & reopen tetap tertunda. Source diff, daftar berkas, checksum, dan receipt SHA dicatat terpisah agar SHA kandidat dapat dirujuk tanpa mengubah commit yang dicatat.
+
+Artefak utama berada di `next-rc-evidence/`. Log tambahan, screenshot, daftar berkas dan receipt kandidat berada di `next-rc-evidence/final-targeted/`. Receipt `candidate.txt` mencatat SHA kandidat dan parent serta digest laporan. Manifest `SHA256SUMS.txt` memuat checksum receipt, artefak utama dan bukti pendukung.

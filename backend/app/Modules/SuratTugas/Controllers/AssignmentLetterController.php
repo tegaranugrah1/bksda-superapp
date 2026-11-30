@@ -575,6 +575,8 @@ class AssignmentLetterController extends Controller
 
             if ($request->hasFile('file_surat')) {
                 $surat->replaceUploadedFile($request->file('file_surat'), $authUser?->id);
+            } else {
+                $surat->reconcileOfficialArchive($authUser?->id);
             }
 
             DB::commit();

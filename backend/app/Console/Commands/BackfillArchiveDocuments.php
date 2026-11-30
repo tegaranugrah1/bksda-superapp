@@ -73,7 +73,7 @@ class BackfillArchiveDocuments extends Command
         if (Schema::hasTable('drive_archive_pending')) {
             $hasSeqCol = Schema::hasColumn('drive_archive_pending', 'source_revision_seq');
             $pendingQuery = DriveArchivePending::query()
-                ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA);
+                ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES);
             if ($hasSeqCol) {
                 $pendingQuery->orderBy('source_revision_seq')->orderBy('id');
             } else {
@@ -113,7 +113,7 @@ class BackfillArchiveDocuments extends Command
                     'source_sha256' => $pendingSha,
                     'source_revision_seq' => $hasSeqCol ? (int) $pending->source_revision_seq : null,
                     'allow_historical_pending' => (bool) ($resolved['allow_historical_pending'] ?? false),
-                    'reason' => 'retry_pending_quota',
+                    'reason' => $pending->status === DriveArchivePending::STATUS_PENDING_QUOTA ? 'retry_pending_quota' : 'retry_pending_delivery',
                 ];
             }
         }
@@ -328,7 +328,7 @@ class BackfillArchiveDocuments extends Command
             $stillPendingQuery = Schema::hasTable('drive_archive_pending')
                 ? DriveArchivePending::where('source_module', $c['source_module'])
                     ->where('source_id', $c['source_id'])
-                    ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+                    ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
                 : null;
             if ($stillPendingQuery && $seq !== null && Schema::hasColumn('drive_archive_pending', 'source_revision_seq')) {
                 $stillPendingQuery->where('source_revision_seq', $seq);

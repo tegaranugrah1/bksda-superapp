@@ -6,6 +6,7 @@ namespace App\Support\Security;
 
 use App\Models\DrSecurityOutbox;
 use App\Models\DriveUnit;
+use App\Models\DriveShare;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
@@ -271,20 +272,86 @@ final class DrSecurityOutboxService
         );
     }
 
+    /** Record an operator-attested deletion in the current journal without changing earlier events. */
+    public static function recordCorrectiveUserDeletion(int $userId, array $identity, string $evidenceSha256): ?DrSecurityOutbox
+    {
+        $identifier = $identity['identifier_sha256'] ?? null;
+        $createdAt = $identity['created_at'] ?? null;
+        if ($userId <= 0 || ! is_string($identifier) || ! preg_match('/^[a-f0-9]{64}$/D', $identifier)
+            || ! preg_match('/^[a-f0-9]{64}$/D', $evidenceSha256)
+            || ($createdAt !== null && ! is_string($createdAt))) {
+            throw new \InvalidArgumentException('Corrective deletion requires a verified identity and evidence digest.');
+        }
+
+        $payload = [
+            'id' => $userId,
+            'identity' => ['identifier_sha256' => $identifier, 'created_at' => $createdAt],
+            'evidence_sha256' => $evidenceSha256,
+        ];
+
+        return self::transactionalMutation(["user:{$userId}", "drive_unit_member:{$userId}"],
+            static function () use ($userId, $payload): ?DrSecurityOutbox {
+                if (User::withTrashed()->whereKey($userId)->exists()) {
+                    throw new \DomainException('Corrective deletion requires proof that the source account was removed.');
+                }
+                $prior = DrSecurityOutbox::where('event_type', 'user.deletion_corrected')
+                    ->where('aggregate_type', 'user')->where('aggregate_id', (string) $userId)->first();
+                if ($prior) {
+                    if (! hash_equals($prior->payload_sha256, hash('sha256', self::canonicalJson($payload)))) {
+                        throw new \DomainException('Corrective deletion conflicts with an earlier attestation.');
+                    }
+
+                    return $prior;
+                }
+
+                return self::record('user.deletion_corrected', 'user', $userId, $payload);
+            });
+    }
+
     /**
      * @param  list<int|string>  $shareIds
      */
-    public static function recordBulkSharesRevoked(array $shareIds, string $reason, ?int $actorUserId = null): ?DrSecurityOutbox
+    public static function revokeSharesByIds(array $shareIds, string $reason, ?int $actorUserId = null): int
     {
         $ids = array_values(array_unique(array_filter(array_map('intval', $shareIds), static fn (int $id): bool => $id > 0)));
         if ($ids === []) {
-            return null;
+            return 0;
         }
 
-        return self::record('drive_share.bulk_revoked', 'drive_share_batch', (string) $ids[0], [
-            'deleted_share_ids' => $ids,
-            'reason' => $reason,
-        ], $actorUserId);
+        $entityKeys = array_map(static fn (int $id): string => "drive_share:{$id}", $ids);
+
+        return self::transactionalMutation($entityKeys, static function () use ($ids, $reason, $actorUserId): int {
+            $shares = DriveShare::whereIn('id', $ids)->orderBy('id')->lockForUpdate()->get();
+            if ($shares->isEmpty()) {
+                return 0;
+            }
+            $identities = $shares->mapWithKeys(static fn (DriveShare $share): array => [
+                $share->id => self::shareFingerprint($share),
+            ])->all();
+            $ids = $shares->modelKeys();
+            $count = DriveShare::whereIn('id', $ids)->delete();
+            self::record('drive_share.bulk_revoked', 'drive_share_batch', (string) $ids[0], [
+                'deleted_share_ids' => $ids,
+                'share_bindings' => $identities,
+                'reason' => $reason,
+            ], $actorUserId);
+
+            return $count;
+        });
+    }
+
+    public static function shareFingerprint(DriveShare $share): string
+    {
+        return hash('sha256', self::canonicalJson([
+            'id' => (int) $share->id,
+            'file_id' => $share->file_id,
+            'folder_id' => $share->folder_id,
+            'user_id' => $share->user_id,
+            'unit_id' => $share->unit_id,
+            'share_type' => $share->share_type,
+            'created_by' => $share->created_by,
+            'created_at' => $share->created_at ? DrTimestamp::toUtcIso8601($share->created_at, withMicroseconds: true) : null,
+        ]));
     }
 
     /**

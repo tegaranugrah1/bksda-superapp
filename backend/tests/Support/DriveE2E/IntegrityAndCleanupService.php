@@ -448,45 +448,6 @@ class IntegrityAndCleanupService
             }
         }
 
-        $s3Deleted = 0;
-        $s3Aborted = 0;
-        $s3Client = self::makeS3Client();
-
-        foreach ($tracked['s3_multiparts'] as $mp) {
-            if (! self::isAllowedE2eBucket((string) $mp['bucket'])) {
-                continue;
-            }
-            try {
-                $s3Client->abortMultipartUpload([
-                    'Bucket' => $mp['bucket'],
-                    'Key' => $mp['key'],
-                    'UploadId' => $mp['upload_id'],
-                ]);
-                $s3Aborted++;
-            } catch (\Throwable) {
-                // Multipart sudah complete/aborted sebelumnya.
-            }
-        }
-
-        $seenS3 = [];
-        foreach ($s3Objects as $obj) {
-            $b = (string) $obj['bucket'];
-            $k = (string) $obj['key'];
-            if ($k === '' || $k === '.e2e-service-identity.json' || ! self::isAllowedE2eBucket($b)) {
-                continue;
-            }
-            if (isset($seenS3["{$b}|{$k}"])) {
-                continue;
-            }
-            $seenS3["{$b}|{$k}"] = true;
-            try {
-                $s3Client->deleteObject(['Bucket' => $b, 'Key' => $k]);
-                $s3Deleted++;
-            } catch (\Throwable) {
-                // Abaikan jika object belum/tidak ada.
-            }
-        }
-
         $deletedCounts = DB::transaction(function () use ($userIds, $employeeIds, $tracked): array {
             $counts = [
                 'dr_form_responses' => 0,
@@ -829,6 +790,45 @@ class IntegrityAndCleanupService
 
             return $counts;
         });
+
+        $s3Deleted = 0;
+        $s3Aborted = 0;
+        $s3Client = self::makeS3Client();
+
+        foreach ($tracked['s3_multiparts'] as $mp) {
+            if (! self::isAllowedE2eBucket((string) $mp['bucket'])) {
+                continue;
+            }
+            try {
+                $s3Client->abortMultipartUpload([
+                    'Bucket' => $mp['bucket'],
+                    'Key' => $mp['key'],
+                    'UploadId' => $mp['upload_id'],
+                ]);
+                $s3Aborted++;
+            } catch (\Throwable) {
+                // Multipart sudah complete/aborted sebelumnya.
+            }
+        }
+
+        $seenS3 = [];
+        foreach ($s3Objects as $obj) {
+            $b = (string) $obj['bucket'];
+            $k = (string) $obj['key'];
+            if ($k === '' || $k === '.e2e-service-identity.json' || ! self::isAllowedE2eBucket($b)) {
+                continue;
+            }
+            if (isset($seenS3["{$b}|{$k}"])) {
+                continue;
+            }
+            $seenS3["{$b}|{$k}"] = true;
+            try {
+                $s3Client->deleteObject(['Bucket' => $b, 'Key' => $k]);
+                $s3Deleted++;
+            } catch (\Throwable) {
+                // Abaikan jika object belum/tidak ada.
+            }
+        }
 
         $localDeleted = 0;
         $storagePrivateNorm = str_replace('\\', '/', self::storageRoot() . DIRECTORY_SEPARATOR . 'app');

@@ -180,8 +180,13 @@ class PendingArchiveStagingService
         ?int $owningOfficeUnitId,
         bool $isLatestSourceRevision,
         string $failureReason = 'quota_exceeded',
-        ?int $requiredBytes = null
+        ?int $requiredBytes = null,
+        string $pendingStatus = DriveArchivePending::STATUS_PENDING_QUOTA
     ): DriveArchivePending {
+        if (! in_array($pendingStatus, DriveArchivePending::RECOVERABLE_STATUSES, true)) {
+            throw new \InvalidArgumentException('Invalid archive staging status.');
+        }
+
         $sid = (string) $sourceId;
         $measured = static::measureLocalFile($sourceDisk, $sourcePath);
         $sourceSha = $measured['sha256'];
@@ -202,17 +207,18 @@ class PendingArchiveStagingService
 
         if (
             $existingPending
-            && $existingPending->status === DriveArchivePending::STATUS_PENDING_QUOTA
+            && in_array($existingPending->status, DriveArchivePending::RECOVERABLE_STATUSES, true)
             && ! empty($existingPending->staging_path)
             && ! empty($existingPending->staging_sha256)
             && hash_equals(strtolower((string) $existingPending->staging_sha256), $sourceSha)
-            && Storage::disk('local')->exists((string) $existingPending->staging_path)
+            && ArchiveOfficialDocument::computeDiskFileSha256('local', (string) $existingPending->staging_path) === $sourceSha
         ) {
             $existingPending->update([
                 'unit_id' => $owningOfficeUnitId ?? $existingPending->unit_id,
                 'owning_office_unit_id' => $owningOfficeUnitId ?? $existingPending->owning_office_unit_id,
                 'is_latest_source_revision' => $isLatestSourceRevision,
                 'superseded_at' => $isLatestSourceRevision ? null : ($existingPending->superseded_at ?? now()),
+                'status' => $pendingStatus,
                 'failure_reason' => $failureReason,
                 'last_attempted_at' => now(),
             ]);
@@ -254,7 +260,7 @@ class PendingArchiveStagingService
                 $untrackedPendingBytes = 0;
                 if (Schema::hasTable('drive_archive_pending') && Schema::hasColumn('drive_archive_pending', 'staging_size_bytes')) {
                     $untrackedPendingBytes = (int) DB::table('drive_archive_pending')
-                        ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+                        ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
                         ->whereNotNull('staging_path')
                         ->whereNotExists(function ($q): void {
                             $q->select(DB::raw(1))
@@ -341,6 +347,19 @@ class PendingArchiveStagingService
                 'created_at' => now()->toIso8601String(),
             ]);
 
+            if (DB::transactionLevel() > 0) {
+                DB::afterRollBack(static function () use ($localDisk, $stagingPath, $opManifestPath): void {
+                    try {
+                        $localDisk->delete($stagingPath);
+                        if ($opManifestPath && is_file($opManifestPath)) {
+                            unlink($opManifestPath);
+                        }
+                    } catch (\Throwable) {
+                        Log::warning('Archive staging rollback cleanup requires recovery.');
+                    }
+                });
+            }
+
             // 3. Short TX commit staged reservation & pending record
             return DB::transaction(function () use (
                 $module,
@@ -356,7 +375,8 @@ class PendingArchiveStagingService
                 $targetName,
                 $isLatestSourceRevision,
                 $failureReason,
-                $reservationId
+                $reservationId,
+                $pendingStatus
             ): DriveArchivePending {
                 if (Schema::hasTable('drive_archive_staging_reservations')) {
                     DB::table('drive_archive_staging_reservations')
@@ -371,7 +391,7 @@ class PendingArchiveStagingService
                     DriveArchivePending::where('source_module', $module)
                         ->where('source_id', $sid)
                         ->where('source_revision_seq', '<', $revisionSeq)
-                        ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+                        ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
                         ->update([
                             'is_latest_source_revision' => false,
                             'superseded_at' => DB::raw('COALESCE(superseded_at, CURRENT_TIMESTAMP)'),
@@ -398,7 +418,7 @@ class PendingArchiveStagingService
                     'required_bytes' => $reqBytes,
                     'is_latest_source_revision' => $isLatestSourceRevision,
                     'superseded_at' => $isLatestSourceRevision ? null : now(),
-                    'status' => DriveArchivePending::STATUS_PENDING_QUOTA,
+                    'status' => $pendingStatus,
                     'failure_reason' => $failureReason,
                     'last_attempted_at' => now(),
                     'resolved_at' => null,
@@ -469,7 +489,7 @@ class PendingArchiveStagingService
 
         $pendingMatching = DriveArchivePending::where('source_module', $module)
             ->where('source_id', $sid)
-            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+            ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
             ->where(function ($q) use ($oldPath, $oldSha): void {
                 $q->where('source_path', $oldPath)
                     ->orWhere('expected_source_sha256', $oldSha);
@@ -488,7 +508,8 @@ class PendingArchiveStagingService
                 $owningOfficeUnitId ?? $pendingMatching->owning_office_unit_id ?? $pendingMatching->unit_id,
                 (bool) $pendingMatching->is_latest_source_revision,
                 (string) ($pendingMatching->failure_reason ?: $reason),
-                (int) $pendingMatching->required_bytes
+                (int) $pendingMatching->required_bytes,
+                $pendingMatching->status
             );
         }
 
@@ -505,7 +526,7 @@ class PendingArchiveStagingService
         $currentSeq = static::currentSourceRevisionSeq($module, $sid);
         $hasUnresolvedPending = DriveArchivePending::where('source_module', $module)
             ->where('source_id', $sid)
-            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+            ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
             ->exists();
 
         if (
@@ -559,7 +580,7 @@ class PendingArchiveStagingService
 
         $query = DriveArchivePending::where('source_module', $module)
             ->where('source_id', (string) $sourceId)
-            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+            ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
             ->where('is_latest_source_revision', true);
 
         if ($beforeRevisionSeq !== null) {
@@ -627,7 +648,7 @@ class PendingArchiveStagingService
         }
 
         $stillNeeded = DriveArchivePending::where('id', '!=', $pending->id)
-            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+            ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
             ->where('staging_path', $stagingPath)
             ->exists();
 
@@ -684,7 +705,7 @@ class PendingArchiveStagingService
 
             foreach ($stale as $row) {
                 $referenced = Schema::hasTable('drive_archive_pending') && DriveArchivePending::where('staging_path', $row->staging_path)
-                    ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+                    ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
                     ->exists();
 
                 if (! $referenced && ! empty($row->staging_path) && Storage::disk('local')->exists((string) $row->staging_path)) {

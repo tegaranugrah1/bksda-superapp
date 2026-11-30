@@ -3,6 +3,7 @@
 namespace App\Models;
 
 use App\Support\Security\DrSecurityOutboxService;
+use App\Support\Security\DrTimestamp;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Eloquent\Relations\BelongsTo;
 use Illuminate\Database\Eloquent\Relations\HasMany;
@@ -45,6 +46,7 @@ class DriveFolder extends Model
                 'location_id' => $folder->location_id,
                 'user_id' => $folder->user_id,
                 'parent_id' => $folder->parent_id,
+                'origin_created_at' => $folder->created_at ? DrTimestamp::toUtcIso8601($folder->created_at, withMicroseconds: true) : null,
                 'is_restricted' => (bool) $folder->is_restricted,
                 'deleted_at' => $folder->deleted_at?->toIso8601String(),
                 'reason' => $reason,

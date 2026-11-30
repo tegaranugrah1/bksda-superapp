@@ -65,8 +65,7 @@ class PurgeDriveTrashCommand extends Command
                     $lockKeys = array_merge(["drive_file:{$file->id}"], array_map(static fn ($sid): string => "drive_share:{$sid}", $shareIds));
                     DrSecurityOutboxService::acquireWriterLocks($lockKeys);
                     if ($shareIds !== []) {
-                        DriveShare::whereIn('id', $shareIds)->delete();
-                        DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'purge_drive_trash_file');
+                        DrSecurityOutboxService::revokeSharesByIds($shareIds, 'purge_drive_trash_file');
                     }
                     DB::table('drive_stars')->where('file_id', $file->id)->delete();
                     $file->forceDelete();
@@ -126,8 +125,7 @@ class PurgeDriveTrashCommand extends Command
 
                     if (! empty($childFileIds)) {
                         if ($fileShareIds !== []) {
-                            DriveShare::whereIn('id', $fileShareIds)->delete();
-                            DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'purge_drive_trash_folder_files');
+                            DrSecurityOutboxService::revokeSharesByIds($fileShareIds, 'purge_drive_trash_folder_files');
                         }
                         DB::table('drive_stars')->whereIn('file_id', $childFileIds)->delete();
                         foreach ($childFiles as $cf) {
@@ -141,8 +139,7 @@ class PurgeDriveTrashCommand extends Command
                     }
 
                     if ($folderShareIds !== []) {
-                        DriveShare::whereIn('id', $folderShareIds)->delete();
-                        DrSecurityOutboxService::recordBulkSharesRevoked($folderShareIds, 'purge_drive_trash_folders');
+                        DrSecurityOutboxService::revokeSharesByIds($folderShareIds, 'purge_drive_trash_folders');
                     }
                     DB::table('drive_stars')->whereIn('folder_id', $allFolderIds)->delete();
                     foreach (array_reverse($allFolderIds) as $fid) {

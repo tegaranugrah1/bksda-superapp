@@ -595,8 +595,7 @@ class DriveController extends Controller
 
                 if (! empty($fileIds)) {
                     if ($fileShareIds !== []) {
-                        DriveShare::whereIn('id', $fileShareIds)->delete();
-                        DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'drive_force_delete_folder_files');
+                        DrSecurityOutboxService::revokeSharesByIds($fileShareIds, 'drive_force_delete_folder_files');
                     }
                     DB::table('drive_stars')->whereIn('file_id', $fileIds)->delete();
                     foreach ($files as $f) {
@@ -609,8 +608,7 @@ class DriveController extends Controller
                     DriveFile::withTrashed()->whereIn('id', $fileIds)->forceDelete();
                 }
                 if ($folderShareIds !== []) {
-                    DriveShare::whereIn('id', $folderShareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($folderShareIds, 'drive_force_delete_folders');
+                    DrSecurityOutboxService::revokeSharesByIds($folderShareIds, 'drive_force_delete_folders');
                 }
                 DB::table('drive_stars')->whereIn('folder_id', $allFolderIds)->delete();
                 DriveFolder::withTrashed()->whereIn('id', $allFolderIds)->forceDelete();
@@ -627,8 +625,7 @@ class DriveController extends Controller
                 $lockKeys = array_merge(["drive_file:{$model->id}"], array_map(static fn ($sid): string => "drive_share:{$sid}", $fileShareIds));
                 DrSecurityOutboxService::acquireWriterLocks($lockKeys);
                 if ($fileShareIds !== []) {
-                    DriveShare::whereIn('id', $fileShareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'drive_force_delete_file');
+                    DrSecurityOutboxService::revokeSharesByIds($fileShareIds, 'drive_force_delete_file');
                 }
                 DB::table('drive_stars')->where('file_id', $model->id)->delete();
                 $model->forceDelete();
@@ -700,8 +697,7 @@ class DriveController extends Controller
                     array_map(static fn ($sid): string => "drive_share:{$sid}", $shareIds)
                 ));
                 if ($shareIds !== []) {
-                    DriveShare::whereIn('id', $shareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'drive_empty_trash_file');
+                    DrSecurityOutboxService::revokeSharesByIds($shareIds, 'drive_empty_trash_file');
                 }
                 DB::table('drive_stars')->where('file_id', $file->id)->delete();
                 $file->forceDelete();
@@ -732,8 +728,7 @@ class DriveController extends Controller
                             array_map(static fn ($sid): string => "drive_share:{$sid}", $shareIds)
                         ));
                         if ($shareIds !== []) {
-                            DriveShare::whereIn('id', $shareIds)->delete();
-                            DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'drive_empty_trash_folder_file');
+                            DrSecurityOutboxService::revokeSharesByIds($shareIds, 'drive_empty_trash_folder_file');
                         }
                         DB::table('drive_stars')->where('file_id', $cf->id)->delete();
                         $cf->forceDelete();
@@ -753,8 +748,7 @@ class DriveController extends Controller
                     array_map(static fn ($sid): string => "drive_share:{$sid}", $folderShareIds)
                 ));
                 if ($folderShareIds !== []) {
-                    DriveShare::whereIn('id', $folderShareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($folderShareIds, 'drive_empty_trash_folder');
+                    DrSecurityOutboxService::revokeSharesByIds($folderShareIds, 'drive_empty_trash_folder');
                 }
                 DB::table('drive_stars')->whereIn('folder_id', $allTreeIds)->delete();
                 $deletedFolders += DriveFolder::withTrashed()->whereIn('id', $allTreeIds)->forceDelete();
@@ -1948,6 +1942,10 @@ class DriveController extends Controller
                     'root_folder_id' => (int) $folder->id,
                     'unit_id' => $targetUnitId,
                     'restricted_folder_ids' => ($destParent && $destParent->is_restricted) ? $descendantIds : [],
+                    'folder_bindings' => DriveFolder::withTrashed()->whereIn('id', $descendantIds)->get(['id', 'created_at'])
+                        ->mapWithKeys(static fn (DriveFolder $child): array => [
+                            $child->id => $child->created_at ? DrTimestamp::toUtcIso8601($child->created_at, withMicroseconds: true) : null,
+                        ])->all(),
                 ]);
             }
 
@@ -1961,8 +1959,7 @@ class DriveController extends Controller
 
             if ($destParent && DriveAccess::resolveFolderHierarchyState($destParent)['restricted']) {
                 if (! empty($movedFileIds) && $pubShareIds !== []) {
-                    DriveShare::whereIn('id', $pubShareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($pubShareIds, 'drive_move_folder_restricted', $request->user()?->id);
+                    DrSecurityOutboxService::revokeSharesByIds($pubShareIds, 'drive_move_folder_restricted', $request->user()?->id);
                 }
             }
         });
@@ -2705,8 +2702,7 @@ class DriveController extends Controller
                 DriveFolder::withTrashed()->whereIn('id', $folderIds)->update($folderUpdate);
                 $folderShareIds = DriveShare::whereIn('folder_id', $folderIds)->pluck('id')->all();
                 if ($folderShareIds !== []) {
-                    DriveShare::whereIn('id', $folderShareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($folderShareIds, 'handover_personal_folders');
+                    DrSecurityOutboxService::revokeSharesByIds($folderShareIds, 'handover_personal_folders');
                 }
                 $movedCount['folders'] = count($folderIds);
             }
@@ -2723,8 +2719,7 @@ class DriveController extends Controller
                 ]);
                 $fileShareIds = DriveShare::whereIn('file_id', $fileIds)->pluck('id')->all();
                 if ($fileShareIds !== []) {
-                    DriveShare::whereIn('id', $fileShareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($fileShareIds, 'handover_personal_files');
+                    DrSecurityOutboxService::revokeSharesByIds($fileShareIds, 'handover_personal_files');
                 }
                 $movedCount['files'] = count($fileIds);
                 $movedCount['total_bytes'] = $totalBytes;

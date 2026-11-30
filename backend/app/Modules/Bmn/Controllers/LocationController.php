@@ -395,10 +395,7 @@ class LocationController extends Controller
                     if ($revokedShareIds !== []) {
                         DrSecurityOutboxService::acquireWriterLocks(array_map(static fn (int $sid): string => "drive_share:{$sid}", $revokedShareIds));
                     }
-                    $revokedCount = $revokedShareIds !== [] ? DriveShare::whereIn('id', $revokedShareIds)->delete() : 0;
-                    if ($revokedShareIds !== []) {
-                        DrSecurityOutboxService::recordBulkSharesRevoked($revokedShareIds, 'location_deactivated', $request->user()?->id);
-                    }
+                    $revokedCount = DrSecurityOutboxService::revokeSharesByIds($revokedShareIds, 'location_deactivated', $request->user()?->id);
 
                     DriveAccess::recordAudit($request, $request->user(), 'Drive Location Deactivated', [
                         'location_id' => $location->id,
@@ -496,8 +493,7 @@ class LocationController extends Controller
 
             if (! empty($allIds)) {
                 if ($shareIds !== []) {
-                    DriveShare::whereIn('id', $shareIds)->delete();
-                    DrSecurityOutboxService::recordBulkSharesRevoked($shareIds, 'location_destroyed', $request->user()?->id);
+                    DrSecurityOutboxService::revokeSharesByIds($shareIds, 'location_destroyed', $request->user()?->id);
                 }
                 DriveFolder::withTrashed()->whereIn('id', $allIds)->forceDelete();
             }

@@ -20,6 +20,7 @@ use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
+use Illuminate\Validation\ValidationException;
 
 class AssignmentLetter extends Model
 {
@@ -133,46 +134,65 @@ class AssignmentLetter extends Model
     /** Call while holding the letter lock, after changes to its source document. */
     public function reconcileOfficialArchive(?int $actorId, bool $replacement = false): void
     {
-        $path = (string) $this->file_surat_path;
-        if ($this->trashed() || $path === '' || ! $this->isOfficialForArchive()) {
-            return;
-        }
-
-        $sha = ArchiveOfficialDocument::computeDiskFileSha256('local', $path);
-        if ($sha === null) {
-            // An existing historical or staged copy remains available for recovery.
-            Log::warning('Surat Tugas archive source unavailable.', ['letter_id' => $this->getKey()]);
-
+        if ($this->trashed() || ! $this->isOfficialForArchive()) {
             return;
         }
 
         $id = $this->getKey();
-        $extension = pathinfo($path, PATHINFO_EXTENSION) ?: 'pdf';
-        $name = ($this->nomor_surat ? "ST-{$this->nomor_surat}" : 'dasar-surat').".{$extension}";
-        $storedName = preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', $name);
+        $path = (string) $this->file_surat_path;
         $current = DriveFile::withTrashed()->where('source_module', 'surat_tugas')
             ->where('source_id', $id)->where('is_current_archive', true)->first();
-        $unitId = $current?->archive_owner_office_id !== null
-            ? (int) $current->archive_owner_office_id
-            : DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $id, $this->approved_by ?? $this->created_by);
         $pending = DriveArchivePending::where('source_module', 'surat_tugas')
             ->where('source_id', $id)->where('is_latest_source_revision', true)
-            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)->first();
-        if (! $replacement && $pending && $pending->expected_source_sha256 === $sha
-            && $pending->source_path === $path && in_array($pending->target_name, [$name, $storedName], true)) {
-            return;
-        }
-        if (! $replacement && ! $pending && $current && ! $current->trashed()
-            && $current->is_locked_archive && $current->content_sha256 === $sha
-            && $current->name === $storedName) {
+            ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)->first();
+
+        // Official letters created digitally without an attachment have no attachment to archive.
+        if ($path === '' && ! $current && ! $pending) {
             return;
         }
 
+        $extension = pathinfo($path ?: ($pending?->source_path ?? $current?->name ?? ''), PATHINFO_EXTENSION) ?: 'pdf';
+        $name = ($this->nomor_surat ? "ST-{$this->nomor_surat}" : 'dasar-surat').".{$extension}";
+        $storedName = preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', $name);
         $revision = PendingArchiveStagingService::currentSourceRevisionSeq('surat_tugas', $id);
         $archivedRevision = (int) ($current?->source_revision_seq ?? $current?->archive_revision ?? 0);
-        if ($replacement || $pending || $revision <= $archivedRevision || $this->wasChanged('nomor_surat')) {
-            $revision = PendingArchiveStagingService::allocateSourceRevisionSeq('surat_tugas', $id);
-            PendingArchiveStagingService::markActivePendingSuperseded('surat_tugas', $id, $revision);
+        $unitId = $current?->archive_owner_office_id
+            ?? $pending?->owning_office_unit_id
+            ?? DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $id, $this->approved_by ?? $this->created_by);
+
+        if (! $replacement && $current && ! $current->trashed() && $current->is_locked_archive
+            && $current->user_id === null && $archivedRevision === $revision
+            && $current->name === $storedName && $current->content_sha256
+            && ArchiveOfficialDocument::computeDiskFileSha256('drive', (string) $current->s3_key) === $current->content_sha256) {
+            return;
+        }
+
+        if (! $replacement && $pending && $pending->source_revision_seq === $revision
+            && ($path === '' || $pending->source_path === $path)
+            && in_array($pending->target_name, [$name, $storedName], true)
+            && $pending->expected_source_sha256 && $pending->staging_path
+            && $pending->staging_sha256 === $pending->expected_source_sha256
+            && ArchiveOfficialDocument::computeDiskFileSha256('local', $pending->staging_path) === $pending->expected_source_sha256) {
+            return;
+        }
+
+        $sha = $path !== '' && $this->hasSupportedArchiveHeader($path, $extension)
+            ? ArchiveOfficialDocument::computeDiskFileSha256('local', $path) : null;
+        $previousSha = $pending && $pending->source_path === $path
+            ? $pending->expected_source_sha256
+            : ($current && $archivedRevision === $revision ? $current->content_sha256 : null);
+        if ($sha === null || (! $replacement && $previousSha && ! hash_equals($previousSha, $sha))) {
+            $this->rejectArchiveOperation('st_archive_recovery_required');
+        }
+
+        $revision = PendingArchiveStagingService::allocateSourceRevisionSeq('surat_tugas', $id);
+        try {
+            PendingArchiveStagingService::stagePendingRevision(
+                'surat_tugas', $id, $revision, 'local', $path, $name, $unitId, true,
+                $unitId === null ? 'issuing_office_requires_review' : 'awaiting_archive_delivery', pendingStatus: DriveArchivePending::STATUS_PENDING_DELIVERY,
+            );
+        } catch (\Throwable) {
+            $this->rejectArchiveOperation('st_archive_intent_not_durable');
         }
 
         DB::afterCommit(static function () use ($id, $path, $name, $unitId, $actorId, $sha, $revision): void {
@@ -180,6 +200,43 @@ class AssignmentLetter extends Model
                 'surat_tugas', $id, 'local', $path, $name, $unitId, $actorId, true, null, $sha, $revision
             );
         });
+    }
+
+    private function hasSupportedArchiveHeader(string $path, string $extension): bool
+    {
+        try {
+            $stream = Storage::disk('local')->readStream($path);
+            if (! is_resource($stream)) {
+                return false;
+            }
+            try {
+                $header = fread($stream, 12);
+            } finally {
+                fclose($stream);
+            }
+        } catch (\Throwable) {
+            return false;
+        }
+        if ($header === false) {
+            return false;
+        }
+
+        return match (strtolower($extension)) {
+            'pdf' => str_starts_with($header, '%PDF-'),
+            'jpg', 'jpeg' => str_starts_with($header, "\xff\xd8\xff"),
+            'png' => str_starts_with($header, "\x89PNG\r\n\x1a\n"),
+            'webp' => str_starts_with($header, 'RIFF') && substr($header, 8) === 'WEBP',
+            default => false,
+        };
+    }
+
+    private function rejectArchiveOperation(string $reason): never
+    {
+        Log::warning('Surat Tugas archive requires recovery.', ['letter_id' => $this->getKey(), 'reason_code' => $reason]);
+
+        throw ValidationException::withMessages([
+            'file_surat' => "Arsip Surat Tugas belum dapat dipulihkan. Unggah ulang berkas atau hubungi pengelola arsip ({$reason}).",
+        ]);
     }
 
     public static function deleteUnreferencedFile(?string $path): void

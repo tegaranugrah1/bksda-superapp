@@ -747,7 +747,7 @@ class ArchiveOfficialDocument implements ShouldQueue
 
         $query = DriveArchivePending::where('source_module', $this->sourceModule)
             ->where('source_id', $this->sourceId)
-            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA);
+            ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES);
 
         if ($this->sourceRevisionSeq !== null && Schema::hasColumn('drive_archive_pending', 'source_revision_seq')) {
             return (clone $query)->where('source_revision_seq', $this->sourceRevisionSeq)->first();
@@ -866,7 +866,7 @@ class ArchiveOfficialDocument implements ShouldQueue
             DriveArchivePending::where('source_module', $this->sourceModule)
                 ->where('source_id', $this->sourceId)
                 ->where('source_revision_seq', '<', $revisionSeq)
-                ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)
+                ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES)
                 ->update([
                     'is_latest_source_revision' => false,
                     'superseded_at' => DB::raw('COALESCE(superseded_at, CURRENT_TIMESTAMP)'),
@@ -916,7 +916,7 @@ class ArchiveOfficialDocument implements ShouldQueue
 
         $query = DriveArchivePending::where('source_module', $this->sourceModule)
             ->where('source_id', $this->sourceId)
-            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA);
+            ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES);
 
         if ($revisionSeq !== null && Schema::hasColumn('drive_archive_pending', 'source_revision_seq')) {
             $query->where('source_revision_seq', $revisionSeq);
@@ -955,7 +955,7 @@ class ArchiveOfficialDocument implements ShouldQueue
 
         $query = DriveArchivePending::where('source_module', $this->sourceModule)
             ->where('source_id', $this->sourceId)
-            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA);
+            ->whereIn('status', DriveArchivePending::RECOVERABLE_STATUSES);
 
         if ($pendingRecord) {
             $query->where('id', $pendingRecord->id);

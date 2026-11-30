@@ -3,6 +3,7 @@
 namespace Tests\Integration\DriveE2E;
 
 use App\Jobs\ArchiveOfficialDocument;
+use App\Models\DriveArchivePending;
 use App\Models\DriveFile;
 use App\Models\DriveFolder;
 use App\Models\DriveUnit;
@@ -14,6 +15,7 @@ use App\Modules\Kepegawaian\Models\EmployeeLeaveRequest;
 use App\Modules\SuratTugas\Models\AssignmentLetter;
 use App\Support\Security\DriveAccess;
 use Illuminate\Http\UploadedFile;
+use Illuminate\Support\Facades\Artisan;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Facades\Storage;
@@ -240,14 +242,47 @@ class Stage3cAutoArchiveAndDeReportingTest extends TestCase
 
             $this->app['auth']->forgetGuards();
             DriveAccess::clearCache();
-            $this->withToken($this->tokenFor((int) $admSkw1['user_id']))
-                ->putJson("/api/surat-tugas/{$stId}/status", ['status' => 'approved'])
-                ->assertStatus(200);
+            $queue = config('queue.default');
+            try {
+                // Force a dispatch failure after the business transaction commits.
+                config(['queue.default' => 'next_rc_unavailable_queue']);
+                $this->withToken($this->tokenFor((int) $admSkw1['user_id']))
+                    ->putJson("/api/surat-tugas/{$stId}/approve", ['status' => 'approved'])
+                    ->assertStatus(200);
+            } finally {
+                config(['queue.default' => $queue]);
+            }
+            $this->assertSame('approved', AssignmentLetter::findOrFail($stId)->status);
+            $pending = DriveArchivePending::where('source_module', 'surat_tugas')->where('source_id', $stId)->sole();
+            $this->assertSame(DriveArchivePending::STATUS_PENDING_DELIVERY, $pending->status);
+            $this->assertSame($sha1, ArchiveOfficialDocument::computeDiskFileSha256('local', $pending->staging_path));
+            $this->assertSame($skw1UnitId, $pending->owning_office_unit_id);
+            $this->assertSame(0, DriveFile::where('source_module', 'surat_tugas')->where('source_id', $stId)->count());
+            $officeUnit = DriveUnit::findOrFail($skw1UnitId);
+            $savedQuota = (int) $officeUnit->storage_quota_bytes;
+            try {
+                $officeUnit->update(['storage_quota_bytes' => (int) $officeUnit->usedStorageBytes()]);
+                DriveAccess::clearCache();
+                $this->assertSame(0, Artisan::call('drive:backfill-archive', ['--module' => 'st', '--limit' => 10]));
+                $this->assertSame(DriveArchivePending::STATUS_PENDING_QUOTA, $pending->refresh()->status);
+                $this->assertSame($sha1, ArchiveOfficialDocument::computeDiskFileSha256('local', $pending->staging_path));
+                $this->assertSame(0, DriveFile::where('source_module', 'surat_tugas')->where('source_id', $stId)->count());
+                $this->assertFalse(DB::table('drive_uploads')->where('unit_id', $skw1UnitId)
+                    ->where('reservation_type', 'system_archive')->whereIn('status', ['initiated', 'completing'])->exists());
+            } finally {
+                $officeUnit->update(['storage_quota_bytes' => $savedQuota]);
+                DriveAccess::clearCache();
+            }
+
+            $this->assertSame(0, Artisan::call('drive:backfill-archive', ['--module' => 'st', '--limit' => 10]));
 
             $stArchive = DriveFile::where('source_module', 'surat_tugas')->where('source_id', $stId)->firstOrFail();
             $this->assertTrue((bool) $stArchive->is_locked_archive);
             $this->assertSame($skw1UnitId, (int) $stArchive->unit_id);
             $this->assertSame($sha1, (string) $stArchive->content_sha256);
+            $this->assertNull($stArchive->user_id);
+            $this->assertSame($sha1, hash('sha256', (string) Storage::disk('drive')->get($stArchive->s3_key)));
+            $this->assertSame(DriveArchivePending::STATUS_RESOLVED, $pending->refresh()->status);
 
             // Replacement upload via PUT /api/surat-tugas/{id} (Stage 7 Official Archive Versioning) -> rev1 dipertahankan historis, rev2 menjadi current
             $firstStKey = (string) $stArchive->s3_key;

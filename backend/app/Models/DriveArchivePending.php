@@ -8,6 +8,8 @@ use Illuminate\Database\Eloquent\Relations\BelongsTo;
 class DriveArchivePending extends Model
 {
     public const STATUS_PENDING_QUOTA = 'ARCHIVE_PENDING_QUOTA';
+    public const STATUS_PENDING_DELIVERY = 'ARCHIVE_PENDING_DELIVERY';
+    public const RECOVERABLE_STATUSES = [self::STATUS_PENDING_QUOTA, self::STATUS_PENDING_DELIVERY];
     public const STATUS_RESOLVED = 'RESOLVED';
     public const STATUS_SUPERSEDED = 'SUPERSEDED_STALE';
 

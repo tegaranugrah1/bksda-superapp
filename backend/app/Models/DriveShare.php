@@ -47,6 +47,7 @@ class DriveShare extends Model
                 'role' => (string) $share->role,
                 'expires_at' => $share->expires_at?->toIso8601String(),
                 'created_by' => $share->created_by,
+                'share_binding' => DrSecurityOutboxService::shareFingerprint($share),
             ]);
         };
 

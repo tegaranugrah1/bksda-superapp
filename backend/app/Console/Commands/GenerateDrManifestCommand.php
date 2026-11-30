@@ -617,12 +617,19 @@ class GenerateDrManifestCommand extends Command
         $demotedUserIds = [];
         $revokeUserIds = [];
         $deletedShareIds = [];
+        $shareBindings = [];
         $restrictedFolderIds = [];
+        $folderBindings = [];
+        $folderTombstones = [];
+        $fileTombstones = [];
         $deactivatedLocationIds = [];
         $handedOverFolders = [];
         $handedOverFiles = [];
         $forceDeletedFiles = [];
         $unitMembers = [];
+        $officeAdminAssignments = [];
+        $userTombstones = [];
+        $employeeTombstones = [];
         $unitMemberRemovals = [];
         $cutoff = DrTimestamp::toUtcIso8601();
 
@@ -633,7 +640,23 @@ class GenerateDrManifestCommand extends Command
                 $cutoff = DrTimestamp::toUtcIso8601((string) $ev['created_at']);
             }
 
-            if (in_array($type, ['user.iam_changed', 'user.deactivated', 'user.deleted'], true) && ! empty($p['id'])) {
+            if ($type === 'user.deletion_corrected') {
+                $uid = (int) ($p['id'] ?? 0);
+                if (! isset($userBindings[$uid]) || empty($p['identity'])
+                    || ! is_string($p['evidence_sha256'] ?? null)
+                    || ! preg_match('/^[a-f0-9]{64}$/D', $p['evidence_sha256'])) {
+                    throw new \RuntimeException('invalid_corrective_tombstone');
+                }
+                $this->bindIdentity($userBindings, $uid, $p['identity']);
+                $userTombstones[$uid] = $uid;
+                if (isset($users[$uid])) {
+                    $users[$uid]['is_active'] = false;
+                }
+                $revokeUserIds[$uid] = $uid;
+                $demotedUserIds[$uid] = $uid;
+                unset($officeAdminAssignments[$uid]);
+                $this->projectMembershipRemoval($unitMembers, $unitMemberRemovals, $uid, [], null);
+            } elseif (in_array($type, ['user.iam_changed', 'user.deactivated', 'user.deleted'], true) && ! empty($p['id'])) {
                 $uid = (int) $p['id'];
                 if (($p['reason'] ?? '') === 'created' && isset($seenUserSnapshots[$uid])) {
                     throw new \RuntimeException('reused_journal_user_id');
@@ -648,7 +671,16 @@ class GenerateDrManifestCommand extends Command
                     'access_modules' => array_values((array) ($p['access_modules'] ?? [])),
                     'module_roles' => (array) ($p['module_roles'] ?? []),
                 ];
+                if ($type === 'user.deleted') {
+                    $userTombstones[$uid] = $uid;
+                } elseif (($p['reason'] ?? '') === 'restored' && ! $inactive) {
+                    unset($userTombstones[$uid]);
+                } elseif (! $inactive && isset($userTombstones[$uid])) {
+                    $users[$uid]['is_active'] = false;
+                    $inactive = true;
+                }
                 if ($inactive) {
+                    unset($officeAdminAssignments[$uid]);
                     $revokeUserIds[$uid] = $uid;
                     $demotedUserIds[$uid] = $uid;
                     $this->projectMembershipRemoval($unitMembers, $unitMemberRemovals, $uid, [], null);
@@ -668,7 +700,8 @@ class GenerateDrManifestCommand extends Command
                 $binding = $identity ? [$eid => $identity] : [];
                 $this->bindIdentity($binding, $eid, $p['identity'] ?? null, $p['nip'] ?? null);
                 $empIdentity = $binding[$eid] ?? null;
-                $inactive = empty($p['is_active']) || ! empty($p['deleted_at']) || ($p['reason'] ?? '') === 'deleted';
+                $inactive = empty($p['is_active']) || ! empty($p['deleted_at']) || ($p['reason'] ?? '') === 'deleted'
+                    || (isset($employeeTombstones[$eid]) && ($p['reason'] ?? '') !== 'restored');
                 if ($empIdentity) {
                     $employeeDigest = $empIdentity['identifier_sha256'];
                     $employeesByIdentity[$employeeDigest] = $inactive;
@@ -676,6 +709,7 @@ class GenerateDrManifestCommand extends Command
                         foreach ($userBindings as $uid => $userIdentity) {
                             if ($userIdentity['identifier_sha256'] === $employeeDigest) {
                                 $revokeUserIds[$uid] = $uid;
+                                unset($officeAdminAssignments[$uid]);
                                 $this->projectMembershipRemoval($unitMembers, $unitMemberRemovals, $uid, [], null);
                             }
                         }
@@ -692,6 +726,11 @@ class GenerateDrManifestCommand extends Command
                     'inactive_effective_date' => $p['inactive_effective_date'] ?? null,
                     'deleted_at' => $p['deleted_at'] ?? null,
                 ];
+                if (($p['reason'] ?? '') === 'deleted') {
+                    $employeeTombstones[$eid] = $eid;
+                } elseif (! $inactive && ($p['reason'] ?? '') === 'restored') {
+                    unset($employeeTombstones[$eid]);
+                }
                 if ($inactive) {
                     $deactivatedEmpIds[$eid] = $eid;
                 } else {
@@ -703,6 +742,11 @@ class GenerateDrManifestCommand extends Command
                 $action = (string) ($p['action'] ?? '');
                 $unitIds = array_values(array_map('intval', (array) ($p['unit_ids'] ?? [])));
                 $role = $p['role'] ?? null;
+                if (! in_array($action, ['assigned', 'revoked', 'revoked_all', 'downgraded'], true)
+                    || ($action !== 'revoked_all' && $unitIds === [])
+                    || array_filter($unitIds, static fn (int $id): bool => $id <= 0)) {
+                    throw new \RuntimeException('invalid_membership_event_scope');
+                }
                 foreach ((array) ($p['unit_slugs'] ?? []) as $id => $slug) {
                     $this->bindUnit($unitBindings, (int) $id, $slug);
                 }
@@ -711,12 +755,17 @@ class GenerateDrManifestCommand extends Command
                         $unitMembers, $unitMemberRemovals, $uid,
                         $action === 'revoked_all' ? [] : $unitIds, $action === 'revoked' ? $role : null
                     );
+                    $assignedUnit = $officeAdminAssignments[$uid] ?? null;
+                    if ($action === 'revoked_all' || ($assignedUnit !== null
+                        && in_array($assignedUnit, $unitIds, true) && ($action === 'downgraded' || $role === null || $role === 'office_admin'))) {
+                        unset($officeAdminAssignments[$uid]);
+                    }
                     if ($action === 'downgraded') {
                         $demotedUserIds[$uid] = $uid;
                     }
                 }
                 if ($action === 'assigned' || ($action === 'downgraded' && in_array($role, ['viewer', 'editor'], true))) {
-                    if ((isset($users[$uid]) && ! $users[$uid]['is_active'])
+                    if (isset($userTombstones[$uid]) || (isset($users[$uid]) && ! $users[$uid]['is_active'])
                         || ! empty($employeesByIdentity[$userBindings[$uid]['identifier_sha256'] ?? ''])) {
                         continue;
                     }
@@ -728,6 +777,14 @@ class GenerateDrManifestCommand extends Command
                                 }
                             }
                             if (($role ?? 'office_admin') === 'office_admin') {
+                                // An IAM office assignment replaces only prior office-admin scope.
+                                foreach ($unitMembers as $key => $member) {
+                                    if ($member['user_id'] === $uid && $member['role'] === 'office_admin'
+                                        && $member['drive_unit_id'] !== $unitId) {
+                                        unset($unitMembers[$key]);
+                                    }
+                                }
+                                $officeAdminAssignments[$uid] = $unitId;
                                 unset($demotedUserIds[$uid]);
                             }
                         }
@@ -742,14 +799,20 @@ class GenerateDrManifestCommand extends Command
             } elseif ($type === 'drive_share.revoked' && ! empty($p['id'])) {
                 $sid = (int) $p['id'];
                 $deletedShareIds[$sid] = $sid;
+                $this->bindReplayReference($shareBindings, $sid, $p['share_binding'] ?? null);
             } elseif ($type === 'drive_share.bulk_revoked') {
                 foreach ((array) ($p['deleted_share_ids'] ?? []) as $sid) {
                     $deletedShareIds[(int) $sid] = (int) $sid;
+                    $this->bindReplayReference($shareBindings, (int) $sid, $p['share_bindings'][$sid] ?? null);
                 }
             } elseif ($type === 'drive_folder.security_changed' && ! empty($p['id'])) {
                 $fid = (int) $p['id'];
+                $this->bindReplayReference($folderBindings, $fid, $p['origin_created_at'] ?? null);
                 if (in_array($p['reason'] ?? '', ['deleted', 'force_deleted'], true)) {
                     unset($handedOverFolders[$fid]);
+                    $folderTombstones[$fid] = ['id' => $fid, 'deleted_at' => $p['deleted_at'] ?? $cutoff];
+                } elseif (array_key_exists('deleted_at', $p) && empty($p['deleted_at'])) {
+                    unset($folderTombstones[$fid]);
                 }
                 if (! empty($p['is_restricted'])) {
                     $restrictedFolderIds[$fid] = $fid;
@@ -758,6 +821,7 @@ class GenerateDrManifestCommand extends Command
                 foreach ((array) ($p['restricted_folder_ids'] ?? []) as $rfid) {
                     if ((int) $rfid > 0) {
                         $restrictedFolderIds[(int) $rfid] = (int) $rfid;
+                        $this->bindReplayReference($folderBindings, (int) $rfid, $p['folder_bindings'][$rfid] ?? null);
                     }
                 }
             } elseif ($type === 'drive.handover_personal') {
@@ -766,32 +830,48 @@ class GenerateDrManifestCommand extends Command
                 $this->bindIdentity($userBindings, $from, $p['from_user_identity'] ?? null);
                 $this->bindIdentity($userBindings, $to, $p['to_user_identity'] ?? null);
                 $this->bindUnit($unitBindings, (int) ($p['unit_id'] ?? 0), $p['unit_slug'] ?? null);
-                $link = ['from_user_id' => $from, 'bound_at_event' => isset($userBindings[$from], $userBindings[$to])];
+                $link = [
+                    'from_user_id' => $from,
+                    'to_user_id' => $to,
+                    'handover_unit_id' => $p['unit_id'] ?? null,
+                    'bound_at_event' => isset($userBindings[$from], $userBindings[$to]),
+                ];
                 if (is_array($p['archive_folder'] ?? null) && ! empty($p['archive_folder']['id'])) {
                     $folder = $p['archive_folder'];
-                    $handedOverFolders[(int) $folder['id']] = $folder + $link + ['archive_root' => true];
+                    $id = (int) $folder['id'];
+                    $this->bindReplayReference($folderBindings, $id, $folder['origin_created_at'] ?? null);
+                    $handedOverFolders[$id] = ['archive_root' => true] + $link + $folder;
                 }
                 foreach ((array) ($p['handed_over_folders'] ?? []) as $folder) {
                     if (is_array($folder) && ! empty($folder['id'])) {
-                        $old = $handedOverFolders[(int) $folder['id']] ?? [];
-                        $handedOverFolders[(int) $folder['id']] = $folder + $link + ['archive_root' => ! empty($old['archive_root'])];
+                        $id = (int) $folder['id'];
+                        $this->bindReplayReference($folderBindings, $id, $folder['origin_created_at'] ?? null);
+                        $old = $handedOverFolders[$id] ?? [];
+                        $handedOverFolders[$id] = ['archive_root' => ! empty($old['archive_root'])] + $link + $folder;
                     }
                 }
                 foreach ((array) ($p['handed_over_files'] ?? []) as $file) {
                     if (is_array($file) && ! empty($file['id'])) {
-                        $handedOverFiles[(int) $file['id']] = $file + $link;
+                        $handedOverFiles[(int) $file['id']] = $link + $file;
                     }
                 }
             } elseif ($type === 'location.security_changed' && ! empty($p['id']) && (empty($p['is_active']) || ($p['reason'] ?? '') === 'deleted')) {
                 $lid = (string) $p['id'];
                 $deactivatedLocationIds[$lid] = $lid;
-            } elseif ($type === 'drive_file.security_changed' && ! empty($p['id']) && ($p['reason'] ?? '') === 'force_deleted') {
+            } elseif ($type === 'drive_file.security_changed' && ! empty($p['id'])) {
                 $fid = (int) $p['id'];
-                unset($handedOverFiles[$fid]);
-                $forceDeletedFiles[$fid] = [
-                    'id' => $fid,
-                    's3_key' => $p['s3_key'] ?? null,
-                ];
+                $reason = $p['reason'] ?? '';
+                if (in_array($reason, ['deleted', 'force_deleted'], true)) {
+                    unset($handedOverFiles[$fid]);
+                    if ($reason === 'force_deleted') {
+                        unset($fileTombstones[$fid]);
+                        $forceDeletedFiles[$fid] = ['id' => $fid, 's3_key' => $p['s3_key'] ?? null];
+                    } else {
+                        $fileTombstones[$fid] = ['id' => $fid, 'deleted_at' => $p['deleted_at'] ?? $cutoff, 's3_key' => $p['s3_key'] ?? null];
+                    }
+                } elseif (array_key_exists('deleted_at', $p) && empty($p['deleted_at'])) {
+                    unset($fileTombstones[$fid]);
+                }
             }
         }
 
@@ -802,8 +882,16 @@ class GenerateDrManifestCommand extends Command
                 }
                 $revokeUserIds[$uid] = $uid;
                 $demotedUserIds[$uid] = $uid;
+                unset($officeAdminAssignments[$uid]);
                 $this->projectMembershipRemoval($unitMembers, $unitMemberRemovals, $uid, [], null);
             }
+        }
+
+        foreach ($folderTombstones as $id => $tombstone) {
+            unset($handedOverFolders[$id]);
+        }
+        foreach ($fileTombstones + $forceDeletedFiles as $id => $tombstone) {
+            unset($handedOverFiles[$id]);
         }
 
         return array_merge($base, [
@@ -818,9 +906,16 @@ class GenerateDrManifestCommand extends Command
             'deactivated_employee_ids' => array_values($deactivatedEmpIds),
             'demoted_admin_user_ids' => array_values($demotedUserIds),
             'unit_member_user_ids' => [],
+            'office_admin_assignments' => $officeAdminAssignments,
+            'user_tombstones' => array_values($userTombstones),
+            'employee_tombstones' => array_values($employeeTombstones),
             'unit_members' => array_values($unitMembers),
             'unit_member_removals' => array_values($unitMemberRemovals),
             'deleted_share_ids' => array_values($deletedShareIds),
+            'share_bindings' => $shareBindings,
+            'folder_bindings' => $folderBindings,
+            'folder_tombstones' => array_values($folderTombstones),
+            'file_tombstones' => array_values($fileTombstones),
             'restricted_folder_ids' => array_values($restrictedFolderIds),
             'deactivated_location_ids' => array_values($deactivatedLocationIds),
             'handed_over_folders' => array_values($handedOverFolders),
@@ -853,6 +948,16 @@ class GenerateDrManifestCommand extends Command
                 throw new \RuntimeException('ambiguous_journal_unit');
             }
             $bindings[$id] = $slug;
+        }
+    }
+
+    private function bindReplayReference(array &$bindings, int $id, ?string $identity): void
+    {
+        if ($identity !== null) {
+            if (isset($bindings[$id]) && $bindings[$id] !== $identity) {
+                throw new \RuntimeException('ambiguous_journal_reference');
+            }
+            $bindings[$id] = $identity;
         }
     }
 
