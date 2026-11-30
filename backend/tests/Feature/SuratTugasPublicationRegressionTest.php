@@ -80,6 +80,65 @@ class SuratTugasPublicationRegressionTest extends TestCase
         ];
     }
 
+    public function test_official_approval_and_restores_reconcile_the_same_archive_revision(): void
+    {
+        [$admin, $employee] = $this->actor();
+        Sanctum::actingAs($admin);
+        $path = 'surat-tugas/test/archive.pdf';
+        Storage::disk('local')->put($path, '%PDF-1.4 synthetic document');
+        $letter = $this->letter($employee, ['created_by' => $admin->id, 'file_surat_path' => $path]);
+
+        $this->putJson("/api/surat-tugas/{$letter->id}/approve", $this->payload($employee, [
+            'status' => 'approved',
+        ]))->assertOk();
+        $seq = \App\Support\Archive\PendingArchiveStagingService::currentSourceRevisionSeq('surat_tugas', $letter->id);
+        $this->assertSame(1, $seq);
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 1);
+
+        $letter->refresh()->delete();
+        $this->postJson("/api/surat-tugas/{$letter->id}/restore")->assertOk();
+        $letter->refresh()->delete();
+        $this->postJson('/api/surat-tugas/bulk-restore', ['ids' => [$letter->id]])->assertOk();
+
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 3);
+        $this->assertSame($seq, \App\Support\Archive\PendingArchiveStagingService::currentSourceRevisionSeq('surat_tugas', $letter->id));
+        $this->assertFalse($letter->refresh()->trashed());
+    }
+
+    public function test_hermes_approval_uses_explicit_approver_and_schedules_archive(): void
+    {
+        [$admin, $employee] = $this->actor();
+        $path = 'surat-tugas/test/hermes.pdf';
+        Storage::disk('local')->put($path, '%PDF-1.4 synthetic document');
+        $letter = $this->letter($employee, ['status' => 'draft', 'created_by' => $admin->id, 'file_surat_path' => $path]);
+        $arguments = ['action' => 'approve-draft', '--draft' => $letter->id, '--nomor' => '71'];
+
+        $this->artisan('hermes:st', $arguments)->assertFailed();
+        Bus::assertNotDispatched(ArchiveOfficialDocument::class);
+        $this->artisan('hermes:st', $arguments + ['--approver' => $admin->username])->assertSuccessful();
+
+        $this->assertSame('approved', $letter->fresh()->status);
+        $this->assertSame($admin->id, $letter->fresh()->approved_by);
+        Bus::assertDispatchedTimes(ArchiveOfficialDocument::class, 1);
+    }
+
+    public function test_security_headers_are_present_on_success_auth_validation_and_preflight(): void
+    {
+        config(['cors.allowed_origins' => ['http://localhost:3001']]);
+        foreach ([
+            $this->getJson('/api/health')->assertOk(),
+            $this->getJson('/api/user')->assertUnauthorized(),
+            $this->postJson('/api/login', [])->assertUnprocessable(),
+            $this->options('/api/login', [], [
+                'Origin' => 'http://localhost:3001',
+                'Access-Control-Request-Method' => 'POST',
+            ])->assertNoContent()->assertHeader('Access-Control-Allow-Origin', 'http://localhost:3001'),
+        ] as $response) {
+            $response->assertHeader('X-Content-Type-Options', 'nosniff')
+                ->assertHeader('X-Frame-Options', 'SAMEORIGIN');
+        }
+    }
+
     public function test_public_submit_forces_pending_for_two_users_even_with_draft_or_approved_input(): void
     {
         foreach (['approved', 'draft'] as $status) {

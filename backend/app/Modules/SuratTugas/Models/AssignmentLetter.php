@@ -3,6 +3,7 @@
 namespace App\Modules\SuratTugas\Models;
 
 use App\Jobs\ArchiveOfficialDocument;
+use App\Models\DriveArchivePending;
 use App\Models\DriveFile;
 use App\Models\User;
 use App\Support\Archive\PendingArchiveStagingService;
@@ -123,37 +124,62 @@ class AssignmentLetter extends Model
 
         DB::afterRollBack(fn () => static::deleteUnreferencedFile($path));
         $this->update(['file_surat_path' => $path]);
-        $extension = $file->extension();
-        $archiveName = $this->nomor_surat ? "ST-{$this->nomor_surat}.{$extension}" : "dasar-surat.{$extension}";
-        $sourceSha256 = ArchiveOfficialDocument::computeDiskFileSha256('local', $path);
-        $isOfficialNow = $this->isOfficialForArchive();
-        $newSeq = null;
-        if ($isOfficialNow) {
-            $newSeq = PendingArchiveStagingService::allocateSourceRevisionSeq('surat_tugas', $this->getKey());
-            PendingArchiveStagingService::markActivePendingSuperseded('surat_tugas', $this->getKey(), $newSeq);
+        $this->reconcileOfficialArchive($userId, replacement: true);
+        DB::afterCommit(fn () => static::deleteUnreferencedFile($oldPath));
+
+        return $path;
+    }
+
+    /** Call while holding the letter lock, after changes to its source document. */
+    public function reconcileOfficialArchive(?int $actorId, bool $replacement = false): void
+    {
+        $path = (string) $this->file_surat_path;
+        if ($this->trashed() || $path === '' || ! $this->isOfficialForArchive()) {
+            return;
         }
 
-        DB::afterCommit(function () use ($oldPath, $path, $archiveName, $userId, $sourceSha256, $isOfficialNow, $newSeq) {
-            static::deleteUnreferencedFile($oldPath);
-            if (! $isOfficialNow) {
-                return;
-            }
-            $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $this->getKey(), $userId ?? $this->created_by);
+        $sha = ArchiveOfficialDocument::computeDiskFileSha256('local', $path);
+        if ($sha === null) {
+            // An existing historical or staged copy remains available for recovery.
+            Log::warning('Surat Tugas archive source unavailable.', ['letter_id' => $this->getKey()]);
+
+            return;
+        }
+
+        $id = $this->getKey();
+        $extension = pathinfo($path, PATHINFO_EXTENSION) ?: 'pdf';
+        $name = ($this->nomor_surat ? "ST-{$this->nomor_surat}" : 'dasar-surat').".{$extension}";
+        $storedName = preg_replace('/[\r\n"\/\\\\:*?<>|]/', '_', $name);
+        $current = DriveFile::withTrashed()->where('source_module', 'surat_tugas')
+            ->where('source_id', $id)->where('is_current_archive', true)->first();
+        $unitId = $current?->archive_owner_office_id !== null
+            ? (int) $current->archive_owner_office_id
+            : DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $id, $this->approved_by ?? $this->created_by);
+        $pending = DriveArchivePending::where('source_module', 'surat_tugas')
+            ->where('source_id', $id)->where('is_latest_source_revision', true)
+            ->where('status', DriveArchivePending::STATUS_PENDING_QUOTA)->first();
+        if (! $replacement && $pending && $pending->expected_source_sha256 === $sha
+            && $pending->source_path === $path && in_array($pending->target_name, [$name, $storedName], true)) {
+            return;
+        }
+        if (! $replacement && ! $pending && $current && ! $current->trashed()
+            && $current->is_locked_archive && $current->content_sha256 === $sha
+            && $current->name === $storedName) {
+            return;
+        }
+
+        $revision = PendingArchiveStagingService::currentSourceRevisionSeq('surat_tugas', $id);
+        $archivedRevision = (int) ($current?->source_revision_seq ?? $current?->archive_revision ?? 0);
+        if ($replacement || $pending || $revision <= $archivedRevision || $this->wasChanged('nomor_surat')) {
+            $revision = PendingArchiveStagingService::allocateSourceRevisionSeq('surat_tugas', $id);
+            PendingArchiveStagingService::markActivePendingSuperseded('surat_tugas', $id, $revision);
+        }
+
+        DB::afterCommit(static function () use ($id, $path, $name, $unitId, $actorId, $sha, $revision): void {
             ArchiveOfficialDocument::dispatchBestEffort(
-                'surat_tugas',
-                $this->getKey(),
-                'local',
-                $path,
-                $archiveName,
-                $resolvedUnitId,
-                $userId,
-                true,
-                null,
-                $sourceSha256,
-                $newSeq
+                'surat_tugas', $id, 'local', $path, $name, $unitId, $actorId, true, null, $sha, $revision
             );
         });
-        return $path;
     }
 
     public static function deleteUnreferencedFile(?string $path): void

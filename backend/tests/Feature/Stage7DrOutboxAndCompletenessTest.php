@@ -193,6 +193,18 @@ class Stage7DrOutboxAndCompletenessTest extends TestCase
         return ['exit' => $code, 'output' => $out, 'json' => is_array($decoded) ? $decoded : []];
     }
 
+    public function test_repeated_seal_reuses_verified_checkpoint(): void
+    {
+        $this->seedSecurityEvents(1);
+        $first = $this->runDeliver(['--seal-checkpoint' => true]);
+        $second = $this->runDeliver(['--seal-checkpoint' => true]);
+
+        $this->assertSame(0, $first['exit'], $first['output']);
+        $this->assertSame(0, $second['exit'], $second['output']);
+        $this->assertSame($first['json']['sealed_checkpoint'], $second['json']['sealed_checkpoint']);
+        $this->assertCount(1, Storage::disk('dr_journal')->files('checkpoints'));
+    }
+
     public function test_01_contiguous_complete_journal_with_sealed_checkpoint_signs_and_reconciles_end_to_end(): void
     {
         $admin = User::create([

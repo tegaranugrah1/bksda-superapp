@@ -155,7 +155,6 @@ export const authStore = {
             localStorage.removeItem(k);
           }
         }
-        import("./echo").then(({ disconnectEcho }) => disconnectEcho()).catch(() => {});
       }
     } catch {}
     
@@ -248,7 +247,6 @@ export const authStore = {
     deleteAuthCookie("bksda_token");
     deleteAuthCookie("laravel_session");
     deleteAuthCookie("XSRF-TOKEN");
-    import("./echo").then(({ disconnectEcho }) => disconnectEcho()).catch(() => {});
 
     try {
       clearGetCache(true);

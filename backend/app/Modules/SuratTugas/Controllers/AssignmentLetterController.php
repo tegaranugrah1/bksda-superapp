@@ -16,10 +16,7 @@ use Illuminate\Http\JsonResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\DB;
 use App\Modules\SuratTugas\Services\AssignmentLetterConflictService;
-use App\Jobs\ArchiveOfficialDocument;
 use App\Services\PortalNotificationService;
-use App\Support\Archive\PendingArchiveStagingService;
-use App\Support\Security\DriveAccess;
 use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Support\Facades\Log;
@@ -743,6 +740,8 @@ class AssignmentLetterController extends Controller
 
             if ($request->hasFile('file_surat')) {
                 $surat->replaceUploadedFile($request->file('file_surat'), $user?->id);
+            } else {
+                $surat->reconcileOfficialArchive($user?->id);
             }
 
             $notificationChanged = $previousNotificationState !== $this->letterNotificationState($surat);
@@ -828,28 +827,7 @@ class AssignmentLetterController extends Controller
             $surat->update($updateData);
             $notificationChanged = $previousNotificationState !== $this->letterNotificationState($surat);
 
-            if (in_array($cleanStatus, AssignmentLetter::OFFICIAL_STATUSES, true) && ! empty($surat->file_surat_path)) {
-                $seq = PendingArchiveStagingService::allocateSourceRevisionSeq('surat_tugas', $surat->getKey());
-                $sourcePath = (string) $surat->file_surat_path;
-                $archiveName = $surat->nomor_surat ? "ST-{$surat->nomor_surat}.pdf" : basename($sourcePath);
-                $sourceSha = ArchiveOfficialDocument::computeDiskFileSha256('local', $sourcePath);
-                DB::afterCommit(function () use ($surat, $sourcePath, $archiveName, $user, $sourceSha, $seq): void {
-                    $resolvedUnitId = DriveAccess::resolveArchiveOfficeUnitId('surat_tugas', $surat->getKey(), $user?->id ?? $surat->created_by);
-                    ArchiveOfficialDocument::dispatchBestEffort(
-                        'surat_tugas',
-                        $surat->getKey(),
-                        'local',
-                        $sourcePath,
-                        $archiveName,
-                        $resolvedUnitId,
-                        $user?->id,
-                        true,
-                        null,
-                        $sourceSha,
-                        $seq
-                    );
-                });
-            }
+            $surat->reconcileOfficialArchive((int) $user->id);
 
             return $surat;
         });
@@ -1145,6 +1123,7 @@ class AssignmentLetterController extends Controller
                 }
             }
             $letter->restore();
+            $letter->reconcileOfficialArchive((int) $request->user()->id);
             $this->notifyLetterEmployees($letter, 'Surat Tugas Dipulihkan', 'Surat Tugas telah dipulihkan dan tersedia kembali.');
         }
         return $letters->count();
@@ -1369,6 +1348,7 @@ class AssignmentLetterController extends Controller
                 $this->syncAssignedEmployees($surat, $validated['employees'] ?? []);
             }
 
+            $surat->reconcileOfficialArchive((int) $user->id);
             $notificationChanged = $previousNotificationState !== $this->letterNotificationState($surat);
             DB::commit();
 

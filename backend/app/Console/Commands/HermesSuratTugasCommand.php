@@ -9,6 +9,7 @@ use App\Modules\SuratTugas\Models\AssignmentLetter;
 use App\Modules\SuratTugas\Services\AssignmentLetterConflictService;
 use Illuminate\Console\Command;
 use Illuminate\Support\Carbon;
+use Illuminate\Support\Facades\DB;
 use Illuminate\Support\Str;
 
 class HermesSuratTugasCommand extends Command
@@ -30,7 +31,7 @@ class HermesSuratTugasCommand extends Command
                             {--draft= : Draft assignment letter number (e.g. ST.DRAFT/...) or ID}
                             {--nomor= : Official ST sequential number (e.g. 244)}
                             {--klasifikasi= : Classification code (e.g. KSA.08.09)}
-                            {--approver= : Approver user ID or NIP (default: Tegar)}
+                            {--approver= : Required approver user ID or username}
                             {--force : Force create draft even if conflicts exist}';
 
     protected $description = 'Helper command for Hermes AI to check conflicts and create Surat Tugas drafts';
@@ -226,7 +227,11 @@ class HermesSuratTugasCommand extends Command
         $draftInput = $this->option('draft');
         $nomor = trim((string) $this->option('nomor'));
         $klasifikasi = trim((string) $this->option('klasifikasi')) ?: 'KSA.08.09';
-        $approverInput = $this->option('approver') ?: '199307222022031002'; // Tegar
+        $approverInput = trim((string) $this->option('approver'));
+
+        if ($approverInput === '') {
+            return $this->errorJson('--approver is required for approve-draft');
+        }
 
         if (! $nomor) {
             return $this->errorJson('--nomor is required for approve-draft');
@@ -244,7 +249,7 @@ class HermesSuratTugasCommand extends Command
         }
 
         // Find draft
-        $query = AssignmentLetter::query();
+        $query = AssignmentLetter::query()->where('status', 'draft');
         if ($draftInput) {
             $cleanDraft = trim($draftInput);
             $query->where(function ($q) use ($cleanDraft) {
@@ -256,7 +261,7 @@ class HermesSuratTugasCommand extends Command
             });
         } else {
             // Default: find the latest draft
-            $query->where('status', 'draft')->latest();
+            $query->latest();
         }
 
         $letter = $query->first();
@@ -265,10 +270,15 @@ class HermesSuratTugasCommand extends Command
         }
 
         // Resolve approver user
-        $approver = is_numeric($approverInput)
-            ? User::find($approverInput)
-            : User::where('username', $approverInput)->first();
-        $approverId = $approver ? $approver->id : 125;
+        $approver = User::where('username', $approverInput)->first();
+        if (! $approver && ctype_digit($approverInput) && strlen($approverInput) < 18) {
+            $approver = User::find($approverInput);
+        }
+        if (! $approver || ! $approver->is_active
+            || (! $approver->isAdminFor('surat_tugas') && ! $approver->hasPermission('surat_tugas.approve'))) {
+            return $this->errorJson('Approver tidak aktif atau tidak berwenang');
+        }
+        $approverId = (int) $approver->id;
 
         // Build official number: ST.244/K.18/TU/KSA.08.09/B/11/2026
         $date = Carbon::parse($letter->tanggal_mulai ?: now());
@@ -278,14 +288,20 @@ class HermesSuratTugasCommand extends Command
         $kodeSurat = "K.18/TU/{$klasifikasi}/B";
         $officialNumber = "ST.{$nomor}/{$kodeSurat}/{$month}/{$year}";
 
-        $letter->update([
-            'nomor_surat' => $officialNumber,
-            'kode_surat' => $kodeSurat,
-            'tanggal_surat' => now()->toDateString(),
-            'status' => 'approved',
-            'tanda_setuju' => 'sudah',
-            'approved_by' => $approverId,
-        ]);
+        $letter = DB::transaction(function () use ($letter, $officialNumber, $kodeSurat, $approverId) {
+            $letter = AssignmentLetter::where('status', 'draft')->lockForUpdate()->findOrFail($letter->getKey());
+            $letter->update([
+                'nomor_surat' => $officialNumber,
+                'kode_surat' => $kodeSurat,
+                'tanggal_surat' => now()->toDateString(),
+                'status' => 'approved',
+                'tanda_setuju' => 'sudah',
+                'approved_by' => $approverId,
+            ]);
+            $letter->reconcileOfficialArchive($approverId);
+
+            return $letter;
+        });
 
         // Get creator / pemohon details
         $creator = User::find($letter->created_by);
@@ -309,9 +325,9 @@ class HermesSuratTugasCommand extends Command
             'maksud_tujuan' => $letter->maksud_tujuan,
             'tanggal_mulai' => $letter->tanggal_mulai?->format('Y-m-d'),
             'tanggal_selesai' => $letter->tanggal_selesai?->format('Y-m-d'),
-            'pemohon_nama' => $pemohonEmp ? $pemohonEmp->nama_lengkap : ($creator ? $creator->name : 'Anisa Rahmawati, S.Hut.'),
+            'pemohon_nama' => $pemohonEmp?->nama_lengkap ?? $creator?->name,
             'pemohon_nip' => $pemohonEmp ? $pemohonEmp->nip : ($creator ? $creator->username : ''),
-            'pemohon_phone' => '089517978511',
+            'pemohon_phone' => null,
         ], JSON_PRETTY_PRINT | JSON_UNESCAPED_UNICODE));
 
         return 0;

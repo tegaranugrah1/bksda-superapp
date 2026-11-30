@@ -5,6 +5,7 @@ declare(strict_types=1);
 namespace App\Support\Security;
 
 use App\Models\DrSecurityOutbox;
+use App\Models\DriveUnit;
 use App\Models\User;
 use Carbon\CarbonImmutable;
 use Illuminate\Support\Facades\Auth;
@@ -224,6 +225,14 @@ final class DrSecurityOutboxService
         ]);
     }
 
+    public static function replayIdentity(string $identifier, ?\DateTimeInterface $createdAt = null): array
+    {
+        return [
+            'identifier_sha256' => $identifier !== '' ? hash('sha256', $identifier) : null,
+            'created_at' => $createdAt ? DrTimestamp::toUtcIso8601($createdAt, withMicroseconds: true) : null,
+        ];
+    }
+
     public static function recordUserSnapshot(User $user, string $reason, ?int $actorUserId = null): ?DrSecurityOutbox
     {
         return self::record(
@@ -232,9 +241,7 @@ final class DrSecurityOutboxService
             (int) $user->getKey(),
             [
                 'id' => (int) $user->getKey(),
-                'username' => (string) $user->username,
-                'name' => (string) $user->name,
-                'email' => (string) $user->email,
+                'identity' => self::replayIdentity((string) $user->username, $user->created_at),
                 'is_active' => (bool) $user->is_active && ! $user->trashed(),
                 'role' => (string) $user->role,
                 'access_modules' => array_values(array_map('strval', (array) ($user->access_modules ?? []))),
@@ -257,7 +264,7 @@ final class DrSecurityOutboxService
             (int) $user->getKey(),
             [
                 'user_id' => (int) $user->getKey(),
-                'username' => (string) $user->username,
+                'identity' => self::replayIdentity((string) $user->username, $user->created_at),
                 'reason' => $reason,
             ],
             $actorUserId
@@ -291,9 +298,14 @@ final class DrSecurityOutboxService
         ?string $role = null,
         ?int $actorUserId = null
     ): ?DrSecurityOutbox {
+        $user = User::withTrashed()->find($userId);
+        $unitSlugs = DriveUnit::whereIn('id', $unitIds)->pluck('slug', 'id')->all();
+
         return self::record('drive_unit_member.changed', 'drive_unit_member', (string) $userId, [
             'user_id' => $userId,
             'unit_ids' => array_values(array_unique(array_map('intval', $unitIds))),
+            'user_identity' => $user ? self::replayIdentity((string) $user->username, $user->created_at) : null,
+            'unit_slugs' => $unitSlugs,
             'action' => $action,
             'role' => $role,
             'reason' => $reason,

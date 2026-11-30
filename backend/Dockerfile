@@ -60,6 +60,8 @@ RUN chmod -R 775 /var/www/storage /var/www/bootstrap/cache
 # PHP production config
 RUN mv "$PHP_INI_DIR/php.ini-production" "$PHP_INI_DIR/php.ini"
 
+RUN echo "expose_php=Off" > "$PHP_INI_DIR/conf.d/security.ini"
+
 # Opcache config for production
 RUN echo "opcache.enable=1" >> "$PHP_INI_DIR/conf.d/opcache.ini" && \
     echo "opcache.memory_consumption=128" >> "$PHP_INI_DIR/conf.d/opcache.ini" && \

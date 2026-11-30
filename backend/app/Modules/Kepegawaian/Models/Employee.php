@@ -488,7 +488,7 @@ class Employee extends Model
         $recordEmployee = static function (Employee $employee, string $reason): void {
             DrSecurityOutboxService::record('employee.snapshot', 'employee', (int) $employee->getKey(), [
                 'id' => (int) $employee->getKey(),
-                'nip' => (string) $employee->nip,
+                'identity' => DrSecurityOutboxService::replayIdentity((string) $employee->nip, $employee->created_at),
                 'location_id' => $employee->location_id,
                 'satuan_kerja' => $employee->satuan_kerja,
                 'resor' => $employee->resor,

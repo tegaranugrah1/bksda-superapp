@@ -397,34 +397,70 @@ class DeliverDrJournalCommand extends Command
      */
     private function sealCheckpoint($disk, string $signingKey, string $keyId): array
     {
-        $remaining = DB::table('dr_security_outbox')->where('status', '!=', 'delivered')->count();
-        if ($remaining > 0) {
-            throw new \RuntimeException("FAIL-CLOSED: Tidak dapat menyegel checkpoint karena masih ada {$remaining} outbox belum terkirim.");
+        return DB::transaction(function () use ($disk, $signingKey, $keyId): array {
+            if (DB::getDriverName() === 'pgsql') {
+                DB::statement('SELECT pg_advisory_xact_lock(?)', [DrSecurityOutboxService::LOCK_NAMESPACE_DELIVERY_BARRIER]);
+            }
+
+            return $this->sealVerifiedWatermark($disk, $signingKey, $keyId, $this->lockOrInitWatermark());
+        });
+    }
+
+    private function sealVerifiedWatermark($disk, string $signingKey, string $keyId, object $watermark): array
+    {
+        if (DB::table('dr_security_outbox')->where('status', '!=', 'delivered')->exists()) {
+            throw new \RuntimeException('Cannot seal with undelivered outbox events.');
         }
 
-        $watermark = DB::table('dr_journal_watermarks')->where('id', 1)->first();
-        $sealedSeq = $watermark ? (int) $watermark->last_journal_seq : 0;
-        $lastEventHash = $watermark ? (string) $watermark->last_event_hash : str_repeat('0', 64);
+        $sealedSeq = (int) $watermark->last_journal_seq;
+        $lastEventHash = (string) $watermark->last_event_hash;
         $dbMaxOutboxId = (int) (DB::table('dr_security_outbox')->max('id') ?? 0);
-        $checkpointId = 'sealed-' . str_pad((string) $sealedSeq, 12, '0', STR_PAD_LEFT) . '-' . substr((string) Str::uuid(), 0, 8);
-        $objectKey = "checkpoints/{$checkpointId}.json";
+        $prefix = sprintf('checkpoints/sealed-%012d-', $sealedSeq);
+        $previousKeys = json_decode((string) env('DRIVE_DR_JOURNAL_PREVIOUS_KEYS', ''), true);
+        $keyMap = [$keyId => $signingKey] + (is_array($previousKeys) ? $previousKeys : []);
+        $existing = [];
+        foreach ($disk->files('checkpoints') as $path) {
+            if (! str_starts_with($path, $prefix) || ! str_ends_with($path, '.json')) {
+                continue;
+            }
+            $checkpoint = $this->verifyCheckpoint($disk, $path, $keyMap, $sealedSeq, $lastEventHash, $dbMaxOutboxId);
+            $existing[$checkpoint['checkpoint_id']] = $checkpoint;
+        }
 
-        $sealedAtUtc = CarbonImmutable::now('UTC');
-        $payload = [
-            'schema_version' => '1.0',
-            'artifact_type' => 'sealed_checkpoint',
-            'checkpoint_scope' => 'online_checkpoint',
-            'checkpoint_id' => $checkpointId,
-            'key_id' => $keyId,
-            'sealed_through_seq' => $sealedSeq,
-            'last_event_hash' => $lastEventHash,
-            'db_max_outbox_id' => $dbMaxOutboxId,
-            'pending_outbox_count' => 0,
-            'sealed_at' => DrTimestamp::toUtcIso8601($sealedAtUtc),
-        ];
-        $payload['signature_hmac_sha256'] = hash_hmac('sha256', DrSecurityOutboxService::canonicalJson($payload), $signingKey);
+        $savedId = (string) $watermark->last_sealed_checkpoint_id;
+        if ($savedId !== '' && (int) $watermark->last_sealed_seq === $sealedSeq && ! isset($existing[$savedId])) {
+            throw new \RuntimeException('The recorded checkpoint is missing.');
+        }
+        if ($existing !== []) {
+            uasort($existing, static fn (array $a, array $b): int =>
+                [$a['sealed_at'], $a['checkpoint_id']] <=> [$b['sealed_at'], $b['checkpoint_id']]);
+            $checkpoint = $existing[$savedId] ?? end($existing);
+            $checkpointId = $checkpoint['checkpoint_id'];
+            $objectKey = "checkpoints/{$checkpointId}.json";
+            $sealedAtUtc = DrTimestamp::parseToUtc($checkpoint['sealed_at']);
+        } else {
+            $checkpointId = basename($prefix) . substr((string) Str::uuid(), 0, 8);
+            $objectKey = "checkpoints/{$checkpointId}.json";
+            $sealedAtUtc = CarbonImmutable::now('UTC');
+            $payload = [
+                'schema_version' => '1.0',
+                'artifact_type' => 'sealed_checkpoint',
+                'checkpoint_scope' => 'online_checkpoint',
+                'checkpoint_id' => $checkpointId,
+                'key_id' => $keyId,
+                'sealed_through_seq' => $sealedSeq,
+                'last_event_hash' => $lastEventHash,
+                'db_max_outbox_id' => $dbMaxOutboxId,
+                'pending_outbox_count' => 0,
+                'sealed_at' => DrTimestamp::toUtcIso8601($sealedAtUtc),
+            ];
+            $payload['signature_hmac_sha256'] = hash_hmac('sha256', DrSecurityOutboxService::canonicalJson($payload), $signingKey);
 
-        $disk->put($objectKey, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n");
+            if (! $disk->put($objectKey, json_encode($payload, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES | JSON_THROW_ON_ERROR) . "\n")) {
+                throw new \RuntimeException('Checkpoint write failed.');
+            }
+            $this->verifyCheckpoint($disk, $objectKey, $keyMap, $sealedSeq, $lastEventHash, $dbMaxOutboxId);
+        }
 
         DB::table('dr_journal_watermarks')->where('id', 1)->update([
             'last_sealed_checkpoint_id' => $checkpointId,
@@ -439,6 +475,28 @@ class DeliverDrJournalCommand extends Command
             'sealed_through_seq' => $sealedSeq,
             'last_event_hash' => $lastEventHash,
         ];
+    }
+
+    private function verifyCheckpoint($disk, string $path, array $keyMap, int $seq, string $hash, int $outboxId): array
+    {
+        $checkpoint = json_decode((string) $disk->get($path), true);
+        $signature = $checkpoint['signature_hmac_sha256'] ?? null;
+        $key = $keyMap[$checkpoint['key_id'] ?? ''] ?? null;
+        unset($checkpoint['signature_hmac_sha256']);
+        if (! is_array($checkpoint) || ! is_string($signature) || ! is_string($key)
+            || ! hash_equals($signature, hash_hmac('sha256', DrSecurityOutboxService::canonicalJson($checkpoint), $key))
+            || ($checkpoint['artifact_type'] ?? null) !== 'sealed_checkpoint'
+            || ($checkpoint['checkpoint_scope'] ?? null) !== 'online_checkpoint'
+            || ($checkpoint['checkpoint_id'] ?? null) !== basename($path, '.json')
+            || ($checkpoint['sealed_through_seq'] ?? null) !== $seq
+            || ($checkpoint['db_max_outbox_id'] ?? null) !== $outboxId
+            || ($checkpoint['pending_outbox_count'] ?? null) !== 0
+            || ! hash_equals($hash, (string) ($checkpoint['last_event_hash'] ?? ''))) {
+            throw new \RuntimeException('Checkpoint integrity verification failed.');
+        }
+        DrTimestamp::parseToUtc($checkpoint['sealed_at'] ?? '');
+
+        return $checkpoint;
     }
 
     private function lockOrInitWatermark(): object

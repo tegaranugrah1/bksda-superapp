@@ -2,6 +2,14 @@
 
 namespace Tests\Support\DriveE2E;
 
+use App\Models\DriveFile;
+use App\Models\DriveFolder;
+use App\Models\DriveShare;
+use App\Models\User;
+use App\Modules\Bmn\Models\Location;
+use App\Modules\Kepegawaian\Models\Employee;
+use App\Support\Security\DrSecurityOutboxService;
+use App\Support\Security\DriveAccess;
 use Aws\S3\S3Client;
 use Illuminate\Support\Facades\DB;
 
@@ -633,7 +641,7 @@ class IntegrityAndCleanupService
             }
 
             if ($tracked['drive_share_ids'] !== [] || $fileIds !== [] || $folderIds !== [] || $userIds !== []) {
-                $counts['drive_shares'] = DB::table('drive_shares')
+                $shares = DriveShare::query()
                     ->where(function ($q) use ($tracked, $fileIds, $folderIds, $userIds): void {
                         if ($tracked['drive_share_ids'] !== []) {
                             $q->whereIn('id', $tracked['drive_share_ids']);
@@ -647,7 +655,9 @@ class IntegrityAndCleanupService
                         if ($userIds !== []) {
                             $q->orWhereIn('user_id', $userIds)->orWhereIn('created_by', $userIds);
                         }
-                    })->delete();
+                    })->lockForUpdate()->get();
+                $counts['drive_shares'] = $shares->count();
+                $shares->each->delete();
             }
 
             if ($tracked['drive_upload_ids'] !== [] || $userIds !== [] || $tracked['kpg_leave_request_ids'] !== [] || $tracked['st_assignment_letter_ids'] !== []) {
@@ -726,7 +736,9 @@ class IntegrityAndCleanupService
 
             if ($fileIds !== []) {
                 DB::table('drive_files')->whereIn('id', $fileIds)->update(['superseded_by_file_id' => null]);
-                $counts['drive_files'] = DB::table('drive_files')->whereIn('id', $fileIds)->delete();
+                $files = DriveFile::withTrashed()->whereIn('id', $fileIds)->lockForUpdate()->get();
+                $counts['drive_files'] = $files->count();
+                $files->each->forceDelete();
             }
 
             if ($folderIds !== []) {
@@ -740,27 +752,37 @@ class IntegrityAndCleanupService
                     ->all();
                 if ($deletableFolderIds !== []) {
                     DB::table('drive_folders')->whereIn('id', $deletableFolderIds)->update(['parent_id' => null]);
-                    $counts['drive_folders'] = DB::table('drive_folders')->whereIn('id', $deletableFolderIds)->delete();
+                    $folders = DriveFolder::withTrashed()->whereIn('id', $deletableFolderIds)->lockForUpdate()->get();
+                    $counts['drive_folders'] = $folders->count();
+                    $folders->each->forceDelete();
                 }
             }
 
             if ($tracked['drive_unit_member_ids'] !== [] || $userIds !== []) {
-                $counts['drive_unit_members'] = DB::table('drive_unit_members')
+                $members = DB::table('drive_unit_members')
                     ->where(function ($q) use ($tracked, $userIds): void {
-                        if ($tracked['drive_unit_member_ids'] !== []) {
-                            $q->whereIn('id', $tracked['drive_unit_member_ids']);
-                        }
-                        if ($userIds !== []) {
-                            $q->orWhereIn('user_id', $userIds);
-                        }
-                    })->delete();
+                        $q->whereIn('id', $tracked['drive_unit_member_ids'])->orWhereIn('user_id', $userIds);
+                    })->lockForUpdate()->get();
+                foreach ($members as $member) {
+                    $counts['drive_unit_members'] += DB::table('drive_unit_members')->where('id', $member->id)->delete();
+                    DrSecurityOutboxService::recordUnitMemberMutation(
+                        (int) $member->user_id, [(int) $member->drive_unit_id], 'revoked', 'e2e_cleanup', $member->role
+                    );
+                }
             }
 
             if ($userIds !== []) {
-                $counts['personal_access_tokens'] = DB::table('personal_access_tokens')
-                    ->where('tokenable_type', 'App\\Models\\User')
-                    ->whereIn('tokenable_id', $userIds)
-                    ->delete();
+                $users = User::withTrashed()->whereIn('id', $userIds)
+                    ->where('username', '!=', 'e2e_system_owner')->orderBy('id')->lockForUpdate()->get();
+                foreach ($users as $user) {
+                    $counts['personal_access_tokens'] += $user->tokens()->delete();
+                    DrSecurityOutboxService::recordTokensRevoked($user, 'e2e_cleanup');
+                    if ($user->is_active && ! $user->trashed()) {
+                        $user->update(['is_active' => false]);
+                    } else {
+                        DriveAccess::revokeInactiveUserAccess($user);
+                    }
+                }
             }
 
             if ($userIds !== [] || $tracked['audit_log_ids'] !== []) {
@@ -777,13 +799,19 @@ class IntegrityAndCleanupService
             }
 
             if ($employeeIds !== []) {
-                $counts['kpg_employees'] = DB::table('kpg_employees')->whereIn('id', $employeeIds)->delete();
+                $employees = Employee::withoutGlobalScope('excludeAdminPusat')->withTrashed()
+                    ->whereIn('id', $employeeIds)->orderBy('id')->lockForUpdate()->get();
+                $counts['kpg_employees'] = $employees->count();
+                $employees->each->forceDelete();
             }
 
             if ($tracked['temp_location_ids'] !== []) {
                 DB::table('drive_folders')->whereIn('location_id', $tracked['temp_location_ids'])->update(['parent_id' => null]);
-                DB::table('drive_folders')->whereIn('location_id', $tracked['temp_location_ids'])->delete();
-                $counts['bmn_locations'] = DB::table('bmn_locations')->whereIn('id', $tracked['temp_location_ids'])->delete();
+                DriveFolder::withTrashed()->whereIn('location_id', $tracked['temp_location_ids'])
+                    ->lockForUpdate()->get()->each->forceDelete();
+                $locations = Location::whereIn('id', $tracked['temp_location_ids'])->lockForUpdate()->get();
+                $counts['bmn_locations'] = $locations->count();
+                $locations->each->delete();
             }
 
             if ($userIds !== []) {
@@ -795,10 +823,8 @@ class IntegrityAndCleanupService
                         ->update(['user_id' => $sysOwnerId]);
                 }
 
-                $counts['users'] = DB::table('users')
-                    ->whereIn('id', $userIds)
-                    ->where('username', '!=', 'e2e_system_owner')
-                    ->delete();
+                $counts['users'] = $users->count();
+                $users->each->forceDelete();
             }
 
             return $counts;

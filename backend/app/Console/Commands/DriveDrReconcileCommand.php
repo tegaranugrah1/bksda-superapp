@@ -327,6 +327,8 @@ class DriveDrReconcileCommand extends Command
 
             DrSecurityOutboxService::withoutRecording(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
                 DB::transaction(function () use ($manifest, &$counts, &$s3ObjectsToDelete): void {
+                $this->verifyReplayBindings($manifest);
+
                 // 1. Reconcile User IAM states & revoke stale tokens under canonical lock
                 foreach ((array) ($manifest['users'] ?? []) as $u) {
                     $uid = (int) ($u['id'] ?? 0);
@@ -342,6 +344,12 @@ class DriveDrReconcileCommand extends Command
                                 ? json_encode($u[$col])
                                 : $u[$col];
                         }
+                    }
+                    if ($lockedUser && (int) $lockedUser->getKey() !== $uid) {
+                        throw new \RuntimeException('Replay user lock resolved a different account.');
+                    }
+                    if ($lockedUser?->trashed()) {
+                        unset($updates['is_active']);
                     }
                     if ($updates !== [] && $lockedUser) {
                         DB::table('users')->where('id', $lockedUser->id)->update(array_merge($updates, ['updated_at' => now()]));
@@ -408,23 +416,39 @@ class DriveDrReconcileCommand extends Command
                         ->delete();
                 }
 
-                // 2. DriveUnitMemberships
+                // Replay scoped revocations first. Remaining projected grants are later assignments.
+                $scopedReplay = ($manifest['replay_identity_version'] ?? null) === 1;
+                if (! $scopedReplay && ! empty($manifest['unit_members'])) {
+                    throw new \RuntimeException('Membership grants require a journal identity binding.');
+                }
                 $unitMemberUserIds = array_values(array_unique(array_map('intval', (array) ($manifest['unit_member_user_ids'] ?? []))));
                 if ($unitMemberUserIds !== []) {
-                    DB::table('drive_unit_members')->whereIn('user_id', $unitMemberUserIds)->delete();
-                    foreach ((array) ($manifest['unit_members'] ?? []) as $m) {
-                        DB::table('drive_unit_members')->updateOrInsert(
-                            ['drive_unit_id' => (int) $m['drive_unit_id'], 'user_id' => (int) $m['user_id']],
-                            ['role' => (string) $m['role'], 'created_at' => now(), 'updated_at' => now()]
-                        );
-                        $counts['unit_members']++;
-                    }
+                    $counts['unit_members'] += DB::table('drive_unit_members')->whereIn('user_id', $unitMemberUserIds)->delete();
                 }
                 foreach ((array) ($manifest['unit_member_removals'] ?? []) as $rem) {
-                    $counts['unit_members'] += DB::table('drive_unit_members')
-                        ->where('user_id', (int) $rem['user_id'])
-                        ->where('role', (string) $rem['role'])
-                        ->delete();
+                    $query = DB::table('drive_unit_members')->where('user_id', (int) $rem['user_id']);
+                    if (isset($rem['drive_unit_id'])) {
+                        $query->where('drive_unit_id', (int) $rem['drive_unit_id']);
+                    }
+                    if (isset($rem['role'])) {
+                        $query->where('role', (string) $rem['role']);
+                    }
+                    $counts['unit_members'] += $query->delete();
+                }
+                foreach ((array) ($manifest['unit_members'] ?? []) as $member) {
+                    $uid = (int) $member['user_id'];
+                    $unitId = (int) $member['drive_unit_id'];
+                    if (! User::whereKey($uid)->where('is_active', true)->exists()) {
+                        continue;
+                    }
+                    if (empty($member['bound_at_event']) || ! DB::table('drive_units')->where('id', $unitId)->exists()) {
+                        throw new \RuntimeException('Membership replay has an unverified user or missing unit.');
+                    }
+                    DB::table('drive_unit_members')->updateOrInsert(
+                        ['drive_unit_id' => $unitId, 'user_id' => $uid],
+                        ['role' => (string) $member['role'], 'created_at' => now(), 'updated_at' => now()]
+                    );
+                    $counts['unit_members']++;
                 }
 
                 // 3. Employees placements & lifecycle
@@ -463,9 +487,23 @@ class DriveDrReconcileCommand extends Command
 
                 // 6. Personal handover folders & files (idempotent upsert + least-privilege pg sequence align)
                 $maxInsertedFolderId = 0;
-                foreach ((array) ($manifest['handed_over_folders'] ?? []) as $folder) {
+                $folders = $this->orderHandoverFolders((array) ($manifest['handed_over_folders'] ?? []));
+                foreach ($folders as $folder) {
                     $fid = (int) $folder['id'];
-                    $alreadyExists = DB::table('drive_folders')->where('id', $fid)->exists();
+                    $current = DB::table('drive_folders')->where('id', $fid)->lockForUpdate()->first();
+                    $alreadyExists = $current !== null;
+                    if (! $alreadyExists && empty($folder['archive_root'])) {
+                        continue;
+                    }
+                    if (! User::whereKey((int) $folder['user_id'])->where('is_active', true)->exists() && ! $alreadyExists) {
+                        continue;
+                    }
+                    $this->verifyHandoverReferences($manifest, $folder, $current, 'parent_id');
+                    if ($current && ($current->name !== $folder['name'] || $current->deleted_at !== null
+                        || (isset($folder['origin_created_at']) && (! $current->created_at
+                            || DrTimestamp::toUtcIso8601($current->created_at, withMicroseconds: true) !== $folder['origin_created_at'])))) {
+                        throw new \RuntimeException('Handover folder identity does not match the restored row.');
+                    }
                     DB::table('drive_folders')->updateOrInsert(
                         ['id' => $fid],
                         [
@@ -477,7 +515,8 @@ class DriveDrReconcileCommand extends Command
                             'is_system_managed' => ! empty($folder['is_system_managed']),
                             'folder_scope' => $folder['folder_scope'] ?? 'general',
                             'updated_at' => now(),
-                            'created_at' => now(),
+                            'created_at' => $current?->created_at ?? (isset($folder['origin_created_at'])
+                                ? DrTimestamp::toAppWallClock($folder['origin_created_at']) : now()),
                         ]
                     );
                     if (! $alreadyExists && $fid > $maxInsertedFolderId) {
@@ -497,6 +536,14 @@ class DriveDrReconcileCommand extends Command
                     }
                 }
                 foreach ((array) ($manifest['handed_over_files'] ?? []) as $hf) {
+                    $current = DB::table('drive_files')->where('id', (int) $hf['id'])->lockForUpdate()->first();
+                    if (! $current) {
+                        continue;
+                    }
+                    $this->verifyHandoverReferences($manifest, $hf, $current, 'folder_id');
+                    if (isset($hf['storage_key_sha256']) && hash('sha256', (string) $current->s3_key) !== $hf['storage_key_sha256']) {
+                        throw new \RuntimeException('Handover file identity does not match the restored row.');
+                    }
                     $counts['handovers_applied'] += DB::table('drive_files')->where('id', (int) $hf['id'])->update([
                         'user_id' => $hf['user_id'],
                         'unit_id' => $hf['unit_id'],
@@ -725,6 +772,87 @@ class DriveDrReconcileCommand extends Command
         ], JSON_UNESCAPED_SLASHES));
 
         return self::SUCCESS;
+    }
+
+    private function verifyReplayBindings(array $manifest): void
+    {
+        if (($manifest['replay_identity_version'] ?? null) !== 1) {
+            if ((int) ($manifest['journal_to_seq'] ?? 0) > 0) {
+                throw new \RuntimeException('Journal manifest must be regenerated with replay identity bindings.');
+            }
+
+            return;
+        }
+
+        $bindings = (array) ($manifest['user_bindings'] ?? []);
+        $ids = array_merge(
+            array_keys($bindings),
+            array_column((array) ($manifest['users'] ?? []), 'id'),
+            (array) ($manifest['revoke_token_user_ids'] ?? []),
+            (array) ($manifest['demoted_admin_user_ids'] ?? []),
+            (array) ($manifest['unit_member_user_ids'] ?? []),
+            array_column((array) ($manifest['unit_members'] ?? []), 'user_id'),
+            array_column((array) ($manifest['unit_member_removals'] ?? []), 'user_id')
+        );
+        foreach (User::withTrashed()->whereIn('id', array_unique($ids))->orderBy('id')->get() as $user) {
+            $this->requireReplayIdentity($bindings[$user->id] ?? null, (string) $user->username, $user->created_at);
+        }
+
+        foreach ((array) ($manifest['employees'] ?? []) as $entry) {
+            $employee = Employee::withoutGlobalScope('excludeAdminPusat')->withTrashed()->find((int) $entry['id']);
+            if ($employee) {
+                $this->requireReplayIdentity($entry['identity'] ?? null, (string) $employee->nip, $employee->created_at);
+            }
+        }
+        foreach ((array) ($manifest['unit_bindings'] ?? []) as $id => $slug) {
+            $actual = DB::table('drive_units')->where('id', (int) $id)->value('slug');
+            if ($actual !== null && $actual !== $slug) {
+                throw new \RuntimeException('Replay unit identity differs from the restored row.');
+            }
+        }
+    }
+
+    private function requireReplayIdentity(?array $expected, string $identifier, ?\DateTimeInterface $createdAt): void
+    {
+        $actual = DrSecurityOutboxService::replayIdentity($identifier, $createdAt);
+        if (! isset($expected['identifier_sha256']) || $expected['identifier_sha256'] !== $actual['identifier_sha256']
+            || (isset($expected['created_at']) && $expected['created_at'] !== $actual['created_at'])) {
+            throw new \RuntimeException('Replay identity is missing or differs from the restored row.');
+        }
+    }
+
+    private function orderHandoverFolders(array $folders): array
+    {
+        $remaining = array_column($folders, null, 'id');
+        $ordered = [];
+        while ($remaining !== []) {
+            $count = count($remaining);
+            foreach ($remaining as $id => $folder) {
+                if (! isset($remaining[$folder['parent_id'] ?? 0])) {
+                    $ordered[] = $folder;
+                    unset($remaining[$id]);
+                }
+            }
+            if (count($remaining) === $count) {
+                throw new \RuntimeException('Handover folder parent cycle.');
+            }
+        }
+
+        return $ordered;
+    }
+
+    private function verifyHandoverReferences(array $manifest, array $entry, ?object $current, string $parentField): void
+    {
+        $ownerId = (int) $entry['user_id'];
+        $fromId = (int) ($entry['from_user_id'] ?? 0);
+        if (($manifest['replay_identity_version'] ?? null) !== 1 || empty($entry['bound_at_event'])
+            || ! User::whereKey($ownerId)->where('is_active', true)->exists()
+            || ($current && ! in_array((int) $current->user_id, [$fromId, $ownerId], true))
+            || (isset($entry['unit_id']) && ! DB::table('drive_units')->where('id', (int) $entry['unit_id'])->exists())
+            || (isset($entry[$parentField]) && ! DB::table('drive_folders')->where('id', (int) $entry[$parentField])
+                ->where('user_id', $ownerId)->whereNull('deleted_at')->exists())) {
+            throw new \RuntimeException('Handover has an unverified owner, unit, parent or source.');
+        }
     }
 
     /**

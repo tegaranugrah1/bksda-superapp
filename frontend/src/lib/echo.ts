@@ -5,6 +5,22 @@ import Pusher from "pusher-js";
 
 if (typeof window !== "undefined") {
   (window as unknown as { Pusher: typeof Pusher }).Pusher = Pusher;
+  // Pusher defers transport sends. Recheck the socket when the deferred send runs.
+  const createWebSocket = Pusher.Runtime.createWebSocket.bind(Pusher.Runtime);
+  Pusher.Runtime.createWebSocket = (url) => {
+    const socket = createWebSocket(url);
+    const ws = socket as unknown as WebSocket;
+    const send = ws.send.bind(ws);
+    ws.send = (data) => {
+      if (ws.readyState === WebSocket.OPEN) send(data);
+    };
+    return socket;
+  };
+  const invalidateSession = () => {
+    if (currentToken !== localStorage.getItem("bksda_token")) disconnectEcho();
+  };
+  window.addEventListener("auth-change", invalidateSession);
+  window.addEventListener("storage", invalidateSession);
 }
 
 let echoInstance: Echo<"reverb"> | null = null;
@@ -120,8 +136,7 @@ export function getEcho(): Echo<"reverb"> | null {
       channelAuthorization: {
         customHandler: async ({ socketId, channelName }, callback) => {
           const activeToken = localStorage.getItem("bksda_token");
-          if (!activeToken) {
-            requestRealtimeAuthSync(true);
+          if (!activeToken || activeToken !== token || currentToken !== token) {
             callback(new Error("Missing realtime auth token"), null);
             return;
           }
@@ -140,6 +155,11 @@ export function getEcho(): Echo<"reverb"> | null {
               }).toString(),
             });
 
+            if (currentToken !== token || localStorage.getItem("bksda_token") !== token) {
+              callback(new Error("Realtime session changed"), null);
+              return;
+            }
+
             if (res.status === 401 || res.status === 403) {
               // Revoked token requires teardown + token recovery; 403 only syncs latest role/modules.
               requestRealtimeAuthSync(res.status === 401);
@@ -153,7 +173,11 @@ export function getEcho(): Echo<"reverb"> | null {
             }
 
             const data = await res.json();
-            callback(null, data);
+            if (currentToken === token && localStorage.getItem("bksda_token") === token) {
+              callback(null, data);
+            } else {
+              callback(new Error("Realtime session changed"), null);
+            }
           } catch (err) {
             callback(err instanceof Error ? err : new Error("Broadcasting auth failed"), null);
           }
@@ -173,13 +197,13 @@ export function getEcho(): Echo<"reverb"> | null {
  * Putus koneksi WebSocket saat logout atau pembersihan.
  */
 export function disconnectEcho(): void {
-  if (echoInstance) {
-    try {
-      echoInstance.disconnect();
-    } catch {
-      // Ignore disconnect errors
-    }
-    echoInstance = null;
-    currentToken = null;
-  }
+  const previous = echoInstance;
+  echoInstance = null;
+  currentToken = null;
+  previous?.disconnect();
+}
+
+export function safeLeaveChannel(echo: Echo<"reverb">, channelName: string): void {
+  // Leave removes the local subscription even when there is no open transport.
+  echo.leaveChannel("private-" + channelName);
 }

@@ -223,6 +223,7 @@ const contentSecurityPolicy = [
 ].join("; ");
 
 const nextConfig: NextConfig = {
+    poweredByHeader: false,
     distDir:
         isExplicitE2e && process.env.NEXT_DIST_DIR === ".next-e2e"
             ? ".next-e2e"

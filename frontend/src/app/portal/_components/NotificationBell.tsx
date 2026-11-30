@@ -33,7 +33,7 @@ import { Badge } from "@/components/ui/badge";
 import { api, clearGetCache } from "@/lib/api";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
-import { getEcho, getRealtimeTokenId } from "@/lib/echo";
+import { getEcho, getRealtimeTokenId, safeLeaveChannel } from "@/lib/echo";
 import { getAuthSnapshot, parseAuthSnapshot } from "@/lib/auth-store";
 
 export interface PortalNotificationItem {
@@ -455,13 +455,7 @@ export function NotificationBell({ onSelectTab, onNotification, onRefresh }: Not
 
     channel.listen(".notification.created", handleCreated);
 
-    return () => {
-      try {
-        echo.leave(channelName);
-      } catch {
-        // Safe fallback
-      }
-    };
+    return () => safeLeaveChannel(echo, channelName);
   }, [authEpoch, fetchLatest, fetchHistory]);
 
   // Handle open history modal

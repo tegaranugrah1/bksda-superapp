@@ -16,6 +16,7 @@ use App\Modules\Kepegawaian\Models\Employee;
 use App\Support\Security\DriveAccess;
 use App\Support\Security\DriveFileValidator;
 use App\Support\Security\DrSecurityOutboxService;
+use App\Support\Security\DrTimestamp;
 use App\Support\Security\LikePattern;
 use App\Support\Security\UploadValidationRules;
 use Illuminate\Http\JsonResponse;
@@ -2732,23 +2733,32 @@ class DriveController extends Controller
             $handedOverFolders = ! empty($folderIds)
                 ? DriveFolder::withTrashed()
                     ->whereIn('id', $folderIds)
-                    ->get(['id', 'unit_id', 'user_id', 'parent_id', 'name', 'is_restricted', 'is_system_managed', 'folder_scope'])
-                    ->map(static fn (DriveFolder $f): array => $f->only(['id', 'unit_id', 'user_id', 'parent_id', 'name', 'is_restricted', 'is_system_managed', 'folder_scope']))
+                    ->get(['id', 'unit_id', 'user_id', 'parent_id', 'name', 'is_restricted', 'is_system_managed', 'folder_scope', 'created_at'])
+                    ->map(static fn (DriveFolder $f): array => $f->only(['id', 'unit_id', 'user_id', 'parent_id', 'name', 'is_restricted', 'is_system_managed', 'folder_scope']) + [
+                        'origin_created_at' => $f->created_at ? DrTimestamp::toUtcIso8601($f->created_at, withMicroseconds: true) : null,
+                    ])
                     ->all()
                 : [];
             $handedOverFiles = ! empty($fileIds)
                 ? DriveFile::withTrashed()
                     ->whereIn('id', $fileIds)
-                    ->get(['id', 'user_id', 'unit_id', 'folder_id'])
-                    ->map(static fn (DriveFile $f): array => $f->only(['id', 'user_id', 'unit_id', 'folder_id']))
+                    ->get(['id', 'user_id', 'unit_id', 'folder_id', 's3_key'])
+                    ->map(static fn (DriveFile $f): array => $f->only(['id', 'user_id', 'unit_id', 'folder_id']) + [
+                        'storage_key_sha256' => hash('sha256', (string) $f->s3_key),
+                    ])
                     ->all()
                 : [];
 
             DrSecurityOutboxService::record('drive.handover_personal', 'user', (int) $fromUser->id, [
                 'from_user_id' => (int) $fromUser->id,
                 'to_user_id' => (int) $targetUser->id,
+                'from_user_identity' => DrSecurityOutboxService::replayIdentity((string) $fromUser->username, $fromUser->created_at),
+                'to_user_identity' => DrSecurityOutboxService::replayIdentity((string) $targetUser->username, $targetUser->created_at),
+                'unit_slug' => $destUnit?->slug,
                 'unit_id' => $destUnit?->id,
-                'archive_folder' => $archiveFolder->only(['id', 'unit_id', 'user_id', 'parent_id', 'name', 'is_restricted', 'folder_scope']),
+                'archive_folder' => $archiveFolder->only(['id', 'unit_id', 'user_id', 'parent_id', 'name', 'is_restricted', 'folder_scope']) + [
+                    'origin_created_at' => DrTimestamp::toUtcIso8601($archiveFolder->created_at, withMicroseconds: true),
+                ],
                 'handed_over_folders' => $handedOverFolders,
                 'handed_over_files' => $handedOverFiles,
                 'file_ids' => $fileIds,

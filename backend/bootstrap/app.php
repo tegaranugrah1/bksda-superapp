@@ -23,7 +23,10 @@ return Application::configure(basePath: dirname(__DIR__))
         'middleware' => ['api', 'auth:sanctum'],
     ])
     ->withMiddleware(function (Middleware $middleware): void {
-        $middleware->prepend(EnforceDrRecoveryGate::class);
+        $middleware->prepend([
+            \App\Http\Middleware\SecurityHeadersMiddleware::class,
+            EnforceDrRecoveryGate::class,
+        ]);
 
         // Percayai reverse proxy internal/konfigurasi agar X-Forwarded-For eksternal tidak bisa di-spoof
         $trustedProxies = env('TRUSTED_PROXIES', '127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16');

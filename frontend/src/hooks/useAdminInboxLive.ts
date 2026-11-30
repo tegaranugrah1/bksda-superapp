@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { getEcho, getRealtimeTokenId } from "@/lib/echo";
+import { getEcho, getRealtimeTokenId, safeLeaveChannel } from "@/lib/echo";
 
 export interface AdminInboxEventData {
   module: string;
@@ -56,12 +56,6 @@ export function useAdminInboxLive(
 
     channel.listen(".inbox.changed", handleEvent);
 
-    return () => {
-      try {
-        echo.leave(channelName);
-      } catch {
-        // Fallback cleanup
-      }
-    };
+    return () => safeLeaveChannel(echo, channelName);
   }, [module, authEpoch]);
 }

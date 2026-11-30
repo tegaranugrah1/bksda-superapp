@@ -174,7 +174,7 @@ class GenerateDrManifestCommand extends Command
         // Pisahkan tegas online_checkpoint (sealed_checkpoint / delivery_watermark) vs authoritative_incident_cutoff.
         // Online checkpoint TIDAK PERNAH boleh mempromosikan status menjadi COMPLETE tanpa cutoff otoritatif independen.
         $hasInvalidCheckpoint = false;
-        $bestSealed = $this->resolveBestSealedCheckpoint($disk, $checkpointFiles, $keyMap, $hasInvalidCheckpoint);
+        $bestSealed = $this->resolveBestSealedCheckpoint($disk, $checkpointFiles, $keyMap, $eventsBySeq, $hasInvalidCheckpoint);
         if ($hasInvalidCheckpoint && $completenessStatus === 'COMPLETE') {
             $completenessStatus = 'INCOMPLETE';
             $completenessReason = 'invalid_checkpoint_signature';
@@ -280,33 +280,39 @@ class GenerateDrManifestCommand extends Command
         }
 
         $nowUtc = CarbonImmutable::now('UTC');
-        $projected = $this->projectManifestPayload(
-            array_values($eventsBySeq),
-            [
-                'manifest_version' => DrRecoveryGate::MANIFEST_VERSION,
-                'manifest_id' => 'dr-manifest-' . $nowUtc->format('YmdHis') . '-' . substr((string) Str::uuid(), 0, 8),
-                'sequence' => max(1, (int) $this->option('sequence')),
-                'previous_sequence' => max(0, (int) $this->option('previous-sequence')),
-                'generated_at' => DrTimestamp::toUtcIso8601($nowUtc),
-                'expires_at' => DrTimestamp::toUtcIso8601($nowUtc->addHours(12)),
-                'source_env' => $sourceEnv,
-                'source_db_identity' => $sourceDb,
-                'target_env' => $targetEnv,
-                'target_db_identity' => $targetDb,
-                'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint(),
-                'completeness_status' => $completenessStatus,
-                'completeness_reason' => $completenessReason,
-                'journal_from_seq' => $lastVerifiedSeq > 0 ? 1 : 0,
-                'journal_to_seq' => $lastVerifiedSeq,
-                'last_event_hash' => $prevHash,
-                'online_sealed_checkpoint_id' => $bestSealed['checkpoint_id'] ?? null,
-                'authoritative_cutoff_id' => $verifiedCutoff['cutoff_id'] ?? null,
-                'authoritative_cutoff_seq' => $verifiedCutoff !== null ? (int) $verifiedCutoff['cutoff_seq'] : null,
-                'authoritative_cutoff_outbox_id' => $verifiedCutoff !== null ? (int) $verifiedCutoff['last_committed_outbox_id'] : null,
-                'authoritative_cutoff_epoch' => $verifiedCutoff !== null ? (int) $verifiedCutoff['recovery_epoch'] : null,
-                'authoritative_cutoff_hash' => $verifiedCutoff['last_event_hash'] ?? null,
-            ]
-        );
+        try {
+            $projected = $this->projectManifestPayload(
+                array_values($eventsBySeq),
+                [
+                    'manifest_version' => DrRecoveryGate::MANIFEST_VERSION,
+                    'manifest_id' => 'dr-manifest-' . $nowUtc->format('YmdHis') . '-' . substr((string) Str::uuid(), 0, 8),
+                    'sequence' => max(1, (int) $this->option('sequence')),
+                    'previous_sequence' => max(0, (int) $this->option('previous-sequence')),
+                    'generated_at' => DrTimestamp::toUtcIso8601($nowUtc),
+                    'expires_at' => DrTimestamp::toUtcIso8601($nowUtc->addHours(12)),
+                    'source_env' => $sourceEnv,
+                    'source_db_identity' => $sourceDb,
+                    'target_env' => $targetEnv,
+                    'target_db_identity' => $targetDb,
+                    'app_key_fingerprint' => DrRecoveryGate::appKeyFingerprint(),
+                    'completeness_status' => $completenessStatus,
+                    'completeness_reason' => $completenessReason,
+                    'journal_from_seq' => $lastVerifiedSeq > 0 ? 1 : 0,
+                    'journal_to_seq' => $lastVerifiedSeq,
+                    'last_event_hash' => $prevHash,
+                    'online_sealed_checkpoint_id' => $bestSealed['checkpoint_id'] ?? null,
+                    'authoritative_cutoff_id' => $verifiedCutoff['cutoff_id'] ?? null,
+                    'authoritative_cutoff_seq' => $verifiedCutoff !== null ? (int) $verifiedCutoff['cutoff_seq'] : null,
+                    'authoritative_cutoff_outbox_id' => $verifiedCutoff !== null ? (int) $verifiedCutoff['last_committed_outbox_id'] : null,
+                    'authoritative_cutoff_epoch' => $verifiedCutoff !== null ? (int) $verifiedCutoff['recovery_epoch'] : null,
+                    'authoritative_cutoff_hash' => $verifiedCutoff['last_event_hash'] ?? null,
+                ]
+            );
+        } catch (\RuntimeException | \TypeError $e) {
+            $this->error('FAIL-CLOSED [journal_projection_invalid]: Identitas atau struktur event tidak dapat diverifikasi.');
+
+            return self::FAILURE;
+        }
 
         if ($sign) {
             if ($completenessStatus !== 'COMPLETE' || $verifiedCutoff === null) {
@@ -558,7 +564,7 @@ class GenerateDrManifestCommand extends Command
      * @param  array<string, string>  $keyMap
      * @return array<string, mixed>|null
      */
-    private function resolveBestSealedCheckpoint($disk, array $checkpointFiles, array $keyMap, bool &$hasInvalidCheckpoint = false): ?array
+    private function resolveBestSealedCheckpoint($disk, array $checkpointFiles, array $keyMap, array $eventsBySeq, bool &$hasInvalidCheckpoint = false): ?array
     {
         $best = null;
         foreach ($checkpointFiles as $path) {
@@ -568,7 +574,25 @@ class GenerateDrManifestCommand extends Command
 
                 continue;
             }
-            if ($best === null || (int) ($decoded['sealed_through_seq'] ?? 0) >= (int) ($best['sealed_through_seq'] ?? 0)) {
+            $seq = $decoded['sealed_through_seq'] ?? null;
+            $hash = $seq === 0 ? str_repeat('0', 64) : ($eventsBySeq[$seq]['event_hash'] ?? null);
+            if (! is_int($seq) || $seq < 0
+                || ($decoded['checkpoint_id'] ?? null) !== basename($path, '.json')
+                || ($decoded['artifact_type'] ?? null) !== 'sealed_checkpoint'
+                || ($decoded['checkpoint_scope'] ?? null) !== 'online_checkpoint'
+                || ! is_string($hash)
+                || ! hash_equals($hash, (string) ($decoded['last_event_hash'] ?? ''))) {
+                $hasInvalidCheckpoint = true;
+
+                continue;
+            }
+            if (! is_string($decoded['sealed_at'] ?? null) || $decoded['sealed_at'] === '') {
+                $hasInvalidCheckpoint = true;
+
+                continue;
+            }
+            if ($best === null || [$seq, $decoded['sealed_at'], $path]
+                > [$best['sealed_through_seq'], $best['sealed_at'], 'checkpoints/'.$best['checkpoint_id'].'.json']) {
                 $best = $decoded;
             }
         }
@@ -584,7 +608,11 @@ class GenerateDrManifestCommand extends Command
     private function projectManifestPayload(array $events, array $base): array
     {
         $users = [];
+        $userBindings = [];
+        $seenUserSnapshots = [];
         $employees = [];
+        $employeesByIdentity = [];
+        $unitBindings = [];
         $deactivatedEmpIds = [];
         $demotedUserIds = [];
         $revokeUserIds = [];
@@ -594,7 +622,6 @@ class GenerateDrManifestCommand extends Command
         $handedOverFolders = [];
         $handedOverFiles = [];
         $forceDeletedFiles = [];
-        $unitMemberUserIds = [];
         $unitMembers = [];
         $unitMemberRemovals = [];
         $cutoff = DrTimestamp::toUtcIso8601();
@@ -608,56 +635,107 @@ class GenerateDrManifestCommand extends Command
 
             if (in_array($type, ['user.iam_changed', 'user.deactivated', 'user.deleted'], true) && ! empty($p['id'])) {
                 $uid = (int) $p['id'];
+                if (($p['reason'] ?? '') === 'created' && isset($seenUserSnapshots[$uid])) {
+                    throw new \RuntimeException('reused_journal_user_id');
+                }
+                $seenUserSnapshots[$uid] = true;
+                $this->bindIdentity($userBindings, $uid, $p['identity'] ?? null, $p['username'] ?? null);
+                $inactive = $type !== 'user.iam_changed' || empty($p['is_active']) || ! empty($p['deleted_at']);
                 $users[$uid] = [
                     'id' => $uid,
-                    'is_active' => ! empty($p['is_active']),
+                    'is_active' => ! $inactive,
                     'role' => (string) ($p['role'] ?? 'user'),
                     'access_modules' => array_values((array) ($p['access_modules'] ?? [])),
                     'module_roles' => (array) ($p['module_roles'] ?? []),
                 ];
-                if (empty($p['is_active'])) {
+                if ($inactive) {
                     $revokeUserIds[$uid] = $uid;
                     $demotedUserIds[$uid] = $uid;
+                    $this->projectMembershipRemoval($unitMembers, $unitMemberRemovals, $uid, [], null);
+                } else {
+                    unset($demotedUserIds[$uid]);
                 }
             } elseif ($type === 'user.tokens_revoked' && ! empty($p['user_id'])) {
                 $uid = (int) $p['user_id'];
+                $this->bindIdentity($userBindings, $uid, $p['identity'] ?? null, $p['username'] ?? null);
                 $revokeUserIds[$uid] = $uid;
             } elseif ($type === 'employee.snapshot' && ! empty($p['id'])) {
                 $eid = (int) $p['id'];
+                if (($p['reason'] ?? '') === 'created' && isset($employees[$eid])) {
+                    throw new \RuntimeException('reused_journal_employee_id');
+                }
+                $identity = $employees[$eid]['identity'] ?? null;
+                $binding = $identity ? [$eid => $identity] : [];
+                $this->bindIdentity($binding, $eid, $p['identity'] ?? null, $p['nip'] ?? null);
+                $empIdentity = $binding[$eid] ?? null;
+                $inactive = empty($p['is_active']) || ! empty($p['deleted_at']) || ($p['reason'] ?? '') === 'deleted';
+                if ($empIdentity) {
+                    $employeeDigest = $empIdentity['identifier_sha256'];
+                    $employeesByIdentity[$employeeDigest] = $inactive;
+                    if ($inactive) {
+                        foreach ($userBindings as $uid => $userIdentity) {
+                            if ($userIdentity['identifier_sha256'] === $employeeDigest) {
+                                $revokeUserIds[$uid] = $uid;
+                                $this->projectMembershipRemoval($unitMembers, $unitMemberRemovals, $uid, [], null);
+                            }
+                        }
+                    }
+                }
                 $employees[$eid] = [
+                    'identity' => $empIdentity,
                     'id' => $eid,
                     'location_id' => $p['location_id'] ?? null,
                     'satuan_kerja' => $p['satuan_kerja'] ?? null,
                     'resor' => $p['resor'] ?? null,
-                    'is_active' => ! empty($p['is_active']),
+                    'is_active' => ! $inactive,
                     'inactive_reason' => $p['inactive_reason'] ?? null,
                     'inactive_effective_date' => $p['inactive_effective_date'] ?? null,
                     'deleted_at' => $p['deleted_at'] ?? null,
                 ];
-                if (empty($p['is_active'])) {
+                if ($inactive) {
                     $deactivatedEmpIds[$eid] = $eid;
                 } else {
                     unset($deactivatedEmpIds[$eid]);
                 }
             } elseif ($type === 'drive_unit_member.changed' && ! empty($p['user_id'])) {
                 $uid = (int) $p['user_id'];
+                $this->bindIdentity($userBindings, $uid, $p['user_identity'] ?? null);
                 $action = (string) ($p['action'] ?? '');
                 $unitIds = array_values(array_map('intval', (array) ($p['unit_ids'] ?? [])));
-                if ($action === 'assigned' && $unitIds !== []) {
-                    $unitMemberUserIds[$uid] = $uid;
+                $role = $p['role'] ?? null;
+                foreach ((array) ($p['unit_slugs'] ?? []) as $id => $slug) {
+                    $this->bindUnit($unitBindings, (int) $id, $slug);
+                }
+                if ($action === 'revoked_all' || $action === 'revoked' || $action === 'downgraded') {
+                    $this->projectMembershipRemoval(
+                        $unitMembers, $unitMemberRemovals, $uid,
+                        $action === 'revoked_all' ? [] : $unitIds, $action === 'revoked' ? $role : null
+                    );
+                    if ($action === 'downgraded') {
+                        $demotedUserIds[$uid] = $uid;
+                    }
+                }
+                if ($action === 'assigned' || ($action === 'downgraded' && in_array($role, ['viewer', 'editor'], true))) {
+                    if ((isset($users[$uid]) && ! $users[$uid]['is_active'])
+                        || ! empty($employeesByIdentity[$userBindings[$uid]['identifier_sha256'] ?? ''])) {
+                        continue;
+                    }
                     foreach ($unitIds as $unitId) {
+                        if ($action === 'assigned') {
+                            foreach ($unitMemberRemovals as $removalKey => $removal) {
+                                if ($removal['user_id'] === $uid && $removal['drive_unit_id'] === $unitId) {
+                                    unset($unitMemberRemovals[$removalKey]);
+                                }
+                            }
+                            if (($role ?? 'office_admin') === 'office_admin') {
+                                unset($demotedUserIds[$uid]);
+                            }
+                        }
                         $unitMembers["{$unitId}:{$uid}"] = [
                             'drive_unit_id' => $unitId,
                             'user_id' => $uid,
-                            'role' => (string) ($p['role'] ?? 'office_admin'),
-                        ];
-                    }
-                } elseif (in_array($action, ['revoked', 'revoked_all', 'downgraded'], true)) {
-                    $demotedUserIds[$uid] = $uid;
-                    if (! empty($p['role'])) {
-                        $unitMemberRemovals["{$uid}:{$p['role']}"] = [
-                            'user_id' => $uid,
-                            'role' => (string) $p['role'],
+                            'role' => $role ?? 'office_admin',
+                            'bound_at_event' => isset($userBindings[$uid]),
                         ];
                     }
                 }
@@ -668,9 +746,14 @@ class GenerateDrManifestCommand extends Command
                 foreach ((array) ($p['deleted_share_ids'] ?? []) as $sid) {
                     $deletedShareIds[(int) $sid] = (int) $sid;
                 }
-            } elseif ($type === 'drive_folder.security_changed' && ! empty($p['id']) && ! empty($p['is_restricted'])) {
+            } elseif ($type === 'drive_folder.security_changed' && ! empty($p['id'])) {
                 $fid = (int) $p['id'];
-                $restrictedFolderIds[$fid] = $fid;
+                if (in_array($p['reason'] ?? '', ['deleted', 'force_deleted'], true)) {
+                    unset($handedOverFolders[$fid]);
+                }
+                if (! empty($p['is_restricted'])) {
+                    $restrictedFolderIds[$fid] = $fid;
+                }
             } elseif ($type === 'drive.folder_tree_moved') {
                 foreach ((array) ($p['restricted_folder_ids'] ?? []) as $rfid) {
                     if ((int) $rfid > 0) {
@@ -678,25 +761,33 @@ class GenerateDrManifestCommand extends Command
                     }
                 }
             } elseif ($type === 'drive.handover_personal') {
+                $from = (int) ($p['from_user_id'] ?? 0);
+                $to = (int) ($p['to_user_id'] ?? 0);
+                $this->bindIdentity($userBindings, $from, $p['from_user_identity'] ?? null);
+                $this->bindIdentity($userBindings, $to, $p['to_user_identity'] ?? null);
+                $this->bindUnit($unitBindings, (int) ($p['unit_id'] ?? 0), $p['unit_slug'] ?? null);
+                $link = ['from_user_id' => $from, 'bound_at_event' => isset($userBindings[$from], $userBindings[$to])];
                 if (is_array($p['archive_folder'] ?? null) && ! empty($p['archive_folder']['id'])) {
-                    $af = $p['archive_folder'];
-                    $handedOverFolders[(int) $af['id']] = $af;
+                    $folder = $p['archive_folder'];
+                    $handedOverFolders[(int) $folder['id']] = $folder + $link + ['archive_root' => true];
                 }
-                foreach ((array) ($p['handed_over_folders'] ?? []) as $hf) {
-                    if (is_array($hf) && ! empty($hf['id'])) {
-                        $handedOverFolders[(int) $hf['id']] = $hf;
+                foreach ((array) ($p['handed_over_folders'] ?? []) as $folder) {
+                    if (is_array($folder) && ! empty($folder['id'])) {
+                        $old = $handedOverFolders[(int) $folder['id']] ?? [];
+                        $handedOverFolders[(int) $folder['id']] = $folder + $link + ['archive_root' => ! empty($old['archive_root'])];
                     }
                 }
-                foreach ((array) ($p['handed_over_files'] ?? []) as $hfile) {
-                    if (is_array($hfile) && ! empty($hfile['id'])) {
-                        $handedOverFiles[(int) $hfile['id']] = $hfile;
+                foreach ((array) ($p['handed_over_files'] ?? []) as $file) {
+                    if (is_array($file) && ! empty($file['id'])) {
+                        $handedOverFiles[(int) $file['id']] = $file + $link;
                     }
                 }
-            } elseif ($type === 'location.security_changed' && ! empty($p['id']) && empty($p['is_active'])) {
+            } elseif ($type === 'location.security_changed' && ! empty($p['id']) && (empty($p['is_active']) || ($p['reason'] ?? '') === 'deleted')) {
                 $lid = (string) $p['id'];
                 $deactivatedLocationIds[$lid] = $lid;
             } elseif ($type === 'drive_file.security_changed' && ! empty($p['id']) && ($p['reason'] ?? '') === 'force_deleted') {
                 $fid = (int) $p['id'];
+                unset($handedOverFiles[$fid]);
                 $forceDeletedFiles[$fid] = [
                     'id' => $fid,
                     's3_key' => $p['s3_key'] ?? null,
@@ -704,7 +795,21 @@ class GenerateDrManifestCommand extends Command
             }
         }
 
+        foreach ($userBindings as $uid => $identity) {
+            if (! empty($employeesByIdentity[$identity['identifier_sha256']])) {
+                if (isset($users[$uid])) {
+                    $users[$uid]['is_active'] = false;
+                }
+                $revokeUserIds[$uid] = $uid;
+                $demotedUserIds[$uid] = $uid;
+                $this->projectMembershipRemoval($unitMembers, $unitMemberRemovals, $uid, [], null);
+            }
+        }
+
         return array_merge($base, [
+            'replay_identity_version' => 1,
+            'user_bindings' => $userBindings,
+            'unit_bindings' => $unitBindings,
             'token_revocation_cutoff' => $cutoff,
             'revoke_all_tokens_before_cutoff' => false,
             'revoke_token_user_ids' => array_values($revokeUserIds),
@@ -712,7 +817,7 @@ class GenerateDrManifestCommand extends Command
             'employees' => array_values($employees),
             'deactivated_employee_ids' => array_values($deactivatedEmpIds),
             'demoted_admin_user_ids' => array_values($demotedUserIds),
-            'unit_member_user_ids' => array_values($unitMemberUserIds),
+            'unit_member_user_ids' => [],
             'unit_members' => array_values($unitMembers),
             'unit_member_removals' => array_values($unitMemberRemovals),
             'deleted_share_ids' => array_values($deletedShareIds),
@@ -724,4 +829,45 @@ class GenerateDrManifestCommand extends Command
             'quarantined_objects' => [],
         ]);
     }
+    private function bindIdentity(array &$bindings, int $id, ?array $identity, ?string $legacy = null): void
+    {
+        $identity ??= $legacy !== null ? DrSecurityOutboxService::replayIdentity($legacy) : null;
+        if ($identity === null) {
+            return;
+        }
+        $previous = $bindings[$id] ?? null;
+        $digest = $identity['identifier_sha256'] ?? null;
+        $createdAt = $identity['created_at'] ?? null;
+        if ($id <= 0 || ! is_string($digest) || ! preg_match('/^[a-f0-9]{64}$/D', $digest)
+            || ($previous && ($previous['identifier_sha256'] !== $digest
+                || ($previous['created_at'] !== null && $createdAt !== null && $previous['created_at'] !== $createdAt)))) {
+            throw new \RuntimeException('ambiguous_journal_identity');
+        }
+        $bindings[$id] = ['identifier_sha256' => $digest, 'created_at' => $previous['created_at'] ?? $createdAt];
+    }
+
+    private function bindUnit(array &$bindings, int $id, ?string $slug): void
+    {
+        if ($slug !== null) {
+            if (isset($bindings[$id]) && $bindings[$id] !== $slug) {
+                throw new \RuntimeException('ambiguous_journal_unit');
+            }
+            $bindings[$id] = $slug;
+        }
+    }
+
+    private function projectMembershipRemoval(array &$members, array &$removals, int $uid, array $units, ?string $role): void
+    {
+        foreach ($members as $key => $member) {
+            if ($member['user_id'] === $uid
+                && ($units === [] || in_array($member['drive_unit_id'], $units, true))
+                && ($role === null || $member['role'] === $role)) {
+                unset($members[$key]);
+            }
+        }
+        foreach ($units ?: [null] as $unitId) {
+            $removals["{$uid}:{$unitId}:{$role}"] = ['user_id' => $uid, 'drive_unit_id' => $unitId, 'role' => $role];
+        }
+    }
+
 }
