@@ -166,6 +166,7 @@ services:
     container_name: bksda-prodlike-reverb
     user: www-data
     restart: unless-stopped
+    stop_grace_period: 15s
     mem_limit: 192m
     environment:
       <<: *backend-env

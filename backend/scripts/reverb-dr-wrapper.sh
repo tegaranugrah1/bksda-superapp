@@ -2,6 +2,15 @@
 set -eu
 
 REVERB_PID=""
+SLEEP_PID=""
+STOPPING=0
+
+interruptible_sleep() {
+    sleep "$1" &
+    SLEEP_PID=$!
+    wait "${SLEEP_PID}" 2>/dev/null || true
+    SLEEP_PID=""
+}
 
 is_reverb_running() {
     [ -n "${REVERB_PID}" ] || return 1
@@ -26,13 +35,19 @@ stop_reverb() {
         done
         if is_reverb_running; then
             kill -KILL "${REVERB_PID}" 2>/dev/null || true
-            wait "${REVERB_PID}" 2>/dev/null || true
         fi
+        wait "${REVERB_PID}" 2>/dev/null || true
     fi
     REVERB_PID=""
 }
 
 on_signal() {
+    STOPPING=1
+    if [ -n "${SLEEP_PID}" ]; then
+        kill -TERM "${SLEEP_PID}" 2>/dev/null || true
+        wait "${SLEEP_PID}" 2>/dev/null || true
+        SLEEP_PID=""
+    fi
     stop_reverb
     exit 0
 }
@@ -43,20 +58,22 @@ is_gate_open() {
     php /var/www/artisan drive:dr-reconcile --status >/dev/null 2>&1
 }
 
-while true; do
+while [ "${STOPPING}" -eq 0 ]; do
     if ! is_gate_open; then
         stop_reverb
-        sleep 3
+        interruptible_sleep 3
         continue
     fi
+
+    [ "${STOPPING}" -eq 0 ] || break
 
     if ! is_reverb_running; then
         php /var/www/artisan reverb:start "$@" &
         REVERB_PID=$!
     fi
 
-    sleep 3
-    if ! is_gate_open; then
+    interruptible_sleep 3
+    if [ "${STOPPING}" -eq 0 ] && ! is_gate_open; then
         stop_reverb
     fi
 done
