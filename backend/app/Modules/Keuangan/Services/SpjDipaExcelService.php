@@ -24,10 +24,12 @@ class SpjDipaExcelService
             $this->templatePath = $templatePath;
         } elseif (file_exists(storage_path('app/templates/SPJDIPA.xlsx'))) {
             $this->templatePath = storage_path('app/templates/SPJDIPA.xlsx');
+        } elseif (file_exists(resource_path('templates/spj/SPJDIPA.xlsx'))) {
+            $this->templatePath = resource_path('templates/spj/SPJDIPA.xlsx');
         } elseif (file_exists(base_path('SPJDIPA.xlsx'))) {
             $this->templatePath = base_path('SPJDIPA.xlsx');
         } else {
-            throw new Exception('Template SPJDIPA.xlsx tidak ditemukan di storage/app/templates atau root proyek.');
+            throw new Exception('Template SPJDIPA.xlsx tidak ditemukan di storage/app/templates, resources/templates/spj, atau root proyek.');
         }
     }
 

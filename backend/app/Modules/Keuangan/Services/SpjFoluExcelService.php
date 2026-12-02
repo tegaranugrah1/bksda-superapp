@@ -22,10 +22,12 @@ class SpjFoluExcelService
             $this->templatePath = $templatePath;
         } elseif (file_exists(storage_path('app/templates/Folu.xlsx'))) {
             $this->templatePath = storage_path('app/templates/Folu.xlsx');
+        } elseif (file_exists(resource_path('templates/spj/Folu.xlsx'))) {
+            $this->templatePath = resource_path('templates/spj/Folu.xlsx');
         } elseif (file_exists(base_path('Folu.xlsx'))) {
             $this->templatePath = base_path('Folu.xlsx');
         } else {
-            throw new Exception('Template Folu.xlsx tidak ditemukan di storage/app/templates atau root proyek.');
+            throw new Exception('Template Folu.xlsx tidak ditemukan di storage/app/templates, resources/templates/spj, atau root proyek.');
         }
     }
 

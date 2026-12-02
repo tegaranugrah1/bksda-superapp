@@ -25,6 +25,8 @@ node_modules/
 # Data Files (tidak perlu di repo)
 # ========================
 *.xlsx
+!backend/resources/templates/spj/SPJDIPA.xlsx
+!backend/resources/templates/spj/Folu.xlsx
 *.xls
 *.csv
 *.sql
