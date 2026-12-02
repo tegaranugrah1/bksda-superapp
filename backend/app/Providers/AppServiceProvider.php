@@ -95,6 +95,29 @@ class AppServiceProvider extends ServiceProvider
                     'FAIL-CLOSED: Konfigurasi Reverb production (REVERB_APP_KEY, REVERB_APP_SECRET, REVERB_APP_ID) wajib diisi.'
                 );
             }
+
+            $reverbApps = (array) config('reverb.apps.apps', []);
+            if ($reverbApps === []) {
+                throw new \RuntimeException(
+                    'FAIL-CLOSED: Konfigurasi Reverb production (REVERB_ALLOWED_ORIGINS) wajib diisi host spesifik tanpa wildcard (*).'
+                );
+            }
+            foreach ($reverbApps as $reverbApp) {
+                $allowedOrigins = is_array($reverbApp) ? ($reverbApp['allowed_origins'] ?? null) : null;
+                if (! is_array($allowedOrigins) || $allowedOrigins === []) {
+                    throw new \RuntimeException(
+                        'FAIL-CLOSED: Konfigurasi Reverb production (REVERB_ALLOWED_ORIGINS) wajib diisi host spesifik tanpa wildcard (*).'
+                    );
+                }
+                foreach ($allowedOrigins as $origin) {
+                    $cleanOrigin = trim((string) $origin);
+                    if ($cleanOrigin === '' || str_contains($cleanOrigin, '*')) {
+                        throw new \RuntimeException(
+                            'FAIL-CLOSED: Konfigurasi Reverb production (REVERB_ALLOWED_ORIGINS) wajib diisi host spesifik tanpa wildcard (*).'
+                        );
+                    }
+                }
+            }
         }
 
         \Illuminate\Support\Facades\Event::listen(\Illuminate\Queue\Events\Looping::class, static function (): ?bool {
