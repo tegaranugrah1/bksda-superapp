@@ -16,10 +16,6 @@ services:
     image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
     restart: always
     read_only: true
-    security_opt:
-      - no-new-privileges:true
-    tmpfs:
-      - /tmp
     mem_limit: 384m
     environment:
       REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD must be set for performance/production Redis}

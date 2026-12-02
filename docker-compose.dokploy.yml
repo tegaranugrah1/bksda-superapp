@@ -1,7 +1,58 @@
+x-redis-env: &redis-env
+  CACHE_STORE: ${CACHE_STORE:-redis}
+  CACHE_REDIS_CONNECTION: ${CACHE_REDIS_CONNECTION:-cache}
+  SESSION_DRIVER: ${SESSION_DRIVER:-redis}
+  SESSION_CONNECTION: ${SESSION_CONNECTION:-session}
+  REDIS_CLIENT: ${REDIS_CLIENT:-phpredis}
+  REDIS_HOST: ${REDIS_HOST:-redis}
+  REDIS_PORT: "${REDIS_PORT:-6379}"
+  REDIS_PASSWORD: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+  REDIS_DB: "${REDIS_DB:-0}"
+  REDIS_CACHE_DB: "${REDIS_CACHE_DB:-1}"
+  REDIS_SESSION_DB: "${REDIS_SESSION_DB:-2}"
+
 services:
+  redis:
+    image: redis:7.4-alpine@sha256:7f7d30b7fdd09467bac58198a1f166dd69789d348d4fe859cccb20e0cf287fbe
+    restart: always
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    tmpfs:
+      - /tmp
+    mem_limit: ${REDIS_MEM_LIMIT:-384m}
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+    command:
+      - redis-server
+      - --appendonly
+      - "no"
+      - --save
+      - ""
+      - --requirepass
+      - ${REDIS_PASSWORD:?REDIS_PASSWORD is required}
+      - --maxmemory
+      - ${REDIS_MAXMEMORY:-256mb}
+      - --maxmemory-policy
+      - noeviction
+    healthcheck:
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+
   db:
     image: postgres:15-alpine
     restart: always
+    mem_limit: ${DB_MEM_LIMIT:-1536m}
+    command:
+      - postgres
+      - -c
+      - max_connections=${PG_MAX_CONNECTIONS:-100}
+      - -c
+      - shared_buffers=${PG_SHARED_BUFFERS:-512MB}
+      - -c
+      - effective_cache_size=${PG_EFFECTIVE_CACHE_SIZE:-1536MB}
     environment:
       POSTGRES_DB: bksda_superapp
       POSTGRES_USER: bksda_prod
@@ -26,6 +77,7 @@ services:
 
   backend:
     restart: always
+    mem_limit: ${BACKEND_MEM_LIMIT:-1536m}
     build:
       context: ./backend
       dockerfile: Dockerfile
@@ -33,9 +85,12 @@ services:
     depends_on:
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
       rustfs:
         condition: service_started
     environment:
+      <<: *redis-env
       APP_NAME: "BKSDA SuperApp"
       APP_ENV: production
       APP_DEBUG: "false"
@@ -63,9 +118,6 @@ services:
       AWS_USE_PATH_STYLE_ENDPOINT: "true"
       AWS_URL: ${AWS_URL:-https://storage.bksdakaltim.web.id/bksda}
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-https://storage.bksdakaltim.web.id}
-      SESSION_DRIVER: ${SESSION_DRIVER:-file}
-      SESSION_CONNECTION: ${SESSION_CONNECTION:-}
-      CACHE_STORE: ${CACHE_STORE:-database}
       CACHE_PREFIX: ${CACHE_PREFIX:-bksda-superapp-cache-}
       QUEUE_CONNECTION: database
       BROADCAST_CONNECTION: reverb
@@ -78,6 +130,12 @@ services:
       REVERB_ALLOWED_ORIGINS: ${REVERB_ALLOWED_ORIGINS:-bksdakaltim.web.id,api.bksdakaltim.web.id}
       DRIVE_REQUIRE_RECOVERY_STATE_FILE: "${DRIVE_REQUIRE_RECOVERY_STATE_FILE:-true}"
       DRIVE_DR_STATE_HMAC_KEY: ${DRIVE_DR_STATE_HMAC_KEY:?DRIVE_DR_STATE_HMAC_KEY must be set for production}
+      PHP_FPM_PM: ${PHP_FPM_PM:-dynamic}
+      PHP_FPM_WORKERS: "${PHP_FPM_WORKERS:-16}"
+      PHP_FPM_START_SERVERS: "${PHP_FPM_START_SERVERS:-4}"
+      PHP_FPM_MIN_SPARE_SERVERS: "${PHP_FPM_MIN_SPARE_SERVERS:-4}"
+      PHP_FPM_MAX_SPARE_SERVERS: "${PHP_FPM_MAX_SPARE_SERVERS:-8}"
+      PHP_FPM_MAX_REQUESTS: "${PHP_FPM_MAX_REQUESTS:-500}"
       LOG_CHANNEL: stack
       LOG_LEVEL: warning
       BCRYPT_ROUNDS: 12
@@ -95,6 +153,7 @@ services:
       dockerfile: Dockerfile
     user: www-data
     restart: always
+    mem_limit: ${QUEUE_MEM_LIMIT:-512m}
     stop_grace_period: 60s
     command: php artisan queue:work --tries=3 --backoff=10 --max-time=3600 --sleep=3
     depends_on:
@@ -102,7 +161,10 @@ services:
         condition: service_healthy
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
+      <<: *redis-env
       APP_NAME: "BKSDA SuperApp Queue"
       APP_ENV: production
       APP_DEBUG: "false"
@@ -125,7 +187,6 @@ services:
       AWS_USE_PATH_STYLE_ENDPOINT: "true"
       AWS_URL: ${AWS_URL:-https://storage.bksdakaltim.web.id/bksda}
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-https://storage.bksdakaltim.web.id}
-      CACHE_STORE: ${CACHE_STORE:-database}
       CACHE_PREFIX: ${CACHE_PREFIX:-bksda-superapp-cache-}
       QUEUE_CONNECTION: database
       BROADCAST_CONNECTION: reverb
@@ -148,6 +209,11 @@ services:
       dockerfile: Dockerfile
     user: www-data
     restart: always
+    mem_limit: ${REVERB_MEM_LIMIT:-512m}
+    ulimits:
+      nofile:
+        soft: 65536
+        hard: 65536
     stop_signal: SIGTERM
     stop_grace_period: 15s
     command: >
@@ -155,7 +221,10 @@ services:
     depends_on:
       backend:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
+      <<: *redis-env
       APP_NAME: "BKSDA SuperApp Reverb"
       APP_ENV: production
       APP_DEBUG: "false"
@@ -169,7 +238,6 @@ services:
       DB_DATABASE: bksda_superapp
       DB_USERNAME: bksda_prod
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set for production}
-      CACHE_STORE: ${CACHE_STORE:-database}
       CACHE_PREFIX: ${CACHE_PREFIX:-bksda-superapp-cache-}
       BROADCAST_CONNECTION: reverb
       REVERB_APP_ID: ${REVERB_APP_ID:-bksda-superapp}
@@ -179,6 +247,7 @@ services:
       REVERB_PORT: 8080
       REVERB_SCHEME: http
       REVERB_ALLOWED_ORIGINS: ${REVERB_ALLOWED_ORIGINS:-bksdakaltim.web.id,api.bksdakaltim.web.id}
+      REVERB_APP_MAX_CONNECTIONS: "${REVERB_APP_MAX_CONNECTIONS:-2000}"
       DRIVE_BUCKET: ${DRIVE_BUCKET:?DRIVE_BUCKET must be set for production}
       DRIVE_REQUIRE_RECOVERY_STATE_FILE: "${DRIVE_REQUIRE_RECOVERY_STATE_FILE:-true}"
       DRIVE_DR_STATE_HMAC_KEY: ${DRIVE_DR_STATE_HMAC_KEY:?DRIVE_DR_STATE_HMAC_KEY must be set for production}
@@ -193,13 +262,17 @@ services:
       dockerfile: Dockerfile
     user: www-data
     restart: always
+    mem_limit: ${SCHEDULER_MEM_LIMIT:-256m}
     command: php artisan schedule:work
     depends_on:
       backend:
         condition: service_healthy
       db:
         condition: service_healthy
+      redis:
+        condition: service_healthy
     environment:
+      <<: *redis-env
       APP_NAME: "BKSDA SuperApp Scheduler"
       APP_ENV: production
       APP_DEBUG: "false"
@@ -222,7 +295,6 @@ services:
       AWS_USE_PATH_STYLE_ENDPOINT: "true"
       AWS_URL: ${AWS_URL:-https://storage.bksdakaltim.web.id/bksda}
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-https://storage.bksdakaltim.web.id}
-      CACHE_STORE: ${CACHE_STORE:-database}
       CACHE_PREFIX: ${CACHE_PREFIX:-bksda-superapp-cache-}
       QUEUE_CONNECTION: database
       BROADCAST_CONNECTION: reverb
@@ -257,6 +329,7 @@ services:
       - ./backend/public:/var/www/public:ro
 
   frontend:
+    mem_limit: ${FRONTEND_MEM_LIMIT:-1024m}
     build:
       context: ./frontend
       dockerfile: Dockerfile
