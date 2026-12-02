@@ -52,7 +52,7 @@ on_signal() {
     exit 0
 }
 
-trap on_signal TERM INT
+trap on_signal TERM INT QUIT
 
 is_gate_open() {
     php /var/www/artisan drive:dr-reconcile --status >/dev/null 2>&1

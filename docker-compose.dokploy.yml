@@ -148,6 +148,7 @@ services:
       dockerfile: Dockerfile
     user: www-data
     restart: always
+    stop_signal: SIGTERM
     stop_grace_period: 15s
     command: >
       sh -c "mkdir -p /var/www/storage/logs /var/www/storage/app && exec /bin/sh /var/www/scripts/reverb-dr-wrapper.sh --host=0.0.0.0 --port=8080"
