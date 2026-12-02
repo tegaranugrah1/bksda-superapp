@@ -39,6 +39,7 @@ services:
       APP_NAME: "BKSDA SuperApp"
       APP_ENV: production
       APP_DEBUG: "false"
+      APP_OPTIMIZE_ON_BOOT: "${APP_OPTIMIZE_ON_BOOT:-true}"
       APP_URL: ${APP_URL:-https://api.bksdakaltim.web.id}
       FRONTEND_URL: ${FRONTEND_URL:-https://bksdakaltim.web.id}
       SANCTUM_STATEFUL_DOMAINS: ${SANCTUM_STATEFUL_DOMAINS:-bksdakaltim.web.id,api.bksdakaltim.web.id}
@@ -62,8 +63,9 @@ services:
       AWS_USE_PATH_STYLE_ENDPOINT: "true"
       AWS_URL: ${AWS_URL:-https://storage.bksdakaltim.web.id/bksda}
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-https://storage.bksdakaltim.web.id}
-      SESSION_DRIVER: file
-      CACHE_STORE: database
+      SESSION_DRIVER: ${SESSION_DRIVER:-file}
+      SESSION_CONNECTION: ${SESSION_CONNECTION:-}
+      CACHE_STORE: ${CACHE_STORE:-database}
       CACHE_PREFIX: ${CACHE_PREFIX:-bksda-superapp-cache-}
       QUEUE_CONNECTION: database
       BROADCAST_CONNECTION: reverb
@@ -73,6 +75,7 @@ services:
       REVERB_HOST: reverb
       REVERB_PORT: 8080
       REVERB_SCHEME: http
+      REVERB_ALLOWED_ORIGINS: ${REVERB_ALLOWED_ORIGINS:-bksdakaltim.web.id,api.bksdakaltim.web.id}
       DRIVE_REQUIRE_RECOVERY_STATE_FILE: "${DRIVE_REQUIRE_RECOVERY_STATE_FILE:-true}"
       DRIVE_DR_STATE_HMAC_KEY: ${DRIVE_DR_STATE_HMAC_KEY:?DRIVE_DR_STATE_HMAC_KEY must be set for production}
       LOG_CHANNEL: stack
@@ -122,7 +125,7 @@ services:
       AWS_USE_PATH_STYLE_ENDPOINT: "true"
       AWS_URL: ${AWS_URL:-https://storage.bksdakaltim.web.id/bksda}
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-https://storage.bksdakaltim.web.id}
-      CACHE_STORE: database
+      CACHE_STORE: ${CACHE_STORE:-database}
       CACHE_PREFIX: ${CACHE_PREFIX:-bksda-superapp-cache-}
       QUEUE_CONNECTION: database
       BROADCAST_CONNECTION: reverb
@@ -155,6 +158,9 @@ services:
       APP_NAME: "BKSDA SuperApp Reverb"
       APP_ENV: production
       APP_DEBUG: "false"
+      APP_URL: ${APP_URL:-https://api.bksdakaltim.web.id}
+      FRONTEND_URL: ${FRONTEND_URL:-https://bksdakaltim.web.id}
+      CORS_ALLOWED_ORIGINS: ${CORS_ALLOWED_ORIGINS:-https://bksdakaltim.web.id,https://api.bksdakaltim.web.id}
       APP_KEY: ${APP_KEY:?APP_KEY must be set for production}
       DB_CONNECTION: pgsql
       DB_HOST: db
@@ -162,7 +168,7 @@ services:
       DB_DATABASE: bksda_superapp
       DB_USERNAME: bksda_prod
       DB_PASSWORD: ${DB_PASSWORD:?DB_PASSWORD must be set for production}
-      CACHE_STORE: database
+      CACHE_STORE: ${CACHE_STORE:-database}
       CACHE_PREFIX: ${CACHE_PREFIX:-bksda-superapp-cache-}
       BROADCAST_CONNECTION: reverb
       REVERB_APP_ID: ${REVERB_APP_ID:-bksda-superapp}
@@ -171,6 +177,7 @@ services:
       REVERB_HOST: 0.0.0.0
       REVERB_PORT: 8080
       REVERB_SCHEME: http
+      REVERB_ALLOWED_ORIGINS: ${REVERB_ALLOWED_ORIGINS:-bksdakaltim.web.id,api.bksdakaltim.web.id}
       DRIVE_BUCKET: ${DRIVE_BUCKET:?DRIVE_BUCKET must be set for production}
       DRIVE_REQUIRE_RECOVERY_STATE_FILE: "${DRIVE_REQUIRE_RECOVERY_STATE_FILE:-true}"
       DRIVE_DR_STATE_HMAC_KEY: ${DRIVE_DR_STATE_HMAC_KEY:?DRIVE_DR_STATE_HMAC_KEY must be set for production}
@@ -214,7 +221,7 @@ services:
       AWS_USE_PATH_STYLE_ENDPOINT: "true"
       AWS_URL: ${AWS_URL:-https://storage.bksdakaltim.web.id/bksda}
       STORAGE_PUBLIC_ENDPOINT: ${STORAGE_PUBLIC_ENDPOINT:-https://storage.bksdakaltim.web.id}
-      CACHE_STORE: database
+      CACHE_STORE: ${CACHE_STORE:-database}
       CACHE_PREFIX: ${CACHE_PREFIX:-bksda-superapp-cache-}
       QUEUE_CONNECTION: database
       BROADCAST_CONNECTION: reverb
