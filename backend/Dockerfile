@@ -9,7 +9,7 @@ RUN apk add --no-cache \
     unzip \
     curl \
     git \
-    libxml2=2.13.9-r5 \
+    libxml2>=2.13.9-r5 \
     poppler-utils \
     icu-dev \
     oniguruma-dev \

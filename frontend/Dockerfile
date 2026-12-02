@@ -42,9 +42,9 @@ ENV NEXT_TELEMETRY_DISABLED=1
 ENV PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD=1
 ENV CHROMIUM_EXECUTABLE_PATH=/usr/bin/chromium-browser
 
-RUN apk add --no-cache libstdc++ libgcc chromium=158.0.8127.36-r0 nss freetype harfbuzz \
+RUN apk add --no-cache libstdc++ libgcc chromium>=158.0.8127.36-r0 nss freetype harfbuzz \
     ca-certificates ttf-freefont font-liberation fontconfig \
-    libcrypto3=3.5.9-r1 libssl3=3.5.9-r1 zlib=1.4-r0 && \
+    libcrypto3>=3.5.9-r1 libssl3>=3.5.9-r1 zlib>=1.4-r0 && \
     fc-cache -f && \
     addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 --ingroup nodejs nextjs
