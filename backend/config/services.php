@@ -34,6 +34,12 @@ return [
         'region' => env('AWS_DEFAULT_REGION', 'us-east-1'),
     ],
 
+    'supabase' => [
+        'project_url' => env('SUPABASE_PROJECT_URL', 'https://xxx.supabase.co'),
+        'service_role_key' => env('SUPABASE_SERVICE_ROLE_KEY', ''),
+        'bucket' => env('SUPABASE_BUCKET', 'cms'),
+    ],
+
     'slack' => [
         'notifications' => [
             'bot_user_oauth_token' => env('SLACK_BOT_USER_OAUTH_TOKEN'),

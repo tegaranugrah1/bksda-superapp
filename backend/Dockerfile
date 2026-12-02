@@ -76,6 +76,8 @@ RUN echo "opcache.enable=1" >> "$PHP_INI_DIR/conf.d/opcache.ini" && \
 RUN echo "upload_max_filesize=20M" >> "$PHP_INI_DIR/conf.d/uploads.ini" && \
     echo "post_max_size=25M" >> "$PHP_INI_DIR/conf.d/uploads.ini"
 
+RUN chmod +x /var/www/scripts/backend-entrypoint.sh /var/www/scripts/reverb-dr-wrapper.sh
+
 EXPOSE 80 9000
 
-CMD ["sh", "-c", "mkdir -p /run/nginx; sed -i 's/listen = 127.0.0.1:9000/listen = 0.0.0.0:9000/g' /usr/local/etc/php-fpm.d/www.conf 2>/dev/null || true; if php artisan drive:dr-reconcile --status >/dev/null 2>&1; then php artisan migrate --force || exit 1; else echo 'FAIL-CLOSED: DR Recovery Gate terkunci, migrate --force diblokir.'; fi; chown -R www-data:www-data /var/www/storage /var/www/bootstrap/cache; php-fpm & exec nginx -g 'daemon off;'"]
+CMD ["/bin/sh", "/var/www/scripts/backend-entrypoint.sh"]

@@ -1,9 +1,10 @@
 <?php
 
+use App\Http\Controllers\Api\SystemRouteController;
 use Illuminate\Support\Facades\Route;
 
 // Fallback login route (prevents "Route [login] not defined" error)
-Route::get('/login', fn () => response()->json(['message' => 'Unauthenticated'], 401))->name('login');
+Route::get('/login', [SystemRouteController::class, 'unauthenticated'])->name('login');
 
 /*
 |--------------------------------------------------------------------------
@@ -18,12 +19,7 @@ Route::get('/login', fn () => response()->json(['message' => 'Unauthenticated'],
 |
 */
 
-Route::get('/health', function () {
-    return response()->json([
-        'status' => 'ok',
-        'timestamp' => now()->toIso8601String(),
-    ]);
-});
+Route::get('/health', [SystemRouteController::class, 'health']);
 
 use App\Http\Controllers\Api\AuthController;
 use App\Http\Controllers\Api\MobileDashboardController;

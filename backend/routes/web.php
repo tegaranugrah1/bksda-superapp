@@ -1,11 +1,6 @@
 <?php
 
+use App\Http\Controllers\Api\SystemRouteController;
 use Illuminate\Support\Facades\Route;
 
-Route::get('/', function () {
-    return response()->json([
-        'app' => config('app.name'),
-        'status' => 'online',
-        'version' => '1.0.0',
-    ]);
-});
+Route::get('/', [SystemRouteController::class, 'root']);

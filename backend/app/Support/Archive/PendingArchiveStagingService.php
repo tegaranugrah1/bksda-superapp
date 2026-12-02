@@ -45,16 +45,26 @@ class PendingArchiveStagingService
 
     public static function perFileMaxBytes(): int
     {
-        $raw = (int) env('DRIVE_ARCHIVE_STAGING_PER_FILE_MAX_BYTES', self::DEFAULT_PER_FILE_MAX_BYTES);
+        $runtime = $_ENV['DRIVE_ARCHIVE_STAGING_PER_FILE_MAX_BYTES']
+            ?? $_SERVER['DRIVE_ARCHIVE_STAGING_PER_FILE_MAX_BYTES']
+            ?? getenv('DRIVE_ARCHIVE_STAGING_PER_FILE_MAX_BYTES');
+        if ($runtime !== false && $runtime !== null && $runtime !== '') {
+            return max(1, (int) $runtime);
+        }
 
-        return max(1, $raw);
+        return max(1, (int) config('filesystems.drive_archive_staging_per_file_max_bytes', self::DEFAULT_PER_FILE_MAX_BYTES));
     }
 
     public static function aggregateMaxBytes(): int
     {
-        $raw = (int) env('DRIVE_ARCHIVE_STAGING_AGGREGATE_MAX_BYTES', self::DEFAULT_AGGREGATE_MAX_BYTES);
+        $runtime = $_ENV['DRIVE_ARCHIVE_STAGING_AGGREGATE_MAX_BYTES']
+            ?? $_SERVER['DRIVE_ARCHIVE_STAGING_AGGREGATE_MAX_BYTES']
+            ?? getenv('DRIVE_ARCHIVE_STAGING_AGGREGATE_MAX_BYTES');
+        if ($runtime !== false && $runtime !== null && $runtime !== '') {
+            return max(1, (int) $runtime);
+        }
 
-        return max(1, $raw);
+        return max(1, (int) config('filesystems.drive_archive_staging_aggregate_max_bytes', self::DEFAULT_AGGREGATE_MAX_BYTES));
     }
 
     public static function currentSourceRevisionSeq(string $module, string|int $sourceId): int

@@ -36,6 +36,8 @@ return [
     'drive_presign_public_ttl_minutes' => (int) env('DRIVE_PRESIGN_PUBLIC_TTL_MINUTES', 2),
     'drive_presign_upload_ttl_minutes' => (int) env('DRIVE_PRESIGN_UPLOAD_TTL_MINUTES', 15),
     'drive_zip_signed_ttl_minutes' => (int) env('DRIVE_ZIP_SIGNED_TTL_MINUTES', 15),
+    'drive_archive_staging_per_file_max_bytes' => (int) env('DRIVE_ARCHIVE_STAGING_PER_FILE_MAX_BYTES', 26214400),
+    'drive_archive_staging_aggregate_max_bytes' => (int) env('DRIVE_ARCHIVE_STAGING_AGGREGATE_MAX_BYTES', 536870912),
 
     /*
     |--------------------------------------------------------------------------

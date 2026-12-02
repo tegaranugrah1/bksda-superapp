@@ -396,7 +396,7 @@ class FormBuilderController extends Controller
             $headerRow[] = 'Link Folder Drive';
             fputcsv($handle, $headerRow);
 
-            $frontendUrl = rtrim(config('app.frontend_url', env('FRONTEND_URL', 'https://bksdakaltim.web.id')), '/');
+            $frontendUrl = rtrim((string) (config('app.frontend_url') ?: 'https://bksdakaltim.web.id'), '/');
 
             // Baris data jawaban
             foreach ($responses as $idx => $resp) {

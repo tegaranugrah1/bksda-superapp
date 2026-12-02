@@ -29,7 +29,10 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
 
         // Percayai reverse proxy internal/konfigurasi agar X-Forwarded-For eksternal tidak bisa di-spoof
-        $trustedProxies = env('TRUSTED_PROXIES', '127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16');
+        $trustedProxiesEnv = $_ENV['TRUSTED_PROXIES'] ?? $_SERVER['TRUSTED_PROXIES'] ?? getenv('TRUSTED_PROXIES');
+        $trustedProxies = ($trustedProxiesEnv !== false && $trustedProxiesEnv !== null && $trustedProxiesEnv !== '')
+            ? (string) $trustedProxiesEnv
+            : '127.0.0.1,::1,10.0.0.0/8,172.16.0.0/12,192.168.0.0/16';
         $middleware->trustProxies(at: $trustedProxies === '*' ? '*' : array_map('trim', explode(',', (string) $trustedProxies)));
 
         // Mengaktifkan stateful API middleware agar cookie session Sanctum aktif untuk SPA

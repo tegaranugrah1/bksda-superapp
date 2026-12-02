@@ -6,6 +6,7 @@ use App\Modules\Inventory\Controllers\ExportController;
 use App\Modules\Inventory\Controllers\ItemController;
 use App\Modules\Inventory\Controllers\OfficeController;
 use App\Modules\Inventory\Controllers\StockController;
+use App\Http\Controllers\Api\SystemRouteController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -18,13 +19,7 @@ use Illuminate\Support\Facades\Route;
 |--------------------------------------------------------------------------
 */
 
-Route::get('/ping', function () {
-    return response()->json([
-        'status' => 'success',
-        'message' => '🛡️ BKSDA Inventory API is actively routing traffic!',
-        'timestamp' => now(),
-    ]);
-});
+Route::get('/ping', [SystemRouteController::class, 'inventoryPing']);
 
 // ==========================================
 // RUTE BACA (READ)

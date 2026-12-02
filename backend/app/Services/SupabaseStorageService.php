@@ -14,9 +14,9 @@ class SupabaseStorageService
 
     public function __construct()
     {
-        $this->supabaseUrl = env('SUPABASE_PROJECT_URL', 'https://xxx.supabase.co');
-        $this->serviceRoleKey = env('SUPABASE_SERVICE_ROLE_KEY', '');
-        $this->bucket = env('SUPABASE_BUCKET', 'cms');
+        $this->supabaseUrl = (string) config('services.supabase.project_url', 'https://xxx.supabase.co');
+        $this->serviceRoleKey = (string) config('services.supabase.service_role_key', '');
+        $this->bucket = (string) config('services.supabase.bucket', 'cms');
     }
 
     public function upload(UploadedFile $file, string $folder = ''): string
@@ -88,8 +88,8 @@ class SupabaseStorageService
             return $path;
         }
 
-        $baseUrl = env('SUPABASE_PROJECT_URL', 'https://xxx.supabase.co');
-        $bucket = env('SUPABASE_BUCKET', 'cms');
+        $baseUrl = (string) config('services.supabase.project_url', 'https://xxx.supabase.co');
+        $bucket = (string) config('services.supabase.bucket', 'cms');
 
         return "{$baseUrl}/storage/v1/object/public/{$bucket}/{$path}";
     }

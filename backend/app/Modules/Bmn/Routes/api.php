@@ -17,6 +17,7 @@ use App\Modules\Bmn\Controllers\AuctionBatchController;
 use App\Modules\Bmn\Controllers\TagController;
 use App\Modules\Bmn\Controllers\LocationController;
 use App\Modules\Bmn\Controllers\AssetTypeController;
+use App\Http\Controllers\Api\SystemRouteController;
 use Illuminate\Support\Facades\Route;
 
 /*
@@ -30,13 +31,7 @@ use Illuminate\Support\Facades\Route;
 
 Route::get('/dashboard/stats', [DashboardController::class, 'stats'])->middleware('permission:bmn.view');
 
-Route::get('/ping', function () {
-    return response()->json([
-        'status' => 'success',
-        'module' => 'BMN',
-        'message' => '🏛️ Sirkuit Keuangan Barang Milik Negara Aktif & Terlindungi!',
-    ]);
-});
+Route::get('/ping', [SystemRouteController::class, 'bmnPing']);
 
 // 4. EXPORT EXCEL (harus sebelum apiResource/custom routes agar tidak conflict - elevated to export/update permission)
 Route::get('assets/export', [ExportController::class, 'assets'])->middleware('permission:bmn.asset.export|bmn.asset.update');

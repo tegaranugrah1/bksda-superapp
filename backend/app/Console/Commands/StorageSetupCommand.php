@@ -129,7 +129,7 @@ class StorageSetupCommand extends Command
             }
         }
 
-        $frontendOrigin = rtrim((string) config('app.frontend_url', env('FRONTEND_URL', '*')), '/');
+        $frontendOrigin = rtrim((string) (config('app.frontend_url') ?: '*'), '/');
         $origins = $frontendOrigin && $frontendOrigin !== '*' ? [$frontendOrigin] : ['*'];
 
         try {

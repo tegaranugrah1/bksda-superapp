@@ -829,7 +829,7 @@ class AuthController extends Controller
         $svixSignature = $request->header('svix-signature');
         $rawBody = $request->getContent();
 
-        $secret = config('services.resend.webhook_secret', env('RESEND_WEBHOOK_SECRET'));
+        $secret = config('services.resend.webhook_secret');
         if (! $secret || ! $svixId || ! $svixTimestamp || ! $svixSignature) {
             return response()->json(['error' => 'Header tanda tangan Svix tidak lengkap.'], 401);
         }

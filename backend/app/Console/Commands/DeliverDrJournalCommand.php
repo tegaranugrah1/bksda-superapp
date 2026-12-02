@@ -416,7 +416,13 @@ class DeliverDrJournalCommand extends Command
         $lastEventHash = (string) $watermark->last_event_hash;
         $dbMaxOutboxId = (int) (DB::table('dr_security_outbox')->max('id') ?? 0);
         $prefix = sprintf('checkpoints/sealed-%012d-', $sealedSeq);
-        $previousKeys = json_decode((string) env('DRIVE_DR_JOURNAL_PREVIOUS_KEYS', ''), true);
+        $previousKeysJson = trim((string) (
+            $_ENV['DRIVE_DR_JOURNAL_PREVIOUS_KEYS']
+            ?? $_SERVER['DRIVE_DR_JOURNAL_PREVIOUS_KEYS']
+            ?? getenv('DRIVE_DR_JOURNAL_PREVIOUS_KEYS')
+            ?: ''
+        ));
+        $previousKeys = $previousKeysJson !== '' ? json_decode($previousKeysJson, true) : [];
         $keyMap = [$keyId => $signingKey] + (is_array($previousKeys) ? $previousKeys : []);
         $existing = [];
         foreach ($disk->files('checkpoints') as $path) {
