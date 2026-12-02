@@ -109,14 +109,76 @@ if (isProdlikeE2eBuild) {
         ["NEXT_PUBLIC_REVERB_HOST", process.env.NEXT_PUBLIC_REVERB_HOST || ""],
     ]) {
         const val = rawVal.trim();
-        if (val && localOrE2ePattern.test(val)) {
-            throw new Error(`FAIL-CLOSED [PRODUCTION]: ${k} mengarah ke origin lokal/E2E tanpa BKSDA_PRODLIKE_E2E_BUILD=1: ${val}`);
+        if (val && (val.includes("*") || localOrE2ePattern.test(val))) {
+            throw new Error(`FAIL-CLOSED [PRODUCTION]: ${k} memuat wildcard atau mengarah ke origin lokal/E2E tanpa BKSDA_PRODLIKE_E2E_BUILD=1: ${val}`);
         }
     }
 }
 
-const prodConnectSources =
-    "https://bksdakaltim.web.id https://api.bksdakaltim.web.id wss://api.bksdakaltim.web.id https://storage.bksdakaltim.web.id";
+function buildProdConnectSources(): string {
+    const origins = new Set<string>();
+
+    for (const raw of [
+        process.env.NEXT_PUBLIC_BACKEND_URL,
+        process.env.NEXT_PUBLIC_API_URL,
+        process.env.NEXT_PUBLIC_STORAGE_ORIGIN,
+        process.env.NEXT_PUBLIC_STORAGE_URL,
+    ]) {
+        const origin = extractStrictOrigin(raw, ["https:"]);
+        if (origin) {
+            origins.add(origin);
+        }
+    }
+
+    for (const raw of [
+        process.env.NEXT_PUBLIC_BACKEND_URL,
+        process.env.NEXT_PUBLIC_API_URL,
+    ]) {
+        const origin = extractStrictOrigin(raw, ["https:"]);
+        if (origin) {
+            origins.add(`wss://${new URL(origin).host}`);
+        }
+    }
+
+    const explicitWsOrigin = extractStrictOrigin(process.env.NEXT_PUBLIC_WS_URL, ["wss:"]);
+    if (explicitWsOrigin) {
+        origins.add(explicitWsOrigin);
+    }
+
+    const rawReverbHost = (process.env.NEXT_PUBLIC_REVERB_HOST || "").trim();
+    if (rawReverbHost && !rawReverbHost.includes("*")) {
+        const reverbOrigin = extractStrictOrigin(
+            /^[a-z]+:\/\//i.test(rawReverbHost) ? rawReverbHost : `https://${rawReverbHost}`,
+            ["https:", "wss:"]
+        );
+        if (reverbOrigin) {
+            const parsed = new URL(reverbOrigin);
+            const rawPort = (process.env.NEXT_PUBLIC_REVERB_PORT || "").trim();
+            const hasExplicitPort = parsed.port !== "";
+            const portSuffix =
+                !hasExplicitPort && /^\d+$/.test(rawPort) && rawPort !== "443" && rawPort !== "80"
+                    ? `:${rawPort}`
+                    : "";
+            const hostPort = `${parsed.hostname}${portSuffix}`;
+            origins.add(`https://${hostPort}`);
+            origins.add(`wss://${hostPort}`);
+        }
+    }
+
+    if (
+        Array.from(origins).some((origin) => new URL(origin).hostname.endsWith("bksdakaltim.web.id"))
+    ) {
+        origins.add("https://bksdakaltim.web.id");
+    }
+
+    if (origins.size === 0) {
+        return "https://bksdakaltim.web.id https://api.bksdakaltim.web.id wss://api.bksdakaltim.web.id https://storage.bksdakaltim.web.id";
+    }
+
+    return Array.from(origins).join(" ");
+}
+
+const prodConnectSources = buildProdConnectSources();
 
 const prodlikeConnectSources =
     "http://127.0.0.1:8088 http://localhost:8088 ws://127.0.0.1:8088 ws://localhost:8088 ws://127.0.0.1:8089 ws://localhost:8089 http://127.0.0.1:9032 http://localhost:9032";

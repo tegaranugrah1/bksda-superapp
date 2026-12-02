@@ -106,6 +106,14 @@ const NEGATIVE_CASES = [
     env: { ...VALID_PRODLIKE_ENV, NEXT_PUBLIC_BACKEND_URL: "https://attacker.example:8088" },
     expectMatch: /wajib memakai loopback/i,
   },
+  {
+    name: "NEG-10: Reject wildcard in standard production build env",
+    env: {
+      NODE_ENV: "production",
+      NEXT_PUBLIC_BACKEND_URL: "https://*.bksdakaltim.web.id",
+    },
+    expectMatch: /FAIL-CLOSED \[PRODUCTION\]/i,
+  },
 ];
 
 (async () => {
@@ -143,6 +151,25 @@ const NEGATIVE_CASES = [
   assert(realCsp.value.includes("https://storage.bksdakaltim.web.id"));
   assert(!/:8088\b|:9032\b/.test(realCsp.value), "Standard production must never emit prodlike ports");
   console.log("PASS POS-2: Standard NODE_ENV=production remains strictly locked to bksdakaltim.web.id");
+
+  const stagingPrivateCfg = evalNextConfig({
+    NODE_ENV: "production",
+    NEXT_PUBLIC_BACKEND_URL: "https://api.staging-rc.example.test",
+    NEXT_PUBLIC_API_URL: "https://api.staging-rc.example.test/api",
+    NEXT_PUBLIC_STORAGE_URL: "https://storage.staging-rc.example.test/bksda",
+    NEXT_PUBLIC_STORAGE_ORIGIN: "https://storage.staging-rc.example.test",
+    NEXT_PUBLIC_REVERB_HOST: "ws.staging-rc.example.test",
+    NEXT_PUBLIC_REVERB_PORT: "443",
+  });
+  const stagingPrivateHeaders = await stagingPrivateCfg.headers();
+  const stagingPrivateCsp = stagingPrivateHeaders[0].headers.find((h) => h.key.toLowerCase() === "content-security-policy");
+  assert(stagingPrivateCsp && stagingPrivateCsp.value, "Staging private CSP header must exist");
+  assert(stagingPrivateCsp.value.includes("https://api.staging-rc.example.test"), "connect-src must include staging API");
+  assert(stagingPrivateCsp.value.includes("wss://api.staging-rc.example.test"), "connect-src must include staging API WS");
+  assert(stagingPrivateCsp.value.includes("https://storage.staging-rc.example.test"), "CSP must include staging storage");
+  assert(stagingPrivateCsp.value.includes("wss://ws.staging-rc.example.test"), "connect-src must include staging Reverb host");
+  assert(!/bksdakaltim\.web\.id|staging\.bksda-internal\.local/.test(stagingPrivateCsp.value), `Staging CSP leaked unexpected domain: ${stagingPrivateCsp.value}`);
+  console.log("PASS POS-3: Custom private staging env derives dynamic connect-src/frame-src without hardcoded domains");
 })().catch((err) => {
   console.error(err);
   process.exit(1);
