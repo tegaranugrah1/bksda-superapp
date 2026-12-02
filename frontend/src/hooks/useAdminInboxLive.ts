@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { getEcho, getRealtimeTokenId, safeLeaveChannel } from "@/lib/echo";
+import { useRole } from "./useRole";
 
 export interface AdminInboxEventData {
   module: string;
@@ -22,8 +23,11 @@ export interface AdminInboxEventData {
  */
 export function useAdminInboxLive(
   module: "surat_tugas" | "kepegawaian" | "bmn",
-  onChanged: (data: AdminInboxEventData) => void
+  onChanged: (data: AdminInboxEventData) => void,
+  enabled = true
 ): void {
+  const { isAdmin } = useRole(module);
+  const shouldSubscribe = enabled && isAdmin;
   const callbackRef = useRef(onChanged);
   const [authEpoch, setAuthEpoch] = useState(0);
 
@@ -42,6 +46,7 @@ export function useAdminInboxLive(
   }, []);
 
   useEffect(() => {
+    if (!shouldSubscribe) return;
     const tokenId = getRealtimeTokenId();
     if (!tokenId) return;
     const echo = getEcho();
@@ -57,5 +62,5 @@ export function useAdminInboxLive(
     channel.listen(".inbox.changed", handleEvent);
 
     return () => safeLeaveChannel(echo, channelName);
-  }, [module, authEpoch]);
+  }, [module, authEpoch, shouldSubscribe]);
 }
