@@ -74,7 +74,7 @@ return [
 
         'redis' => [
             'driver' => 'redis',
-            'connection' => env('REDIS_CACHE_CONNECTION', 'cache'),
+            'connection' => env('CACHE_REDIS_CONNECTION', env('REDIS_CACHE_CONNECTION', 'cache')),
             'lock_connection' => env('REDIS_CACHE_LOCK_CONNECTION', 'default'),
         ],
 

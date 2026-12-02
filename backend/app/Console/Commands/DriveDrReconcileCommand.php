@@ -18,6 +18,7 @@ use App\Support\Security\TargetEnvironmentGuard;
 use Carbon\CarbonImmutable;
 use Illuminate\Console\Command;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Redis;
 use Illuminate\Support\Facades\Schema;
 use Illuminate\Support\Facades\Storage;
 
@@ -326,6 +327,7 @@ class DriveDrReconcileCommand extends Command
             'tokens_revoked' => 0,
             'sessions_wiped' => 0,
             'session_files_wiped' => 0,
+            'redis_sessions_wiped' => 0,
             'remember_tokens_cleared' => 0,
             'employees' => 0,
             'unit_members' => 0,
@@ -705,6 +707,7 @@ class DriveDrReconcileCommand extends Command
 
             DrReplayCompleteness::verify($manifest);
             $counts['session_files_wiped'] = $this->wipeSessionFiles();
+            $counts['redis_sessions_wiped'] = $this->wipeRedisSessions();
 
             // Delete S3 objects strictly AFTER DB commit; idempotent on missing keys
             $s3ObjectsToDelete = array_values(array_unique(array_filter($s3ObjectsToDelete)));
@@ -1093,6 +1096,7 @@ class DriveDrReconcileCommand extends Command
             ? DB::table('sessions')->count()
             : 0;
         $staleSessionFiles = $this->countSessionFiles();
+        $redisSessionCheck = $this->inspectRedisSessions();
 
         $driveDriver = (string) config('filesystems.disks.drive.driver', '');
         $storageConfigValid = match ($driveDriver) {
@@ -1112,6 +1116,8 @@ class DriveDrReconcileCommand extends Command
                 && $staleRememberTokens === 0
                 && $staleDbSessions === 0
                 && $staleSessionFiles === 0
+                && $redisSessionCheck['ok'] === true
+                && $redisSessionCheck['count'] === 0
                 && $storageConfigValid
                 && ($stagingCheck['clean'] ?? false) === true,
             'active_users_with_inactive_employee' => $inactiveEmpActiveUsers,
@@ -1121,6 +1127,8 @@ class DriveDrReconcileCommand extends Command
             'stale_remember_tokens' => $staleRememberTokens,
             'stale_db_sessions' => $staleDbSessions,
             'stale_session_files' => $staleSessionFiles,
+            'stale_redis_sessions' => $redisSessionCheck['count'],
+            'redis_session_check_ok' => $redisSessionCheck['ok'],
             'storage_config_valid' => $storageConfigValid,
             'pending_archive_staging' => $stagingCheck,
         ];
@@ -1418,6 +1426,47 @@ class DriveDrReconcileCommand extends Command
         }
 
         return $count;
+    }
+
+    private function wipeRedisSessions(): int
+    {
+        if (config('session.driver') !== 'redis') {
+            return 0;
+        }
+
+        $connectionName = (string) (config('session.connection') ?: 'session');
+        $conn = Redis::connection($connectionName);
+        $before = (int) $conn->command('dbsize');
+        $conn->command('flushdb');
+        $after = (int) $conn->command('dbsize');
+
+        if ($after !== 0) {
+            throw new \RuntimeException(
+                "FAIL-CLOSED: Redis session DB '{$connectionName}' masih menyisakan {$after} kunci pasca-flush."
+            );
+        }
+
+        return $before;
+    }
+
+    /**
+     * @return array{count: int, ok: bool, error: ?string}
+     */
+    private function inspectRedisSessions(): array
+    {
+        if (config('session.driver') !== 'redis') {
+            return ['count' => 0, 'ok' => true, 'error' => null];
+        }
+
+        $connectionName = (string) (config('session.connection') ?: 'session');
+
+        try {
+            $count = (int) Redis::connection($connectionName)->command('dbsize');
+
+            return ['count' => $count, 'ok' => true, 'error' => null];
+        } catch (\Throwable $e) {
+            return ['count' => -1, 'ok' => false, 'error' => $e->getMessage()];
+        }
     }
 
     private function reportOrRecordFailure(bool $apply, string $code, string $message, string $stateKey = ''): void

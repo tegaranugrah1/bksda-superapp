@@ -17,8 +17,8 @@ RUN apk add --no-cache \
     libjpeg-turbo-dev \
     libpng-dev
 
-# Install PHP extensions
-RUN apk add --no-cache --virtual .gd-webp-build-deps libwebp-dev && \
+# Install PHP extensions (including native phpredis)
+RUN apk add --no-cache --virtual .php-build-deps $PHPIZE_DEPS libwebp-dev && \
     docker-php-ext-configure gd --with-freetype --with-jpeg --with-webp && \
     docker-php-ext-install \
     pdo_pgsql \
@@ -30,8 +30,10 @@ RUN apk add --no-cache --virtual .gd-webp-build-deps libwebp-dev && \
     pcntl \
     opcache \
     gd && \
-    apk del .gd-webp-build-deps && \
-    php -r 'exit((gd_info()["WebP Support"] ?? false) ? 0 : 1);'
+    pecl install redis && \
+    docker-php-ext-enable redis && \
+    apk del .php-build-deps && \
+    php -r 'exit(((gd_info()["WebP Support"] ?? false) && extension_loaded("redis")) ? 0 : 1);'
 
 # Install Composer
 COPY --from=composer:2@sha256:5b2137f112f939a92788ceb5e55f54859d9dbf467a44037cf7760bdda949f365 /usr/bin/composer /usr/bin/composer
