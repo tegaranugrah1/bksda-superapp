@@ -73,7 +73,9 @@ export function sanitizeHtml(html: string): string {
         KEEP_CONTENT: false,
         RETURN_DOM_FRAGMENT: true,
     });
-    container.replaceChildren(fragment);
+    if (fragment) {
+        container.replaceChildren(fragment);
+    }
 
     container.querySelectorAll("iframe").forEach((iframe) => {
         const src = iframe.getAttribute("src") || "";

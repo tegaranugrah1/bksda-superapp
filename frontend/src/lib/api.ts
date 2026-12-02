@@ -188,7 +188,7 @@ api.get = function <T = any, R = AxiosResponse<T>, D = any>(
 ): Promise<R> {
   // Binary downloads (blob/arraybuffer/stream) must bypass dedup & cache
   if (config?.responseType && config.responseType !== "json") {
-    return originalGet<T, R, D>(url, config);
+    return originalGet<T, R, D>(url, config) as Promise<R>;
   }
 
   const scope = currentSession();
@@ -223,7 +223,7 @@ api.get = function <T = any, R = AxiosResponse<T>, D = any>(
     });
 
   inFlightRequests.set(key, promise);
-  return promise;
+  return promise as Promise<R>;
 };
 
 // Invalidate cache on mutations or logout
