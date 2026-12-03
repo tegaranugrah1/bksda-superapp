@@ -119,7 +119,7 @@ export function FormulirCutiPrint({ data }: FormulirCutiPrintProps) {
         <tbody>
           <tr className="border-b border-black">
             <td className="w-24 px-2.5 py-0.5 font-semibold border-r border-black">Nama</td>
-            <td className="w-[42%] px-2.5 py-0.5 uppercase border-r border-black">{emp.nama_lengkap}</td>
+            <td className="w-[42%] px-2.5 py-0.5 border-r border-black">{formatNameWithDegree(emp.nama_lengkap)}</td>
             <td className="w-20 px-2.5 py-0.5 font-semibold border-r border-black">{formatNipLabel(emp)}</td>
             <td className="px-2.5 py-0.5">{emp.nip}</td>
           </tr>
@@ -313,7 +313,7 @@ export function FormulirCutiPrint({ data }: FormulirCutiPrintProps) {
                 <p className="text-[9px]">Hormat Saya,</p>
                 <div className="h-6" />
                 <div>
-                  <p className="font-bold uppercase text-[9.5px]">{emp.nama_lengkap}</p>
+                  <p className="font-bold text-[9.5px]">{formatNameWithDegree(emp.nama_lengkap)}</p>
                   <p className="text-[9px]">{formatNipLabel(emp, true)} {emp.nip}</p>
                 </div>
               </div>
@@ -355,7 +355,7 @@ export function FormulirCutiPrint({ data }: FormulirCutiPrintProps) {
                   <p className="text-[9px] font-semibold">{atasanTitle},</p>
                   <div className="h-6" />
                   <div>
-                    <p className="font-bold uppercase text-[9.5px]">{finalAtasanNama}</p>
+                    <p className="font-bold text-[9.5px]">{formatNameWithDegree(finalAtasanNama)}</p>
                     <p className="text-[9px]">{formatNipLabel(finalAtasanNip, true)} {finalAtasanNip}</p>
                   </div>
                 </div>
@@ -393,7 +393,7 @@ export function FormulirCutiPrint({ data }: FormulirCutiPrintProps) {
                   <p className="text-[9px] font-semibold">Kepala Balai,</p>
                   <div className="h-6" />
                   <div>
-                    <p className="font-bold uppercase text-[9.5px]">{data.kepala_balai_nama || "M. ARI WIBOWANTO, S.Hut.,M.Sc."}</p>
+                    <p className="font-bold text-[9.5px]">{formatNameWithDegree(data.kepala_balai_nama || "M. ARI WIBOWANTO, S.Hut.,M.Sc.")}</p>
                     <p className="text-[9px]">{formatNipLabel(data.kepala_balai_nip, true)} {data.kepala_balai_nip || "19740514 199903 1 001"}</p>
                   </div>
                 </div>
@@ -464,4 +464,26 @@ export function FormulirCutiPrint({ data }: FormulirCutiPrintProps) {
 function strMatch(source?: string, term?: string): boolean {
   if (!source || !term) return false;
   return source.toLowerCase().includes(term.toLowerCase());
+}
+
+const FRONT_TITLE_PATTERN = /^(?:prof|dr|drs|dra|drg|drh|ir|h|hj|kh|k\.h|ns|apt|brigjen|mayjen|letjen|jend|kol|letkol|mayor|kapten|lettu|letda)\.$/i;
+
+export function formatNameWithDegree(fullName?: string | null): string {
+  if (!fullName || !fullName.trim()) return "-";
+  const trimmed = fullName.trim();
+  const commaIdx = trimmed.indexOf(",");
+  const basePart = (commaIdx === -1 ? trimmed : trimmed.slice(0, commaIdx)).trim();
+  const degreePart = commaIdx === -1 ? "" : trimmed.slice(commaIdx + 1).trim();
+
+  const tokens = basePart.split(/\s+/);
+  let prefixCount = 0;
+  while (prefixCount < tokens.length - 1 && FRONT_TITLE_PATTERN.test(tokens[prefixCount])) {
+    prefixCount++;
+  }
+
+  const formattedBase = tokens
+    .map((token, idx) => (idx < prefixCount ? token : token.toUpperCase()))
+    .join(" ");
+
+  return degreePart ? `${formattedBase}, ${degreePart}` : formattedBase;
 }
