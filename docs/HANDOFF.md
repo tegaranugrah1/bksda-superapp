@@ -6,16 +6,32 @@
 
 ---
 
+## 🚀 Status Produksi & Baseline Terkini (3 Desember 2026)
+
+- **Produksi Live (VM 106):** Berjalan pada kandidat **`rc-next-20261202-r3`** (`1497d7ea`, `140` migrasi database PostgreSQL 15, `9/9` container `running` termasuk `redis:7.4-alpine`, `reverb`, `queue`, `scheduler`), **DR Recovery Gate berstatus `OPEN`** (`recovery_epoch = 1`), domain aktif **`bksdakaltim.web.id`** / **`api.bksdakaltim.web.id`** / **`storage.bksdakaltim.web.id`** (`bksdakaltim.net` sudah dipensiunkan).
+- **Peta Cabang Git (`origin` & `E:\bksda-superapp`):**
+  - `development`: branch pengembangan rutin aktif (dimulai dari baseline `1497d7ea`; ikuti SOP `docs/operations/01-feature-delivery-and-release-pipeline.md` mulai **Tahap 1**).
+  - `main`: cermin stabil terbaru (`1497d7ea`).
+  - `production-server`: branch target deploy Dokploy VM 106 (`1497d7ea`, **`autoDeploy = false`**).
+  - `keuangan`: branch milik rekan tim (**jangan disentuh / dihapus** hingga siap di-merge).
+- **Aturan Wajib Operasional VM 106 (Dokploy v0.30.10):**
+  1. **DILARANG merotasi `APP_KEY` VM 106** sembarangan (terikat `DrRecoveryGate::appKeyFingerprint()` dan dekripsi kolom `two_factor_*`). Seluruh secret runtime DR (`REDIS_PASSWORD`, `DRIVE_DR_STATE_HMAC_KEY`, `DRIVE_DR_JOURNAL_SIGNING_KEY`) serta `REVERB_APP_KEY`/`REVERB_APP_SECRET`/`NEXT_PUBLIC_REVERB_APP_KEY` baru sudah dirotasi dan terpasang di panel Environment Dokploy pada cutover 3 Desember 2026.
+  2. **Jangan mengubah `compose.env` lewat SQL atau mengedit `.env` di disk VM 106** (`compose.env` terenkripsi `enc:v1:...` di DB Dokploy — selalu ubah lewat **Dokploy Web UI -> Environment**).
+  3. **Custom Command & Mount DR Trust:** Proyek Dokploy (`NHopvCCPRWNefcpfD7PeK`) memakai `compose.command` eksplisit `compose -p bksdasuperapp-bksdasuperapp-einhoc --env-file .env -f docker-compose.dokploy.yml -f docker-compose.dr-trust.override.yml up -d --build --remove-orphans` dan 2 bind mount `ro` dari `/opt/bksda-dr-trust/registry` & `/opt/bksda-dr-trust/external` (jangan hapus direktori mountpoint kosong `/opt/bksda-dr-trust/registry/external`).
+  4. **Semua perintah Artisan di container `backend` (Alpine)** wajib memakai `docker exec -u www-data` (`uid=82`), dan **`0` kunci privat/HMAC Zona 2** (`manifest.key`, `cutoff.key`, `private-keys.json`) boleh disimpan permanen di VM 106.
+
+---
+
 ## 🔐 CATATAN WAJIB SEBELUM `git push` / PR / `merge` & REDEPLOY PRODUKSI
 
 > [!CAUTION]
 > **Ingatkan & pastikan hal ini setiap kali akan menjalankan `git push`, membuat PR, `merge`, atau redeploy ke produksi:**
 >
-> 1. **Rotasi secret pada environment server produksi (Dokploy & VM Hermes) SEBELUM redeploy:**
->    - Set variabel baru untuk `APP_KEY`, `DB_PASSWORD`, `REVERB_APP_KEY`, dan `REVERB_APP_SECRET` (serta `RUSTFS_PASSWORD`) di Dokploy (karena fallback default di `docker-compose.dokploy.yml` sudah dihapus / wajib diset).
->    - Tambahkan `POSTGRES_PASSWORD` dan `REDIS_PASSWORD` di `.env` server `hermes-agent` sebelum me-restart `docker compose`.
+> 1. **Jaga integritas secret & `APP_KEY` pada environment server produksi (Dokploy & VM Hermes):**
+>    - Pastikan `APP_KEY` eksisting VM 106 **tidak berubah** pada redeploy normal, dan seluruh variabel `:?` wajib di `docker-compose.dokploy.yml` (`REDIS_PASSWORD`, `DRIVE_BUCKET=bksda`, `DRIVE_DR_STATE_HMAC_KEY`, `REVERB_APP_KEY`, `REVERB_APP_SECRET`, `NEXT_PUBLIC_REVERB_APP_KEY` identik dengan `REVERB_APP_KEY`, serta `DR_TRUST_*_PUBLIC_DIR`) tetap terisi di Dokploy Web UI sebelum redeploy.
+>    - Bila memindahkan/memulai ulang `hermes-agent`, pastikan `POSTGRES_PASSWORD` dan `REDIS_PASSWORD` di `.env` VM 108 terisi.
 > 2. **Verifikasi bucket policy RustFS:** Pastikan bucket policy RustFS untuk prefix `private/*` dan `surat-tugas/*` tidak memiliki akses *anonymous public read*.
-> 3. **Detail lengkap:** Lihat `docs/SECURITY_AUDIT_REPORT.md` (Bagian 5).
+> 3. **Detail SOP Rilis 13 Tahap:** Lihat `docs/operations/01-feature-delivery-and-release-pipeline.md` dan `docs/SECURITY_AUDIT_REPORT.md`.
 
 ---
 

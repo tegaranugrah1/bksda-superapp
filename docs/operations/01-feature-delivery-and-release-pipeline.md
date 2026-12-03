@@ -40,7 +40,7 @@
 
 Karena operasional dikelola oleh *Solo Admin*, pemisahan tugas fisik (*separation of custody*) untuk kunci tanda tangan/HMAC/otoritas DR (**Operational Trust Custody**) dicatat jujur sebagai **compensating control** berikut:
 1. **Zona Harian (`Operator PC`):** PC harian terenkripsi/berpassword hanya dipakai untuk operasi harian dan penyiapan artefak tidak sensitif; **tidak boleh** menyimpan seluruh kunci privat DR bersama-sama.
-2. **Zona Dingin (*Cold USB Offline*):** Kunci akar/signing eksternal dan arsip manifest DR disimpan di media USB offline terenkripsi yang **dicabut** dari PC/server setelah proses penandatanganan.
+2. **Zona Dingin (Arsip Terenkripsi RAR5 AES-256 di Google Drive Pribadi / *Cold USB Offline*):** Kunci akar/signing eksternal dan arsip manifest DR disimpan dalam **arsip terenkripsi kuat (`Rar.exe -ma5 -hp` RAR5 AES-256 atau `.7z`) di Google Drive pribadi** atau media USB offline terenkripsi; folder mentah lokal **wajib dihapus** segera setelah arsip terverifikasi terunggah/dicabut.
 3. **Zona *Break-Glass* (Amplop Fisik Tersegel):** Salinan kredensial darurat (*reviewer/recovery break-glass*) disimpan terpisah dalam amplop fisik terkunci untuk kebutuhan pemulihan darurat atau audit akuntabilitas.
 4. **Zero Private Key di Server:** Host VM 106, VM 110, dan container Dokploy **tidak boleh** menyimpan private key penandatangan manifest DR maupun kunci cadangan root secara persisten.
 
@@ -173,8 +173,8 @@ Karena operasional dikelola oleh *Solo Admin*, pemisahan tugas fisik (*separatio
 ### Tahap 12 — *Production Deployment* (VM 106)
 - **Cakupan:** Eksekusi cutover di **VM 106** di luar jam kerja operasional pegawai:
   1. Ambil & validasi **backup penuh sebelum deploy** (snapshot Proxmox VM 106 + dump PostgreSQL + verifikasi sinkronisasi RustFS).
-  2. Verifikasi seluruh env wajib di panel **Dokploy** (termasuk `REDIS_PASSWORD`, `DRIVE_BUCKET`, `DRIVE_DR_STATE_HMAC_KEY`, `APP_KEY`, `DB_PASSWORD`, `RUSTFS_PASSWORD`, `REVERB_APP_*`, serta mount 2-jalur DR trust via `docker-compose.dr-trust.override.yml` bila prosedur korektif diaktifkan).
-  3. Deploy kandidat **identik** melalui Dokploy (`docker-compose.dokploy.yml`).
+  2. Verifikasi seluruh env wajib di panel **Dokploy Web UI** (karena kolom `compose.env` terenkripsi `enc:v1:...` — **dilarang** mengubah env via SQL/disk; pastikan `autoDeploy = false` sebelum `git push`, `APP_KEY` tetap identik, serta lengkapi `REDIS_PASSWORD`, `DRIVE_BUCKET`, `DRIVE_DR_STATE_HMAC_KEY`, `REVERB_APP_*`, `NEXT_PUBLIC_REVERB_APP_KEY` identik `REVERB_APP_KEY`, dan `DR_TRUST_*_PUBLIC_DIR`). Untuk mount 2-jalur DR trust via `docker-compose.dr-trust.override.yml`, pasang Custom Command Dokploy (tanpa awalan `docker `) yang menyertakan `-f docker-compose.dokploy.yml -f docker-compose.dr-trust.override.yml` dan siapkan mountpoint kosong `/opt/bksda-dr-trust/registry/external` (`root:root 0755`).
+  3. Deploy kandidat **identik** secara manual melalui Dokploy (`docker-compose.dokploy.yml`); seluruh perintah Artisan di container `backend` (Alpine) wajib dijalankan via `docker exec -u www-data` (`uid=82`).
   4. Terapkan migrasi skema aman (pola *expand-migrate-contract*) dan **1× bootstrap DR Gate `OPEN`** bila beralih dari rilis pra-DR (`--init-bootstrap=existing_adoption` → signed manifest `--dry-run`/`--apply` → dual-control `--reopen` → `php artisan migrate --force`). **Dilarang mengandalkan `php artisan migrate:rollback`** untuk membalikkan migrasi skema produksi yang besar/berisiko merusak data; jika gagal, lakukan *restore* backup pra-deploy dan aktifkan DR Recovery Gate.
   5. Jalankan *health check* container (`0` restart) & *smoke test* read-only terlebih dahulu, lalu aktifkan fitur / buka layanan.
   6. Validasi di produksi: RBAC 3 role, isolasi unit, presigned RustFS, `queue:work`, `schedule:work`, koneksi `wss://` Reverb, dan integritas halaman Portal/Modul.
